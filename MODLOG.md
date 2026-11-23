@@ -359,3 +359,27 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
 - Fix: after clearing DR7 on all threads, drain and DBG_CONTINUE queued events until 0.5 s of quiet, then detach; stop on
   --seconds, not a hit cap. Stress test vs a tight-loop writer (6.5M writes/6 s), 3 runs: ~44k traps each, **exactly 1
   queued event drained every run**, target alive every run.
+
+## ✅ Input pipeline disassembled (2026-11-23, Ghidra 12.2 headless, -noanalysis, tools/ghidra/*.java)
+Ghidra gotcha: OSGi/Felix failed with "The data file must be inside the data dir" using the default %APPDATA% settings
+dir; fixed by `VMARGS=-Dapplication.settingsdir=<space-free path>` in support/launch.properties (a path WITH spaces breaks
+the JVM launch: "Error occurred during initialization of VM").
+**Per-player input update** (inside an ALuxBattleFrameInput method, RDI = this, RBX = per-player block, stride 0x90):
+```
++0x3FC67E  LEA RCX,[RDI+0x3A0]            ; input source (interface) inside FrameInput
++0x3FC685  MOV [RSP+0x40],EAX             ; default value
++0x3FC68E  MOV EDX,EBP                    ; player index
++0x3FC690  CALL +0x3EEE80                 ; FetchPlayerInput(src, idx, &out)
++0x3FC69F  MOV [RBX],EDX                  ; held      (the store the watchpoint saw; ends at +0x3FC6A1)
+           [RBX+4] = (new^prev)&new       ; pressed
+           [RBX+8] = (new^prev)&prev      ; released
+           [RBX+0xC], [RBX+0x10..+0x8C]   ; repeat flags / 32 repeat counters (RepeatDelay +0x38C, RepeatInterval +0x390)
+```
+**FetchPlayerInput @ +0x3EEE80** = thin wrapper over a virtual input provider:
+`if src->+0x30==0 → false; prov = src->+0x20 (or src); if !prov->vt[0x38]() → false; return prov->vt[0x68](prov, idx, out)`.
+Prologue (15 bytes, position-independent): `MOV [RSP+8],RBX; MOV [RSP+0x10],RSI; PUSH RDI; SUB RSP,0x20`.
+**Hook plan (frame-exact delay netplay):** detour +0x3EEE80 (verify the 15 prologue bytes first; refuse on mismatch so a game
+update can never be patched blindly). Call the original; for the local player, forward *out to the bridge tagged with
+frame f+delay; for the remote player, replace *out with the input received for frame f (stall/predict if missing).
+Everything downstream (pressed/released/repeat, input log, simulation) then follows consistently. Load the DLL from the
+UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over localhost UDP.
