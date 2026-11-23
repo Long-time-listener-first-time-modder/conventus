@@ -44,6 +44,8 @@ def main(argv=None) -> int:
     ap.add_argument("--delay", type=int, default=3)
     ap.add_argument("--phase", type=int, default=240)
     ap.add_argument("--exe", default="SoulcaliburVI.exe")
+    ap.add_argument("--remote-player", type=int, default=1, choices=[0, 1],
+                    help="player index driven by the remote side (1 if this PC is side 1, 0 if side 2)")
     a = ap.parse_args(argv)
     addrs = latest_battle(DEFAULT_LOG)
     if a.wait:
@@ -71,11 +73,13 @@ def main(argv=None) -> int:
         time.sleep(1.0)
     rd.close()
 
-    p1 = used[1]
+    remote, local = a.remote_player, 1 - a.remote_player
     ok = bad = 0
     bad_examples = []
     per_round = collections.Counter()
-    for (r, gt), v in sorted(p1.items()):
+    for (r, gt), v in sorted(used[remote].items()):
+        if r == 9:
+            continue                      # pre-fight frames are neutral by design (lockstep starts at round 0)
         want = 0 if gt < a.delay else PATTERN[(gt // a.phase) % len(PATTERN)]
         if v == want:
             ok += 1
@@ -84,13 +88,14 @@ def main(argv=None) -> int:
             if len(bad_examples) < 8:
                 bad_examples.append(f"round {r} frame {gt}: logged {v:#06x}, pattern {want:#06x}")
         per_round[r] += 1
-    active0 = sum(1 for v in used[0].values() if v)
-    print(f"netscore: player index 1 (fake opponent): {ok} frames match the pattern, {bad} differ "
+    active = sum(1 for (r, _), v in used[local].items() if v and r != 9)
+    fight_local = sum(1 for (r, _) in used[local] if r != 9)
+    print(f"netscore: player index {remote} (remote opponent): {ok} fight frames match the pattern, {bad} differ "
           f"(rounds {dict(per_round)})", flush=True)
     for e in bad_examples:
         print("  " + e, flush=True)
-    print(f"netscore: player index 0 (your controller via lockstep): {len(used[0])} frames logged, "
-          f"{active0} with input", flush=True)
+    print(f"netscore: player index {local} (your controller via lockstep): {fight_local} fight frames logged, "
+          f"{active} with input", flush=True)
     print("netscore: " + ("PASS" if ok > 0 and bad == 0 else "FAIL"), flush=True)
     return 0
 
