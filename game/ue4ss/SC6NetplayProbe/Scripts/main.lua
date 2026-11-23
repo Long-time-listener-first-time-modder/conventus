@@ -1,60 +1,167 @@
--- SC6 Netplay probe: read-only. Logs battle-manager state once a second while a battle exists.
--- Verifies the hook points found in the SDK dump (ALuxBattleManager, ULuxBattleSetup, FrameInputLog/Sync).
+-- SC6 Netplay probe (dev build).
+--  * Logs battle-manager state changes (mode / round / match decided).
+--  * Latches the winner on the FIRST matchDecided=true edge and writes it to result.txt.
+--  * Optional character/seed override: if override.txt exists in this mod folder, its values are written into
+--    the battle setup at the earliest hook that fires (to find which hook runs before assets load).
+--    override.txt format (one per line):  left=11  right=12  seed=12345
 local TAG = "[SC6Probe] "
 local function log(s) print(TAG .. s .. "\n") end
-
 local function safe(f, ...) local ok, v = pcall(f, ...) if ok then return v end return nil end
-local function valid(o) return o ~= nil and safe(function() return o:IsValid() end) end
+local function valid(o) return o ~= nil and safe(function() return o:IsValid() end) == true end
 
-local last = ""
-local function describe()
-  local bm = FindFirstOf("LuxBattleManager")
-  if not valid(bm) then return "no battle manager" end
-  local parts = {}
-  local tick = bm.BattleTickInfo
-  parts[#parts+1] = string.format("mode=%s tickState=%s round=%s time=%s scFrame=%s",
-    tostring(bm.BattleMode), tostring(bm.BattleTickState),
-    tostring(safe(function() return tick.InputRound end)), tostring(safe(function() return tick.InputTime end)),
-    tostring(safe(function() return tick.ScBattleFrame end)))
-  local il = bm.BattleFrameInputLog
-  if valid(il) then
-    parts[#parts+1] = string.format("inputLog=%s delay=%s players=%s localMask=%s gameTime=%s",
-      il:GetClass():GetFName():ToString(), tostring(il.InputDelay), tostring(il.PlayerNum),
-      tostring(il.LocalInputMask), tostring(il.GameTime))
+local MOD_DIR = "ue4ss/Mods/SC6NetplayProbe/"   -- relative to the exe folder (UE4SS working dir)
+
+-- ---------- override file ----------
+local function readOverride()
+  local f = io.open(MOD_DIR .. "override.txt", "r")
+  if not f then return nil end
+  local o = {}
+  for line in f:lines() do
+    local k, v = line:match("^%s*(%a+)%s*=%s*(%-?%d+)")
+    if k then o[k] = tonumber(v) end
   end
-  local setup = safe(function() return bm:GetBattleSetup() end)
-  if valid(setup) then
-    local rule = setup.BattleRule
-    parts[#parts+1] = string.format("seed=%s ruleType=%s time=%s", tostring(rule.RandomSeed), tostring(rule.Type), tostring(rule.Time))
-    for _, side in ipairs({"PlayerLeft", "PlayerRight"}) do
-      local p = setup[side]
-      if valid(p) then
-        parts[#parts+1] = string.format("%s char=%s style=%s weapon=%s device=%s", side,
-          tostring(p.BattleDNA.Character), tostring(p.BattleDNA.STYLE), tostring(p.BattleDNA.WEAPON), tostring(p.InputDeviceID))
-      end
-    end
-    if valid(setup.StageSetup) then parts[#parts+1] = "stage=" .. tostring(setup.StageSetup.StageIndex) end
-  end
-  local res = bm.BattleResult
-  parts[#parts+1] = "matchDecided=" .. tostring(safe(function() return bm:IsMatchDecided() end))
-  return table.concat(parts, " | ")
+  f:close()
+  return next(o) and o or nil
 end
 
-LoopAsync(1000, function()
-  ExecuteInGameThread(function()
-    local s = safe(describe) or "describe() failed"
-    if s ~= last then log(s); last = s end
+local function applyToPlayerSetup(ps, charId, where)
+  if not valid(ps) or charId == nil then return false end
+  local before = safe(function() return ps.BattleDNA.Character end)
+  local ok = pcall(function()
+    ps.BattleDNA.Character = charId
+    ps.BattleDNA.STYLE = charId
+    ps.BattleDNA.OriginalStyle = charId
   end)
+  log(string.format("override %s: %s char %s -> %s (%s)", where, ps:GetFName():ToString(), tostring(before), charId, ok and "ok" or "FAILED"))
+  return ok
+end
+
+local function applyToBattleSetup(setup, where)
+  local o = readOverride()
+  if not o or not valid(setup) then return end
+  applyToPlayerSetup(setup.PlayerLeft, o.left, where .. " L")
+  applyToPlayerSetup(setup.PlayerRight, o.right, where .. " R")
+  if o.seed then
+    local ok = pcall(function() setup.BattleRule.RandomSeed = o.seed end)
+    log(string.format("override %s: seed -> %d (%s)", where, o.seed, ok and "ok" or "FAILED"))
+  end
+end
+
+-- ---------- hooks: which of these fire, and in what order? ----------
+local function hookLog(path, onCall)
+  local ok, err = pcall(RegisterHook, path, function(ctx, ...)
+    log("hook " .. path)
+    if onCall then safe(onCall, ctx, ...) end
+  end)
+  if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
+end
+
+local function portableSetup(ctx)
+  local pb = ctx:get()
+  return valid(pb) and pb.BattleSetup or nil
+end
+
+hookLog("/Script/LuxorGame.LuxPortableBattle:CreatePortableBattle", function(ctx, setupParam)
+  local s = safe(function() return setupParam:get() end)
+  applyToBattleSetup(s, "CreatePortableBattle")
+end)
+hookLog("/Script/LuxorGame.LuxPortableBattle:OverrideBattleSetup", function(ctx, setupParam)
+  local s = safe(function() return setupParam:get() end)
+  applyToBattleSetup(s, "OverrideBattleSetup")
+end)
+hookLog("/Script/LuxorGame.LuxPortableBattle:RequestLoad", function(ctx) applyToBattleSetup(portableSetup(ctx), "RequestLoad") end)
+hookLog("/Script/LuxorGame.LuxPortableBattle:SpawnBattleManager", function(ctx) applyToBattleSetup(portableSetup(ctx), "SpawnBattleManager") end)
+hookLog("/Script/LuxorGame.LuxPortableBattle:OverridePlayerSetupLeft")
+hookLog("/Script/LuxorGame.LuxPortableBattle:OverridePlayerSetupRight")
+local cpsCount = 0
+pcall(RegisterHook, "/Script/LuxorGame.LuxBattlePlayerSetup:CreatePlayerSetup", function() end, function(ctx)
+  local ps = ctx:get()
+  if not valid(ps) then return end
+  cpsCount = cpsCount + 1
+  local ident = safe(function() return ps.Identifier:ToString() end) or "?"
+  local outer = safe(function() return ps:GetOuter():GetFName():ToString() end) or "?"
+  local dev = safe(function() return ps.InputDeviceID end)
+  local ch = safe(function() return ps.BattleDNA.Character end)
+  log(string.format("post CreatePlayerSetup #%d %s ident=%s outer=%s device=%s char=%s",
+    cpsCount, ps:GetFName():ToString(), ident, outer, tostring(dev), tostring(ch)))
+  local o = readOverride()
+  if not o then return end
+  -- Side guess: device 0 = left (local P1), anything else = right. Verified against BattleSetup later in the log.
+  local want = (dev == 0) and o.left or o.right
+  applyToPlayerSetup(ps, want, "CreatePlayerSetup(post)")
+end)
+hookLog("/Script/LuxorGame.LuxBattleManager:FinishSublevelChange")
+hookLog("/Script/LuxorGame.LuxBattleManager:RestartBattle")
+
+local newSetups = 0
+pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleSetup", function(obj)
+  newSetups = newSetups + 1
+  log("new LuxBattleSetup #" .. newSetups .. " " .. safe(function() return obj:GetFullName() end))
+end)
+pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxPortableBattle", function(obj)
+  log("new LuxPortableBattle " .. safe(function() return obj:GetFullName() end))
+end)
+
+-- ---------- state polling + winner latch ----------
+local lastKey, lastDecided = "", false
+local appliedForManager = nil
+
+local function poll()
+  local bm = FindFirstOf("LuxBattleManager")
+  if not valid(bm) then
+    if lastKey ~= "none" then log("no battle manager"); lastKey = "none" end
+    lastDecided = false
+    return
+  end
+  local tick = bm.BattleTickInfo
+  local mode, round = bm.BattleMode, tick.InputRound
+  local decided = safe(function() return bm:IsMatchDecided() end) == true
+  local setup = safe(function() return bm:GetBattleSetup() end)
+
+  -- Late fallback: if no earlier hook applied the override, apply once per battle manager and say so.
+  if appliedForManager ~= bm:GetAddress() then
+    appliedForManager = bm:GetAddress()
+    -- Writing the setup now is too late (fighters are already loaded; verified 2026-11-23). Only report.
+    local o = readOverride()
+    if o and valid(setup) then
+      local l = safe(function() return setup.PlayerLeft.BattleDNA.Character end)
+      local r = safe(function() return setup.PlayerRight.BattleDNA.Character end)
+      local sd = safe(function() return setup.BattleRule.RandomSeed end)
+      log(string.format("battle start check: L=%s(want %s) R=%s(want %s) seed=%s(want %s) => %s",
+        tostring(l), tostring(o.left), tostring(r), tostring(o.right), tostring(sd), tostring(o.seed),
+        (l == o.left and r == o.right) and "CHARACTERS MATCH" or "MISMATCH"))
+    end
+  end
+
+  local key = string.format("mode=%s round=%s decided=%s", tostring(mode), tostring(round), tostring(decided))
+  if key ~= lastKey then
+    local l = valid(setup) and valid(setup.PlayerLeft) and setup.PlayerLeft.BattleDNA.Character or "?"
+    local r = valid(setup) and valid(setup.PlayerRight) and setup.PlayerRight.BattleDNA.Character or "?"
+    local seed = valid(setup) and setup.BattleRule.RandomSeed or "?"
+    log(string.format("%s scFrame=%s time=%s | L=%s R=%s seed=%s | roundWinner=%s",
+      key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
+      tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
+    lastKey = key
+  end
+
+  local winnerNow = safe(function() return bm.BattleResult.Match.WinnerIndex end)
+  local realDecided = decided and mode == 3 and (round or -1) >= 0 and (winnerNow or -1) >= 0
+  if realDecided and not lastDecided then
+    local res = bm.BattleResult
+    local mw = safe(function() return res.Match.WinnerIndex end)
+    local rw = safe(function() return res.Round.WinnerIndex end)
+    local rt = safe(function() return res.Round.ResultType end)
+    log(string.format("MATCH DECIDED: match.WinnerIndex=%s round.WinnerIndex=%s round.ResultType=%s", tostring(mw), tostring(rw), tostring(rt)))
+    local f = io.open(MOD_DIR .. "result.txt", "w")
+    if f then f:write(string.format("winnerIndex=%s\nroundWinner=%s\nresultType=%s\ntime=%d\n", tostring(mw), tostring(rw), tostring(rt), os.time())); f:close() end
+  end
+  lastDecided = realDecided
+end
+
+LoopAsync(250, function()
+  ExecuteInGameThread(function() local ok, err = pcall(poll); if not ok then log("poll error: " .. tostring(err)) end end)
   return false
 end)
 
--- Log battle-mode transitions via the UFunctions we can see.
-for _, fn in ipairs({
-  "/Script/LuxorGame.LuxBattleManager:RestartBattle",
-  "/Script/LuxorGame.LuxBattleManager:FinishSublevelChange",
-}) do
-  local ok, err = pcall(RegisterHook, fn, function() log("hook " .. fn) end)
-  log((ok and "hooked " or "could not hook ") .. fn .. (ok and "" or (": " .. tostring(err))))
-end
-
-log("probe loaded")
+local o = readOverride()
+log("probe loaded; override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
