@@ -383,3 +383,16 @@ update can never be patched blindly). Call the original; for the local player, f
 frame f+delay; for the remote player, replace *out with the input received for frame f (stall/predict if missing).
 Everything downstream (pressed/released/repeat, input log, simulation) then follows consistently. Load the DLL from the
 UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over localhost UDP.
+
+## ✅ NATIVE HOOK WORKS IN GAME — frame-exact P2 input (2026-11-23 07:37–07:39)
+- UE4SS Lua `package.loadlib("ue4ss/Mods/SC6NetplayProbe/sc6hook.dll", "*")` works (no injector needed).
+- sc6hook.log: target 0x7FF767E8EE80 (= exe+0x3EEE80), prologue check passed, installed with threads suspended; mode=off.
+- tools/hookscore.py (control file mode=test player=1 pattern 8:4,400:4,0:4 for 36 s; referee = P2 input-log ring):
+  frames 389–627 0x8 (239) · 628–867 0x400 (240) · 868–1107 0 (240) · 1108–1347 0x8 (240) · 1348–1587 0x400 (240) ·
+  1588–1827 0 (240) · 1828–2067 0x8 (240) · 2068–2307 0x400 (240) · then 0 (pad). **Exactly 240 frames per 4 s phase, no
+  stray frames** (vs 14.7 % for external writes). Game ran normally.
+- Screenshots: P2 in a defensive stance during 0x8, moved toward the right stage edge (away from P1 on the left) during
+  0x400 ⇒ **0x400 = absolute screen right** (not "forward"). Remaining direction bits: 0x800 / 0x2000 = left / up (to label).
+- Next: delay-based netplay. Bridge ↔ DLL over localhost UDP: the DLL sends the local player's input for frame f+D and
+  substitutes the remote player's input for frame f (stall when it hasn't arrived); both PCs run offline Versus with the
+  same characters/seed (already done by the mod). Map sides so each PC's local pad drives its own side.
