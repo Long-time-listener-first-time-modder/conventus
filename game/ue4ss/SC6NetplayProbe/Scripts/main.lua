@@ -148,7 +148,6 @@ end)
 -- ---------- loading-time override ----------
 -- After the confirm the game natively builds the LuxBattleSetup that will fight (~25 s before STAGE_INTRO in testing).
 -- While no battle manager exists, poll fast and repoint each side's CreationProfile + seed as soon as both players exist.
-local rewriteLauncherSetting   -- forward declaration: defined in the HUD section below
 local seenSetups = {}
 local warned = {}          -- log each failure once per setup+side
 local function pairs_sides(L, R, lf, rf, o)
@@ -180,10 +179,6 @@ local function overrideLoadingSetups()
           if want and cur ~= want and not warned[wkey] then
             if not applyToPlayerSetup(ps, want, "loading " .. side .. " " .. bs:GetFName():ToString()) then warned[wkey] = true end
           end
-        end
-        if lf == o.left and rf == o.right and rewriteLauncherSetting then
-          pcall(rewriteLauncherSetting, 0, o.left)
-          pcall(rewriteLauncherSetting, 1, o.right)
         end
         if o.seed and safe(function() return bs.BattleRule.RandomSeed end) ~= o.seed then
           local ok = pcall(function() bs.BattleRule.RandomSeed = o.seed end)
@@ -282,9 +277,16 @@ local function readParam(p)
   local ok, v = pcall(function() return p:get() end)
   if ok then
     if type(v) == "number" then return v, t .. ":get()=number" end
-    local ok2, v2 = pcall(function() return v:GetValue() end)
-    if ok2 then return v2, t .. ":get():GetValue()" end
-    return nil, t .. ":get()=" .. type(v)
+    for _, try in ipairs({
+      {"get():get()", function() return v:get() end},
+      {"get():GetValue()", function() return v:GetValue() end},
+      {"get().Value", function() return v.Value end},
+      {"tonumber(tostring(get()))", function() return tonumber(tostring(v)) end},
+    }) do
+      local ok2, v2 = pcall(try[2])
+      if ok2 and type(v2) == "number" then return v2, t .. ":" .. try[1] end
+    end
+    return nil, t .. ":get()=" .. type(v) .. " tostring=" .. tostring(v)
   end
   return nil, t .. " get() failed: " .. tostring(v)
 end
@@ -307,43 +309,37 @@ for _, fn in ipairs({"GetBattleCharaCode", "GetBattleCharaName"}) do
   local ok, err = pcall(RegisterHook, path, function() end, function(ctx, sideParam, indexParam)
     local okR, v = pcall(hudOverride, fn, sideParam)
     if not okR then log("hud override error " .. fn .. ": " .. tostring(v)); return nil end
-    return v   -- a post-callback return value replaces the UFunction's return value (verified live, or not)
+    return nil -- read-only until a safe replacement path is verified (see MODLOG 2026-11-23 crash)
   end)
   if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
 end
 
 
--- Fallback for HUD names: rewrite the launcher's per-side UI setting before the HUD reads it.
--- Every step is pcall'd and logged once so a single run shows which calls work from Lua.
-local hudSettingDone = {}
-rewriteLauncherSetting = function(side, style)
+-- REMOVED 2026-11-23: rewriting the launcher's per-side UI setting via UMGUtilUIDataObjectLibrary CRASHED the game.
+-- FUIDataObject has no reflected fields, so UE4SS hands Lua an empty table; passing that back as the struct made
+-- native code read garbage (crash right after "GetField(CharaCode): ok, out keys="). Never pass FUIDataObject from Lua.
+
+
+-- Read-only: find the TextBlocks that show the nameplates (text equal to the launcher's names) so a later version can
+-- set their text with UTextBlock:SetText, a normal UI call that needs no FUIDataObject.
+local nameplateScanned = {}
+local function scanNameplates(tag)
   local la = FindFirstOf("LuxUIBattleLauncher")
   if not valid(la) then return end
-  local code = codeForStyle(style)
-  if not code then return end
-  local key = tostring(la:GetAddress()) .. side .. code
-  if hudSettingDone[key] then return end
-  hudSettingDone[key] = true
-  local cur = safe(function() return la:GetBattleCharaCode(side, 0):ToString() end)
-  if cur == code then log(string.format("hud setting side %d already %s", side, code)); return end
-  local lib = StaticFindObject("/Script/UMGUtil.Default__UMGUtilUIDataObjectLibrary")
-  log(string.format("hud setting side %d: current code %s, want %s, lib=%s", side, tostring(cur), code, tostring(valid(lib))))
-  local okS, setting = pcall(function() return la:GetBattlePlayerSetting(side, 0) end)
-  log("  GetBattlePlayerSetting: " .. (okS and type(setting) or ("error " .. tostring(setting))))
-  if not okS or not valid(lib) then return end
-  local okF, field = pcall(function() local out = {}; lib:GetField(setting, "CharaCode", out); return out end)
-  log("  GetField(CharaCode): " .. (okF and ("ok, out keys=" .. table.concat((function() local k = {} for kk in pairs(field) do k[#k+1] = tostring(kk) end return k end)(), ",")) or ("error " .. tostring(field))))
-  local okV, newStr = pcall(function() local out = {}; lib:SetStringValue(field and (field.OutDataObject or field.Value or field[1]) or setting, code, out); return out end)
-  log("  SetStringValue: " .. (okV and "ok" or ("error " .. tostring(newStr))))
-  if not okV then return end
-  local strObj = newStr.OutDataObject or newStr[1]
-  local okN, newSetting = pcall(function() local out = {}; lib:SetField(setting, "CharaCode", strObj, out); return out end)
-  log("  SetField(CharaCode): " .. (okN and "ok" or ("error " .. tostring(newSetting))))
-  if not okN then return end
-  local okO, err = pcall(function() la:OverrideBattlePlayerSetting(side, 0, newSetting.OutDataObject or newSetting[1]) end)
-  log("  OverrideBattlePlayerSetting: " .. (okO and "ok" or ("error " .. tostring(err))))
-  log(string.format("  read back: code=%s name=%s", tostring(safe(function() return la:GetBattleCharaCode(side, 0):ToString() end)),
-    tostring(safe(function() return la:GetBattleCharaName(side, 0):ToString() end))))
+  local names = {}
+  for side = 0, 1 do
+    local n = safe(function() return la:GetBattleCharaName(side, 0):ToString() end)
+    if n and n ~= "" then names[n] = side end
+  end
+  local found = 0
+  for _, tb in ipairs(FindAllOf("TextBlock") or {}) do
+    local txt = valid(tb) and safe(function() return tb:GetText():ToString() end)
+    if txt and names[txt] ~= nil then
+      found = found + 1
+      log(string.format("nameplate candidate side %d text='%s' %s", names[txt], txt, tb:GetFullName()))
+    end
+  end
+  log(string.format("nameplate scan %s: %d TextBlock(s) match the launcher names", tag, found))
 end
 
 -- ---------- state polling + winner latch ----------
@@ -386,6 +382,10 @@ local function poll()
     log(string.format("%s scFrame=%s time=%s | L=%s R=%s seed=%s | roundWinner=%s",
       key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
       tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
+    if mode == 2 and round == 0 and not nameplateScanned[bm:GetAddress()] then
+      nameplateScanned[bm:GetAddress()] = true
+      pcall(scanNameplates, "fight start")
+    end
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")

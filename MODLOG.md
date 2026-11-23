@@ -226,3 +226,16 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   returned nil (silent skip). Next run (deployed): log hook param shapes, and try the fallback of rewriting the launcher's
   per-side UI setting during loading (each step pcall'd + logged). Lua gotcha fixed: a `local function` declared later is
   not visible to earlier functions → forward-declare.
+
+## ❌ CRASH 01:19 (HUD fallback) — cause, fix, rule
+- Hook diag: the ELuxUIBattlePlayerSide param is userdata whose :get() returns more userdata (not a number) → side read nil
+  → replacement silently skipped (explains HUD test 1).
+- Fallback: `GetBattlePlayerSetting` returned a Lua **table** (FUIDataObject has no reflected fields → empty);
+  `GetField(CharaCode)` filled nothing; the next call `SetStringValue(<empty table>, ...)` made native code read garbage →
+  **fatal crash** (last log line "GetField(CharaCode): ok, out keys="). Crash report: CrashType=Crash, no callstack,
+  engine 4.17.2. Override switched off right after (override.txt.off).
+- Fix: fallback removed; HUD hooks are read-only (never return a replacement until a safe path is verified — returning a Lua
+  string where native code expects FText could corrupt memory the same way).
+- **Rule: never pass FUIDataObject (or any struct UE4SS can't marshal) from Lua into native UFunctions.**
+- Next (deployed, read-only, override off): at fight start, find TextBlocks whose text equals the launcher names
+  (nameplate widgets) → later fix via UTextBlock:SetText(FText) — a plain UI call, no FUIDataObject.
