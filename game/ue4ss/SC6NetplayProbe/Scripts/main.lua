@@ -148,6 +148,7 @@ end)
 -- ---------- loading-time override ----------
 -- After the confirm the game natively builds the LuxBattleSetup that will fight (~25 s before STAGE_INTRO in testing).
 -- While no battle manager exists, poll fast and repoint each side's CreationProfile + seed as soon as both players exist.
+local rewriteLauncherSetting   -- forward declaration: defined in the HUD section below
 local seenSetups = {}
 local warned = {}          -- log each failure once per setup+side
 local function pairs_sides(L, R, lf, rf, o)
@@ -179,6 +180,10 @@ local function overrideLoadingSetups()
           if want and cur ~= want and not warned[wkey] then
             if not applyToPlayerSetup(ps, want, "loading " .. side .. " " .. bs:GetFName():ToString()) then warned[wkey] = true end
           end
+        end
+        if lf == o.left and rf == o.right and rewriteLauncherSetting then
+          pcall(rewriteLauncherSetting, 0, o.left)
+          pcall(rewriteLauncherSetting, 1, o.right)
         end
         if o.seed and safe(function() return bs.BattleRule.RandomSeed end) ~= o.seed then
           local ok = pcall(function() bs.BattleRule.RandomSeed = o.seed end)
@@ -269,8 +274,23 @@ local function wantedStyleForSide(side)
 end
 
 local hudReplaced = {}
+local hudDiag = 0
+local function readParam(p)
+  if p == nil then return nil, "nil" end
+  local t = type(p)
+  if t == "number" then return p, "number" end
+  local ok, v = pcall(function() return p:get() end)
+  if ok then
+    if type(v) == "number" then return v, t .. ":get()=number" end
+    local ok2, v2 = pcall(function() return v:GetValue() end)
+    if ok2 then return v2, t .. ":get():GetValue()" end
+    return nil, t .. ":get()=" .. type(v)
+  end
+  return nil, t .. " get() failed: " .. tostring(v)
+end
 local function hudOverride(fnName, sideParam)
-  local side = safe(function() return sideParam:get() end)
+  local side, how = readParam(sideParam)
+  if hudDiag < 4 then hudDiag = hudDiag + 1; log(string.format("hud diag %s side param: %s -> %s", fnName, how, tostring(side))) end
   local style = wantedStyleForSide(side)
   if style == nil then return nil end
   local value = (fnName == "GetBattleCharaCode") and codeForStyle(style) or nameForStyle(style)
@@ -290,6 +310,40 @@ for _, fn in ipairs({"GetBattleCharaCode", "GetBattleCharaName"}) do
     return v   -- a post-callback return value replaces the UFunction's return value (verified live, or not)
   end)
   if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
+end
+
+
+-- Fallback for HUD names: rewrite the launcher's per-side UI setting before the HUD reads it.
+-- Every step is pcall'd and logged once so a single run shows which calls work from Lua.
+local hudSettingDone = {}
+rewriteLauncherSetting = function(side, style)
+  local la = FindFirstOf("LuxUIBattleLauncher")
+  if not valid(la) then return end
+  local code = codeForStyle(style)
+  if not code then return end
+  local key = tostring(la:GetAddress()) .. side .. code
+  if hudSettingDone[key] then return end
+  hudSettingDone[key] = true
+  local cur = safe(function() return la:GetBattleCharaCode(side, 0):ToString() end)
+  if cur == code then log(string.format("hud setting side %d already %s", side, code)); return end
+  local lib = StaticFindObject("/Script/UMGUtil.Default__UMGUtilUIDataObjectLibrary")
+  log(string.format("hud setting side %d: current code %s, want %s, lib=%s", side, tostring(cur), code, tostring(valid(lib))))
+  local okS, setting = pcall(function() return la:GetBattlePlayerSetting(side, 0) end)
+  log("  GetBattlePlayerSetting: " .. (okS and type(setting) or ("error " .. tostring(setting))))
+  if not okS or not valid(lib) then return end
+  local okF, field = pcall(function() local out = {}; lib:GetField(setting, "CharaCode", out); return out end)
+  log("  GetField(CharaCode): " .. (okF and ("ok, out keys=" .. table.concat((function() local k = {} for kk in pairs(field) do k[#k+1] = tostring(kk) end return k end)(), ",")) or ("error " .. tostring(field))))
+  local okV, newStr = pcall(function() local out = {}; lib:SetStringValue(field and (field.OutDataObject or field.Value or field[1]) or setting, code, out); return out end)
+  log("  SetStringValue: " .. (okV and "ok" or ("error " .. tostring(newStr))))
+  if not okV then return end
+  local strObj = newStr.OutDataObject or newStr[1]
+  local okN, newSetting = pcall(function() local out = {}; lib:SetField(setting, "CharaCode", strObj, out); return out end)
+  log("  SetField(CharaCode): " .. (okN and "ok" or ("error " .. tostring(newSetting))))
+  if not okN then return end
+  local okO, err = pcall(function() la:OverrideBattlePlayerSetting(side, 0, newSetting.OutDataObject or newSetting[1]) end)
+  log("  OverrideBattlePlayerSetting: " .. (okO and "ok" or ("error " .. tostring(err))))
+  log(string.format("  read back: code=%s name=%s", tostring(safe(function() return la:GetBattleCharaCode(side, 0):ToString() end)),
+    tostring(safe(function() return la:GetBattleCharaName(side, 0):ToString() end))))
 end
 
 -- ---------- state polling + winner latch ----------
