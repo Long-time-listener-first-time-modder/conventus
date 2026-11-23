@@ -38,6 +38,10 @@ static SerFn g_ser, g_deser;
 static void *g_stream_vt;
 static volatile LONG g_rb_ready;                  /* 1 = entry points verified, -1 = refused / disabled after a fault */
 static SerStream *g_rb_slot, *g_rb_scratch, *g_rb_ref;
+/* run-1 streams kept at a few frames so run 2 can be diffed against them (first rep only) */
+#define RB_NKEEP 4
+static const int RB_KEEP_J[RB_NKEEP] = { 1, 2, 3, 10 };
+static SerStream *g_rb_keep[RB_NKEEP];
 
 static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3;
 
@@ -111,7 +115,8 @@ verified:
     g_rb_slot = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     g_rb_scratch = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     g_rb_ref = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!g_rb_slot || !g_rb_scratch || !g_rb_ref) { hlog("rblab: VirtualAlloc failed"); InterlockedExchange(&g_rb_ready, -1); return; }
+    for (int i = 0; i < RB_NKEEP; i++) g_rb_keep[i] = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!g_rb_slot || !g_rb_scratch || !g_rb_ref || !g_rb_keep[RB_NKEEP - 1]) { hlog("rblab: VirtualAlloc failed"); InterlockedExchange(&g_rb_ready, -1); return; }
     InterlockedExchange(&g_rb_ready, 1);
     hlog("rblab: serializer %p deserializer %p stream vtable %p verified", ser, des, (void *)vt);
 }
@@ -238,6 +243,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         int n = rb_hash_now(&h, &us);
         if (n < 0) return 0;
         g_rb_h1[g_rb_j] = h; g_rb_sz1[g_rb_j] = (uint32_t)n;
+        for (int i = 0; i < RB_NKEEP; i++) if (g_rb_rep == 0 && g_rb_j == RB_KEEP_J[i]) memcpy(g_rb_keep[i], g_rb_scratch, sizeof(SerStream));
         g_rb_ser_us_sum += us; g_rb_ser_n++; if (us > g_rb_ser_us_max) g_rb_ser_us_max = us;
         if (g_rb_j < k) {
             out[0] = rb_script(g_rb_rep, 0, g_rb_j, k); out[1] = rb_script(g_rb_rep, 1, g_rb_j, k);
@@ -250,6 +256,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         g_rb_load_us = lus;
         uint64_t h0; int n0 = rb_hash_now(&h0, NULL);
         g_rb_h2[0] = h0;
+        if (g_rb_rep == 0) { rb_dump(L"sc6hook_rb_saved.bin", g_rb_slot); rb_dump(L"sc6hook_rb_loaded.bin", g_rb_scratch); }
         rbout("det rep %d LOAD at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_j,
               lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
         g_rb_j = 0; g_rb_state = RB_RUN2;
@@ -261,6 +268,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         uint64_t h; int n = rb_hash_now(&h, NULL);
         if (n < 0) return 0;
         g_rb_h2[g_rb_j] = h;
+        for (int i = 0; i < RB_NKEEP; i++) if (g_rb_rep == 0 && g_rb_j == RB_KEEP_J[i]) {
+            wchar_t na[64], nb[64];
+            swprintf(na, 64, L"sc6hook_rb_j%d_run1.bin", g_rb_j); swprintf(nb, 64, L"sc6hook_rb_j%d_run2.bin", g_rb_j);
+            rb_dump(na, g_rb_keep[i]); rb_dump(nb, g_rb_scratch);
+        }
         if (h != g_rb_h1[g_rb_j] && g_rb_h2[g_rb_j - 1] == g_rb_h1[g_rb_j - 1])
             rbout("det rep %d MISMATCH starts at j=%d (size %d vs %u)", g_rb_rep, g_rb_j, n, g_rb_sz1[g_rb_j]);
         if (g_rb_j < k) {

@@ -523,3 +523,24 @@ tools/rtti.py (MSVC RTTI name -> vtable -> constructor sites), tools/callers.py 
   load EQUALS; nondet case (state outside the serializer) 3/3 DIVERGED + dumps. Lockstep regression still PASS.
 - Live run needs: Versus, both slots human (CPU bypasses the input hook), ctl `mode=rblab rbdet=300 rbreps=3`.
   Expected on screen: both fighters act randomly ~5 s, then snap back to where they were and repeat the same moves.
+
+## ✅/⚠️ Rollback lab in game — runs 1 and 2 (2026-11-23 12:25 and 12:30, Versus both slots human, rbdet=300 ×3)
+- Entry points verified in the real build; **6 saves + 6 loads mid-fight, no crash, no fault**; game closed normally.
+- **State size 106–110 KB** (varies with characters and over a match). **Serialize 37–70 µs avg (max 0.8 ms once),
+  Deserialize 0.69–0.87 ms.** ⇒ saving every frame is cheap; a load + 8-frame re-sim fits a 16.7 ms frame budget
+  (sim step cost still to measure).
+- Hashes: run 2 never bit-matches run 1 (0/301 frames, mismatch from j=0) — but the difference is **small and bounded**:
+  3.7–4.1 % of dwords at j=1/2/3/10, ~434 dwords (1.6 %) at j=300; it does not grow or spread. Diff (tools/rbdiff.py):
+  - saved vs just-loaded: 74 dwords, mirrored per player (player block stride 0x8AF8): pointer +0x5670/+0xE168
+    (0 → exe-range address), a 30-float array +0x78A8/+0x103A0 (0.0 → 1.0, after-load value is neither the saved nor the
+    run-1 value ⇒ **written by the load itself**, looks like animation blend weights reset to "snap"), ints +0x7980/+0x798C
+    (0→-1, 1→0) and floats +0x796C/+0x797C, +0x10464/+0x10474.
+  - later frames: almost all differences are **3×4 rotation matrices** (per-player blocks 0x3D90–0x4E7B and
+    0xC888–0xD8C3, i.e. bone/joint pose), mostly rounding-level, some ~3 % (0.217 vs 0.236), plus the same per-player
+    scalars. Only 0–3 integer dwords ever differ. No differences elsewhere (the rest of the battle state replays exactly).
+  ⇒ Game logic appears to replay identically after a load; what differs is pose/animation-blend state that
+  BattleDeserialize resets on purpose (blend snap). Dumps kept in _lab/run1, _lab/run2 (git-ignored).
+- Open, in order: (1) find the code in BattleDeserialize (0x384540 → player loader) that writes the 1.0 array / pointer
+  and either skip it or re-write the saved values after load, then re-run for bit-exact hashes; (2) check whether hit
+  detection reads the pose matrices (if not, pose can be excluded from the desync hash); (3) measure one sim step's cost
+  and drive a native re-sim (rewind InputTime) in the lab.
