@@ -85,7 +85,7 @@ const H = {
     renderSelect(m);
   },
   'match.start'(m) { S.start = m; go('match'); renderVersus(); startBridge(m); },
-  'match.peer'(m) { S.peer = m; S.bridge?.send?.({ t: 'peer', ...m }); setStatus('Opponent found on the network. Linking…'); },
+  'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
     const won = m.winner === S.me.id;
@@ -375,7 +375,7 @@ function startBridge(start) {
     opened = true; clearTimeout(timer);
     S.bridge = { live: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
     const srv = new URL(serverUrl().replace(/^ws/, 'http'));
-    S.bridge.send({ t: 'start', ...start, me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } });
+    S.bridge.send({ ...start, t: 'start', me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } });
     setStatus('Game found. Finding your opponent on the network…');
   };
   ws.onmessage = ev => {

@@ -1,0 +1,15 @@
+{
+  "name": "sc6-netplay-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local agent between the SC6 Netplay lobby UI, the in-game UE4SS mod and the opponent's PC",
+  "main": "src/agent.js",
+  "scripts": {
+    "start": "node src/agent.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
