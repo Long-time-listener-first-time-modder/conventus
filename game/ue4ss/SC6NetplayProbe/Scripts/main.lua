@@ -363,6 +363,20 @@ local function applyNameplates(tag)
   end
 end
 
+
+-- ---------- native input hook (hook/sc6hook.dll) ----------
+-- Loads the frame-exact FetchPlayerInput detour. The DLL installs itself on its own thread, verifies the 15 prologue
+-- bytes first, and does nothing until sc6hook_ctl.txt (next to it) says mode=test. Results go to sc6hook.log.
+local function loadNativeHook()
+  if type(package) ~= "table" or type(package.loadlib) ~= "function" then
+    log("hook: package.loadlib is not available in this Lua; use an injector instead")
+    return
+  end
+  local f, err, where = package.loadlib(MOD_DIR .. "sc6hook.dll", "*")
+  if f then log("hook: sc6hook.dll loaded (see sc6hook.log)") else log("hook: loadlib failed: " .. tostring(err) .. " " .. tostring(where)) end
+end
+pcall(loadNativeHook)
+
 -- ---------- state polling + winner latch ----------
 local lastKey, lastDecided = "", false
 local appliedForManager = nil
