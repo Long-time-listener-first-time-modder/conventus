@@ -1,0 +1,40 @@
+# SC6 Netplay — MODLOG
+
+## Goal
+Community netplay layer for SOULCALIBUR VI (Steam 544750, build 7575299):
+login with unique player IDs, lobby browser + lobby chat, casual/ranked matchmaking,
+game-styled UI incl. a character select screen, P2P matches. Rollback netcode as a phased research track.
+
+## Scope rules (agreed 2026-11-22)
+- Never touch Bandai Namco's official online. Mod matches run in the game's **offline Versus** mode with
+  networked input. Our own self-hosted server (Node.js) handles accounts/lobbies/matchmaking.
+- No anti-cheat found by `um scan`. No game files or extracted assets ship with the mod;
+  character portraits are loaded at runtime from the user's own extracted install (bring-your-own).
+- Phased: Phase 1 = server + UI + delay/rollback-ready input sync core; Phase 2 = SCVI battle-state
+  save/load + determinism checks for real rollback.
+
+## Install facts
+- Game: `E:\Game Libraries\SteamLibrary\steamapps\common\SoulcaliburVI`
+- Exe: `SoulcaliburVI\Binaries\Win64\SoulcaliburVI.exe` (not *-Shipping), UE4, classic .pak (no IoStore), 28 paks,
+  `Content\Paks\~mods` already used (stage/voice/costume mods, FluffyModManager).
+- Existing loaders: ReShade 6.5.1.2011 as `dxgi.dll` **with add-on support** (scans *.addon64).
+- Tooling on host: Node 24.15, MSVC BuildTools 2022 + 18, Python 3.14 at C:\Python314 (WindowsApps python3 stub breaks `um`;
+  run `C:\Python314\python.exe -m um` with PYTHONPATH=<plugin>/src).
+
+## Changes to the game folder (restore path)
+- 2026-11-23: backup of Win64 → `_backups/Win64-20261123-000042/` (restore: copy back, delete `dwmapi.dll` + `ue4ss/`).
+- Installed UE4SS v4.0.0 (`dwmapi.dll` + `ue4ss/`). Settings: ConsoleEnabled=1, GuiConsoleEnabled=1, GuiConsoleVisible=1,
+  GraphicsAPI=dx11, EnableHotReloadSystem=1. Disabled CheatManagerEnablerMod in mods.txt.
+
+## Route
+1. `server/` Node.js + ws: accounts (scrypt), unique IDs `SC6-XXXX-XXXX`, lobbies, chat, casual/ranked queues (Elo),
+   synchronized character select, UDP rendezvous for NAT hole punching. Also serves the UI.
+2. `ui/` web UI in the game's visual language (dark/gold, P1 blue / P2 red). Runs in a browser now; later as an
+   overlay window over the game.
+3. `netcode/` C++ rollback session core (GGPO-style input queue + prediction + save/load callbacks), tested against a
+   deterministic toy sim. Becomes the core of the UE4SS C++ mod once SCVI hooks are found.
+4. Game-side (next): UE4SS live view → find battle input path, versus-mode start, character/stage selection setters.
+
+## Open questions / next steps
+- UE version of SCVI (string not found by simple grep; check UE4SS log on first launch).
+- Does UE4SS dwmapi proxy coexist with ReShade dxgi? Verify on first launch.
