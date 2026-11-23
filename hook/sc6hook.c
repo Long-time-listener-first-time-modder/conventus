@@ -80,6 +80,7 @@ static uint32_t g_out[2];
 static volatile LONG g_frame_ok;
 static volatile LONG64 g_frames, g_stall_frames, g_stall_ms, g_timeouts, g_pkts_in, g_pkts_out, g_max_wait_ms;
 static volatile LONG64 g_last_sent, g_last_sent_tick;   /* newest scheduled (round << 32 | gt) and when */
+static volatile LONG64 g_local_active;                   /* fight frames where the local pad (slot 0) was non-zero */
 #define TRACE_MAX 65536
 typedef struct { int32_t r, gt; uint32_t o0, o1; } TraceRec;
 static TraceRec g_trace_buf[TRACE_MAX];
@@ -198,6 +199,7 @@ static void netplay_frame(uint32_t local_raw, int32_t r, int32_t gt) {
         goto trace;
     }
     slot_put(g_local, r, gt + d, local_raw & 0xFFFF);
+    if (local_raw & 0xFFFF) InterlockedIncrement64(&g_local_active);   /* diagnostic: frames the local pad had input */
     send_inputs(r, gt + d);
     /* remember the newest scheduled frame: resend_thread repeats it so a lost final packet is still delivered */
     InterlockedExchange64(&g_last_sent, ((LONG64)(uint32_t)r << 32) | (uint32_t)(gt + d));
@@ -493,8 +495,8 @@ static DWORD WINAPI worker(LPVOID arg) {
                 hlog("stats: calls p0=%lld p1=%lld injected=%lld (last 5 s: +%lld/+%lld/+%lld)",
                      c0, c1, inj, c0 - last_calls0, c1 - last_calls1, inj - last_inj);
             if (g_mode == MODE_NETPLAY)
-                hlog("netplay: frames=%lld stalls=%lld stall_ms=%lld max_wait_ms=%lld timeouts=%lld pkts out=%lld in=%lld",
-                     g_frames, g_stall_frames, g_stall_ms, g_max_wait_ms, g_timeouts, g_pkts_out, g_pkts_in);
+                hlog("netplay: frames=%lld local_pad_active=%lld stalls=%lld stall_ms=%lld max_wait_ms=%lld timeouts=%lld pkts out=%lld in=%lld",
+                     g_frames, g_local_active, g_stall_frames, g_stall_ms, g_max_wait_ms, g_timeouts, g_pkts_out, g_pkts_in);
             last_calls0 = c0; last_calls1 = c1; last_inj = inj; last_report = now;
         }
         Sleep(250);
