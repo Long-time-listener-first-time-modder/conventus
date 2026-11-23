@@ -194,3 +194,17 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   pre-select setups" rule skipped exactly the battle's setup. 12 factory calls happened, so select was detected.
   Fix (deployed): watch every setup once char select has started (cpsCount > 0); re-repoint whenever the game writes a
   new pick; failure memo keyed by (setup, side, current style).
+
+## ✅ CHARACTER + SEED OVERRIDE WORKS (2026-11-23 01:07–01:08, swap test 3)
+- Watch LuxBattleSetup_0 once char select starts. During select its PlayerLeft/PlayerRight **follow the cursors live**
+  (L: 8→3→5→12→17, R: 19→11→30); every change was repointed within ≤50 ms (RP_111 = Nightmare, RP_112 = Astaroth preset
+  profiles, both loaded without hovering).
+- On final confirm the game attaches NEW player setups (LuxBattlePlayerSetup_10/11 = Zasalamel 17 / Amy 30) and the seed;
+  repointed + seed=12345 within the same poll.
+- Battle start check: L=11 R=12 seed=12345 ⇒ CHARACTERS MATCH. Screenshot in PLAYER/fight: **Nightmare (left) vs Astaroth
+  (right) models, moves, weapons**. No crash.
+- ⚠ HUD nameplates still show the select-screen picks ("ZASALAMEL", "AMY"): the HUD name comes from another source
+  (select-screen state / cockpit widget). Cosmetic, but netplay needs it right → next task.
+- Override disabled again after the test (override.txt.off) so normal play is untouched.
+- For netplay the bridge writes override.txt-equivalent state (left/right fight styles + seed from match.start) instead of a
+  file; side mapping = PlayerLeft/PlayerRight of the battle setup (no device guessing).
