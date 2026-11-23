@@ -130,10 +130,7 @@ pcall(RegisterHook, "/Script/LuxorGame.LuxBattlePlayerSetup:CreatePlayerSetup", 
   local ch = safe(function() return ps.BattleDNA.Character end)
   log(string.format("post CreatePlayerSetup #%d %s ident=%s device=%s char=%s | %s", cpsCount, name, ident, tostring(dev), tostring(ch), describeSide(ps)))
   emitSetupAddr(ps, "factory")
-  local o = readOverride()
-  if not o then return end
-  local want = (dev == 0) and o.left or o.right   -- side guess: device 0 = left (local P1); checked at battle start
-  applyToPlayerSetup(ps, want, "CreatePlayerSetup(post)")
+  -- No override here: preview setups are not the ones that fight (verified 2026-11-23 01:00).
 end)
 hookLog("/Script/LuxorGame.LuxBattleManager:FinishSublevelChange")
 hookLog("/Script/LuxorGame.LuxBattleManager:RestartBattle")
@@ -145,6 +142,42 @@ pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleSetup", function(obj)
 end)
 pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxPortableBattle", function(obj)
   log("new LuxPortableBattle " .. safe(function() return obj:GetFullName() end))
+end)
+
+
+-- ---------- loading-time override ----------
+-- After the confirm the game natively builds the LuxBattleSetup that will fight (~25 s before STAGE_INTRO in testing).
+-- While no battle manager exists, poll fast and repoint each side's CreationProfile + seed as soon as both players exist.
+local seenSetups = {}
+local function overrideLoadingSetups()
+  local o = readOverride()
+  if not o then return end
+  if valid(FindFirstOf("LuxBattleManager")) then return end
+  for _, bs in ipairs(FindAllOf("LuxBattleSetup") or {}) do
+    if valid(bs) and not bs:GetFName():ToString():find("^Default__") then
+      local L, R = safe(function() return bs.PlayerLeft end), safe(function() return bs.PlayerRight end)
+      if valid(L) and valid(R) then
+        local key = bs:GetAddress()
+        local lf, rf = safe(function() return L:GetFightStyle() end), safe(function() return R:GetFightStyle() end)
+        if not seenSetups[key] then
+          seenSetups[key] = true
+          log(string.format("override loading: first saw %s L=%s R=%s seed=%s at %.3f", bs:GetFName():ToString(),
+            tostring(lf), tostring(rf), tostring(safe(function() return bs.BattleRule.RandomSeed end)), os.clock()))
+        end
+        if o.left and lf ~= o.left then applyToPlayerSetup(L, o.left, "loading L " .. bs:GetFName():ToString()) end
+        if o.right and rf ~= o.right then applyToPlayerSetup(R, o.right, "loading R " .. bs:GetFName():ToString()) end
+        if o.seed and safe(function() return bs.BattleRule.RandomSeed end) ~= o.seed then
+          local ok = pcall(function() bs.BattleRule.RandomSeed = o.seed end)
+          log(string.format("override loading seed %s -> %d (%s)", bs:GetFName():ToString(), o.seed, ok and "ok" or "FAILED"))
+        end
+      end
+    end
+  end
+end
+
+LoopAsync(50, function()
+  ExecuteInGameThread(function() local ok, err = pcall(overrideLoadingSetups); if not ok then log("override poll error: " .. tostring(err)) end end)
+  return false
 end)
 
 -- ---------- state polling + winner latch ----------
