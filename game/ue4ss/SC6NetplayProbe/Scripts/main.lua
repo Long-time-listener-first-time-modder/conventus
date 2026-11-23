@@ -156,12 +156,32 @@ local function pairs_sides(L, R, lf, rf, o)
   return function() i = i + 1; local e = list[i]; if e then return e[1], e[2], e[3], e[4] end end
 end
 
+-- The game builds ONE LuxBattleSetup at boot (with LuxPortableBattle_0) and reuses it for every match. Find it once,
+-- while sitting in the menus (before char select starts), and from then on only read that object.
+-- Scanning every LuxBattleSetup 20x/s crashed the game once at stage select (2026-11-23 08:16:12, UE4SS.dll+0xC81B58
+-- reading 0x5E): a setup still being built held a garbage PlayerLeft/Right pointer (0x53) and the validity check
+-- dereferenced it. Never poll objects the game may be constructing.
+local stableSetup, stableAddr = nil, nil
+local function getStableSetup()
+  if stableSetup and valid(stableSetup) and stableSetup:GetAddress() == stableAddr then return stableSetup end
+  stableSetup, stableAddr = nil, nil
+  if cpsCount > 0 then return nil end            -- only (re)discover it at the menus, never mid-selection
+  for _, bs in ipairs(FindAllOf("LuxBattleSetup") or {}) do
+    if valid(bs) and not bs:GetFName():ToString():find("^Default__") then
+      stableSetup, stableAddr = bs, bs:GetAddress()
+      log(string.format("override loading: using battle setup %s at 0x%X", bs:GetFName():ToString(), stableAddr))
+      return bs
+    end
+  end
+  return nil
+end
+
 local function overrideLoadingSetups()
   local o = readOverride()
   if not o then return end
   if valid(FindFirstOf("LuxBattleManager")) then return end
-  for _, bs in ipairs(FindAllOf("LuxBattleSetup") or {}) do
-    if valid(bs) and not bs:GetFName():ToString():find("^Default__") then
+  local bs = getStableSetup()
+  if bs then
       local L, R = safe(function() return bs.PlayerLeft end), safe(function() return bs.PlayerRight end)
       if valid(L) and valid(R) then
         local key = bs:GetAddress()
@@ -186,11 +206,10 @@ local function overrideLoadingSetups()
         end
         end
       end
-    end
   end
 end
 
-LoopAsync(50, function()
+LoopAsync(100, function()
   ExecuteInGameThread(function() local ok, err = pcall(overrideLoadingSetups); if not ok then log("override poll error: " .. tostring(err)) end end)
   return false
 end)
