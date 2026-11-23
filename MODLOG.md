@@ -309,3 +309,12 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
 - Next options: (a) read-only scan of ALuxBattleFrameInput with held inputs (same method as inputscan) to find the live
   per-player pad state, then test a same-frame overwrite; (b) Ghidra on SoulcaliburVI.exe for the per-frame input fetch /
   FrameInputSync transport and hook it natively (UE4SS C++ mod) — needed eventually for frame-exact delay/rollback.
+
+## Live-input scan 1 (2026-11-23 07:09, Versus P1 human vs P2 human on 2 controllers) — inconclusive
+- Reload via "Restart All Mods" worked; battle logged LIVEINPUT BattleFrameInput 0x111DC3B70, BattleCommonInput 0x12937B9E0,
+  INPUTLOG 0xE972AAB0.
+- livescan: 3601 frames. **BattleFrameInput: 0 changing bytes** after +0x388 (its hidden block holds no live input).
+  BattleCommonInput: 138 changing bits. **Answer key empty**: every P1/P2 record in the input log had input bits 0, so no
+  correlation could be computed. Direct ring reads during round 1 (frames 976→2805, 20 samples): still all zeros.
+- Unknown whether nobody pressed anything in that window, or whether with two local humans the input log stays empty
+  (in the earlier vs-CPU match P1's inputs WERE logged). Needs the tester's account.
