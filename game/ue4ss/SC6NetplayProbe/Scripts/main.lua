@@ -379,6 +379,7 @@ pcall(loadNativeHook)
 
 -- ---------- state polling + winner latch ----------
 local lastKey, lastDecided = "", false
+local battleFileFor = nil   -- input log address last written to sc6hook_battle.txt
 local appliedForManager = nil
 local reportedForManager = nil  -- report each battle's result once (the end replay re-raises matchDecided)
 
@@ -387,7 +388,19 @@ local function poll()
   if not valid(bm) then
     if lastKey ~= "none" then log("no battle manager"); lastKey = "none" end
     lastDecided = false
+    if battleFileFor then os.remove(MOD_DIR .. "sc6hook_battle.txt"); battleFileFor = nil; log("hook: battle file removed") end
     return
+  end
+  -- tell sc6hook.dll where this battle's input log is (frame key for netplay); once per input log object
+  local ilog = safe(function() return bm.BattleFrameInputLog end)
+  if valid(ilog) and battleFileFor ~= ilog:GetAddress() then
+    local f = io.open(MOD_DIR .. "sc6hook_battle.txt", "w")
+    if f then
+      f:write(string.format("inputlog=%X
+", ilog:GetAddress())); f:close()
+      battleFileFor = ilog:GetAddress()
+      log(string.format("hook: battle file written (input log 0x%X)", battleFileFor))
+    end
   end
   local tick = bm.BattleTickInfo
   local mode, round = bm.BattleMode, tick.InputRound
