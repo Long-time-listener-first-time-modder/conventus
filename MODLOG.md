@@ -471,3 +471,8 @@ on side 2: override left=4 Voldo / right=2 Taki, `mode=netplay side=2 delay=2` (
 - Whole match: 9938 netplay frames, 0 stalls, 0 timeouts, 27730 packets out / 27729 in.
 - Result winnerIndex=1 (side 2) → bridge A + bridge B reported → lobby: **TestBlue Victory, TestRed Defeat**.
 - Remaining before a real two-PC match: decide the local-pad source when the player is side 2; a second PC.
+- Resolved: the tester confirmed the low local input (4/2012) was the wrong controller, not a bug. Netplay path verified
+  on both sides. Added a `local_pad_active` counter to the DLL's netplay stats log so this is visible next time
+  (stand-in test still PASS, 900/900 fight frames, 0 timeouts).
+- STATUS: lobby + login + chat + matchmaking + character select + game bridge + character/seed/name override + automatic
+  results + delay-based lockstep netplay all work on one PC. Next: real two-PC match; then rollback research.
