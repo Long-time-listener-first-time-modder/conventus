@@ -138,3 +138,16 @@ Conclusions:
 - Round.WinnerIndex sampled at the GAMESET transition is stale (showed 1 after a round the left side may have won);
   don't use per-round winner at the transition edge.
 - RandomSeed differs per match (102710629, -552396345) → game picks a fresh seed each match; bridge must force the shared one.
+
+## CreatePlayerSetup is a factory; BattleDNA.Character is NOT the roster id (2026-11-23 00:41–00:43)
+- Post-hook Context of `LuxBattlePlayerSetup:CreatePlayerSetup` is the class default object
+  (`Default__LuxBattlePlayerSetup`, ident=None, device=-1). The probe wrote char 12 into the CDO (memory only, nothing saved);
+  stopped by renaming override.txt → override.txt.off. A game restart clears it. Code now refuses to write any Default__ object
+  and targets the newest real instance via NotifyOnNewObject("/Script/LuxorGame.LuxBattlePlayerSetup").
+- ULuxCreationProfile (factory input) is Creation-mode appearance data (characterName string, STYLE, parts, colours), not the
+  roster pick.
+- **BattleDNA.Character reads 1 for every pick**: Seong Mi-na mirror, 2B match, and Talim vs Hwangseo (HUD) all showed L=1 R=1.
+  The CDO edit (12) did not reach the battle (still 1). So the fighter comes from elsewhere: candidates GetCharacter(),
+  GetFightStyle()/GetStyle() (ELuxFightStyle), EdgeMasterStyle, PathBases/Override*Paths. Probe now logs all getters at
+  STAGE_INTRO and on each factory call (deployed; loads on next game start).
+- Gated winner latch confirmed: decided=true during mode 0 no longer produces a MATCH DECIDED line.
