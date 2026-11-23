@@ -62,3 +62,36 @@ game-styled UI incl. a character select screen, P2P matches. Rollback netcode as
 - UE4SS Live View: find the versus mode flow (mode select → char select → battle), character select setters,
   the battle input path (per-frame pad state for P1/P2), and a round/match-end event for automatic result reporting.
 - Generate the SDK/object dump (UE4SS dumper) into `~/sc6-decomp` (outside repo).
+
+## Hook map from SDK dump (2026-11-23, UE4SS "Dump CXX Headers" at title; dump kept in ../sc6-decomp, not in repo)
+Game module: `/Script/LuxorGame` (474 classes). Battle core is a native "Sc" engine driven by UE (`FLuxBattleTickInfo.ScBattleFrame`).
+- `ALuxBattleManager` (size 0x1650): owns all battle actors.
+  - `BattleFrameInputLog` @0x478 — instance of `ALuxBattleFrameInputLog` (offline) or `ALuxBattleFrameInputSync` (official online;
+    class chosen from `BattleFrameInputSyncClass` @0x470). **This is the input seam for netplay.**
+  - `BattleTickInfo` @0x1488 {InputRound, InputTime, ScBattleFrame}; `BattleMode` @0x1480 (ELuxBattleMode: START=1 NORMAL=2 GAMESET=3 WIN=5 ...);
+    `BattleTickState` @0x1461 (Initializing/BattleSetting/BattlePlaying/Finalizing); `BattleResult` @0x14E0 {Round, Match};
+    UFunctions: IsMatchDecided, IsBattleCompleted, GetBattleSetup, RestartBattle, SetLocalInputEnabled, GetTickInfo.
+  - `BattleKeyRecorder` @0x4B8 (training record/playback per player, slots) — possible remote-input injection path.
+  - `BattleReplayRecorder/Player` @0x480/0x488 with `FLuxBattleStateResetData` (per-round start state, 0xC0) +
+    `FLuxBattleRecordingData` (per-round inputs) → replays are input-driven from a round-start snapshot ⇒ strong evidence the
+    Sc sim is deterministic given inputs + seed.
+- `ALuxBattleFrameInputLog` (0x43E0): InputDelay@0x390, LocalInputMask@0x394, PlayerNum@0x398, LocalPlayerFlags@0x39C,
+  GameRound@0x3A0, GameTime@0x3A4, then ~16 KB of input history (not reflected).
+- `ALuxBattleFrameInputSync` (0x44D0): RTTInterval, InputLagMin/Max/Offset, SyncTimeOut, InputSizeSend/Reply,
+  User/RemotePlayerFlags, bOnline, RTT, InputLag, SendTime, SyncTime, OnlineState (ELuxBattleOnlineState Begin/Wait/Play/...).
+  Its send/receive are native (no UFunctions) → needs Ghidra on SoulcaliburVI.exe to find the transport vtable to replace.
+- `ULuxBattleSetup`: BattleRule (FLuxBattleRuleParam, **RandomSeed @+0x80**, Type: Normal/Training/Story, Time),
+  PlayerLeft/PlayerRight (ULuxBattlePlayerSetup: BattleDNA.Character = ELuxCharacter, STYLE, WEAPON; InputDeviceID),
+  StageSetup.StageIndex, bAutoStart, bLocalBattleProvider.
+- ELuxCharacter ids copied into server/src/roster.js (`gameId`). Raksha (33) was missing from the roster; added.
+  Haohmaru not named in the enum → verify live.
+
+## Plan for the bridge (derived)
+1. Offline Versus, both PCs: set PlayerLeft/Right DNA.Character + BattleRule.RandomSeed from the lobby before battle load.
+2. Delay-based first: per frame, write remote pad state into the FrameInputLog history for the remote side
+   (find the history layout + write point with the probe and Ghidra).
+3. Rollback (Phase 2): reuse the replay system's round-start snapshot mechanism as a model for mid-round save/load of the Sc state.
+
+## Automation gotcha
+- computer-use cannot send keys to the game window ("no app is frontmost (focus anomaly)") twice in a row; clicks into
+  the UE4SS ImGui window work. Per tool rules, don't work around it: the user drives menus, the probe logs on its own.
