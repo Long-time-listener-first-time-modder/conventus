@@ -296,3 +296,16 @@ Open: 0x400 = forward or absolute right (same here); bits for B, K, up, back; co
 Tools: tools/inputscan.py (capture + stride), tools/inputdecode.py (per-ring run-length timeline of the input field).
 Next: injection experiment — with P2 human (second device or training dummy record), write ring1's record for frame f+1
 right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; then move the writer into the bridge.
+
+## ❌ Live injection into the input log: no effect — the offline log is written AFTER the frame (2026-11-23)
+- Versus, P2 = human slot on a second controller (untouched), inputinject pattern guard/0x400/none 4 s each for 36 s:
+  only 100 P2 records written in ~2160 frames, screenshots show P2 standing still (no guard, no walk). No crash.
+- tools/inputtiming.py (read-only, 19714 samples): newest record frame − GameTime = **−1** in 19713/19714 (P1) and
+  19712/19714 (P2) samples ⇒ in offline Versus the ring is a log of inputs already consumed (written for frame f−1 at
+  frame f). Overwriting it cannot drive the sim; the writes that "landed" were rare races.
+- ⇒ The live input feed is upstream: candidates ALuxBattleFrameInput (0x510, unreflected 0x394–0x510: likely current/prev
+  pad state per player) and ALuxBattleCommonInput (0x650). In official online play ALuxBattleFrameInputSync must fill the
+  remote side BEFORE the sim needs it (InputLag/RTT fields) — that native path is the real netplay seam.
+- Next options: (a) read-only scan of ALuxBattleFrameInput with held inputs (same method as inputscan) to find the live
+  per-player pad state, then test a same-frame overwrite; (b) Ghidra on SoulcaliburVI.exe for the per-frame input fetch /
+  FrameInputSync transport and hook it natively (UE4SS C++ mod) — needed eventually for frame-exact delay/rollback.
