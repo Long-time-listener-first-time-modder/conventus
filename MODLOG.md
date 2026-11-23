@@ -284,3 +284,15 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   Record +0x00 = round (9 during intros, 0 in round 0), +0x04..+0x05 = frame number (u16). No input bits yet (no inputs held
   in the captured window). inputscan now survives a moved object (re-reads INPUTLOG) and can analyze saved captures
   (`--from-file`).
+
+## ✅ Input record layout decoded (2026-11-23 01:51, capture of 4493 frames, user held a known sequence vs CPU)
+ALuxBattleFrameInputLog history = **two rings of 512 × 16-byte records**: ring0 @+0x3C0 (P1 / left, local pad) and
+ring1 @+0x23C0 (all zeros vs CPU ⇒ presumably P2 pad history; CPU input does not go through it). Record:
+  +0x00 i32 round · +0x04 u16 frame (resets per round) · +0x08 u32 **input bits** · +0x0C i32 flag (0/1)
+Decoded from the user's sequence (round 0 and repeated in round 1, P1 on the left):
+  still 7.3 s → 0 · forward 4.7 s → **0x400** · still 5.0 s → 0 · down 4.6 s → **0x1000** · horizontal taps ~1/s →
+  **0x1** (A) · guard 5.4 s → **0x8** (G).
+Open: 0x400 = forward or absolute right (same here); bits for B, K, up, back; confirm ring1 = P2 pad (needs a human P2).
+Tools: tools/inputscan.py (capture + stride), tools/inputdecode.py (per-ring run-length timeline of the input field).
+Next: injection experiment — with P2 human (second device or training dummy record), write ring1's record for frame f+1
+right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; then move the writer into the bridge.
