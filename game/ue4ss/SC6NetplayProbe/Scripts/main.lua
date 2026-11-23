@@ -26,6 +26,7 @@ end
 
 local function applyToPlayerSetup(ps, charId, where)
   if not valid(ps) or charId == nil then return false end
+  if ps:GetFName():ToString():find("^Default__") then log("refusing to write a default object (" .. where .. ")"); return false end
   local before = safe(function() return ps.BattleDNA.Character end)
   local ok = pcall(function()
     ps.BattleDNA.Character = charId
@@ -45,6 +46,19 @@ local function applyToBattleSetup(setup, where)
     local ok = pcall(function() setup.BattleRule.RandomSeed = o.seed end)
     log(string.format("override %s: seed -> %d (%s)", where, o.seed, ok and "ok" or "FAILED"))
   end
+end
+
+
+-- Which getter returns the roster character? BattleDNA.Character reads 1 for every pick (Talim vs Hwangseo
+-- showed L=1 R=1), so log every candidate getter on a player setup.
+local function describeSide(ps)
+  if not valid(ps) then return "invalid" end
+  local function call(fn) return tostring(safe(function() return ps[fn](ps) end)) end
+  return string.format("GetCharacter=%s GetFightStyle=%s GetStyle=%s EdgeMasterStyle=%s DNA.char=%s DNA.style=%s DNA.orig=%s DNA.weapon=%s",
+    call("GetCharacter"), call("GetFightStyle"), call("GetStyle"),
+    tostring(safe(function() return ps.EdgeMasterStyle end)),
+    tostring(safe(function() return ps.BattleDNA.Character end)), tostring(safe(function() return ps.BattleDNA.STYLE end)),
+    tostring(safe(function() return ps.BattleDNA.OriginalStyle end)), tostring(safe(function() return ps.BattleDNA.WEAPON end)))
 end
 
 -- ---------- hooks: which of these fire, and in what order? ----------
@@ -73,21 +87,25 @@ hookLog("/Script/LuxorGame.LuxPortableBattle:RequestLoad", function(ctx) applyTo
 hookLog("/Script/LuxorGame.LuxPortableBattle:SpawnBattleManager", function(ctx) applyToBattleSetup(portableSetup(ctx), "SpawnBattleManager") end)
 hookLog("/Script/LuxorGame.LuxPortableBattle:OverridePlayerSetupLeft")
 hookLog("/Script/LuxorGame.LuxPortableBattle:OverridePlayerSetupRight")
-local cpsCount = 0
+-- CreatePlayerSetup is a factory: its hook Context is the class default object (Default__LuxBattlePlayerSetup),
+-- NOT the new setup. Never write to the context. Track real instances as they are constructed instead, and
+-- after the factory returns, apply the override to the newest instance.
+local cpsCount, newestSetup = 0, nil
+pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattlePlayerSetup", function(obj) newestSetup = obj end)
+
 pcall(RegisterHook, "/Script/LuxorGame.LuxBattlePlayerSetup:CreatePlayerSetup", function() end, function(ctx)
-  local ps = ctx:get()
-  if not valid(ps) then return end
   cpsCount = cpsCount + 1
+  local ps = newestSetup
+  if not valid(ps) then log("post CreatePlayerSetup #" .. cpsCount .. ": no new instance seen"); return end
+  local name = ps:GetFName():ToString()
+  if name:find("^Default__") then log("post CreatePlayerSetup: newest is a default object, skipping"); return end
   local ident = safe(function() return ps.Identifier:ToString() end) or "?"
-  local outer = safe(function() return ps:GetOuter():GetFName():ToString() end) or "?"
   local dev = safe(function() return ps.InputDeviceID end)
   local ch = safe(function() return ps.BattleDNA.Character end)
-  log(string.format("post CreatePlayerSetup #%d %s ident=%s outer=%s device=%s char=%s",
-    cpsCount, ps:GetFName():ToString(), ident, outer, tostring(dev), tostring(ch)))
+  log(string.format("post CreatePlayerSetup #%d %s ident=%s device=%s char=%s | %s", cpsCount, name, ident, tostring(dev), tostring(ch), describeSide(ps)))
   local o = readOverride()
   if not o then return end
-  -- Side guess: device 0 = left (local P1), anything else = right. Verified against BattleSetup later in the log.
-  local want = (dev == 0) and o.left or o.right
+  local want = (dev == 0) and o.left or o.right   -- side guess: device 0 = left (local P1); checked at battle start
   applyToPlayerSetup(ps, want, "CreatePlayerSetup(post)")
 end)
 hookLog("/Script/LuxorGame.LuxBattleManager:FinishSublevelChange")
@@ -142,6 +160,10 @@ local function poll()
     log(string.format("%s scFrame=%s time=%s | L=%s R=%s seed=%s | roundWinner=%s",
       key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
       tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
+    if mode == 6 and valid(setup) then
+      log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
+      log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
+    end
     lastKey = key
   end
 
