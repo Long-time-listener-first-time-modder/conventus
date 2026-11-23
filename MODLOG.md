@@ -613,3 +613,19 @@ Live result (3 reps, no crash):
   something still outside the snapshot (likely stage wind / time-based input). For rollback this is cosmetic unless hit
   detection reads those bones. Next: (1) a "logic hash" that skips the pose/secondary-motion ranges, soaked over many
   reps with hits; (2) native multi-frame re-sim (rewind InputTime) with that hash; (3) optional: find the wind/time input.
+
+## Rollback research 4 — wind, gusts and the battle RNG (2026-11-23 13:05, static)
+- 0x3915A0 (called by the motion code with player x/z) is a stage region/floor query on serialized tables — not wind.
+- **Wind**: AddStageWind 0x2DAEB0 (reached virtually via thunk 0x3B3110, i.e. the UE side registers winds at stage
+  load) copies an 80-byte scbattle::StageWindParam into a make_shared node on the pending list exe+0x470E9E0;
+  0x2D9F30 turns them into wind emitters (init 0x334860) on the active list exe+0x470F1C0. Per frame 0x2DCB30 calls
+  **0x334960** for each emitter: timer +0x5C −= global step exe+0x48462FC; when it expires it draws from the battle RNG
+  (0x34F130), sets the next interval from it, and **allocates a 0x1E0-byte gust object** (0x333E80) linked into the list
+  at *(exe+0x470E038), updated by 0x333FD0. Skipped while byte exe+0x48462D0 != 0.
+- **Battle RNG = TT800** (25 words at exe+0x485EB30, index exe+0x485EB94, tempering 0x56B64A/0xFFFFB716), 280 call sites,
+  seeded by the function at ~0x34F860. Neither the RNG state, the wind emitters nor the gusts are written by
+  BattleSerialize ⇒ after a load the RNG continues from the future. Head-to-head fight logic apparently draws no random
+  numbers (ints matched), but anything that does (effects, wind, possibly some moves/CPU) would desync after a real
+  rollback. Rollback must snapshot the RNG; gusts need either restore support or a deterministic policy.
+- Lab rbfix=3 (built, offline-tested, deployed, commit 0ce6570; NOT yet run in game): rbfix=2 + raw RNG (0x70 bytes from
+  exe+0x485EB28) + every wind emitter's first 0xA8 bytes; logs live gust count at save/load (gusts not restored).
