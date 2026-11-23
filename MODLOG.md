@@ -220,3 +220,9 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   (relies on UE4SS post-callback return value replacing the UFunction result; verify live). Fallback if not supported: rewrite
   the launcher's per-side UI setting (GetBattlePlayerSetting → UMGUtilUIDataObjectLibrary SetField "CharaCode" →
   OverrideBattlePlayerSetting).
+- 01:16 HUD fix test 1: swap held (Nightmare vs Astaroth; user's right pick was a Creation character: code 'UNIQUE',
+  name 'Paradox' — creation characters are replaced correctly too). **Names not fixed**: no "hud override" lines, getters
+  returned the original '002' SEONG MI-NA / 'UNIQUE' Paradox; HUD screenshot shows "Paradox". Likely the side param read
+  returned nil (silent skip). Next run (deployed): log hook param shapes, and try the fallback of rewriting the launcher's
+  per-side UI setting during loading (each step pcall'd + logged). Lua gotcha fixed: a `local function` declared later is
+  not visible to earlier functions → forward-declare.
