@@ -15,15 +15,26 @@
  *  sc6hook_cfg.txt  optional, read once at load:  target=0x<absolute address>   (tests only; default exe+0x3EEE80)
  *  sc6hook_ctl.txt  polled every 250 ms:  mode=off|test|unhook   player=0|1   pattern=8:4,400:4,0:4  (hex:seconds,...)
  *  sc6hook.log      install result, mode changes, call/injection counters
+ *
+ * Netplay (mode=netplay side=1|2 delay=D bridge=PORT [timeout=ms] [trace=1]):
+ *  Frame key = (round, GameTime) read from the battle's input log (address in sc6hook_battle.txt, written by the mod).
+ *  Each new frame k: the local pad (read via player index 0) is scheduled for k+D, stored and sent to the bridge
+ *  (127.0.0.1:PORT) with the previous 7 entries for loss tolerance. The game is fed local[k] / remote[k]; if remote[k]
+ *  has not arrived the game thread waits (lockstep stall) up to `timeout` ms, then uses 0 and counts a timeout.
+ *  Frames with GameTime < D use 0 on both sides. Side 1: local drives player index 0; side 2: local drives index 1.
+ *  Packet: 'S' '6' ver=1 type, then type 1 HELLO (no body) | type 2 INPUTS: i32 round, i32 first_gt, u8 n, u32 bits[n].
  */
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#pragma comment(lib, "ws2_32.lib")
 
 #define TARGET_RVA 0x3EEE80
 #define PATCH_LEN 15
@@ -44,7 +55,7 @@ static uint8_t g_saved[PATCH_LEN];
 static volatile LONG g_installed;
 
 /* control state, written by the control thread, read by the hook */
-enum { MODE_OFF = 0, MODE_TEST = 1 };
+enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2 };
 static volatile LONG g_mode = MODE_OFF;
 static volatile LONG g_player = 1;
 #define MAX_PHASES 8
@@ -55,6 +66,23 @@ static volatile LONG64 g_test_start;
 
 static volatile LONG64 g_calls[2];
 static volatile LONG64 g_injected;
+
+/* ---- netplay state ---- */
+static volatile LONG g_side = 1, g_delay = 3, g_bridge_port = 7471, g_timeout_ms = 5000, g_trace;
+static volatile LONG64 g_inputlog;               /* address of ALuxBattleFrameInputLog (from sc6hook_battle.txt) */
+static SOCKET g_sock = INVALID_SOCKET;
+static struct sockaddr_in g_bridge;
+#define RING 1024
+typedef struct { volatile LONG64 tag; volatile LONG bits; } Slot;   /* tag = (round << 32) | (gt + 1), 0 = empty */
+static Slot g_local[RING], g_remote[RING];
+static int32_t g_kround = -1, g_kgt = -1;        /* current frame key (game thread only) */
+static uint32_t g_out[2];
+static volatile LONG g_frame_ok;
+static volatile LONG64 g_frames, g_stall_frames, g_stall_ms, g_timeouts, g_pkts_in, g_pkts_out, g_max_wait_ms;
+#define TRACE_MAX 65536
+typedef struct { int32_t r, gt; uint32_t o0, o1; } TraceRec;
+static TraceRec g_trace_buf[TRACE_MAX];
+static volatile LONG g_trace_w, g_trace_r;
 
 /* ------------------------------------------------------------------ logging */
 static void hlog(const char *fmt, ...) {
@@ -84,15 +112,193 @@ static uint32_t pattern_now(void) {
     return g_phase_val[n - 1];
 }
 
+static LONG64 slot_tag(int32_t r, int32_t gt) { return ((LONG64)(uint32_t)r << 32) | (uint32_t)(gt + 1); }
+
+static void slot_put(Slot *t, int32_t r, int32_t gt, uint32_t bits) {
+    Slot *s = &t[(uint32_t)gt % RING];
+    InterlockedExchange64(&s->tag, 0);               /* invalidate while the value changes */
+    InterlockedExchange(&s->bits, (LONG)bits);
+    InterlockedExchange64(&s->tag, slot_tag(r, gt));
+}
+
+static int slot_get(Slot *t, int32_t r, int32_t gt, uint32_t *bits) {
+    Slot *s = &t[(uint32_t)gt % RING];
+    LONG64 want = slot_tag(r, gt);
+    if (InterlockedCompareExchange64(&s->tag, 0, 0) != want) return 0;
+    *bits = (uint32_t)InterlockedCompareExchange(&s->bits, 0, 0);
+    /* re-check: a newer frame may have reused the slot while we read */
+    return InterlockedCompareExchange64(&s->tag, 0, 0) == want;
+}
+
+static int read_key(int32_t *r, int32_t *gt) {
+    uint8_t *il = (uint8_t *)(uintptr_t)g_inputlog;
+    if (!il) return 0;
+    __try {
+        *r = *(volatile int32_t *)(il + 0x3A0);
+        *gt = *(volatile int32_t *)(il + 0x3A4);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange64(&g_inputlog, 0);
+        return 0;
+    }
+    return *r >= 0 && *r <= 9 && *gt >= 0 && *gt < 10000000;
+}
+
+static void send_inputs(int32_t r, int32_t last_gt) {
+    if (g_sock == INVALID_SOCKET) return;
+    uint8_t pkt[13 + 4 * 8];
+    uint32_t bits[8];
+    int32_t first = last_gt - 7;
+    if (first < 0) first = 0;
+    uint8_t n = 0;
+    for (int32_t gt = first; gt <= last_gt; gt++) {
+        uint32_t b;
+        if (!slot_get(g_local, r, gt, &b)) {
+            if (n == 0) { first = gt + 1; continue; }   /* skip leading gaps (round start) */
+            break;
+        }
+        bits[n++] = b;
+    }
+    if (!n) return;
+    pkt[0] = 'S'; pkt[1] = '6'; pkt[2] = 1; pkt[3] = 2;
+    memcpy(pkt + 4, &r, 4); memcpy(pkt + 8, &first, 4); pkt[12] = n;
+    memcpy(pkt + 13, bits, 4u * n);
+    sendto(g_sock, (const char *)pkt, 13 + 4 * n, 0, (struct sockaddr *)&g_bridge, sizeof(g_bridge));
+    InterlockedIncrement64(&g_pkts_out);
+}
+
+static uint32_t wait_remote(int32_t r, int32_t gt) {
+    uint32_t b;
+    if (slot_get(g_remote, r, gt, &b)) return b;
+    ULONGLONG t0 = GetTickCount64();
+    InterlockedIncrement64(&g_stall_frames);
+    for (int spins = 0;; spins++) {
+        if (slot_get(g_remote, r, gt, &b)) break;
+        if ((LONG)(GetTickCount64() - t0) > g_timeout_ms) { InterlockedIncrement64(&g_timeouts); b = 0; break; }
+        if (spins < 2000) SwitchToThread(); else Sleep(1);
+    }
+    LONG64 waited = (LONG64)(GetTickCount64() - t0);
+    InterlockedExchangeAdd64(&g_stall_ms, waited);
+    if (waited > g_max_wait_ms) InterlockedExchange64(&g_max_wait_ms, waited);
+    return b;
+}
+
+static void netplay_frame(uint32_t local_raw, int32_t r, int32_t gt) {
+    LONG d = g_delay;
+    slot_put(g_local, r, gt + d, local_raw & 0xFFFF);
+    send_inputs(r, gt + d);
+    uint32_t lo = 0, re = 0;
+    if (gt >= d) {
+        if (!slot_get(g_local, r, gt, &lo)) lo = 0;
+        re = wait_remote(r, gt);
+    }
+    if (g_side == 1) { g_out[0] = lo; g_out[1] = re; } else { g_out[0] = re; g_out[1] = lo; }
+    InterlockedIncrement64(&g_frames);
+    if (g_trace) {
+        LONG w = g_trace_w;
+        if (w - g_trace_r < TRACE_MAX) {
+            TraceRec *t = &g_trace_buf[w % TRACE_MAX];
+            t->r = r; t->gt = gt; t->o0 = g_out[0]; t->o1 = g_out[1];
+            InterlockedExchange(&g_trace_w, w + 1);
+        }
+    }
+}
+
 static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
     uint8_t r = ((FetchFn)g_tramp)(src, idx, out);
     if (idx == 0 || idx == 1) InterlockedIncrement64(&g_calls[idx]);
-    if (g_mode == MODE_TEST && idx == g_player && out) {
+    if (!out) return r;
+    if (g_mode == MODE_TEST && idx == g_player) {
         *out = pattern_now();
         InterlockedIncrement64(&g_injected);
         return 1;
     }
+    if (g_mode == MODE_NETPLAY) {
+        if (idx == 0) {
+            int32_t kr, kgt;
+            if (!read_key(&kr, &kgt)) { InterlockedExchange(&g_frame_ok, 0); return r; }
+            if (kr != g_kround || kgt != g_kgt) {
+                g_kround = kr; g_kgt = kgt;
+                netplay_frame(r ? *out : 0, kr, kgt);
+            }
+            InterlockedExchange(&g_frame_ok, 1);
+            *out = g_out[0];
+            return 1;
+        }
+        if (idx == 1 && g_frame_ok) { *out = g_out[1]; return 1; }
+    }
     return r;
+}
+
+/* ---- netplay socket + receive thread ---- */
+static DWORD WINAPI recv_thread(LPVOID arg) {
+    (void)arg;
+    uint8_t buf[512];
+    for (;;) {
+        SOCKET s = g_sock;
+        if (s == INVALID_SOCKET) { Sleep(50); continue; }
+        int n = recv(s, (char *)buf, sizeof(buf), 0);
+        if (n <= 0) { Sleep(1); continue; }
+        if (n < 13 || buf[0] != 'S' || buf[1] != '6' || buf[2] != 1 || buf[3] != 2) continue;
+        int32_t r, first;
+        memcpy(&r, buf + 4, 4); memcpy(&first, buf + 8, 4);
+        int cnt = buf[12];
+        if (cnt > 8 || n < 13 + 4 * cnt || r < 0 || r > 9 || first < 0) continue;
+        for (int i = 0; i < cnt; i++) {
+            uint32_t b; memcpy(&b, buf + 13 + 4 * i, 4);
+            uint32_t have;
+            if (!slot_get(g_remote, r, first + i, &have)) slot_put(g_remote, r, first + i, b);
+        }
+        InterlockedIncrement64(&g_pkts_in);
+    }
+    return 0;
+}
+
+static void netplay_open(void) {
+    static int wsa;
+    if (!wsa) {
+        WSADATA w;
+        if (WSAStartup(MAKEWORD(2, 2), &w) != 0) { hlog("netplay: WSAStartup failed"); return; }
+        wsa = 1;
+    }
+    if (g_sock == INVALID_SOCKET) {
+        SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        struct sockaddr_in me; memset(&me, 0, sizeof(me));
+        me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_LOOPBACK); me.sin_port = 0;
+        if (s == INVALID_SOCKET || bind(s, (struct sockaddr *)&me, sizeof(me)) != 0) {
+            hlog("netplay: socket/bind failed %d", WSAGetLastError());
+            return;
+        }
+        g_sock = s;
+        HANDLE t = CreateThread(NULL, 0, recv_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t);
+    }
+    memset(&g_bridge, 0, sizeof(g_bridge));
+    g_bridge.sin_family = AF_INET;
+    g_bridge.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    g_bridge.sin_port = htons((u_short)g_bridge_port);
+    memset((void *)g_local, 0, sizeof(g_local));
+    memset((void *)g_remote, 0, sizeof(g_remote));
+    g_kround = -1; g_kgt = -1;
+}
+
+static void netplay_hello(void) {
+    if (g_sock == INVALID_SOCKET) return;
+    uint8_t pkt[4] = { 'S', '6', 1, 1 };
+    sendto(g_sock, (const char *)pkt, 4, 0, (struct sockaddr *)&g_bridge, sizeof(g_bridge));
+}
+
+static void flush_trace(void) {
+    if (g_trace_r == g_trace_w) return;
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\sc6hook_trace.txt", g_dir);
+    FILE *f = _wfopen(path, L"a");
+    if (!f) return;
+    while (g_trace_r != g_trace_w) {
+        TraceRec *t = &g_trace_buf[g_trace_r % TRACE_MAX];
+        fprintf(f, "%d %d %04x %04x\n", t->r, t->gt, t->o0, t->o1);
+        InterlockedIncrement(&g_trace_r);
+    }
+    fclose(f);
 }
 
 /* ------------------------------------------------------------------ safe patching */
@@ -200,16 +406,26 @@ static void read_ctl(void) {
     const char *m = strstr(buf, "mode=");
     if (m) {
         if (!strncmp(m + 5, "test", 4)) mode = MODE_TEST;
+        else if (!strncmp(m + 5, "netplay", 7)) mode = MODE_NETPLAY;
         else if (!strncmp(m + 5, "unhook", 6)) unhook = 1;
     }
+    const char *v;
+    if ((v = strstr(buf, "side="))) InterlockedExchange(&g_side, atoi(v + 5) == 2 ? 2 : 1);
+    if ((v = strstr(buf, "delay="))) { int d = atoi(v + 6); InterlockedExchange(&g_delay, d < 0 ? 0 : d > 30 ? 30 : d); }
+    if ((v = strstr(buf, "bridge="))) InterlockedExchange(&g_bridge_port, atoi(v + 7));
+    if ((v = strstr(buf, "timeout="))) InterlockedExchange(&g_timeout_ms, atoi(v + 8));
+    InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
     const char *p = strstr(buf, "player=");
     if (p) InterlockedExchange(&g_player, atoi(p + 7) ? 1 : 0);
     const char *pt = strstr(buf, "pattern=");
     parse_pattern(pt ? pt + 8 : "8:4,400:4,0:4");
     if (unhook) { uninstall(); return; }
     if (mode == MODE_TEST && g_mode != MODE_TEST) InterlockedExchange64(&g_test_start, (LONG64)GetTickCount64());
+    if (mode == MODE_NETPLAY) { InterlockedExchange(&g_mode, MODE_OFF); netplay_open(); netplay_hello(); }
     InterlockedExchange(&g_mode, mode);
-    hlog("control: mode=%s player=%ld phases=%ld", mode == MODE_TEST ? "test" : "off", g_player, g_nphases);
+    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld",
+         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : "off", g_player, g_nphases,
+         g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace);
 }
 
 static DWORD WINAPI worker(LPVOID arg) {
@@ -229,12 +445,23 @@ static DWORD WINAPI worker(LPVOID arg) {
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {
         read_ctl();
+        {   /* battle file: inputlog=0x... (written by the mod at STAGE_INTRO, removed at battle end) */
+            wchar_t bp[MAX_PATH]; swprintf(bp, MAX_PATH, L"%ls\\sc6hook_battle.txt", g_dir);
+            unsigned long long a = 0; FILE *bf = _wfopen(bp, L"r");
+            if (bf) { if (fscanf(bf, "inputlog=%llx", &a) != 1) a = 0; fclose(bf); }
+            if ((LONG64)a != g_inputlog) { InterlockedExchange64(&g_inputlog, (LONG64)a); hlog("battle: input log %p", (void *)(uintptr_t)a); }
+        }
+        if (g_mode == MODE_NETPLAY) { static ULONGLONG lh; if (GetTickCount64() - lh > 1000) { lh = GetTickCount64(); netplay_hello(); } }
+        flush_trace();
         ULONGLONG now = GetTickCount64();
         if (now - last_report >= 5000) {
             LONG64 c0 = g_calls[0], c1 = g_calls[1], inj = g_injected;
             if (c0 != last_calls0 || c1 != last_calls1 || inj != last_inj)
                 hlog("stats: calls p0=%lld p1=%lld injected=%lld (last 5 s: +%lld/+%lld/+%lld)",
                      c0, c1, inj, c0 - last_calls0, c1 - last_calls1, inj - last_inj);
+            if (g_mode == MODE_NETPLAY)
+                hlog("netplay: frames=%lld stalls=%lld stall_ms=%lld max_wait_ms=%lld timeouts=%lld pkts out=%lld in=%lld",
+                     g_frames, g_stall_frames, g_stall_ms, g_max_wait_ms, g_timeouts, g_pkts_out, g_pkts_in);
             last_calls0 = c0; last_calls1 = c1; last_inj = inj; last_report = now;
         }
         Sleep(250);
