@@ -11,6 +11,23 @@ local function valid(o) return o ~= nil and safe(function() return o:IsValid() e
 
 local MOD_DIR = "ue4ss/Mods/SC6NetplayProbe/"   -- relative to the exe folder (UE4SS working dir)
 
+-- ---------- battle manager (cached, never scanned for) ----------
+-- CRASH 2026-11-23 12:44 (UE4SS.dll+0xC7341D reading 0xA, inside process_lua_function, mid round 2 right after the
+-- mid-match sublevel load): the 250 ms poll called FindFirstOf("LuxBattleManager"), which walks every UObject while
+-- the async loader may be constructing some. Same family as the 08:16 stage-select crash. Rule: no periodic
+-- FindFirstOf/FindAllOf. The manager is captured when it is constructed and re-checked by validity + name.
+local cachedBM = nil
+pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleManager", function(obj) cachedBM = obj end)
+local function battleManager()
+  local bm = cachedBM
+  if bm == nil then return nil end
+  local ok = valid(bm) and (safe(function() return bm:GetFName():ToString() end) or ""):find("^LuxBattleManager") ~= nil
+  if not ok then cachedBM = nil; return nil end
+  return bm
+end
+-- after a hot reload in the middle of a battle the constructor has already run: look it up once, at load only
+do local bm = safe(function() return FindFirstOf("LuxBattleManager") end); if valid(bm) then cachedBM = bm end end
+
 -- ---------- override file ----------
 local function readOverride()
   local f = io.open(MOD_DIR .. "override.txt", "r")
@@ -179,7 +196,7 @@ end
 local function overrideLoadingSetups()
   local o = readOverride()
   if not o then return end
-  if valid(FindFirstOf("LuxBattleManager")) then return end
+  if battleManager() then return end
   local bs = getStableSetup()
   if bs then
       local L, R = safe(function() return bs.PlayerLeft end), safe(function() return bs.PlayerRight end)
@@ -338,11 +355,17 @@ end
 -- HUD nameplates = CockpitBase_C_*.WidgetTree_*.P1CharacterName / P2CharacterName (UITextField), found 2026-11-23 01:24.
 -- While an override is active, set them to the overridden fighters' names via the plain FString setter.
 -- (Never the FUIDataObject route: that crashed. FString params from Lua strings are marshalled safely by UE4SS.)
+-- Cached per widget name; the FindAllOf scan runs only when the cached widget is gone (once per battle HUD), not at
+-- every mode/round change (periodic object scans crashed UE4SS twice, see battleManager()).
+local nameplateCache = {}
 local function findNameplate(which)
+  local c = nameplateCache[which]
+  if c and valid(c) and (safe(function() return c:GetFName():ToString() end) == which) then return c end
+  nameplateCache[which] = nil
   for _, w in ipairs(FindAllOf("UITextField") or {}) do
     if valid(w) and w:GetFName():ToString() == which then
       local full = w:GetFullName()
-      if full:find("CockpitBase") then return w end
+      if full:find("CockpitBase") then nameplateCache[which] = w; return w end
     end
   end
   return nil
@@ -403,8 +426,8 @@ local appliedForManager = nil
 local reportedForManager = nil  -- report each battle's result once (the end replay re-raises matchDecided)
 
 local function poll()
-  local bm = FindFirstOf("LuxBattleManager")
-  if not valid(bm) then
+  local bm = battleManager()
+  if not bm then
     if lastKey ~= "none" then log("no battle manager"); lastKey = "none" end
     lastDecided = false
     if battleFileFor then os.remove(MOD_DIR .. "sc6hook_battle.txt"); battleFileFor = nil; log("hook: battle file removed") end

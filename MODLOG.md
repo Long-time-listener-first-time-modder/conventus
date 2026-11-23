@@ -571,3 +571,22 @@ Live result (3 reps, no crash):
   matrices / secondary motion back in. Next: (1) find that feed (who writes sub-object +0x35A0 data each step) and either
   snapshot it or confirm it is cosmetic (hit detection independent of it); (2) for netplay desync checks, hash only the
   logic ranges; (3) measure one sim step and try a native multi-frame re-sim. Dumps: _lab/run3.
+
+## Pose feed hunt + ❌ CRASH 12:44:40 (UE4SS, not the DLL) — fixed in the mod
+- Pose sub-objects: player+0x35A0 (vtable exe+0x3E87638) and +0x27760 (exe+0x3E87700) are matrix arrays:
+  vt[0x28](i) = *(sub+0x28) + i*0x40 (768 / 32 slots). Player objects really live at exe+0x47156F0 / exe+0x47ACAE0
+  (pointers at exe+0x470DE90/98 are set only in battle; sub-object vtables are empty at the menus). tools/posemap.py.
+- Watchpoints (tools/whowrites.py, 4 s each, game survived both, detached cleanly 12:43:4x):
+  P2 pose matrix (+0x35A0 data +0xF80) written by exe+0x2D1B92 (×2/frame), +0x389802, +0x34D355, +0x2D1401, +0x334BB4
+  — all Sc battle code; P1 +0x27760 data +0x40 only by the memset helper 0x349C00 (that slot is just cleared for this
+  matchup). The writer functions read **no writable globals** (only the stack cookie) ⇒ the pose is a pure function of
+  player memory; the leftover drift must come from player-object bytes that are neither serialized nor in rbfix.
+- CRASH 12:44:40 mid round 2 (≈55 s after the watchpoints detached): ACCESS_VIOLATION UE4SS.dll+0xC7341D reading 0xA;
+  stack (minidump_fault.py now also reads MINIDUMP_MEMORY_LIST) goes engine tick → UE4SS ExecuteInGameThread →
+  `process_lua_function` → UE4SS internals ⇒ a UE4SS API call from the mod's Lua poll. The 250 ms poll called
+  FindFirstOf("LuxBattleManager") (walks all UObjects) right after the mid-match sublevel load. Same family as the
+  08:16 stage-select crash (UE4SS+0xC81B58). Fix: battle manager captured via NotifyOnNewObject and re-checked by
+  IsValid + name (one FindFirstOf at script load only); HUD nameplate widgets cached instead of FindAllOf("UITextField")
+  at every round change. **Rule: no periodic FindFirstOf/FindAllOf during battles.**
+- Lab: rbdump=1 dumps both raw player objects (0x973F0 each) at save, right after load(+rbfix), and at j=1 of both runs
+  (sc6hook_obj_*.bin) to list the unsaved bytes directly.
