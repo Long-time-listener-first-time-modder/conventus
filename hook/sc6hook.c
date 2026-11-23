@@ -38,6 +38,7 @@
 #include <string.h>
 #include <stdlib.h>
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "user32.lib")
 
 #define TARGET_RVA 0x3EEE80
 #define PATCH_LEN 15
@@ -73,6 +74,7 @@ static volatile LONG64 g_injected;
 /* ---- netplay state ---- */
 static volatile LONG g_side = 1, g_delay = 3, g_bridge_port = 7471, g_timeout_ms = 5000, g_trace;
 static volatile LONG64 g_inputlog;               /* address of ALuxBattleFrameInputLog (from sc6hook_battle.txt) */
+static volatile LONG64 g_manager;                /* address of ALuxBattleManager (from sc6hook_battle.txt, may be 0) */
 static SOCKET g_sock = INVALID_SOCKET;
 static struct sockaddr_in g_bridge;
 #define RING 1024
@@ -225,6 +227,7 @@ trace:
 }
 
 #include "rblab.inc.c"
+#include "autopad.inc.c"
 
 static volatile LONG g_rb_reset_req;
 static uint32_t g_last_pad1;
@@ -477,6 +480,7 @@ static void read_ctl(void) {
     InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
     InterlockedExchange(&g_rb_hash_every, strstr(buf, "rbhash=1") != NULL);
     InterlockedExchange(&g_rb_det_k, (v = strstr(buf, "rbdet=")) ? atoi(v + 6) : 0);
+    InterlockedExchange(&g_rb_resim, (v = strstr(buf, "rbresim=")) ? atoi(v + 8) : 0);
     InterlockedExchange(&g_rb_fix, (v = strstr(buf, "rbfix=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_objdump, strstr(buf, "rbdump=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
@@ -489,9 +493,9 @@ static void read_ctl(void) {
     if (mode == MODE_NETPLAY) { InterlockedExchange(&g_mode, MODE_OFF); netplay_open(); netplay_hello(); }
     if (mode == MODE_RBLAB) InterlockedExchange(&g_rb_reset_req, 1);
     InterlockedExchange(&g_mode, mode);
-    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld rbfix=%ld",
+    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld rbfix=%ld rbresim=%ld",
          mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : "off", g_player,
-         g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix);
+         g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix, g_rb_resim);
 }
 
 static DWORD WINAPI worker(LPVOID arg) {
@@ -509,15 +513,17 @@ static DWORD WINAPI worker(LPVOID arg) {
     hlog("sc6hook loaded (pid %lu), target %p", GetCurrentProcessId(), g_target);
     rb_init(cbuf);
     if (!install()) return 0;
+    pad_init();
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {
         read_ctl();
         {   /* battle file: inputlog=0x... (written by the mod at STAGE_INTRO, removed at battle end) */
             wchar_t bp[MAX_PATH]; swprintf(bp, MAX_PATH, L"%ls\\sc6hook_battle.txt", g_dir);
-            unsigned long long a = 0; FILE *bf = _wfopen(bp, L"r");
-            if (bf) { if (fscanf(bf, "inputlog=%llx", &a) != 1) a = 0; fclose(bf); }
+            unsigned long long a = 0, m = 0; FILE *bf = _wfopen(bp, L"r");
+            if (bf) { if (fscanf(bf, "inputlog=%llx manager=%llx", &a, &m) < 1) a = 0; fclose(bf); }
             if ((LONG64)a != g_inputlog) { InterlockedExchange64(&g_inputlog, (LONG64)a); hlog("battle: input log %p", (void *)(uintptr_t)a); }
+            if ((LONG64)m != g_manager) { InterlockedExchange64(&g_manager, (LONG64)m); hlog("battle: manager %p", (void *)(uintptr_t)m); }
         }
         if (g_mode == MODE_NETPLAY) { static ULONGLONG lh; if (GetTickCount64() - lh > 1000) { lh = GetTickCount64(); netplay_hello(); } }
         flush_trace();

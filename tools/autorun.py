@@ -1,0 +1,364 @@
+"""Unattended game runs: launch Soul Calibur VI, drive the menus with sc6hook's virtual pads, run the lab, close.
+
+Subcommands (python tools/autorun.py <cmd> ...):
+  launch                  start the game (if not running) and wait until the mod and the virtual pads are ready
+  shot NAME               capture the game window to _lab/shots/NAME.png (works while the window is covered)
+  pad "CMD; CMD; ..."     run a pad script (see hook/autopad.inc.c), e.g. pad "0 A 100; wait 800; 0 DOWN 100"
+  padoff                  give the pads back to the real controllers
+  tovs                    from launch to a Versus match (offline, both slots on the virtual pads); exits 0 when the
+                          battle has started
+  lab CTL [--timeout S]   arm sc6hook_ctl.txt with CTL (e.g. "mode=rblab rbdet=300 rbreps=3 rbfix=4 rbresim=150"),
+                          wait for the lab to finish (or a crash/timeout), copy the outputs to _lab/auto-<time>/
+  close                   close the game (WM_CLOSE, then kill after 20 s)
+  full CTL                launch, tovs, lab CTL, close; retries the menu part once after a relaunch
+Everything is logged to _lab/autorun.log. Never touches online modes: the menu path only uses OFFLINE > VERSUS.
+"""
+import ctypes
+import ctypes.wintypes as wt
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WIN64 = r"E:\Game Libraries\SteamLibrary\steamapps\common\SoulcaliburVI\SoulcaliburVI\Binaries\Win64"
+MOD = os.path.join(WIN64, "ue4ss", "Mods", "SC6NetplayProbe")
+UE4SS_LOG = os.path.join(WIN64, "ue4ss", "UE4SS.log")
+HOOK_LOG = os.path.join(MOD, "sc6hook.log")
+CRASHES = os.path.join(os.environ.get("LOCALAPPDATA", ""), "SoulcaliburVI", "Saved", "Crashes")
+EXE = "SoulcaliburVI.exe"
+LAB = os.path.join(ROOT, "_lab")
+LOG = os.path.join(LAB, "autorun.log")
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)   # per-monitor aware: window and screen coordinates in real pixels
+except Exception:
+    user32.SetProcessDPIAware()
+
+
+def log(msg):
+    line = f"[{datetime.datetime.now():%H:%M:%S}] {msg}"
+    print(line, flush=True)
+    os.makedirs(LAB, exist_ok=True)
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+def game_pid():
+    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {EXE}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    m = re.search(r'"%s","(\d+)"' % re.escape(EXE), out)
+    return int(m.group(1)) if m else None
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def wait_for(pred, timeout, step=1.0, what="", need_game=True):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = pred()
+        if v:
+            return v
+        if need_game and not game_pid():
+            log(f"game exited while waiting for {what}")
+            return None
+        time.sleep(step)
+    log(f"timeout ({timeout:.0f} s) waiting for {what}")
+    return None
+
+
+def crash_since(t0):
+    if not os.path.isdir(CRASHES):
+        return None
+    for d in os.listdir(CRASHES):
+        p = os.path.join(CRASHES, d)
+        if os.path.getmtime(p) >= t0:
+            return p
+    return None
+
+
+# ---------- window capture ----------
+def game_hwnd():
+    pid = game_pid()
+    if not pid:
+        return None
+    found = []
+    PROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def cb(h, _):
+        p = wt.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(p))
+        if p.value == pid and user32.IsWindowVisible(h):
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(h, cls, 64)
+            r = wt.RECT()
+            user32.GetClientRect(h, ctypes.byref(r))
+            if cls.value == "UnrealWindow" and r.right > 400:
+                found.append(h)
+        return True
+    user32.EnumWindows(PROC(cb), 0)
+    return found[0] if found else None
+
+
+def focus(h=None):
+    """Bring the game window to the front (AttachThreadInput trick) and tell UE it is active: UE4 ignores controller
+    input while the application is inactive."""
+    h = h or game_hwnd()
+    if not h:
+        return False
+    k32 = ctypes.WinDLL("kernel32")
+    if user32.GetForegroundWindow() != h:
+        # Windows only lets the process that got the last input change the foreground window, so click the game
+        # window (bottom-right area, clear of the UE4SS debug/console windows) with a real input event.
+        r = wt.RECT(); user32.GetWindowRect(h, ctypes.byref(r))
+        x, y = r.left + (r.right - r.left) * 85 // 100, r.top + (r.bottom - r.top) * 80 // 100
+        if user32.WindowFromPoint(wt.POINT(x, y)) == h:
+            user32.SetCursorPos(x, y)
+            user32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.05); user32.mouse_event(0x0004, 0, 0, 0, 0)
+            time.sleep(0.4)
+    if user32.GetForegroundWindow() != h:
+        fg = user32.GetForegroundWindow()
+        t_fg = user32.GetWindowThreadProcessId(fg, None)
+        t_me = k32.GetCurrentThreadId()
+        user32.AttachThreadInput(t_me, t_fg, True)
+        user32.ShowWindow(h, 9)
+        user32.BringWindowToTop(h)
+        user32.SetForegroundWindow(h)
+        user32.AttachThreadInput(t_me, t_fg, False)
+        time.sleep(0.3)
+    user32.PostMessageW(h, 0x001C, 1, 0)     # WM_ACTIVATEAPP(TRUE)
+    user32.PostMessageW(h, 0x0006, 1, 0)     # WM_ACTIVATE(WA_ACTIVE)
+    return user32.GetForegroundWindow() == h
+
+
+def shot(name):
+    """Screen grab of the game window's client area. DirectX output is not captured by PrintWindow, so the window
+    is brought to the front first (the game runs borderless on the primary display)."""
+    from PIL import ImageGrab
+    h = game_hwnd()
+    if not h:
+        log("shot: no game window")
+        return None
+    focus(h)
+    r = wt.RECT()
+    user32.GetClientRect(h, ctypes.byref(r))
+    pt = wt.POINT(0, 0)
+    user32.ClientToScreen(h, ctypes.byref(pt))
+    img = ImageGrab.grab(bbox=(pt.x, pt.y, pt.x + r.right, pt.y + r.bottom), all_screens=True)
+    img.thumbnail((1280, 720))
+    os.makedirs(os.path.join(LAB, "shots"), exist_ok=True)
+    p = os.path.join(LAB, "shots", f"{name}.png")
+    img.save(p)
+    log(f"shot {p} (foreground={'yes' if user32.GetForegroundWindow() == h else 'NO'})")
+    return p
+
+
+# ---------- pads ----------
+_seq = [int(time.time())]
+
+
+def pad(script, timeout=120):
+    focus()
+    _seq[0] += 1
+    seq = _seq[0]
+    cmds = [c.strip() for c in script.replace("\n", ";").split(";") if c.strip()]
+    ack = os.path.join(MOD, "sc6hook_padack.txt")
+    with open(os.path.join(MOD, "sc6hook_pad.txt"), "w") as f:
+        f.write(f"seq={seq} on\n" + "\n".join(cmds) + "\n")
+    ok = wait_for(lambda: f"seq={seq} " in read(ack), timeout, 0.2, f"pad script {seq}")
+    if ok and "errors" in read(ack):
+        log(f"pad script {seq}: some lines not understood: {cmds}")
+    return bool(ok)
+
+
+def padoff():
+    _seq[0] += 1
+    with open(os.path.join(MOD, "sc6hook_pad.txt"), "w") as f:
+        f.write(f"seq={_seq[0]} off\n")
+
+
+# ---------- launch / close ----------
+def launch():
+    t0 = time.time()
+    if not game_pid():
+        for p in (os.path.join(MOD, "sc6hook_pad.txt"), os.path.join(MOD, "sc6hook_padack.txt"), HOOK_LOG):
+            if os.path.exists(p):
+                os.remove(p)
+        log("launching the game")
+        os.startfile("steam://rungameid/544750")
+        if not wait_for(game_pid, 90, 2, "game process", need_game=False):
+            return False
+    else:
+        log(f"game already running (pid {game_pid()})")
+    if not wait_for(lambda: "autopad: XInputGetState import patched" in read(HOOK_LOG), 120, 1, "sc6hook autopad"):
+        return False
+    fresh = lambda p: os.path.exists(p) and os.path.getmtime(p) >= t0 - 1
+    if not wait_for(lambda: fresh(UE4SS_LOG) and "probe loaded" in read(UE4SS_LOG), 120, 1, "probe loaded"):
+        return False
+    if not wait_for(game_hwnd, 60, 1, "game window"):
+        return False
+    log(f"game ready after {time.time() - t0:.0f} s (pid {game_pid()})")
+    return True
+
+
+def close():
+    pid = game_pid()
+    if not pid:
+        log("close: game not running")
+        return True
+    padoff()
+    with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+        f.write("mode=off\n")
+    subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)
+    for _ in range(20):
+        time.sleep(1)
+        if not game_pid():
+            log("game closed")
+            return True
+    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    time.sleep(3)
+    log("game killed (did not close in 20 s)")
+    return not game_pid()
+
+
+# ---------- menus ----------
+def in_battle():
+    """True once the mod has published a live input log (it does so at the battle's stage intro)."""
+    m = re.findall(r"battle: input log ([0-9A-Fa-f]+)", read(HOOK_LOG))
+    return bool(m) and int(m[-1], 16) != 0
+
+
+REFS = os.path.join(ROOT, "tools", "autorun_refs")
+
+
+def screen_score(name):
+    """Mean grey-level difference (0-255) between the game window and a reference capture; < 15 = same screen."""
+    from PIL import Image, ImageChops, ImageStat
+    p = shot("_now")
+    if not p:
+        return 255.0
+    a = Image.open(p).convert("L").resize((64, 36))
+    b = Image.open(os.path.join(REFS, f"{name}.png")).convert("L").resize((64, 36))
+    return ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
+
+
+def wait_screen(name, timeout, every=2.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        sc = screen_score(name)
+        if sc < 15:
+            log(f"screen '{name}' (score {sc:.1f})")
+            return True
+        time.sleep(every)
+    log(f"screen '{name}' not reached in {timeout} s")
+    shot(f"fail_{name}_{int(time.time())}")
+    return False
+
+
+# Menu path learned on screen 2026-11-23 (MODLOG "Unattended runs"). Fresh launch: main menu cursor on MISSION.
+def tovs():
+    if not wait_screen("title", 120):
+        return False
+    pad("wait 1500")                       # let UE see the virtual pads as connected before the first press
+    for _ in range(5):                     # the first press after a pad connects can be lost
+        pad("0 A 150")
+        time.sleep(4)
+        if screen_score("title") >= 15:
+            break
+    if not wait_screen("mainmenu", 90):    # "Checking downloadable content..." comes first
+        return False
+    pad("0 DOWN 100; 0 DOWN 100; 0 DOWN 100; wait 400; 0 A 120")   # BATTLE
+    time.sleep(1.5)
+    pad("0 DOWN 100; wait 400; 0 A 120")                            # VERSUS -> settings box
+    time.sleep(2)
+    pad("1 START 150; wait 800")                                    # register a 2P controller
+    # Player: RIGHT stops at the last option, Player vs Player. Battle Time: RIGHT stops at infinity.
+    pad("0 DOWN 100; wait 300; " + "0 RIGHT 100; " * 4 + "0 DOWN 100; 0 DOWN 100; wait 300; " + "0 RIGHT 100; " * 8)
+    shot("tovs_settings")
+    pad("0 UP 100; 0 UP 100; 0 UP 100; wait 300; 0 A 120")         # Start VS Battle
+    if not wait_screen("charselect", 30, 1.0):
+        return False
+    pad("0 START 150; wait 800; 1 START 150; wait 800; 0 A 120; wait 400; 1 A 120; wait 1200; 0 A 120; wait 400; 1 A 120")
+    time.sleep(4)
+    shot("tovs_stage")
+    pad("0 A 120")                         # stage: whatever the cursor is on
+    ok = wait_for(in_battle, 60, 1, "battle start")
+    log("tovs: in battle" if ok else "tovs: did not reach a battle")
+    return bool(ok)
+
+
+def lab(ctl, timeout=600):
+    t0 = time.time()
+    rb = os.path.join(MOD, "sc6hook_rb.txt")
+    for p in os.listdir(MOD):
+        if p.startswith(("sc6hook_rb", "sc6hook_obj")):
+            os.remove(os.path.join(MOD, p))
+    with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+        f.write(ctl + "\n")
+    log(f"lab armed: {ctl}")
+    m = re.search(r"rbreps=(\d+)", ctl)
+    reps = int(m.group(1)) if m else 3
+    done = wait_for(lambda: "all %d reps done" % reps in read(rb) or crash_since(t0), timeout, 2, "lab results")
+    out = os.path.join(LAB, f"auto-{datetime.datetime.now():%m%d-%H%M%S}")
+    os.makedirs(out, exist_ok=True)
+    for p in os.listdir(MOD):
+        if p.startswith(("sc6hook_rb", "sc6hook_obj")) or p == "sc6hook.log":
+            shutil.copy(os.path.join(MOD, p), out)
+    c = crash_since(t0)
+    if c:
+        shutil.copytree(c, os.path.join(out, "crash"), dirs_exist_ok=True)
+        log(f"CRASH during lab: {c}")
+    for line in read(rb).splitlines():
+        if "RESULT" in line or "resim" in line or "ABORT" in line or "FAULT" in line:
+            log("  " + line)
+    log(f"lab outputs in {out}")
+    with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+        f.write("mode=off\n")
+    return bool(done) and not c, out
+
+
+def full(ctl):
+    for attempt in (1, 2):
+        if not launch():
+            close(); continue
+        with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+            f.write(ctl + "\n")
+        if tovs():
+            ok, out = lab(ctl)
+            padoff()
+            close()
+            return 0 if ok else 1
+        log(f"attempt {attempt}: menus failed; relaunching")
+        close()
+    return 2
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        print(__doc__); return 2
+    c = a[0]
+    if c == "launch": return 0 if launch() else 1
+    if c == "shot": return 0 if shot(a[1]) else 1
+    if c == "pad": return 0 if pad(a[1]) else 1
+    if c == "padoff": padoff(); return 0
+    if c == "tovs": return 0 if tovs() else 1
+    if c == "lab":
+        t = int(a[a.index("--timeout") + 1]) if "--timeout" in a else 600
+        return 0 if lab(a[1], t)[0] else 1
+    if c == "close": return 0 if close() else 1
+    if c == "full": return full(a[1])
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

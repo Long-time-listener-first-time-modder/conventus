@@ -17,6 +17,9 @@
  *                   wait for a fight frame, neutral input 8 frames, SAVE, run K scripted frames recording state hashes,
  *                   LOAD, run the same K frames again, compare hash by hash. Repeats rbreps times (default 3).
  *   rbreps=N
+ *   rbresim=R       in run 2, at frame R: reload the snapshot + restore the manager tick block captured at the start of
+ *                   run 2, so that frame's battle tick re-simulates R+1 frames at once (native rollback re-sim test);
+ *                   needs manager= in sc6hook_battle.txt. Run 2 should then end like a plain rerun.
  * Output: sc6hook_rb.txt (per-frame lines when rbhash=1, experiment summaries always), sc6hook_rb_a/b.bin
  * (the two streams at the first mismatching frame, for offline diffing).
  */
@@ -43,7 +46,7 @@ static SerStream *g_rb_slot, *g_rb_scratch, *g_rb_ref;
 static const int RB_KEEP_J[RB_NKEEP] = { 1, 2, 3, 10 };
 static SerStream *g_rb_keep[RB_NKEEP];
 
-static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3, g_rb_fix;
+static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3, g_rb_fix, g_rb_resim;
 
 /* ---- rbfix: raw copies of the player-object ranges that BattleDeserialize resets or does not restore ----
  * (MODLOG "Rollback research 2"). Player objects: *(exe+0x470DE90), *(exe+0x470DE98), 0x973F0 bytes each. The player
@@ -400,6 +403,71 @@ static int32_t g_rb_last_gt = -1;
 static void rb_reset_experiment(void) { g_rb_state = RB_IDLE; g_rb_j = 0; g_rb_rep = 0; g_rb_last_gt = -1; }
 
 /* hash the current battle state into h; returns size or -1 */
+/* Load slot + every rbfix restore. Returns 0 if the deserializer faulted (lab disabled). */
+static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
+    if (!rb_load(slot, lus)) return 0;
+    if (g_rb_fix && g_rb_raw_ok) {
+        LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
+        int ok = rb_raw_copy(1);
+        if (g_rb_fix >= 3) {
+            int gusts_before = rb_count_gusts();
+            if (!rb_global_copy(1)) ok = 0;
+            if (g_rb_fix >= 4) {
+                int ok4 = rb_gust_copy(1);
+                if (!ok4) ok = 0;
+                rbout("det rep %d %s rbfix4 load: %d live gust(s) freed, %d restored (%s), now %d", g_rb_rep, tag, gusts_before,
+                      g_rb_ngust, ok4 ? "ok" : "FAULT", rb_count_gusts());
+            } else
+                rbout("det rep %d %s rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, tag, gusts_before);
+        }
+        QueryPerformanceCounter(&b);
+        *lus += qpc_us(a, b);
+        if (!ok) rbout("det rep %d %s rbfix: raw restore FAULTED", g_rb_rep, tag);
+    }
+    return 1;
+}
+
+/* rbresim: the manager's tick block (UE side, not in the Sc snapshot). ALuxBattleManager +0x1488 InputRound,
+ * +0x148C InputTime, +0x1490 ScBattleFrame, +0x1498 previous held bits per player; +0x14A8 TArray<u64> of per-player
+ * step inputs {data, count}. The battle tick 0x3FE520 runs steps = InputLog.GameTime - InputTime, reading each step's
+ * input by frame number from the 512-frame log ring, so restoring a snapshot plus this block makes the next tick
+ * re-simulate every frame since the snapshot in one go. */
+#define MGR_TICK_LO 0x1488
+#define MGR_TICK_HI 0x14A8
+#define MGR_HELD    0x14A8
+#define HELD_MAX    16
+static uint8_t g_rb_tick[MGR_TICK_HI - MGR_TICK_LO];
+static uint64_t g_rb_held[HELD_MAX];
+static int g_rb_nheld = -1, g_rb_burst_gt = -1, g_rb_burst_steps;
+static int32_t g_rb_burst_frame0;
+
+static uint8_t *rb_mgr(void) { return (uint8_t *)(uintptr_t)g_manager; }
+
+static int rb_tick_copy(int dir) {
+    uint8_t *m = rb_mgr();
+    if (!m) return 0;
+    int ok = 1;
+    __try {
+        uint64_t *data = *(uint64_t **)(m + MGR_HELD);
+        int n = *(int32_t *)(m + MGR_HELD + 8);
+        if (dir == 0) {
+            memcpy(g_rb_tick, m + MGR_TICK_LO, sizeof(g_rb_tick));
+            g_rb_nheld = (data && n >= 0 && n <= HELD_MAX) ? n : -1;
+            if (g_rb_nheld > 0) memcpy(g_rb_held, data, (size_t)g_rb_nheld * 8);
+        } else {
+            if (g_rb_nheld < 0 || n != g_rb_nheld) return 0;
+            memcpy(m + MGR_TICK_LO, g_rb_tick, sizeof(g_rb_tick));
+            if (g_rb_nheld > 0) memcpy(data, g_rb_held, (size_t)g_rb_nheld * 8);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    return ok;
+}
+static int32_t rb_mgr_i32(int off) {
+    uint8_t *m = rb_mgr(); int32_t v = -1;
+    if (m) { __try { v = *(int32_t *)(m + off); } __except (EXCEPTION_EXECUTE_HANDLER) { v = -1; } }
+    return v;
+}
+
 static int rb_hash_now(uint64_t *h, double *us) {
     if (!rb_save(g_rb_scratch, us)) return -1;
     size_t n = (size_t)(g_rb_scratch->wpos < STREAM_CAP ? g_rb_scratch->wpos : STREAM_CAP);
@@ -477,25 +545,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         /* end of run 1: keep a copy of the final state, then rewind */
         memcpy(g_rb_ref, g_rb_scratch, sizeof(SerStream));
         double lus = 0;
-        if (!rb_load(g_rb_slot, &lus)) return 0;
-        if (g_rb_fix && g_rb_raw_ok) {
-            LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
-            int ok = rb_raw_copy(1);
-            if (g_rb_fix >= 3) {
-                int gusts_before = rb_count_gusts();
-                if (!rb_global_copy(1)) ok = 0;
-                if (g_rb_fix >= 4) {
-                    int ok4 = rb_gust_copy(1);
-                    if (!ok4) ok = 0;
-                    rbout("det rep %d rbfix4 load: %d live gust(s) freed, %d restored (%s), now %d", g_rb_rep, gusts_before,
-                          g_rb_ngust, ok4 ? "ok" : "FAULT", rb_count_gusts());
-                } else
-                    rbout("det rep %d rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, gusts_before);
-            }
-            QueryPerformanceCounter(&b);
-            lus += qpc_us(a, b);
-            if (!ok) rbout("det rep %d rbfix: raw restore FAULTED", g_rb_rep);
-        }
+        if (!rb_load_full(g_rb_slot, &lus, "LOAD")) return 0;
         g_rb_load_us = lus;
         uint64_t h0; int n0 = rb_hash_now(&h0, NULL);
         g_rb_h2[0] = h0;
@@ -507,6 +557,14 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         }
         rbout("det rep %d LOAD%s at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_fix && g_rb_raw_ok ? "+rbfix" : "", g_rb_j,
               lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
+        g_rb_burst_gt = -1;
+        if (g_rb_resim > 0) {
+            int okt = rb_tick_copy(0);
+            g_rb_burst_frame0 = rb_mgr_i32(0x1490);
+            rbout("det rep %d resim: tick block at run-2 start %s (InputTime=%d ScBattleFrame=%d gt=%d, %d held entries)",
+                  g_rb_rep, okt ? "captured" : "NOT captured (no manager address?)", rb_mgr_i32(0x148C), g_rb_burst_frame0, gt, g_rb_nheld);
+            if (!okt) g_rb_nheld = -1;
+        }
         g_rb_j = 0; g_rb_state = RB_RUN2;
         out[0] = rb_script(g_rb_rep, 0, 0, k); out[1] = rb_script(g_rb_rep, 1, 0, k);
         return 1;
@@ -528,6 +586,23 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         }
         if (h != g_rb_h1[g_rb_j] && g_rb_h2[g_rb_j - 1] == g_rb_h1[g_rb_j - 1])
             rbout("det rep %d MISMATCH starts at j=%d (size %d vs %u)", g_rb_rep, g_rb_j, n, g_rb_sz1[g_rb_j]);
+        if (g_rb_burst_gt >= 0 && gt == g_rb_burst_gt + 1) {
+            int32_t f = rb_mgr_i32(0x1490);
+            rbout("det rep %d resim: next frame InputTime=%d ScBattleFrame=%d (advanced %d since run-2 start, expected %d)",
+                  g_rb_rep, rb_mgr_i32(0x148C), f, f - g_rb_burst_frame0, g_rb_j);
+        }
+        if (g_rb_resim > 0 && g_rb_j == g_rb_resim && g_rb_resim < k && g_rb_nheld >= 0) {
+            /* rewind to the run-2 start and let this frame's battle tick re-simulate all j+1 frames at once */
+            double lus = 0;
+            int32_t it_before = rb_mgr_i32(0x148C), f_before = rb_mgr_i32(0x1490);
+            if (!rb_load_full(g_rb_slot, &lus, "RESIM")) return 0;
+            int okt = rb_tick_copy(1);
+            g_rb_burst_gt = gt;
+            rbout("det rep %d resim BURST at j=%d gt=%d: InputTime %d -> %d, ScBattleFrame %d -> %d, tick block %s; "
+                  "this tick should run %d steps; load %.1f us",
+                  g_rb_rep, g_rb_j, gt, it_before, rb_mgr_i32(0x148C), f_before, rb_mgr_i32(0x1490), okt ? "restored" : "FAILED",
+                  gt - rb_mgr_i32(0x148C), lus);
+        }
         if (g_rb_j < k) {
             out[0] = rb_script(g_rb_rep, 0, g_rb_j, k); out[1] = rb_script(g_rb_rep, 1, g_rb_j, k);
             return 1;

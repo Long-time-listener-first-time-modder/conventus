@@ -665,3 +665,34 @@ Live result (3 reps, no crash):
 ⇒ The gusts were the source of the chaotic, growing cloth/hair drift. The battle state now replays to within float
   noise after a rewind. Left: a short-lived frame-1 transient (likely a previous-frame value outside the snapshot) and the
   padding mask in the hash. Rollback state = BattleSerialize + RB_RAW2 player ranges + RNG + wind emitters + gusts/manager.
+
+## Native re-simulation works (2026-11-23 16:00, rbresim=150, Astral Chaos, Kilik vs Grøh, rbfix=4)
+- Battle tick 0x3FE520: steps = GameTime − min(InputTime, GameTime), no cap; InputTime resets only on a round change.
+  Per step, held inputs go into the TArray at manager+0x14A8 (8 bytes per player); the tick block manager+0x1488..0x14A8
+  holds InputRound/InputTime/ScBattleFrame/previous held bits. The mod now writes `manager=` into sc6hook_battle.txt.
+- Lab `rbresim=R`: in run 2 at frame R, reload the snapshot (+ rbfix=4 restores) and put back the tick block + held array
+  captured at the start of run 2. The battle tick then re-simulates R+1 frames in one tick from the inputs already in the
+  512-frame log ring. Measured (_lab/run8): every rep "InputTime 547 → 397 … this tick should run 150 steps", next frame
+  "ScBattleFrame advanced 151, expected 151". No crash, no visible glitch beyond a jump.
+- Result: final frame (j=300) vs straight play: 18 dwords — the usual 4 float-noise dwords + 14 in stream 0x136E8..0x13733,
+  a camera/view transform (rotation + position ≈ (−3.2, −7.3)): the camera updates once per rendered tick, not per sim
+  step, so 151 steps in one tick ends it slightly elsewhere. Cosmetic; everything else matches.
+⇒ **Rollback's "advance frame" exists natively**: load snapshot + restore tick block + rewrite log records + let the
+  next tick catch up. Still open: cost of a long burst (frame hitch), sound/effect side effects of re-sim, the camera block.
+
+## Unattended runs (2026-11-23 15:50–16:05)
+- sc6hook.dll `autopad.inc.c`: patches the exe's import slot for xinput1_3 ordinal 2 (XInputGetState). While on, pads
+  0/1 are virtual (driven by sc6hook_pad.txt scripts, acked in sc6hook_padack.txt); otherwise real pads pass through.
+- UE4 ignores controller input and stops presenting frames while the window is not foreground; Windows blocks
+  SetForegroundWindow from a background process. Working method: one real mouse click (SetCursorPos + mouse_event) on
+  the game window's lower-right area, then WM_ACTIVATEAPP. The first press after the pads connect can be lost.
+- PrintWindow returns black for the DX11 window; screen grabs (DPI-aware) of the focused window work.
+- Menu path (fresh launch): title A (game's usual sign-in + "Checking downloadable content…") → main menu (cursor on
+  MISSION) DOWN×3 A = BATTLE → DOWN A = VERSUS settings → pad 1 START registers 2P → Player RIGHT×4 (clamps at Player vs
+  Player) → Battle Time RIGHT×8 (clamps at ∞) → UP×3 A Start VS Battle → char select: each pad START then A, A (colour)
+  → stage A. Screens are recognised by comparing to tools/autorun_refs/*.png (64×36 grey mean diff < 15).
+- tools/autorun.py: launch / shot / pad / padoff / tovs / lab / close / full. `full CTL` = launch, menus, lab, collect
+  outputs to _lab/auto-<time>/, close; one retry with a relaunch. Log: _lab/autorun.log.
+- **First fully unattended run 17:43:55–17:46:10** (`python tools/autorun.py full "mode=rblab rbdet=300 rbreps=3 rbfix=4
+  rbresim=150"`, exit 0): launch 8 s, title 24 s, main menu 12 s later, battle at 1:15, lab done at 2:11, game closed
+  at 2:15. Re-sim bursts again advanced exactly 151 frames in all 3 reps. Outputs _lab/auto-1123-174606/.

@@ -1,0 +1,150 @@
+/* autopad.inc.c - virtual gamepads for unattended runs, #included by sc6hook.c.
+ *
+ * The game imports XInputGetState from xinput1_3.dll by ordinal 2. We patch that one import-table slot. While the
+ * autopilot is on, pads 0 and 1 are reported as connected virtual pads whose buttons come from a command script;
+ * pads 2-3 and everything while it is off pass straight through to the real XInputGetState.
+ *
+ * Command file sc6hook_pad.txt (written by tools/autorun.py), polled every 50 ms:
+ *   line 1: "seq=N on" | "seq=N off"      a new N starts the script below (on) or ends the autopilot (off)
+ *   then one command per line:
+ *     <pad> <BUTTON[+BUTTON...]> <ms>     pad = 0, 1 or both; hold for ms, then release for 120 ms
+ *     wait <ms>
+ *   BUTTON: A B X Y START BACK UP DOWN LEFT RIGHT LB RB LT RT LS RS
+ * When the script has run, sc6hook_padack.txt gets "seq=N done". Turning on/off posts WM_DEVICECHANGE to the game
+ * window so UE's XInput layer re-checks which pads are connected.
+ */
+#include <dbt.h>
+
+typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } XPad;
+typedef struct { DWORD dwPacketNumber; XPad Gamepad; } XState;
+typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
+
+static XGetStateFn g_xget_real;
+static void **g_xget_slot;
+static volatile LONG g_pad_on;
+static volatile LONG g_pad_btn[2], g_pad_trig[2];   /* trig: bit0 LT, bit1 RT */
+static volatile LONG g_pad_packet;
+
+static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
+    if (g_pad_on && idx < 2 && st) {
+        memset(st, 0, sizeof(*st));
+        st->dwPacketNumber = (DWORD)g_pad_packet;
+        st->Gamepad.wButtons = (WORD)g_pad_btn[idx];
+        st->Gamepad.bLeftTrigger = (g_pad_trig[idx] & 1) ? 255 : 0;
+        st->Gamepad.bRightTrigger = (g_pad_trig[idx] & 2) ? 255 : 0;
+        return ERROR_SUCCESS;
+    }
+    return g_xget_real ? g_xget_real(idx, st) : ERROR_DEVICE_NOT_CONNECTED;
+}
+
+static int pad_patch_iat(void) {
+    uint8_t *base = (uint8_t *)GetModuleHandleW(NULL);
+    __try {
+        IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
+        IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + dos->e_lfanew);
+        IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+        for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dd.VirtualAddress); d->Name; d++) {
+            if (_stricmp((const char *)(base + d->Name), "xinput1_3.dll")) continue;
+            IMAGE_THUNK_DATA64 *o = (IMAGE_THUNK_DATA64 *)(base + d->OriginalFirstThunk);
+            void **f = (void **)(base + d->FirstThunk);
+            for (; o->u1.Ordinal; o++, f++) {
+                if (IMAGE_SNAP_BY_ORDINAL64(o->u1.Ordinal) && IMAGE_ORDINAL64(o->u1.Ordinal) == 2) {
+                    DWORD old;
+                    if (!VirtualProtect(f, sizeof(void *), PAGE_READWRITE, &old)) return 0;
+                    g_xget_real = (XGetStateFn)*f;
+                    InterlockedExchangePointer(f, (void *)xget_hook);
+                    VirtualProtect(f, sizeof(void *), old, &old);
+                    g_xget_slot = f;
+                    return 1;
+                }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 0;
+}
+
+static BOOL CALLBACK pad_devchange_cb(HWND w, LPARAM lp) {
+    DWORD pid = 0; GetWindowThreadProcessId(w, &pid);
+    if (pid == GetCurrentProcessId()) PostMessageW(w, WM_DEVICECHANGE, DBT_DEVNODES_CHANGED, 0);
+    (void)lp; return TRUE;
+}
+static void pad_devchange(void) { EnumWindows(pad_devchange_cb, 0); }
+
+static void pad_set(int which, WORD btn, LONG trig) {
+    for (int p = 0; p < 2; p++) if (which == p || which == 2) { InterlockedExchange(&g_pad_btn[p], btn); InterlockedExchange(&g_pad_trig[p], trig); }
+    InterlockedIncrement(&g_pad_packet);
+}
+
+static int pad_parse_buttons(char *s, WORD *btn, LONG *trig) {
+    static const struct { const char *n; WORD b; } T[] = {
+        {"A", 0x1000}, {"B", 0x2000}, {"X", 0x4000}, {"Y", 0x8000}, {"START", 0x10}, {"BACK", 0x20},
+        {"UP", 0x1}, {"DOWN", 0x2}, {"LEFT", 0x4}, {"RIGHT", 0x8}, {"LB", 0x100}, {"RB", 0x200}, {"LS", 0x40}, {"RS", 0x80} };
+    *btn = 0; *trig = 0;
+    for (char *t = strtok(s, "+"); t; t = strtok(NULL, "+")) {
+        int ok = 0;
+        if (!_stricmp(t, "LT")) { *trig |= 1; ok = 1; }
+        else if (!_stricmp(t, "RT")) { *trig |= 2; ok = 1; }
+        else for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++) if (!_stricmp(t, T[i].n)) { *btn |= T[i].b; ok = 1; break; }
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static void pad_ack(long seq, const char *what) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_padack.txt", g_dir);
+    FILE *f = _wfopen(p, L"w"); if (f) { fprintf(f, "seq=%ld %s\n", seq, what); fclose(f); }
+}
+
+static DWORD WINAPI pad_thread(LPVOID arg) {
+    (void)arg;
+    long last_seq = -1;
+    for (;;) {
+        Sleep(50);
+        wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_pad.txt", g_dir);
+        FILE *f = _wfopen(p, L"r");
+        if (!f) continue;
+        char line[256]; long seq = -1; char onoff[8] = "";
+        if (!fgets(line, sizeof(line), f) || sscanf(line, "seq=%ld %7s", &seq, onoff) < 2 || seq == last_seq) { fclose(f); continue; }
+        last_seq = seq;
+        if (!_stricmp(onoff, "off")) {
+            fclose(f);
+            pad_set(2, 0, 0);
+            if (g_pad_on) { InterlockedExchange(&g_pad_on, 0); pad_devchange(); hlog("autopad: off (seq %ld)", seq); }
+            pad_ack(seq, "done");
+            continue;
+        }
+        if (!g_pad_on) {
+            pad_set(2, 0, 0);
+            InterlockedExchange(&g_pad_on, 1); pad_devchange();
+            hlog("autopad: on (seq %ld), real XInputGetState %p", seq, (void *)g_xget_real);
+            Sleep(300);
+        }
+        int n = 0, bad = 0;
+        while (fgets(line, sizeof(line), f)) {
+            char a[32] = "", b[96] = ""; int ms = 0;
+            int k = sscanf(line, "%31s %95s %d", a, b, &ms);
+            if (k <= 0 || a[0] == '#') continue;
+            if (!_stricmp(a, "wait") && k >= 2) { Sleep((DWORD)atoi(b)); n++; continue; }
+            if (k < 3) { bad++; continue; }
+            int which = !_stricmp(a, "both") ? 2 : atoi(a);
+            WORD btn; LONG trig;
+            if (which < 0 || which > 2 || !pad_parse_buttons(b, &btn, &trig)) { bad++; continue; }
+            pad_set(which, btn, trig);
+            Sleep((DWORD)(ms > 0 ? ms : 100));
+            pad_set(which, 0, 0);
+            Sleep(120);
+            n++;
+        }
+        fclose(f);
+        hlog("autopad: seq %ld ran %d command(s)%s", seq, n, bad ? " (some lines not understood)" : "");
+        pad_ack(seq, bad ? "done-with-errors" : "done");
+    }
+}
+
+static void pad_init(void) {
+    if (pad_patch_iat()) {
+        hlog("autopad: XInputGetState import patched (slot %p, real %p)", (void *)g_xget_slot, (void *)g_xget_real);
+        HANDLE t = CreateThread(NULL, 0, pad_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t);
+    } else hlog("autopad: XInputGetState import not found; autopilot unavailable");
+}
