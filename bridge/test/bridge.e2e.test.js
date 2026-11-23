@@ -1,0 +1,155 @@
+// End to end without the game: real lobby server + two bridge agents (fake mod folders) + two simulated UIs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import { Agent, overrideText, toInt32, parseResult } from '../src/agent.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverMain = path.join(here, '..', '..', 'server', 'src', 'index.js');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+test('override text maps roster ids to fight styles and the seed to int32', () => {
+  const t = overrideText({ seed: 4294967295, players: [{ side: 1, char: 'nightmare' }, { side: 2, char: '2b' }] });
+  assert.equal(t, 'left=11\nright=28\nseed=-1\n');
+  assert.equal(toInt32(2147483648), -2147483648);
+  assert.throws(() => overrideText({ seed: 1, players: [{ side: 1, char: 'haohmaru' }, { side: 2, char: 'taki' }] }), /no fight style/);
+  assert.deepEqual(parseResult('winnerIndex=1\nroundWinner=1\nresultType=1\ntime=1795415753\n'),
+    { winnerIndex: 1, roundWinner: 1, resultType: 1, time: 1795415753 });
+});
+
+function client(url) {
+  const ws = new WebSocket(url);
+  const inbox = [];
+  const waiters = [];
+  ws.on('message', d => {
+    const m = JSON.parse(d.toString());
+    inbox.push(m);
+    for (const w of [...waiters]) if (w.pred(m)) { waiters.splice(waiters.indexOf(w), 1); w.res(m); }
+  });
+  return {
+    ws, inbox,
+    open: () => new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); }),
+    send: m => ws.send(JSON.stringify(m)),
+    wait: (t, ms = 8000) => {
+      const hit = inbox.find(m => m.t === t);
+      if (hit) { inbox.splice(inbox.indexOf(hit), 1); return Promise.resolve(hit); }
+      return new Promise((res, rej) => {
+        const w = { pred: m => m.t === t, res: m => { inbox.splice(inbox.indexOf(m), 1); clearTimeout(timer); res(m); } };
+        const timer = setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); rej(new Error(`timeout waiting for ${t}`)); }, ms);
+        waiters.push(w);
+      });
+    },
+    close: () => ws.close(),
+  };
+}
+
+test('full flow: matchmaking -> override files -> UDP link -> mod result -> server result', { timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bridge-'));
+  const port = 17460 + Math.floor(Math.random() * 400), udpPort = port + 1;
+  const srv = spawn(process.execPath, [serverMain], {
+    env: { ...process.env, SC6_PORT: String(port), SC6_UDP_PORT: String(udpPort), SC6_DATA: path.join(tmp, 'accounts.json') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let srvOut = '';
+  srv.stdout.on('data', d => { srvOut += d; });
+  srv.stderr.on('data', d => { srvOut += d; });
+  const agents = [];
+  const clients = [];
+  try {
+    for (let i = 0; i < 50 && !srvOut.includes('SC6 Netplay server'); i++) await sleep(100);
+    assert.match(srvOut, /SC6 Netplay server/);
+
+    const mk = async (name, pick) => {
+      const modDir = path.join(tmp, name); fs.mkdirSync(modDir);
+      const agent = await new Agent({ modDir, wsPort: 0, pollMs: 50, log: () => {} }).listen();
+      agents.push(agent);
+      const lobby = client(`ws://127.0.0.1:${port}/ws`); clients.push(lobby); await lobby.open();
+      const bridge = client(`ws://127.0.0.1:${agent.wsPort}`); clients.push(bridge); await bridge.open();
+      lobby.send({ t: 'register', username: name, password: 'testpass1' });
+      const me = (await lobby.wait('welcome')).player;
+      return { name, pick, modDir, agent, lobby, bridge, me };
+    };
+    const a = await mk('BridgeA', 'nightmare');
+    const b = await mk('BridgeB', 'astaroth');
+
+    a.lobby.send({ t: 'mm.queue', mode: 'ranked' });
+    b.lobby.send({ t: 'mm.queue', mode: 'ranked' });
+    const fa = await a.lobby.wait('mm.found'), fb = await b.lobby.wait('mm.found');
+    assert.equal(fa.matchId, fb.matchId);
+    for (const p of [a, b]) p.lobby.send({ t: 'cs.lock', matchId: fa.matchId, charId: p.pick });
+    const sa = await a.lobby.wait('match.start'), sb = await b.lobby.wait('match.start');
+
+    // what the UI does on match.start: hand it to the local bridge
+    for (const [p, s] of [[a, sa], [b, sb]]) {
+      p.bridge.send({ ...s, t: 'start', me: p.me.id, rendezvous: { host: '127.0.0.1', port: udpPort } });
+    }
+    for (const p of [a, b]) {
+      const st = await p.bridge.wait('status');
+      assert.match(st.text, /Characters and seed set/);
+    }
+    // both PCs get the same override: left = side 1's pick, right = side 2's pick, same seed
+    const leftChar = sa.players.find(x => x.side === 1).char, rightChar = sa.players.find(x => x.side === 2).char;
+    const want = overrideText({ seed: sa.seed, players: [{ side: 1, char: leftChar }, { side: 2, char: rightChar }] });
+    for (const p of [a, b]) assert.equal(fs.readFileSync(path.join(p.modDir, 'override.txt'), 'utf8'), want);
+    assert.match(want, /left=(11|12)\nright=(11|12)\nseed=-?\d+\n/);
+
+    // UI forwards the server's match.peer; the bridges punch and link
+    for (const p of [a, b]) {
+      const peer = await p.lobby.wait('match.peer');
+      p.bridge.send({ ...peer, t: 'peer' });
+    }
+    for (const p of [a, b]) {
+      const l = await p.bridge.wait('linked', 15000);
+      assert.ok(l.ping >= 0 && l.ping < 2000, 'ping measured');
+      p.lobby.send({ t: 'match.ready', matchId: sa.matchId });
+    }
+    await a.lobby.wait('match.playing');
+
+    // the in-game mod latches the winner (left side) into result.txt on both PCs
+    const t = Math.floor(Date.now() / 1000);
+    for (const p of [a, b]) fs.writeFileSync(path.join(p.modDir, 'result.txt'), `winnerIndex=0\nroundWinner=0\nresultType=1\ntime=${t}\n`);
+    for (const p of [a, b]) {
+      const r = await p.bridge.wait('result');
+      assert.equal(r.winnerSide, 1);
+      const winnerId = sa.players.find(x => x.side === r.winnerSide).id;
+      p.lobby.send({ t: 'match.report', matchId: sa.matchId, winner: winnerId });
+    }
+    const res = await a.lobby.wait('match.result');
+    assert.equal(res.winner, sa.players.find(x => x.side === 1).id);
+    assert.equal(res.reason, 'reported');
+    assert.ok(res.deltas, 'ranked rating changed');
+
+    // override is removed after the result so normal play is untouched
+    for (const p of [a, b]) assert.equal(fs.existsSync(path.join(p.modDir, 'override.txt')), false);
+  } finally {
+    for (const c of clients) c.close();
+    for (const ag of agents) await ag.close();
+    srv.kill();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a stale result from an earlier match is ignored', { timeout: 15000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bridge-'));
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, pollMs: 50, log: () => {} }).listen();
+  const ui = client(`ws://127.0.0.1:${agent.wsPort}`); await ui.open();
+  try {
+    fs.writeFileSync(path.join(tmp, 'result.txt'), `winnerIndex=1\ntime=${Math.floor(Date.now() / 1000) - 3600}\n`);
+    ui.send({ t: 'start', matchId: 'm1', key: 'k', me: 'SC6-AAAA-BBBB', seed: 7, side: 1,
+      players: [{ id: 'SC6-AAAA-BBBB', side: 1, char: 'taki' }, { id: 'SC6-CCCC-DDDD', side: 2, char: 'voldo' }] });
+    await ui.wait('status');
+    await sleep(400);
+    assert.equal(ui.inbox.some(m => m.t === 'result'), false, 'old result not reported');
+    assert.equal(fs.readFileSync(path.join(tmp, 'override.txt'), 'utf8'), 'left=2\nright=4\nseed=7\n');
+    ui.send({ t: 'end' });
+    await sleep(200);
+    assert.equal(fs.existsSync(path.join(tmp, 'override.txt')), false, 'end removes override');
+  } finally {
+    ui.close(); await agent.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
