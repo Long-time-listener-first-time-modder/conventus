@@ -164,3 +164,16 @@ Match: HUD left **VOLDO**, right **MAXI** (ELuxCharacter VOLDO=4, MAXI=3). At ST
   ULuxBattlePlayerSetup (size 0x2E0; reflected gaps at 0x240–0x2A0 and 0x2B9–0x2E0 are candidates, also PathBases).
 Next: find the field by reading raw memory of two setups with known picks (Cheat Engine / UE4SS C++ mod / Live View hex),
 then write it in the factory post-hook on the newest instance. Alternative: drive the game's own select-screen selection.
+
+## FOUND: the roster pick = CreationProfile->STYLE (2026-11-23 00:47–00:50, tools/setupscan.py)
+- Depth-0 scan of ULuxBattlePlayerSetup (0x2E0 bytes) over 24 setups: no inline byte/i32 equals the pick → not stored inline.
+- Depth-1 scan (follow each aligned pointer, read 0x200): after 3 picks a single candidate, stable over 14 distinct picks /
+  21 setups: **u8 at [setup+0x150]+0xC8 == GetFightStyle()**. setup+0x150 = `CreationProfile` (ULuxProfileBase*),
+  ULuxCreationProfile+0xC8 = `STYLE` (ELuxFightStyle). Reflected ⇒ readable/writable from Lua.
+  (Earlier note "CreationProfile is Creation-mode appearance data, not the pick" was wrong: preset characters are profiles too.)
+- ELuxFightStyle == ELuxCharacter for 0..27; after Edge Master the DLC ids are one lower (2B 28, Cassandra 29, Amy 30,
+  Hilda 31, Raksha 32, Setsuka 33, Hwang 34). server/src/roster.js now uses ELuxFightStyle. GetCharacter() is a separate
+  id space (e.g. Talim 15→22, specials 96–101): don't use it.
+- Override design: never write STYLE (preset profiles are probably shared); set `ps.CreationProfile` on the newest setup to an
+  existing LuxCreationProfile whose STYLE is the target (FindAllOf). Target's profile must be loaded (hover it once).
+  Deployed with override.txt left=11 right=12 seed=12345; needs a game restart to load.

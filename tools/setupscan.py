@@ -23,6 +23,7 @@ import time
 import re
 
 OBJ_SIZE = 0x2E0  # sizeof(ULuxBattlePlayerSetup) from the SDK dump
+SUB_SIZE = 0x200  # bytes read behind each pointer found in the object (depth 1)
 DEFAULT_LOG = r"E:\Game Libraries\SteamLibrary\steamapps\common\SoulcaliburVI\SoulcaliburVI\Binaries\Win64\ue4ss\UE4SS.log"
 LINE_RE = re.compile(r"SETUPADDR 0x([0-9A-Fa-f]+) fight=(-?\d+) char=(-?\d+) tag=(\S+) name=(\S+)")
 
@@ -83,8 +84,12 @@ class Candidates:
                         found.add(("i32", off, rel))
         return found
 
-    def add(self, data: bytes, fight: int, char: int, meta: dict) -> None:
+    def add(self, data: bytes, fight: int, char: int, meta: dict, subs: dict[int, bytes] | None = None) -> None:
         m = self.matches(data, fight, char)
+        # depth-1: key sub-object matches by the pointer's offset in the parent ("p+0x0A0->0x10")
+        for poff, sub in (subs or {}).items():
+            for k, o, rel in self.matches(sub, fight, char):
+                m.add((k, (poff << 16) | o, rel))
         self.alive = m if self.alive is None else (self.alive & m)
         self.samples.append({**meta, "fight": fight, "char": char})
 
@@ -100,7 +105,10 @@ class Candidates:
         for k, o, rel in sorted(self.alive, key=lambda t: (t[0] != "i32", t[1], t[2])):
             if k == "u8" and (o - o % 4) in i32 and o % 4 == 0:
                 continue
-            rows.append(f"{k} @0x{o:03X} == {rel}")
+            if o > 0xFFFF:
+                rows.append(f"{k} @[0x{o >> 16:03X}]+0x{o & 0xFFFF:03X} == {rel}")
+            else:
+                rows.append(f"{k} @0x{o:03X} == {rel}")
         return rows
 
 
@@ -146,7 +154,14 @@ def main(argv=None) -> int:
             if data is None:
                 print(f"  could not read {name} @0x{addr:X} (freed already?)", flush=True)
                 continue
-            cand.add(data, fight, char, {"addr": hex(addr), "tag": tag, "name": name})
+            subs = {}
+            for poff in range(0, OBJ_SIZE - 7, 8):
+                ptr = int.from_bytes(data[poff:poff + 8], "little")
+                if 0x10000 <= ptr < 0x7FFF_FFFF_FFFF and ptr % 8 == 0 and ptr != addr:
+                    sub = rd.read(ptr, SUB_SIZE)
+                    if sub is not None:
+                        subs[poff] = sub
+            cand.add(data, fight, char, {"addr": hex(addr), "tag": tag, "name": name, "pointers": len(subs)}, subs)
             rows = cand.report()
             print(f"sample {len(cand.samples)} {name} fight={fight} char={char} tag={tag}: "
                   f"{len(rows)} candidate(s) over {cand.distinct_values()} distinct picks", flush=True)

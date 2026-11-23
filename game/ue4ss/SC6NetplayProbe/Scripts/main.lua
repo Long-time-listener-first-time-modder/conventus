@@ -24,17 +24,31 @@ local function readOverride()
   return next(o) and o or nil
 end
 
-local function applyToPlayerSetup(ps, charId, where)
-  if not valid(ps) or charId == nil then return false end
+-- The fighter is ULuxBattlePlayerSetup.CreationProfile -> ULuxCreationProfile.STYLE (ELuxFightStyle).
+-- Preset profiles are likely shared, so never write STYLE: point the setup at an existing profile with the wanted STYLE.
+local function findProfileFor(style)
+  local best = nil
+  for _, prof in ipairs(FindAllOf("LuxCreationProfile") or {}) do
+    if valid(prof) and not prof:GetFName():ToString():find("^Default__") and safe(function() return prof.STYLE end) == style then
+      best = prof
+      break
+    end
+  end
+  return best
+end
+
+local function applyToPlayerSetup(ps, style, where)
+  if not valid(ps) or style == nil then return false end
   if ps:GetFName():ToString():find("^Default__") then log("refusing to write a default object (" .. where .. ")"); return false end
-  local before = safe(function() return ps.BattleDNA.Character end)
-  local ok = pcall(function()
-    ps.BattleDNA.Character = charId
-    ps.BattleDNA.STYLE = charId
-    ps.BattleDNA.OriginalStyle = charId
-  end)
-  log(string.format("override %s: %s char %s -> %s (%s)", where, ps:GetFName():ToString(), tostring(before), charId, ok and "ok" or "FAILED"))
-  return ok
+  local before = safe(function() return ps:GetFightStyle() end)
+  if before == style then log(string.format("override %s: %s already style %d", where, ps:GetFName():ToString(), style)); return true end
+  local prof = findProfileFor(style)
+  if not prof then log(string.format("override %s: no loaded profile with STYLE=%d (hover that character once to load it)", where, style)); return false end
+  local ok = pcall(function() ps.CreationProfile = prof end)
+  local after = safe(function() return ps:GetFightStyle() end)
+  log(string.format("override %s: %s style %s -> %s via %s (%s)", where, ps:GetFName():ToString(), tostring(before),
+    tostring(after), prof:GetFName():ToString(), ok and "ok" or "FAILED"))
+  return ok and after == style
 end
 
 local function applyToBattleSetup(setup, where)
@@ -156,8 +170,8 @@ local function poll()
     -- Writing the setup now is too late (fighters are already loaded; verified 2026-11-23). Only report.
     local o = readOverride()
     if o and valid(setup) then
-      local l = safe(function() return setup.PlayerLeft.BattleDNA.Character end)
-      local r = safe(function() return setup.PlayerRight.BattleDNA.Character end)
+      local l = safe(function() return setup.PlayerLeft:GetFightStyle() end)
+      local r = safe(function() return setup.PlayerRight:GetFightStyle() end)
       local sd = safe(function() return setup.BattleRule.RandomSeed end)
       log(string.format("battle start check: L=%s(want %s) R=%s(want %s) seed=%s(want %s) => %s",
         tostring(l), tostring(o.left), tostring(r), tostring(o.right), tostring(sd), tostring(o.seed),
