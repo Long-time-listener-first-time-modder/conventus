@@ -447,3 +447,15 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
   byte-for-byte both ways, mode=off after the result. 3/3 pass.
 - tools/fakepeer.js --as-dll --bridge <port>: the opponent's game DLL for a full single-PC rehearsal (real game + agent A,
   lobby, UDP link, agent B + fake DLL).
+
+## ❌ CRASH 08:16:12 at stage select (rehearsal) — UE4SS reading a garbage object pointer
+- tools/minidump_fault.py on UE4Minidump.dmp: **ACCESS_VIOLATION in UE4SS.dll+0xC81B58, read from 0x5E, rcx=rdi=0x53**.
+  Netplay was not active yet (DLL 0 frames, 0 packets; no battle). Last mod log line 08:15:55 (end of char select).
+- Most likely trigger: the loading-time override poll scanned **every** LuxBattleSetup 20x/s and read PlayerLeft/Right of
+  each; at stage select a setup still being built held a garbage pointer (0x53) and UE4SS's validity check dereferenced
+  it (0x53 + 0xB = 0x5E). The same poll ran through ~6 earlier matches without crashing → a race, not deterministic.
+- Fix: find the one long-lived LuxBattleSetup (made at boot, reused for every match) once while in the menus and read
+  only that object; never rediscover mid-selection; poll at 100 ms. **Rule: never poll objects the game may be
+  constructing; cache stable objects found at a quiet time.**
+- tools/luacheck_strings.py now also checks Lua block balance (function/if/do/repeat vs end/until); verified it flags a
+  deleted `end` (187 vs 186).
