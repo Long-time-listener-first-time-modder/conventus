@@ -43,7 +43,51 @@ static SerStream *g_rb_slot, *g_rb_scratch, *g_rb_ref;
 static const int RB_KEEP_J[RB_NKEEP] = { 1, 2, 3, 10 };
 static SerStream *g_rb_keep[RB_NKEEP];
 
-static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3;
+static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3, g_rb_fix;
+
+/* ---- rbfix: raw copies of the player-object ranges that BattleDeserialize resets or does not restore ----
+ * (MODLOG "Rollback research 2"). Player objects: *(exe+0x470DE90), *(exe+0x470DE98), 0x973F0 bytes each. The player
+ * loader 0x30AE80 keeps the current +0x244/+0x248/+0x324, runs 0x349290 (motion-blend channel reset inside the
+ * +0x95FA0 block, +0x1FF8 headers put back) and 0x2F8FA0 on +0x971E8 (resets the secondary-motion block at +0x29120,
+ * which is not in the stream at all), and writes a self pointer at +0x43DF0. */
+#define RVA_PLAYER0 0x470DE90
+#define RVA_PLAYER1 0x470DE98
+#define PLAYER_SIZE 0x973F0
+static const struct { uint32_t off, len; } RB_RAW[] = {
+    { 0x00090, 0x3510 },   /* main block: keeps +0x244/+0x248/+0x324, +0x1FF8 blend headers, +0x270 flags */
+    { 0x29120, 0x2300 },   /* secondary motion (cloth/hair?) reset by 0x2F8FA0, not serialized */
+    { 0x43DF0, 0x0030 },   /* self pointer written by the loader */
+    { 0x95FA0, 0x11F0 },   /* blend channels / weights reset by 0x349290 */
+    { 0x971E8, 0x0060 },   /* secondary-motion control struct rebuilt by 0x2F8FA0 */
+};
+#define RB_NRAW (sizeof(RB_RAW) / sizeof(RB_RAW[0]))
+static uint8_t g_rb_raw[2][0x3510 + 0x2300 + 0x30 + 0x11F0 + 0x60];
+static int g_rb_raw_ok;
+
+static uint8_t *rb_player(int i) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    uint8_t *p = NULL;
+    __try { p = *(uint8_t **)(exe + (i ? RVA_PLAYER1 : RVA_PLAYER0)); } __except (EXCEPTION_EXECUTE_HANDLER) { p = NULL; }
+    return p;
+}
+
+/* copy dir 0: object -> buffer (at save), 1: buffer -> object (after load) */
+static int rb_raw_copy(int dir) {
+    int ok = 1;
+    for (int i = 0; i < 2; i++) {
+        uint8_t *p = rb_player(i);
+        if (!p) return 0;
+        size_t at = 0;
+        __try {
+            for (size_t r = 0; r < RB_NRAW; r++) {
+                if (dir == 0) memcpy(g_rb_raw[i] + at, p + RB_RAW[r].off, RB_RAW[r].len);
+                else memcpy(p + RB_RAW[r].off, g_rb_raw[i] + at, RB_RAW[r].len);
+                at += RB_RAW[r].len;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    }
+    return ok;
+}
 
 /* ---- output buffer (game thread appends, worker flushes) ---- */
 static CRITICAL_SECTION g_rb_cs;
@@ -228,6 +272,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         {
             double us = 0;
             if (!rb_save(g_rb_slot, &us)) return 1;
+            g_rb_raw_ok = g_rb_fix ? rb_raw_copy(0) : 0;
             g_rb_h1[0] = fnv64(g_rb_slot->buf, (size_t)g_rb_slot->wpos);
             g_rb_sz1[0] = (uint32_t)g_rb_slot->wpos;
             rbout("det rep %d SAVE r=%d gt=%d size=%llu us=%.1f h=%016llx", g_rb_rep, r, gt,
@@ -253,11 +298,18 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         memcpy(g_rb_ref, g_rb_scratch, sizeof(SerStream));
         double lus = 0;
         if (!rb_load(g_rb_slot, &lus)) return 0;
+        if (g_rb_fix && g_rb_raw_ok) {
+            LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
+            int ok = rb_raw_copy(1);
+            QueryPerformanceCounter(&b);
+            lus += qpc_us(a, b);
+            if (!ok) rbout("det rep %d rbfix: raw restore FAULTED", g_rb_rep);
+        }
         g_rb_load_us = lus;
         uint64_t h0; int n0 = rb_hash_now(&h0, NULL);
         g_rb_h2[0] = h0;
         if (g_rb_rep == 0) { rb_dump(L"sc6hook_rb_saved.bin", g_rb_slot); rb_dump(L"sc6hook_rb_loaded.bin", g_rb_scratch); }
-        rbout("det rep %d LOAD at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_j,
+        rbout("det rep %d LOAD%s at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_fix && g_rb_raw_ok ? "+rbfix" : "", g_rb_j,
               lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
         g_rb_j = 0; g_rb_state = RB_RUN2;
         out[0] = rb_script(g_rb_rep, 0, 0, k); out[1] = rb_script(g_rb_rep, 1, 0, k);

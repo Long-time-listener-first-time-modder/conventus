@@ -477,6 +477,7 @@ static void read_ctl(void) {
     InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
     InterlockedExchange(&g_rb_hash_every, strstr(buf, "rbhash=1") != NULL);
     InterlockedExchange(&g_rb_det_k, (v = strstr(buf, "rbdet=")) ? atoi(v + 6) : 0);
+    InterlockedExchange(&g_rb_fix, strstr(buf, "rbfix=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
     const char *p = strstr(buf, "player=");
     if (p) InterlockedExchange(&g_player, atoi(p + 7) ? 1 : 0);
@@ -487,9 +488,9 @@ static void read_ctl(void) {
     if (mode == MODE_NETPLAY) { InterlockedExchange(&g_mode, MODE_OFF); netplay_open(); netplay_hello(); }
     if (mode == MODE_RBLAB) InterlockedExchange(&g_rb_reset_req, 1);
     InterlockedExchange(&g_mode, mode);
-    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld",
+    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld rbfix=%ld",
          mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : "off", g_player,
-         g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps);
+         g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix);
 }
 
 static DWORD WINAPI worker(LPVOID arg) {
