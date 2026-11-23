@@ -396,3 +396,13 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
 - Next: delay-based netplay. Bridge ↔ DLL over localhost UDP: the DLL sends the local player's input for frame f+D and
   substitutes the remote player's input for frame f (stall when it hasn't arrived); both PCs run offline Versus with the
   same characters/seed (already done by the mod). Map sides so each PC's local pad drives its own side.
+
+## ✅ Delay-based lockstep in sc6hook.dll — two-instance test passes (2026-11-23)
+- DLL `mode=netplay side=1|2 delay=D bridge=PORT [timeout=ms] [trace=1]`; frame key (round, GameTime) read from the input
+  log whose address the mod writes to sc6hook_battle.txt; local pad (player index 0) scheduled for k+D and sent with 7
+  previous entries; game fed local[k]/remote[k], waits for remote[k] (stall) up to timeout; GameTime < D → 0 both sides.
+- hook/run_lockstep_test.py: two stand-in PCs (hook/test_net.c: fake input log + fetch with the game's prologue,
+  per-PC/per-frame distinct pad values, round change at frame 800) + tools/netrelay.js (40 ms one-way, ±15 ms jitter,
+  5 % loss), D=3, 1500 frames at ~240 fps: **identical (P1,P2) input on all 1500 frames on both PCs, 0 wrong**; ~1375 of
+  1455 packets arrived, redundancy covered every gap; 0 timeouts; max wait 94 ms; ~400 stalled frames (expected: at
+  240 fps D=3 is only 12.5 ms of buffer vs 40 ms latency; at 60 fps D=3 = 50 ms).
