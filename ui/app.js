@@ -2,7 +2,8 @@
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const BRIDGE_URL = 'ws://127.0.0.1:7462';
+// ?bridge=PORT lets a second test window on the same PC use another local agent.
+const BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).get('bridge')) || 7462}`;
 
 const S = {
   ws: null, me: null, token: sessionStorage.getItem('sc6.token') ?? localStorage.getItem('sc6.token'), roster: [], lobby: null, lobbies: [],

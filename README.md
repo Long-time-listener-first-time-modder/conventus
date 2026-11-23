@@ -10,8 +10,22 @@ A community netplay layer for SOULCALIBUR VI (Steam). It runs on its own self-ho
 - **Character select**: both players see each other's cursor and lock in real time, with a timer, a Random pick, and keyboard controls.
 - **P2P rendezvous**: a UDP endpoint exchange for NAT hole punching, with a key for each match.
 
+## Game bridge (works in game, Phase 1b)
+Each player runs a small local agent next to the game:
+```
+cd bridge
+npm install
+npm start          # ws://127.0.0.1:7462 for the lobby UI; SC6_MOD_DIR overrides the mod folder
+npm test           # e2e: lobby server + two agents + fake mod folders
+```
+When the lobby starts a match, the agent writes the agreed characters (as fight-style ids) and the shared seed to the mod's
+`override.txt`. The UE4SS mod applies them while the match loads, including the HUD names. The mod writes the winner to
+`result.txt` the moment the match is decided, and the agent reports it to the lobby. The agent also links the two PCs over
+UDP (rendezvous through the lobby server, then hole punching) and reports the ping. That link will carry inputs next.
+
 ## Not done yet
-- **Game bridge (UE4SS mod)**: starts offline Versus with the chosen characters, exchanges inputs P2P, and reports the winner. Until it exists, the UI offers "Link without game (test)" and players report results by hand.
+- **Input exchange**: both PCs currently play their own offline Versus with the same setup. Sending controller inputs
+  over the UDP link (delay-based first) is the next step.
 - **Rollback**: Phase 2. It needs SCVI's battle state saved and restored every frame, plus determinism checks.
 
 ## Run the server

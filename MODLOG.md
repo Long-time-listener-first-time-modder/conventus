@@ -254,3 +254,16 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
 - 01:27 visual check ✅: fight screenshot shows HUD nameplates **NIGHTMARE** (left) / **ASTAROTH** (right) while the
   launcher still holds the user's picks (YOSHIMITSU / CERVANTES); scan finds no text field showing the launcher names.
   Character swap + seed + nameplates now all consistent. Override switched off again (override.txt.off).
+
+## Bridge agent (2026-11-23 01:30–)
+- `bridge/src/agent.js`: local agent per PC. UI ↔ ws://127.0.0.1:7462; writes `override.txt` (fight styles + int32 seed)
+  into the mod folder on `start`; watches `result.txt` (only results with time ≥ match start) and sends
+  `result {winnerSide = WinnerIndex+1}`; removes the override after the result / on `end`; UDP rendezvous with the lobby
+  server + hole punch (public and LAN endpoints) → `linked {ping}`.
+- e2e test (bridge/test): real server + 2 agents + fake mod folders: same override on both PCs, UDP link, mod result →
+  ranked result on the server, override removed, stale results ignored. 3/3 pass; server 10/10.
+- **Bug found by the e2e test**: the UI sent `{ t: 'start', ...start }` / `{ t: 'peer', ...m }`; the spread server message
+  carries its own `t` and overwrote it, so the bridge never got a start. Fixed (type last). UI `?bridge=PORT` for a second
+  local test window.
+- Live (single PC): TestBlue (agent 7462 → real mod folder) vs TestRed (agent 7463 → scratch folder), casual, Ivy vs Kilik:
+  both agents wrote `left=7 right=8 seed=1557348335`, linked over UDP (1 ms), server moved the match to playing.
