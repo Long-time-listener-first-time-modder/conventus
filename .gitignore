@@ -1,0 +1,7 @@
+_backups/
+_downloads/
+node_modules/
+server/data/
+*.pak
+*.uasset
+extracted/
