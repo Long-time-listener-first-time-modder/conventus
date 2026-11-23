@@ -46,6 +46,19 @@ game-styled UI incl. a character select screen, P2P matches. Rollback netcode as
   bridge→UI `linked {ping}`, `status {text}`, `result {winnerSide}`.
   Bridge sends UDP `{matchId, playerId, key, local}` to rendezvous; server replies `match.peer` with peer endpoint.
 
-## Open questions / next steps
-- UE version of SCVI (string not found by simple grep; check UE4SS log on first launch).
-- Does UE4SS dwmapi proxy coexist with ReShade dxgi? Verify on first launch.
+- 2026-11-23 00:12: first modded launch (steam://rungameid/544750, PID 4512). Game reaches title screen
+  (in-game "Ver. 02.31.01"). UE4SS v4.0.0 log: `Found EngineVersion: 4.17`, GameModeBase::InitGameState found,
+  hash tables self-test passed (2196 classes with instances), Lua mods ConsoleCommandsMod / ConsoleEnablerMod /
+  BPML_GenericFunctions / BPModLoaderMod / Keybinds started. Only warnings: "[Lua] Failed to expose size of
+  FObjectPtrProperty/FStructProperty/FEnumProperty" (harmless for 4.17). ReShade log: 0 errors.
+  => **UE4SS (dwmapi.dll) and ReShade (dxgi.dll) coexist with no chain-loading needed.**
+- Window gotcha: the game window ('SOULCALIBUR™', 2194x1234 at 0,0 on primary "LG TV") can sit behind other
+  windows; process MainWindowTitle reports the UE4SS debug window instead, which is minimized off-screen at -18286.
+  Find the game window by enumerating the PID's windows, not by MainWindowHandle.
+
+## Next steps
+- Do not press start at the title screen during RE sessions unless needed (it begins Bandai Namco online sign-in);
+  use offline Versus/Training only.
+- UE4SS Live View: find the versus mode flow (mode select → char select → battle), character select setters,
+  the battle input path (per-frame pad state for P1/P2), and a round/match-end event for automatic result reporting.
+- Generate the SDK/object dump (UE4SS dumper) into `~/sc6-decomp` (outside repo).
