@@ -329,3 +329,14 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
 - Correction to scan 1: BattleFrameInput showed "0 changing bytes" only because the tester was idle.
 - Next: overwrite P2's live u16 at FrameInput+0x470 in a tight loop and score success with the input log (it records what
   the sim actually used), i.e. fraction of P2 log records equal to the injected value.
+
+## Live injection (2026-11-23, liveinject, P2 human slot untouched, guard/0x400/none 4 s × 3)
+- 4,198,617 external writes to FrameInput+0x470 over 2161 frames (~2000/frame). Scorecard from the input log:
+  injected 0x0008 used on **106/721 (14.7 %)**, 0x0400 on **104/720 (14.4 %)**, 0x0000 on 720/720 (idle pad's own value).
+- ⇒ **FrameInput+0x470 IS the value the sim consumes** (the injected inputs were really used on ~15 % of frames), but each
+  frame the game copies the pad into it and consumes it right after, so an external writer only wins the race ~1 in 7.
+  Screenshots inconclusive (P2 at the stage edge). Useless for netplay, which needs every frame exact on both PCs.
+- Next: in-process, frame-synchronous write. Find the function that fills FrameInput+0x3E0/+0x470 each frame (Ghidra on
+  SoulcaliburVI.exe: xrefs to the +0x470 store / XInput calls) and hook it (UE4SS C++ mod or a small injected DLL with
+  MinHook): after the game writes the pad value, replace the remote side's value with the netplay input for that frame.
+  Not a virtual controller (ViGEm): pad timing is not frame-exact, so the two simulations would desync.
