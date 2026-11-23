@@ -95,3 +95,19 @@ Game module: `/Script/LuxorGame` (474 classes). Battle core is a native "Sc" eng
 ## Automation gotcha
 - computer-use cannot send keys to the game window ("no app is frontmost (focus anomaly)") twice in a row; clicks into
   the UE4SS ImGui window work. Per tool rules, don't work around it: the user drives menus, the probe logs on its own.
+
+## Live verification: offline Versus, 3 rounds (2026-11-23 00:21–00:23, user drove, probe read-only)
+Setup read live: seed=102710629, rule Type=0 (Normal), Time=60, PlayerLeft char=1 (Seong Mi-na) device=0,
+PlayerRight char=1 device=-1 (CPU), stage=22. Input log class = `LuxBattleFrameInputLog` (offline), InputDelay=1, PlayerNum=2.
+Timeline (BattleMode / TickInfo):
+- 00:21:30 FinishSublevelChange → mode 6 STAGE_INTRO, round=9 (pre-match sentinel), scFrame 0, GameTime ticking 60/s.
+- 00:21:36 mode 7 PLAYER_INTRO. 00:21:44 mode 1 START, round=0, GameTime reset. 00:21:46 mode 2 NORMAL, scFrame starts.
+- GameTime and ScBattleFrame advance 1:1 during NORMAL (481 = 481 over 8 s) ⇒ one Sc sim step per input frame.
+- 00:22:09 mode 3 GAMESET (round end), scFrame 1388, matchDecided=false.
+- 00:22:19 mode 1 round=1 (scFrame shows stale 1442 until NORMAL), 00:22:21 NORMAL scFrame resets to 59.
+- 00:22:43 GAMESET round 1 (1–1). 00:22:48 FinishSublevelChange **mid-match** (stage section load between rounds).
+- 00:22:50 round=2 NORMAL. 00:23:14 mode 3 GAMESET with **IsMatchDecided()=true** ⇒ match end signal.
+Conclusions:
+- Frame key for netplay = (InputRound, InputTime); both counters reset per round. ScBattleFrame resets at NORMAL start.
+- Match end = BattleMode==GAMESET && IsMatchDecided(). Winner side: read FLuxBattleResult.Match (@0x14E0+0xC) next.
+- Sublevel loads can happen between rounds: bridge must hold sync across them (pause input exchange outside NORMAL).
