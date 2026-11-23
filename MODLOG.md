@@ -590,3 +590,26 @@ Live result (3 reps, no crash):
   at every round change. **Rule: no periodic FindFirstOf/FindAllOf during battles.**
 - Lab: rbdump=1 dumps both raw player objects (0x973F0 each) at save, right after load(+rbfix), and at j=1 of both runs
   (sc6hook_obj_*.bin) to list the unsaved bytes directly.
+
+## Rollback research 3 — raw object dump, rbfix=2, what is left (2026-11-23 12:51–13:02)
+- Raw player-object dump (rbdump=1, _lab/run4): after BattleDeserialize + rbfix=1, ~13,000 dwords per player (~52 KB)
+  still differ from the saved object — all outside the serialized blocks: pose matrix arrays beyond the 97 serialized
+  matrices (+0x3610..+0x790C), a second copy +0x18000 later (previous-frame pose?), +0x10E50..+0x1390C, the tail of the
+  +0x27760 block, and per-part arrays with 0x2B0 stride from +0x486A0 to +0x5A380, plus +0x95788, +0x959E4, +0x972A4.
+  Only self pointers among them (no heap pointers).
+- **rbfix=2** (raw span [+0x3600,+0x5A380) + small ranges, ≈0.36 MB/player, load+restore 0.80–0.85 ms): residual at j=1
+  fell from ~275 to **25 dwords** (_lab/run5): 12 floats in P1 +0x27760 data matrices 1–2 (a mirrored pair), 10 floats
+  in the battle-globals part of the stream (stream 0x13AD8/0x13B80, outside the players), 2–3 ints only at j=1. Still
+  constant at j=2/3/10; by j=300 it has spread through P1's pose matrices (~1° rotations), the secondary-motion control
+  struct (+0x971E8 +0x20: −39 vs −16) and a ±0.2 sign in P2's — chaotic but confined to pose / secondary motion. All
+  integer state matched in every rep.
+- That P1 pair is written by exe+0x34B7D0 (pure "scaled matrix copy": dst = src axes × scale, translation scaled about
+  an origin), called from 0x34C1A0/0x34C3DF; the per-bone scale table it uses (exe+0x470E220, stride 0x10) is scratch
+  rewritten every frame by 0x34B8D0, which also reads 0x3915A0(...) on serialized stage tables (0x4844DD0/0x4845E80,
+  chosen by flag exe+0x470DEDC) — candidate: **stage wind (RTTI scbattle::StageWindParam) driving cloth/hair**.
+  tools/ripxref.py (RIP-relative global xrefs; fixed a wrong-decode bug).
+- The mod's cached battle manager survived a full 4-round match incl. mid-match sublevel loads (no crash).
+⇒ Status: battle logic replays identically; a small chaotic secondary-motion (cloth/hair) residual remains, seeded by
+  something still outside the snapshot (likely stage wind / time-based input). For rollback this is cosmetic unless hit
+  detection reads those bones. Next: (1) a "logic hash" that skips the pose/secondary-motion ranges, soaked over many
+  reps with hits; (2) native multi-frame re-sim (rewind InputTime) with that hash; (3) optional: find the wind/time input.
