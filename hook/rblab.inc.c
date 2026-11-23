@@ -160,6 +160,78 @@ static int rb_global_copy(int dir) {
     return ok;
 }
 
+/* rbfix=4: also snapshot the live gusts and the wind manager (MODLOG "CRASH 15:27 + ... rbfix=3 in game").
+ * Manager = *(exe+0x470E038): +0x00 head of the gust list, +0x08.. scale/step, callback double buffer (+0x18, +0x98
+ * index, +0x9C count), per-player summed force +0xC0 (2 x 16 bytes). Gust = 0x1E0 bytes from FMemory::Malloc
+ * (exe+0x4A61C0(size)), vtable +0x00, next +0x10, prev +0x18, owner list head +0x28; the game frees one by setting
+ * the base vtable exe+0x3E88D48 and calling exe+0x1F90000(g, 0x70) (FMemory::Free). No emitter points at a gust.
+ * Restore = free the live gusts, allocate fresh ones, copy the saved bytes, rebase pointers, relink. */
+#define RVA_GUST_NEW   0x4A61C0
+#define RVA_GUST_FREE  0x1F90000
+#define RVA_GUST_BASEVT 0x3E88D48
+#define GUST_LEN       0x1E0
+#define GUST_MAX       64
+#define WMGR_LO        0x08
+#define WMGR_HI        0xE0
+typedef void *(*GustNewFn)(size_t);
+typedef void (*GustFreeFn)(void *, size_t);
+static uint8_t g_rb_gust[GUST_MAX][GUST_LEN];
+static uint8_t *g_rb_gust_old[GUST_MAX];
+static int g_rb_ngust = -1;
+static uint8_t g_rb_wmgr[WMGR_HI - WMGR_LO];
+
+static int rb_gust_copy(int dir) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    int ok = 1;
+    __try {
+        uint8_t *mgr = *(uint8_t **)(exe + RVA_GUSTHEAD);
+        if (!mgr) return 0;
+        if (dir == 0) {
+            g_rb_ngust = 0;
+            for (uint8_t *g = *(uint8_t **)mgr; g; g = *(uint8_t **)(g + 0x10)) {
+                if (g_rb_ngust >= GUST_MAX) { g_rb_ngust = -1; return 0; }
+                g_rb_gust_old[g_rb_ngust] = g;
+                memcpy(g_rb_gust[g_rb_ngust], g, GUST_LEN);
+                g_rb_ngust++;
+            }
+            memcpy(g_rb_wmgr, mgr + WMGR_LO, sizeof(g_rb_wmgr));
+        } else {
+            if (g_rb_ngust < 0) return 0;
+            GustNewFn gnew = (GustNewFn)(exe + RVA_GUST_NEW);
+            GustFreeFn gfree = (GustFreeFn)(exe + RVA_GUST_FREE);
+            uint8_t *g = *(uint8_t **)mgr;
+            *(uint8_t **)mgr = NULL;
+            while (g) {
+                uint8_t *next = *(uint8_t **)(g + 0x10);
+                *(uint8_t **)g = exe + RVA_GUST_BASEVT;
+                gfree(g, 0x70);
+                g = next;
+            }
+            uint8_t *nw[GUST_MAX];
+            for (int i = 0; i < g_rb_ngust; i++) {
+                nw[i] = gnew(GUST_LEN);
+                if (!nw[i]) { g_rb_ngust = i; ok = 0; break; }
+                memcpy(nw[i], g_rb_gust[i], GUST_LEN);
+            }
+            for (int i = 0; i < g_rb_ngust; i++) {
+                for (int o = 8; o + 8 <= GUST_LEN; o += 8) {          /* rebase pointers into any saved gust */
+                    uintptr_t v = *(uintptr_t *)(nw[i] + o);
+                    for (int k = 0; k < g_rb_ngust; k++) {
+                        uintptr_t b = (uintptr_t)g_rb_gust_old[k];
+                        if (v >= b && v < b + GUST_LEN) { *(uintptr_t *)(nw[i] + o) = (uintptr_t)nw[k] + (v - b); break; }
+                    }
+                }
+                *(uint8_t **)(nw[i] + 0x10) = i + 1 < g_rb_ngust ? nw[i + 1] : NULL;
+                *(uint8_t **)(nw[i] + 0x18) = i > 0 ? nw[i - 1] : NULL;
+                *(uint8_t **)(nw[i] + 0x28) = mgr;
+            }
+            *(uint8_t **)mgr = g_rb_ngust > 0 ? nw[0] : NULL;
+            memcpy(mgr + WMGR_LO, g_rb_wmgr, sizeof(g_rb_wmgr));
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    return ok;
+}
+
 /* copy dir 0: object -> buffer (at save), 1: buffer -> object (after load) */
 static int rb_raw_copy(int dir) {
     int ok = 1;
@@ -371,6 +443,10 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
                 rbout("det rep %d rbfix3 save: rng+wind %s, %d wind emitter(s), %d gust(s) alive", g_rb_rep, ok3 ? "ok" : "FAULT",
                       g_rb_nwind, rb_count_gusts());
             }
+            if (g_rb_fix >= 4) {
+                int ok4 = rb_gust_copy(0);
+                rbout("det rep %d rbfix4 save: gusts+wind manager %s, %d gust(s) saved", g_rb_rep, ok4 ? "ok" : "FAULT", g_rb_ngust);
+            }
             if (g_rb_objdump && g_rb_rep == 0) {
                 if (!g_rb_obj_saved) g_rb_obj_saved = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
                 if (!g_rb_obj_j1) g_rb_obj_j1 = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -408,7 +484,13 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             if (g_rb_fix >= 3) {
                 int gusts_before = rb_count_gusts();
                 if (!rb_global_copy(1)) ok = 0;
-                rbout("det rep %d rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, gusts_before);
+                if (g_rb_fix >= 4) {
+                    int ok4 = rb_gust_copy(1);
+                    if (!ok4) ok = 0;
+                    rbout("det rep %d rbfix4 load: %d live gust(s) freed, %d restored (%s), now %d", g_rb_rep, gusts_before,
+                          g_rb_ngust, ok4 ? "ok" : "FAULT", rb_count_gusts());
+                } else
+                    rbout("det rep %d rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, gusts_before);
             }
             QueryPerformanceCounter(&b);
             lus += qpc_us(a, b);
