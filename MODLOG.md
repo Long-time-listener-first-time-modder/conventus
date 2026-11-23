@@ -111,3 +111,9 @@ Conclusions:
 - Frame key for netplay = (InputRound, InputTime); both counters reset per round. ScBattleFrame resets at NORMAL start.
 - Match end = BattleMode==GAMESET && IsMatchDecided(). Winner side: read FLuxBattleResult.Match (@0x14E0+0xC) next.
 - Sublevel loads can happen between rounds: bridge must hold sync across them (pause input exchange outside NORMAL).
+- 00:23:19 (5 s after match decided): still GAMESET round=2, but **scFrame went backwards 1473→1226** and
+  IsMatchDecided()=false again; GameTime kept rising (1893). Matches the end-of-match short replay
+  (ELuxBattleMode has SHORT_REPLAY=20; BattleManager has RequestStartShortReplay/IsExistShortReplay).
+  ⇒ (a) the bridge must latch the result on the FIRST matchDecided=true edge, not poll it later;
+  ⇒ (b) the game can put the Sc sim back ~250 frames mid-round. Find out whether it restores a snapshot or re-simulates from
+     round start (FLuxBattleStateResetData) — either is the template for rollback save/load. Top Phase-2 lead.
