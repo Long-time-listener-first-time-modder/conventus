@@ -1,5 +1,6 @@
-// SOULCALIBUR VI roster. `gameId` = ELuxCharacter value (LuxorGame SDK dump, 2026-11-23), written to
-// ULuxBattlePlayerSetup.BattleDNA.Character by the game bridge. Haohmaru's id is not named in the enum: verify live.
+// SOULCALIBUR VI roster. `gameId` = ELuxFightStyle value: the fighter is chosen by
+// ULuxBattlePlayerSetup.CreationProfile(+0x150) -> ULuxCreationProfile.STYLE(+0xC8), found with tools/setupscan.py
+// (2026-11-23). Same as ELuxCharacter up to Edge Master (27); DLC ids are one lower. Haohmaru is not named in the enum.
 // `dlc: true` entries need the season pass content; the client hides ones the local install lacks.
 
 export const ROSTER = [
@@ -25,14 +26,14 @@ export const ROSTER = [
   { id: 'azwel',      name: 'Azwel',       gameId: 20 },
   { id: 'geralt',     name: 'Geralt',      gameId: 21 },
   { id: 'inferno',    name: 'Inferno',     gameId: 26 },
-  { id: '2b',         name: '2B',          gameId: 29, dlc: true },
-  { id: 'amy',        name: 'Amy',         gameId: 31, dlc: true },
-  { id: 'cassandra',  name: 'Cassandra',   gameId: 30, dlc: true },
-  { id: 'hilde',      name: 'Hilde',       gameId: 32, dlc: true },
+  { id: '2b',         name: '2B',          gameId: 28, dlc: true },
+  { id: 'amy',        name: 'Amy',         gameId: 30, dlc: true },
+  { id: 'cassandra',  name: 'Cassandra',   gameId: 29, dlc: true },
+  { id: 'hilde',      name: 'Hilde',       gameId: 31, dlc: true },
   { id: 'haohmaru',   name: 'Haohmaru',    gameId: null, dlc: true },
-  { id: 'raksha',     name: 'Raksha',      gameId: 33, dlc: true },
-  { id: 'setsuka',    name: 'Setsuka',     gameId: 34, dlc: true },
-  { id: 'hwangseo',   name: 'Hwangseo',    gameId: 35, dlc: true },
+  { id: 'raksha',     name: 'Raksha',      gameId: 32, dlc: true },
+  { id: 'setsuka',    name: 'Setsuka',     gameId: 33, dlc: true },
+  { id: 'hwangseo',   name: 'Hwangseo',    gameId: 34, dlc: true },
 ];
 
 export const ROSTER_IDS = new Set(ROSTER.map(c => c.id));
