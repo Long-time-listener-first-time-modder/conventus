@@ -544,3 +544,30 @@ tools/rtti.py (MSVC RTTI name -> vtable -> constructor sites), tools/callers.py 
   and either skip it or re-write the saved values after load, then re-run for bit-exact hashes; (2) check whether hit
   detection reads the pose matrices (if not, pose can be excluded from the desync hash); (3) measure one sim step's cost
   and drive a native re-sim (rewind InputTime) in the lab.
+
+## Rollback research 2 — what BattleDeserialize resets, and the rbfix test (2026-11-23 12:36, Versus, rbdet=300 ×3)
+Static (player saver `0x30A980` vs loader `0x30AE80`, player objects = *(exe+0x470DE90/98), 0x973F0 bytes):
+- Stream layout per player (P1 at stream offset 0): obj+0x10 (0x80), obj+0x90 (0x3510), sub-object +0x35A0 data (0x1840),
+  sub-object +0x27760 data (0x800), +0x2B3E0 (0x50), +0x43D80 (0x50), +0x43DF0 (0x30), +0x444F0 (0xD38), +0x45230
+  (0x370), +0x95FA0 (0x11F0), +0x971A8 (0x14), +0x971E8 (0x60), then 0x30EC90 (+0x44078, variable size → P2's start
+  moves) and 8 pointers stored as (region index, offset) and relocated on load.
+- The loader deliberately differs from a raw restore: keeps the CURRENT +0x244/+0x248/+0x324; calls **0x349290**
+  (motion-blend channel reset: tables at +0x96FA0, mask +0x96F98, weights via 0x3493F0 → the 30 floats = 1.0), then
+  puts back only the +0x1FF8..+0x2080 channel headers; sets +0x971E8 struct (+0x10 = obj+0x29120, +0x28 = 1.0) and calls
+  **0x2F8FA0** = reset of the secondary-motion block at obj+0x29120 (7 × 0xB0 entries at +0x1DD8, +0x2148, array +0x4BC,
+  +0x1DD0; +0x34 = −1, +0x50/+0x54 = 1.0) — that block is **not in the stream at all**; writes a self pointer at
+  +0x43DF0; re-raises the 3 flags at +0x270 through notifications (global +0x470D188 vt[0xC0]).
+  `0x309ED0(p, opp)` afterwards only re-links opponent pointers.
+- **rbfix** (lab option): at save also copy raw obj ranges [+0x90,0x3510) [+0x29120,0x2300) [+0x43DF0,0x30)
+  [+0x95FA0,0x11F0) [+0x971E8,0x60) for both players (≈19 KB each); write them back right after BattleDeserialize.
+Live result (3 reps, no crash):
+- **State after load now EQUALS the saved state byte for byte** (3/3). Load + raw restore 0.73–0.83 ms.
+- Re-run still differs from j=1 on: ~275 dwords (≈1 %) constant over 300 frames — **almost all float rounding noise in
+  pose matrices** (P2 sub-object +0x35A0 data, rel. diff ~1e-5), one small P1 block (stream 0x4E10–0x4E7B, +0x27760 data)
+  with ~1 % differences, the secondary-motion control floats (+0x971E8 +0x20/+0x30, e.g. −20.3 vs −27.5, ±0.2), and one
+  int at +0x4534C (0/−1, flickers). After 300 frames of random fighting: 377 noise + 5 big floats + 1 int; nothing else.
+⇒ The battle logic (everything outside pose / secondary motion) replays identically after a load. The leftover drift
+  comes from data the sim step reads from outside the snapshot — most likely UE-side animation evaluation feeding bone
+  matrices / secondary motion back in. Next: (1) find that feed (who writes sub-object +0x35A0 data each step) and either
+  snapshot it or confirm it is cosmetic (hit detection independent of it); (2) for netplay desync checks, hash only the
+  logic ranges; (3) measure one sim step and try a native multi-frame re-sim. Dumps: _lab/run3.
