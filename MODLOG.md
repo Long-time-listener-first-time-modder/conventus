@@ -406,3 +406,21 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
   5 % loss), D=3, 1500 frames at ~240 fps: **identical (P1,P2) input on all 1500 frames on both PCs, 0 wrong**; ~1375 of
   1455 packets arrived, redundancy covered every gap; 0 timeouts; max wait 94 ms; ~400 stalled frames (expected: at
   240 fps D=3 is only 12.5 ms of buffer vs 40 ms latency; at 60 fps D=3 = 50 ms).
+
+## In-game lockstep test 1 (fakepeer, 07:55) + two fixes (start sync, tail loss)
+- First in-game attempt failed to load: a "\n" escape in the new battle-file Lua became a real newline → "unfinished
+  string" → whole mod script failed. Fixed; tools/luacheck_strings.py now checks for this before deploys. Inline Python
+  via the bash tool turns "\n" into a real newline: put code with backslashes in files / use the Edit tool.
+- After the fix: DLL installed (prologue check OK), fakepeer side=1 delay=3: **player index 1 matched the fake opponent's
+  pattern on 2814/2814 frames (753 intro + 2061 round 0), 0 differences**; 2722 packets sent and answered.
+  Player index 0 had 0 frames with input (tester not pressing, or the local pad is not index 0 — re-check).
+- Bug: 3 × 3 s timeouts at battle start. The DLL first sees the battle at GameTime ≈ 11 (battle file read late), schedules
+  local input from 11+D and waits for remote[11], [12], [13] that nobody ever schedules. Two PCs never see the first frame
+  at the same moment. Fix: round 9 (pre-fight) = neutral input for both players, no network (also prevents one player
+  skipping the intro on their PC only); lockstep starts at round 0 frame 0; the first D+120 frames of a round may wait up
+  to 20 s (aligns PCs that finish loading at different times).
+- Bug: tail loss. With 5 % loss, a lost final packet was never re-delivered (redundancy needs later packets) → timeouts on
+  the last frames. Fix: resend thread repeats the newest packet every 8 ms for 2 s after the last new frame.
+- Stand-in test now: 300 intro frames, PC 2 sees the battle 37 frames late, 1500 fight frames with a round change,
+  40 ms ± 15 ms, 5 % loss, D=3 → **0 mismatches, 0 wrong, 0 timeouts**, intros neutral on both, max wait 531 ms
+  (start-of-round sync).

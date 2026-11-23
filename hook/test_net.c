@@ -2,7 +2,9 @@
  * exact prologue whose "controller" value is set per frame by this host. Loads sc6hook.dll from this exe's folder in
  * netplay mode and records what the game would be fed for each player on each frame.
  *
- * Usage: test_net.exe <dir> <side 1|2> <bridge port> <delay> <frames> <round_change_at>
+ * Usage: test_net.exe <dir> <side 1|2> <bridge port> <delay> <frames> <round_change_at> [intro_frames] [first_intro_gt]
+ *   The battle starts in round 9 (intros) at GameTime first_intro_gt (a PC that notices the battle late),
+ *   then round 0 from GameTime 0, then round 1 at round_change_at (counted from round 0 start).
  * Output: <dir>/used.txt   lines "round gt out0 out1"  (out0 = player index 0, out1 = player index 1)
  */
 #define _CRT_SECURE_NO_WARNINGS
@@ -20,6 +22,7 @@ static void write_file(const char *path, const char *text) {
 }
 
 int main(int argc, char **argv) {
+    int intro = argc > 7 ? atoi(argv[7]) : 0, first_gt = argc > 8 ? atoi(argv[8]) : 0;
     if (argc < 7) { printf("usage: test_net dir side port delay frames round_change_at\n"); return 2; }
     const char *dir = argv[1];
     int side = atoi(argv[2]), port = atoi(argv[3]), delay = atoi(argv[4]), frames = atoi(argv[5]), change = atoi(argv[6]);
@@ -51,9 +54,20 @@ int main(int argc, char **argv) {
     sprintf(path, "%s/sc6hook.dll", dir);
     if (!LoadLibraryA(path)) { printf("LoadLibrary failed %lu\n", GetLastError()); return 1; }
     Sleep(1500);   /* let the DLL install, read the control + battle files and say hello to the relay */
-
     sprintf(path, "%s/used.txt", dir);
     FILE *out = fopen(path, "w");
+
+    /* pre-fight intros: round 9, starting at first_gt (this PC noticed the battle late) */
+    *round = 9;
+    for (int32_t ig = first_gt; ig < intro; ig++) {
+        *gt = ig;
+        g_pad = ((uint32_t)side << 12) | 0xFFF;          /* someone mashing buttons during the intro */
+        uint32_t o0 = 0, o1 = 0;
+        call(NULL, 0, &o0);
+        call(NULL, 1, &o1);
+        fprintf(out, "9 %d %04x %04x\n", ig, o0 & 0xFFFF, o1 & 0xFFFF);
+        Sleep(4);
+    }
     *round = 0;
     int32_t t = 0;
     for (int i = 0; i < frames; i++) {

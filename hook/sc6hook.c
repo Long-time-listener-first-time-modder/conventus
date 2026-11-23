@@ -79,6 +79,7 @@ static int32_t g_kround = -1, g_kgt = -1;        /* current frame key (game thre
 static uint32_t g_out[2];
 static volatile LONG g_frame_ok;
 static volatile LONG64 g_frames, g_stall_frames, g_stall_ms, g_timeouts, g_pkts_in, g_pkts_out, g_max_wait_ms;
+static volatile LONG64 g_last_sent, g_last_sent_tick;   /* newest scheduled (round << 32 | gt) and when */
 #define TRACE_MAX 65536
 typedef struct { int32_t r, gt; uint32_t o0, o1; } TraceRec;
 static TraceRec g_trace_buf[TRACE_MAX];
@@ -171,9 +172,12 @@ static uint32_t wait_remote(int32_t r, int32_t gt) {
     if (slot_get(g_remote, r, gt, &b)) return b;
     ULONGLONG t0 = GetTickCount64();
     InterlockedIncrement64(&g_stall_frames);
+    /* The first frames of a round may wait much longer: the two PCs finish loading / intros at different times and
+     * this wait is what lines them up. Later frames use the normal timeout. */
+    LONG limit = gt < g_delay + 120 ? (g_timeout_ms > 20000 ? g_timeout_ms : 20000) : g_timeout_ms;
     for (int spins = 0;; spins++) {
         if (slot_get(g_remote, r, gt, &b)) break;
-        if ((LONG)(GetTickCount64() - t0) > g_timeout_ms) { InterlockedIncrement64(&g_timeouts); b = 0; break; }
+        if ((LONG)(GetTickCount64() - t0) > limit) { InterlockedIncrement64(&g_timeouts); b = 0; break; }
         if (spins < 2000) SwitchToThread(); else Sleep(1);
     }
     LONG64 waited = (LONG64)(GetTickCount64() - t0);
@@ -184,15 +188,27 @@ static uint32_t wait_remote(int32_t r, int32_t gt) {
 
 static void netplay_frame(uint32_t local_raw, int32_t r, int32_t gt) {
     LONG d = g_delay;
+    uint32_t lo = 0, re = 0;
+    if (r == 9) {
+        /* Pre-fight (stage/player intros): neutral input for both players, no network. The PCs see the battle start
+         * at different frames, so lockstep only begins at round 0 frame 0, a point both reach. This also stops one
+         * player skipping the intro on their PC only. */
+        g_out[0] = g_out[1] = 0;
+        InterlockedIncrement64(&g_frames);
+        goto trace;
+    }
     slot_put(g_local, r, gt + d, local_raw & 0xFFFF);
     send_inputs(r, gt + d);
-    uint32_t lo = 0, re = 0;
+    /* remember the newest scheduled frame: resend_thread repeats it so a lost final packet is still delivered */
+    InterlockedExchange64(&g_last_sent, ((LONG64)(uint32_t)r << 32) | (uint32_t)(gt + d));
+    InterlockedExchange64(&g_last_sent_tick, (LONG64)GetTickCount64());
     if (gt >= d) {
         if (!slot_get(g_local, r, gt, &lo)) lo = 0;
         re = wait_remote(r, gt);
     }
     if (g_side == 1) { g_out[0] = lo; g_out[1] = re; } else { g_out[0] = re; g_out[1] = lo; }
     InterlockedIncrement64(&g_frames);
+trace:
     if (g_trace) {
         LONG w = g_trace_w;
         if (w - g_trace_r < TRACE_MAX) {
@@ -227,6 +243,19 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
         if (idx == 1 && g_frame_ok) { *out = g_out[1]; return 1; }
     }
     return r;
+}
+
+/* ---- tail-loss cover: re-send the newest inputs every 8 ms for up to 2 s after the last new frame ---- */
+static DWORD WINAPI resend_thread(LPVOID arg) {
+    (void)arg;
+    for (;;) {
+        Sleep(8);
+        if (g_mode != MODE_NETPLAY || g_sock == INVALID_SOCKET) continue;
+        LONG64 last = g_last_sent, tick = g_last_sent_tick;
+        if (!tick || (LONG64)GetTickCount64() - tick > 2000) continue;
+        send_inputs((int32_t)(last >> 32), (int32_t)(uint32_t)last);
+    }
+    return 0;
 }
 
 /* ---- netplay socket + receive thread ---- */
@@ -270,6 +299,8 @@ static void netplay_open(void) {
         }
         g_sock = s;
         HANDLE t = CreateThread(NULL, 0, recv_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t);
+        t = CreateThread(NULL, 0, resend_thread, NULL, 0, NULL);
         if (t) CloseHandle(t);
     }
     memset(&g_bridge, 0, sizeof(g_bridge));
