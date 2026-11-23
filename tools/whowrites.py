@@ -176,15 +176,36 @@ def watch(pid: int, addr: int, length: int, max_hits: int, seconds: float, log=p
                 return hits
             k32.ContinueDebugEvent(ev.dwProcessId, tid, status)
     finally:
-        # disarm every thread, then detach
+        # 1) disarm every thread
         for t in threads_of(pid):
             h = handles.get(t) or k32.OpenThread(THREAD_ALL, False, t)
             if h:
                 k32.SuspendThread(h)
                 set_dr(h, None, length)
                 k32.ResumeThread(h)
+        # 2) drain debug events that were already queued (a trap that fired while disarming). Detaching with a pending
+        #    EXCEPTION_SINGLE_STEP hands it to the game unhandled -> crash (happened 2026-11-23 07:25:03).
+        quiet_until = time.time() + 0.5
+        drained = 0
+        while time.time() < quiet_until:
+            if not k32.WaitForDebugEvent(ctypes.byref(ev), 50):
+                continue
+            quiet_until = time.time() + 0.5
+            drained += 1
+            st = DBG_CONTINUE
+            if ev.dwDebugEventCode == EXCEPTION_DEBUG_EVENT:
+                code = ev.u.Exception.ExceptionRecord.ExceptionCode
+                if code == EXCEPTION_SINGLE_STEP:
+                    h = handles.get(ev.dwThreadId) or k32.OpenThread(THREAD_ALL, False, ev.dwThreadId)
+                    if h:
+                        set_dr(h, None, length)       # clears DR6/DR7 for that thread again
+                elif code != EXCEPTION_BREAKPOINT:
+                    st = DBG_EXCEPTION_NOT_HANDLED
+            elif ev.dwDebugEventCode == CREATE_THREAD_DEBUG_EVENT:
+                set_dr(ev.u.CreateThread.hThread, None, length)
+            k32.ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, st)
         k32.DebugActiveProcessStop(pid)
-        log("whowrites: watchpoint cleared, detached")
+        log(f"whowrites: watchpoint cleared, {drained} queued event(s) drained, detached")
     return hits
 
 
@@ -193,7 +214,7 @@ def main(argv=None) -> int:
     ap.add_argument("--addr")
     ap.add_argument("--live", choices=["P1", "P2"], help="use the latest BattleFrameInput address from the UE4SS log")
     ap.add_argument("--len", type=int, default=2, choices=[1, 2, 4, 8])
-    ap.add_argument("--hits", type=int, default=300)
+    ap.add_argument("--hits", type=int, default=100000, help="safety cap; the run normally ends on --seconds")
     ap.add_argument("--seconds", type=float, default=10)
     ap.add_argument("--pid", type=int)
     ap.add_argument("--exe", default="SoulcaliburVI.exe")

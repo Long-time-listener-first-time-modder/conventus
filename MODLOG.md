@@ -349,3 +349,13 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
   re-check). Ghidra 12.2 downloaded to _downloads/ghidra (not in git).
 - Watcher bug fixed: the game restart rewrites UE4SS.log, so "INPUTLOG count changed" fired at game start; the trigger now
   waits for a new LIVEINPUT BattleFrameInput address via livescan.latest_battle.
+
+## ❌ CRASH 07:25:03 (whowrites detach race) — cause, fix, verification
+- Timeline: fight 07:24:55 → P2 watch hit its 300-trap cap after ~5 s (the field is written every frame) → disarm + detach →
+  game crash 07:25:03 → the P1 watch (07:25:0x–07:25:14) saw 0 writes because the game was gone (so the earlier
+  "P1 not written" is NOT a finding). Crash report: CrashType=Crash, no callstack.
+- Cause: a watchpoint trap that fired while disarming stayed queued; DebugActiveProcessStop then delivered that
+  EXCEPTION_SINGLE_STEP to the game unhandled. The 20 Hz self-test never hit the window.
+- Fix: after clearing DR7 on all threads, drain and DBG_CONTINUE queued events until 0.5 s of quiet, then detach; stop on
+  --seconds, not a hit cap. Stress test vs a tight-loop writer (6.5M writes/6 s), 3 runs: ~44k traps each, **exactly 1
+  queued event drained every run**, target alive every run.
