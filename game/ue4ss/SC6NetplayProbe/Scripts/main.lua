@@ -226,10 +226,17 @@ local function overrideLoadingSetups()
   end
 end
 
-LoopAsync(100, function()
-  ExecuteInGameThread(function() local ok, err = pcall(overrideLoadingSetups); if not ok then log("override poll error: " .. tostring(err)) end end)
-  return false
-end)
+-- All periodic Lua runs on the game thread. LoopAsync ran Lua on a second OS thread concurrently with game-thread
+-- Lua (hooks, ExecuteInGameThread) and crashed the Lua VM at random moments (MODLOG: crashes 08:16, 12:44, 15:27).
+local function gameLoop(ms, fn)
+  if LoopInGameThreadWithDelay then
+    LoopInGameThreadWithDelay(ms, fn)
+  else
+    LoopAsync(ms, function() ExecuteInGameThread(fn); return false end)
+  end
+end
+
+gameLoop(100, function() local ok, err = pcall(overrideLoadingSetups); if not ok then log("override poll error: " .. tostring(err)) end end)
 
 
 -- ---------- HUD-name probe (read-only) ----------
@@ -509,10 +516,7 @@ local function poll()
   lastDecided = realDecided
 end
 
-LoopAsync(250, function()
-  ExecuteInGameThread(function() local ok, err = pcall(poll); if not ok then log("poll error: " .. tostring(err)) end end)
-  return false
-end)
+gameLoop(250, function() local ok, err = pcall(poll); if not ok then log("poll error: " .. tostring(err)) end end)
 
 local o = readOverride()
-log("probe loaded; override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
+log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))

@@ -629,3 +629,22 @@ Live result (3 reps, no crash):
   rollback. Rollback must snapshot the RNG; gusts need either restore support or a deterministic policy.
 - Lab rbfix=3 (built, offline-tested, deployed, commit 0ce6570; NOT yet run in game): rbfix=2 + raw RNG (0x70 bytes from
   exe+0x485EB28) + every wind emitter's first 0xA8 bytes; logs live gust count at save/load (gusts not restored).
+
+## CRASH 15:27 + Lua threading fix; rbfix=3 in game (2026-11-23 15:26–15:40)
+- **Crash 15:27:25.99** (_lab/crash1527): ACCESS_VIOLATION in UE4SS.dll+0xC81B58 (Lua VM, read 0x54) on thread 23336,
+  **not the game thread**, 0.3 s after the lab's save. No sc6hook frames. Cause: both periodic loops used `LoopAsync`,
+  which runs Lua on UE4SS's async OS thread while the game thread runs Lua (hooks, NotifyOnNewObject, ExecuteInGameThread)
+  → unsynchronised use of one Lua state. Same Lua-VM region as the 08:16 and 12:44 crashes, so those were very likely
+  this too (12:44 was blamed on FindFirstOf; the cache fix stays, but it was probably not the whole story).
+- **Fix**: main.lua `gameLoop()` uses `LoopInGameThreadWithDelay` (present in UE4SS 4.0.0, falls back to LoopAsync);
+  no Lua runs off the game thread any more. Log line "probe loaded (game-thread loops: true)". Rule: never LoopAsync.
+- Rerun after the fix: full lab (3 reps × 2 × 300 frames) plus the rest of the match, no crash.
+- **rbfix=3 result** (_lab/run6): "state after load DIFFERS" in every rep is a false alarm — 4 high dwords of
+  uninitialised padding (0x7FF9 stack garbage) at stream 0x1289C..0x128CC that appear only in the first save stream
+  (j=1 streams have zeros there). Hashing should mask them (or compare from j=1).
+  j=1 residual is **unchanged from rbfix=2**: the same 25 dwords (P1 +0x27760 matrix pair at stream 0x4E10, globals
+  0x13AD8/0x13B80). Final frame (j=300): 359 dwords, all float noise + 3 ints (rbfix=2: 442, 91 of them larger floats)
+  — slightly less drift, but one match each. Gusts alive: 4–9 at save, 7–8 at load (not restored).
+⇒ Restoring the RNG + wind emitters is necessary for correctness but does not fix the frame-1 cloth residual. Remaining
+  suspect: the live gust objects (heap, 0x1E0 bytes, list *(exe+0x470E038)), which differ between save and load.
+  Next: snapshot/restore the gust list (or clear gusts on both sides at save and load to test the hypothesis).
