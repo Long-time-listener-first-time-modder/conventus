@@ -133,6 +133,8 @@ Conclusions:
   Match went 5 rounds (rounds can exceed 3: draws/time-outs and/or first-to-3 rule) → MATCH DECIDED match.WinnerIndex=1,
   round.ResultType=1; result.txt written. 4 s later the short replay flipped IsMatchDecided back to false (confirms latch need).
   WinnerIndex 1 assumed = right side (CPU here) — confirm with the user.
+- The end replay ends with IsMatchDecided true AGAIN (second MATCH DECIDED at 00:36:02, then mode 5 WIN) → report once per
+  battle manager (reportedForManager), not once per edge.
 - Round.WinnerIndex sampled at the GAMESET transition is stale (showed 1 after a round the left side may have won);
   don't use per-round winner at the transition edge.
 - RandomSeed differs per match (102710629, -552396345) → game picks a fresh seed each match; bridge must force the shared one.

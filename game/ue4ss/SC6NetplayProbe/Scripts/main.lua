@@ -105,6 +105,7 @@ end)
 -- ---------- state polling + winner latch ----------
 local lastKey, lastDecided = "", false
 local appliedForManager = nil
+local reportedForManager = nil  -- report each battle's result once (the end replay re-raises matchDecided)
 
 local function poll()
   local bm = FindFirstOf("LuxBattleManager")
@@ -146,7 +147,8 @@ local function poll()
 
   local winnerNow = safe(function() return bm.BattleResult.Match.WinnerIndex end)
   local realDecided = decided and mode == 3 and (round or -1) >= 0 and (winnerNow or -1) >= 0
-  if realDecided and not lastDecided then
+  if realDecided and not lastDecided and reportedForManager ~= bm:GetAddress() then
+    reportedForManager = bm:GetAddress()
     local res = bm.BattleResult
     local mw = safe(function() return res.Match.WinnerIndex end)
     local rw = safe(function() return res.Round.WinnerIndex end)
