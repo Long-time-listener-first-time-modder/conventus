@@ -195,6 +195,55 @@ LoopAsync(50, function()
   return false
 end)
 
+
+-- ---------- HUD-name probe (read-only) ----------
+-- The HUD nameplate kept the select-screen pick after a successful fighter swap. Candidates:
+-- ULuxUIBattleLauncher (own PlayerLeft/Right + per-side UI setting with CharaCode; GetBattleCharaName/Code)
+-- and ULuxUIGameContent:GetCharaCodeByFightStyle. Log what they return and whether the HUD calls them hookably.
+local function str(v)
+  if v == nil then return "nil" end
+  local t = type(v)
+  if t == "string" or t == "number" or t == "boolean" then return tostring(v) end
+  local ok, s = pcall(function() return v:ToString() end)
+  if ok and s then return "'" .. tostring(s) .. "'" end
+  ok, s = pcall(function() return v:get():ToString() end)
+  if ok and s then return "'" .. tostring(s) .. "'" end
+  return "<" .. t .. ">"
+end
+
+local hudLogged = 0
+local function hudProbe(tag)
+  local la = FindFirstOf("LuxUIBattleLauncher")
+  if not valid(la) then log("hud probe " .. tag .. ": no LuxUIBattleLauncher instance"); return end
+  log("hud probe " .. tag .. ": launcher " .. la:GetFullName())
+  for side = 0, 1 do
+    local ps = safe(function() return side == 0 and la.PlayerLeft or la.PlayerRight end)
+    log(string.format("  side %d launcher.Player: %s style=%s", side,
+      valid(ps) and ps:GetFName():ToString() or "invalid", tostring(valid(ps) and safe(function() return ps:GetFightStyle() end))))
+    local okC, code = pcall(function() return la:GetBattleCharaCode(side, 0) end)
+    local okN, name = pcall(function() return la:GetBattleCharaName(side, 0) end)
+    log(string.format("  side %d GetBattleCharaCode=%s (%s) GetBattleCharaName=%s (%s)", side,
+      str(code), okC and "ok" or tostring(code), str(name), okN and "ok" or tostring(name)))
+  end
+  local gc = FindFirstOf("LuxUIGameContent") or StaticFindObject("/Script/LuxorGame.Default__LuxUIGameContent")
+  if valid(gc) then
+    for _, st in ipairs({11, 12, 17, 30}) do
+      local ok, code = pcall(function() return gc:GetCharaCodeByFightStyle(st) end)
+      log(string.format("  GetCharaCodeByFightStyle(%d)=%s (%s)", st, str(code), ok and "ok" or tostring(code)))
+    end
+  else
+    log("  no LuxUIGameContent")
+  end
+end
+
+for _, fn in ipairs({"GetBattleCharaName", "GetBattleCharaCode", "GetBattlePlayerSetting"}) do
+  local path = "/Script/LuxorGame.LuxUIBattleLauncher:" .. fn
+  pcall(RegisterHook, path, function() end, function()
+    hudLogged = hudLogged + 1
+    if hudLogged <= 12 then log("hud hook fired: " .. fn .. " #" .. hudLogged) end
+  end)
+end
+
 -- ---------- state polling + winner latch ----------
 local lastKey, lastDecided = "", false
 local appliedForManager = nil
@@ -238,6 +287,7 @@ local function poll()
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
+      hudProbe("STAGE_INTRO")
       emitSetupAddr(setup.PlayerLeft, "left")
       emitSetupAddr(setup.PlayerRight, "right")
     end
