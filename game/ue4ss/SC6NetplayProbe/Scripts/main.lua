@@ -61,6 +61,18 @@ local function describeSide(ps)
     tostring(safe(function() return ps.BattleDNA.OriginalStyle end)), tostring(safe(function() return ps.BattleDNA.WEAPON end)))
 end
 
+
+-- Machine-readable line for tools/setupscan.py: address + known values of a live player setup.
+local function emitSetupAddr(ps, tag)
+  if not valid(ps) then return end
+  local fs = safe(function() return ps:GetFightStyle() end)
+  local ch = safe(function() return ps:GetCharacter() end)
+  local addr = safe(function() return ps:GetAddress() end)
+  if addr and fs and ch then
+    log(string.format("SETUPADDR 0x%X fight=%d char=%d tag=%s name=%s", addr, fs, ch, tag, ps:GetFName():ToString()))
+  end
+end
+
 -- ---------- hooks: which of these fire, and in what order? ----------
 local function hookLog(path, onCall)
   local ok, err = pcall(RegisterHook, path, function(ctx, ...)
@@ -103,6 +115,7 @@ pcall(RegisterHook, "/Script/LuxorGame.LuxBattlePlayerSetup:CreatePlayerSetup", 
   local dev = safe(function() return ps.InputDeviceID end)
   local ch = safe(function() return ps.BattleDNA.Character end)
   log(string.format("post CreatePlayerSetup #%d %s ident=%s device=%s char=%s | %s", cpsCount, name, ident, tostring(dev), tostring(ch), describeSide(ps)))
+  emitSetupAddr(ps, "factory")
   local o = readOverride()
   if not o then return end
   local want = (dev == 0) and o.left or o.right   -- side guess: device 0 = left (local P1); checked at battle start
@@ -163,6 +176,8 @@ local function poll()
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
+      emitSetupAddr(setup.PlayerLeft, "left")
+      emitSetupAddr(setup.PlayerRight, "right")
     end
     lastKey = key
   end
