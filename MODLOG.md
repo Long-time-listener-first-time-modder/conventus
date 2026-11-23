@@ -424,3 +424,9 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
 - Stand-in test now: 300 intro frames, PC 2 sees the battle 37 frames late, 1500 fight frames with a round change,
   40 ms ± 15 ms, 5 % loss, D=3 → **0 mismatches, 0 wrong, 0 timeouts**, intros neutral on both, max wait 531 ms
   (start-of-round sync).
+- In-game test 2 (08:01–08:03, fixed DLL): **P2 matched the fake opponent on 2419/2419 frames, 0 stalls, 0 timeouts,
+  0 ms waiting, 6949 packets sent and answered** → start-sync fix confirmed in the real game.
+  But P1 again had 0 frames with input although the tester pressed buttons. Cause: the hook used `r ? *out : 0` for the
+  local pad; the game's caller ignores the return value (reads [RSP+0x40] straight after the call), so the provider's
+  false return discarded real input. Fix: always use *out. Stand-in fetch now returns AL=0 like the game; test still
+  0 mismatches / 0 wrong / 0 timeouts.
