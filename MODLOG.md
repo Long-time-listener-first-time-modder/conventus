@@ -318,3 +318,14 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
   correlation could be computed. Direct ring reads during round 1 (frames 976→2805, 20 samples): still all zeros.
 - Unknown whether nobody pressed anything in that window, or whether with two local humans the input log stays empty
   (in the earlier vs-CPU match P1's inputs WERE logged). Needs the tester's account.
+
+## ✅ LIVE INPUT FOUND (2026-11-23, livescan 2, P1+P2 human on two controllers, 3601 frames)
+- **ALuxBattleFrameInput +0x3E0 (u16) = P1 live input, +0x470 (u16) = P2 live input** (stride 0x90 per player).
+  Same encoding as the input log: every bit matched the log at **agree 1.000 / recall 1.00**, lag −1 (the value visible
+  while GameTime = g is the input logged for frame g−1, i.e. the log lags the live state by one frame, as measured).
+  Low byte bits 0–3 = 0x1/0x2/0x4/0x8 (A, B, K, G); high byte bits 2–5 = 0x400/0x800/0x1000/0x2000 (four directions;
+  0x400 = forward-or-right, 0x1000 = down; others to label).
+- ALuxBattleCommonInput +0x4E4…/+0x58B… also tracks inputs but only at 0.95–0.99 agreement (menu/pause copy?).
+- Correction to scan 1: BattleFrameInput showed "0 changing bytes" only because the tester was idle.
+- Next: overwrite P2's live u16 at FrameInput+0x470 in a tight loop and score success with the input log (it records what
+  the sim actually used), i.e. fraction of P2 log records equal to the injected value.
