@@ -132,7 +132,7 @@ Conclusions:
 - **Winner works**: latch on first edge of (BattleMode==GAMESET && IsMatchDecided && round>=0 && Match.WinnerIndex>=0).
   Match went 5 rounds (rounds can exceed 3: draws/time-outs and/or first-to-3 rule) → MATCH DECIDED match.WinnerIndex=1,
   round.ResultType=1; result.txt written. 4 s later the short replay flipped IsMatchDecided back to false (confirms latch need).
-  WinnerIndex 1 assumed = right side (CPU here) — confirm with the user.
+  **WinnerIndex: 0 = left, 1 = right** (confirmed by the user: CPU on the right won). Bridge `result.winnerSide = WinnerIndex + 1`.
 - The end replay ends with IsMatchDecided true AGAIN (second MATCH DECIDED at 00:36:02, then mode 5 WIN) → report once per
   battle manager (reportedForManager), not once per edge.
 - Round.WinnerIndex sampled at the GAMESET transition is stale (showed 1 after a round the left side may have won);
