@@ -185,3 +185,7 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   ⇒ the fighting setups are separate objects built natively after confirm (confirm ~00:59:55, STAGE_INTRO 01:00:20).
 - Next (deployed): no override on previews; 50 ms poll while no LuxBattleManager exists repoints PlayerLeft/PlayerRight
   CreationProfile + BattleRule.RandomSeed on any LuxBattleSetup that has both players; logs when each setup is first seen.
+- 01:01:51 swap test 2 attempt: the menu-background LuxBattleSetup_0 (exists at boot, L=0 R=0 seed=0) matched the poll and,
+  with no Nightmare/Astaroth profile loaded yet, logged two failures every 50 ms (~40 lines/s). Stopped by renaming
+  override.txt (read each poll). Fix: ignore setups that exist before the first CreatePlayerSetup call; log each failed
+  side once. Override is re-enabled automatically only after the restarted game prints "probe loaded".

@@ -149,6 +149,14 @@ end)
 -- After the confirm the game natively builds the LuxBattleSetup that will fight (~25 s before STAGE_INTRO in testing).
 -- While no battle manager exists, poll fast and repoint each side's CreationProfile + seed as soon as both players exist.
 local seenSetups = {}
+local ignoredSetups = {}   -- setups that existed before the first char select (menu background)
+local warned = {}          -- log each failure once per setup+side
+local function pairs_sides(L, R, lf, rf, o)
+  local list = { {"L", L, lf, o.left}, {"R", R, rf, o.right} }
+  local i = 0
+  return function() i = i + 1; local e = list[i]; if e then return e[1], e[2], e[3], e[4] end end
+end
+
 local function overrideLoadingSetups()
   local o = readOverride()
   if not o then return end
@@ -159,16 +167,28 @@ local function overrideLoadingSetups()
       if valid(L) and valid(R) then
         local key = bs:GetAddress()
         local lf, rf = safe(function() return L:GetFightStyle() end), safe(function() return R:GetFightStyle() end)
-        if not seenSetups[key] then
+        if cpsCount == 0 then
+          if not ignoredSetups[key] then
+            ignoredSetups[key] = true
+            log("override loading: ignoring pre-select setup " .. bs:GetFName():ToString() .. " (menu background)")
+          end
+        elseif ignoredSetups[key] then
+          -- still the background one: skip
+        elseif not seenSetups[key] then
           seenSetups[key] = true
           log(string.format("override loading: first saw %s L=%s R=%s seed=%s at %.3f", bs:GetFName():ToString(),
             tostring(lf), tostring(rf), tostring(safe(function() return bs.BattleRule.RandomSeed end)), os.clock()))
         end
-        if o.left and lf ~= o.left then applyToPlayerSetup(L, o.left, "loading L " .. bs:GetFName():ToString()) end
-        if o.right and rf ~= o.right then applyToPlayerSetup(R, o.right, "loading R " .. bs:GetFName():ToString()) end
+        if cpsCount > 0 and not ignoredSetups[key] then
+        for side, ps, cur, want in pairs_sides(L, R, lf, rf, o) do
+          if want and cur ~= want and not warned[key .. side] then
+            if not applyToPlayerSetup(ps, want, "loading " .. side .. " " .. bs:GetFName():ToString()) then warned[key .. side] = true end
+          end
+        end
         if o.seed and safe(function() return bs.BattleRule.RandomSeed end) ~= o.seed then
           local ok = pcall(function() bs.BattleRule.RandomSeed = o.seed end)
           log(string.format("override loading seed %s -> %d (%s)", bs:GetFName():ToString(), o.seed, ok and "ok" or "FAILED"))
+        end
         end
       end
     end
