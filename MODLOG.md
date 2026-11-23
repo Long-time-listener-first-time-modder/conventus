@@ -696,3 +696,4 @@ Live result (3 reps, no crash):
 - **First fully unattended run 17:43:55–17:46:10** (`python tools/autorun.py full "mode=rblab rbdet=300 rbreps=3 rbfix=4
   rbresim=150"`, exit 0): launch 8 s, title 24 s, main menu 12 s later, battle at 1:15, lab done at 2:11, game closed
   at 2:15. Re-sim bursts again advanced exactly 151 frames in all 3 reps. Outputs _lab/auto-1123-174606/.
+  Final-frame diff of that run: only the usual 4 float-noise dwords (the camera block matched this time).
