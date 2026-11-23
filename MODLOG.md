@@ -239,3 +239,15 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
 - **Rule: never pass FUIDataObject (or any struct UE4SS can't marshal) from Lua into native UFunctions.**
 - Next (deployed, read-only, override off): at fight start, find TextBlocks whose text equals the launcher names
   (nameplate widgets) → later fix via UTextBlock:SetText(FText) — a plain UI call, no FUIDataObject.
+
+## ✅ HUD nameplates found and renamed (2026-11-23 01:23–01:25, reloads via UE4SS "Restart All Mods" click, no restart)
+- Read-only scan v2: TextBlock 2 instances (no text), **UITextField 1617 instances** (text in `SourceText` FString /
+  `DisplayText` FText, not `Text`), UITextElement 632. Nameplates = `BPLuxGameInstance_C_0.CockpitBase_C_0.WidgetTree_0.
+  P1CharacterName` / `P2CharacterName` (UITextField), text 'YOSHIMITSU' / 'CERVANTES' (= launcher names, upper case).
+- Fix: while an override is active, on every battle state change call `UITextField:SetOriginalText(FString)` with
+  GetCharaNameByCharaCode(GetCharaCodeByFightStyle(style)). Live: "'YOSHIMITSU' -> 'NIGHTMARE' via SetOriginalText
+  (display='NIGHTMARE')", same for P2 → ASTAROTH. No crash. Visual check pending (victory screen hides the bars).
+- Hook diag finding: in this UE4SS build the first argument of a RegisterHook post-callback is the **return value**
+  (FString userdata for GetBattleCharaCode/Name), not the first UFunction parameter.
+- Reload trick: clicking "Restart All Mods" in the UE4SS window reloads mods in the running game (UE4SS window accepts
+  clicks; the game window doesn't accept synthetic keys). A Steam overlay window in front blocks the click.

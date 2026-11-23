@@ -329,17 +329,84 @@ local function scanNameplates(tag)
   local names = {}
   for side = 0, 1 do
     local n = safe(function() return la:GetBattleCharaName(side, 0):ToString() end)
-    if n and n ~= "" then names[n] = side end
+    if n and n ~= "" then names[n:upper()] = side end
   end
-  local found = 0
-  for _, tb in ipairs(FindAllOf("TextBlock") or {}) do
-    local txt = valid(tb) and safe(function() return tb:GetText():ToString() end)
-    if txt and names[txt] ~= nil then
-      found = found + 1
-      log(string.format("nameplate candidate side %d text='%s' %s", names[txt], txt, tb:GetFullName()))
+  local function textOf(w)
+    -- UITextField keeps its text in SourceText (FString) / DisplayText (FText); TextBlock uses GetText()
+    local t = safe(function() return w.SourceText:ToString() end)
+    if t and t ~= "" then return t end
+    t = safe(function() return w.DisplayText:ToString() end)
+    if t and t ~= "" then return t end
+    return safe(function() return w:GetText():ToString() end)
+  end
+  local total = 0
+  for _, cls in ipairs({"TextBlock", "RichTextBlock", "UITextField", "UITextElement", "UITextTagString"}) do
+    local all = FindAllOf(cls) or {}
+    local hits, withText = 0, 0
+    for _, w in ipairs(all) do
+      local txt = valid(w) and textOf(w)
+      if txt and txt ~= "" then
+        withText = withText + 1
+        local side = names[txt:upper()]
+        if side ~= nil then
+          hits = hits + 1
+          if hits <= 6 then log(string.format("nameplate candidate %s side %d text='%s' %s", cls, side, txt, w:GetFullName())) end
+        end
+      end
+    end
+    total = total + hits
+    log(string.format("nameplate scan %s: %s instances=%d withText=%d matches=%d", tag, cls, #all, withText, hits))
+  end
+  log(string.format("nameplate scan %s: %d total match(es) for names %s", tag, total,
+    table.concat((function() local t = {} for k in pairs(names) do t[#t+1] = k end return t end)(), " / ")))
+end
+
+
+-- HUD nameplates = CockpitBase_C_*.WidgetTree_*.P1CharacterName / P2CharacterName (UITextField), found 2026-11-23 01:24.
+-- While an override is active, set them to the overridden fighters' names via the plain FString setter.
+-- (Never the FUIDataObject route: that crashed. FString params from Lua strings are marshalled safely by UE4SS.)
+local function findNameplate(which)
+  for _, w in ipairs(FindAllOf("UITextField") or {}) do
+    if valid(w) and w:GetFName():ToString() == which then
+      local full = w:GetFullName()
+      if full:find("CockpitBase") then return w end
     end
   end
-  log(string.format("nameplate scan %s: %d TextBlock(s) match the launcher names", tag, found))
+  return nil
+end
+
+local function readText(w)
+  return safe(function() return w.SourceText:ToString() end), safe(function() return w.DisplayText:ToString() end)
+end
+
+local nameplateLast = {}
+local function applyNameplates(tag)
+  local o = readOverride()
+  if not o then return end
+  for side, which in pairs({[0] = "P1CharacterName", [1] = "P2CharacterName"}) do
+    local style = (side == 0) and o.left or o.right
+    local want = style and nameForStyle(style)
+    local w = want and findNameplate(which)
+    if w then
+      local src, disp = readText(w)
+      if src ~= want or disp ~= want then
+        local ok, err = pcall(function() w:SetOriginalText(want) end)
+        local src2, disp2 = readText(w)
+        if disp2 ~= want then
+          local ok2 = pcall(function() w:SetConvertText(want) end)
+          src2, disp2 = readText(w)
+          log(string.format("nameplate %s (%s): SetOriginalText %s, SetConvertText %s -> source='%s' display='%s'",
+            which, tag, ok and "ok" or tostring(err), ok2 and "ok" or "FAILED", tostring(src2), tostring(disp2)))
+        elseif nameplateLast[which] ~= want then
+          log(string.format("nameplate %s (%s): '%s' -> '%s' via SetOriginalText (display='%s')", which, tag, tostring(disp), want, tostring(disp2)))
+        end
+        nameplateLast[which] = want
+      end
+    elseif want and nameplateLast[which] ~= "missing" then
+      nameplateLast[which] = "missing"
+      log("nameplate " .. which .. " not found (" .. tag .. ")")
+    end
+  end
 end
 
 -- ---------- state polling + winner latch ----------
@@ -382,7 +449,8 @@ local function poll()
     log(string.format("%s scFrame=%s time=%s | L=%s R=%s seed=%s | roundWinner=%s",
       key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
       tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
-    if mode == 2 and round == 0 and not nameplateScanned[bm:GetAddress()] then
+    pcall(applyNameplates, "mode " .. tostring(mode) .. " round " .. tostring(round))
+    if mode == 2 and not nameplateScanned[bm:GetAddress()] then
       nameplateScanned[bm:GetAddress()] = true
       pcall(scanNameplates, "fight start")
     end
