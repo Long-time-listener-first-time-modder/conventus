@@ -267,3 +267,8 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   local test window.
 - Live (single PC): TestBlue (agent 7462 → real mod folder) vs TestRed (agent 7463 → scratch folder), casual, Ivy vs Kilik:
   both agents wrote `left=7 right=8 seed=1557348335`, linked over UDP (1 ms), server moved the match to playing.
+- ✅ 01:37–01:41 **full lobby → game → lobby loop on the real game**: user picked Yoshimitsu / Setsuka; the mod held the
+  lobby's picks through every cursor move and the final confirm → battle start check L=7 R=8 seed=1557348335 MATCH;
+  nameplates IVY / KILIK (screenshot); Ivy won → mod result.txt (winnerIndex=0, time=1795419703) → real agent
+  "side 1 won", override removed → stand-in result copied → lobby: TestRed (side 1, Ivy) **Victory**, TestBlue Defeat.
+- Still per-PC: each player plays their own offline Versus with the same setup. Next: input exchange over the UDP link.
