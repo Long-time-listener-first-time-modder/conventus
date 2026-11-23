@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import dgram from 'node:dgram';
 import { Agent, overrideText, toInt32, parseResult } from '../src/agent.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -60,19 +61,27 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
   srv.stderr.on('data', d => { srvOut += d; });
   const agents = [];
   const clients = [];
+  const dlls = [];
   try {
     for (let i = 0; i < 50 && !srvOut.includes('SC6 Netplay server'); i++) await sleep(100);
     assert.match(srvOut, /SC6 Netplay server/);
 
     const mk = async (name, pick) => {
       const modDir = path.join(tmp, name); fs.mkdirSync(modDir);
-      const agent = await new Agent({ modDir, wsPort: 0, pollMs: 50, log: () => {} }).listen();
+      const agent = await new Agent({ modDir, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
       agents.push(agent);
       const lobby = client(`ws://127.0.0.1:${port}/ws`); clients.push(lobby); await lobby.open();
       const bridge = client(`ws://127.0.0.1:${agent.wsPort}`); clients.push(bridge); await bridge.open();
       lobby.send({ t: 'register', username: name, password: 'testpass1' });
       const me = (await lobby.wait('welcome')).player;
-      return { name, pick, modDir, agent, lobby, bridge, me };
+      // fake in-game sc6hook.dll: registers with HELLO like the real one and records what the bridge relays to it
+      const dll = dgram.createSocket('udp4');
+      const dllInbox = [];
+      dll.on('message', buf => dllInbox.push(Buffer.from(buf)));
+      await new Promise(res => dll.bind(0, '127.0.0.1', res));
+      dlls.push(dll);
+      dll.send(Buffer.from([0x53, 0x36, 1, 1]), agent.dllPort, '127.0.0.1');
+      return { name, pick, modDir, agent, lobby, bridge, me, dll, dllInbox };
     };
     const a = await mk('BridgeA', 'nightmare');
     const b = await mk('BridgeB', 'astaroth');
@@ -106,9 +115,30 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
     for (const p of [a, b]) {
       const l = await p.bridge.wait('linked', 15000);
       assert.ok(l.ping >= 0 && l.ping < 2000, 'ping measured');
+      assert.ok(l.delay >= 2 && l.delay <= 8, 'delay chosen from ping');
       p.lobby.send({ t: 'match.ready', matchId: sa.matchId });
     }
     await a.lobby.wait('match.playing');
+
+    // each bridge switched its game DLL into netplay for its own side, pointing at its own DLL socket
+    for (const [p, s] of [[a, sa], [b, sb]]) {
+      const ctl = fs.readFileSync(path.join(p.modDir, 'sc6hook_ctl.txt'), 'utf8');
+      assert.match(ctl, new RegExp(`^mode=netplay side=${s.side} delay=\\d bridge=${p.agent.dllPort} `));
+    }
+    // game input packets are relayed DLL -> bridge -> peer bridge -> peer DLL, byte for byte, both ways
+    const pkt = (round, first, bits) => {
+      const buf = Buffer.alloc(13 + 4 * bits.length);
+      buf.write('S6', 0, 'latin1'); buf[2] = 1; buf[3] = 2;
+      buf.writeInt32LE(round, 4); buf.writeInt32LE(first, 8); buf[12] = bits.length;
+      bits.forEach((v, i) => buf.writeUInt32LE(v, 13 + 4 * i));
+      return buf;
+    };
+    const fromA = pkt(0, 40, [0x8, 0x400, 0x1]), fromB = pkt(0, 40, [0x2, 0x1000, 0x0]);
+    a.dll.send(fromA, a.agent.dllPort, '127.0.0.1');
+    b.dll.send(fromB, b.agent.dllPort, '127.0.0.1');
+    for (let i = 0; i < 50 && !(b.dllInbox.length && a.dllInbox.length); i++) await sleep(20);
+    assert.ok(b.dllInbox.some(x => x.equals(fromA)), "A's input reached B's DLL unchanged");
+    assert.ok(a.dllInbox.some(x => x.equals(fromB)), "B's input reached A's DLL unchanged");
 
     // the in-game mod latches the winner (left side) into result.txt on both PCs
     const t = Math.floor(Date.now() / 1000);
@@ -124,9 +154,13 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
     assert.equal(res.reason, 'reported');
     assert.ok(res.deltas, 'ranked rating changed');
 
-    // override is removed after the result so normal play is untouched
-    for (const p of [a, b]) assert.equal(fs.existsSync(path.join(p.modDir, 'override.txt')), false);
+    // override is removed and netplay switched off after the result, so normal play is untouched
+    for (const p of [a, b]) {
+      assert.equal(fs.existsSync(path.join(p.modDir, 'override.txt')), false);
+      assert.equal(fs.readFileSync(path.join(p.modDir, 'sc6hook_ctl.txt'), 'utf8'), 'mode=off\n');
+    }
   } finally {
+    for (const d of dlls) d.close();
     for (const c of clients) c.close();
     for (const ag of agents) await ag.close();
     srv.kill();
@@ -136,7 +170,7 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
 
 test('a stale result from an earlier match is ignored', { timeout: 15000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bridge-'));
-  const agent = await new Agent({ modDir: tmp, wsPort: 0, pollMs: 50, log: () => {} }).listen();
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
   const ui = client(`ws://127.0.0.1:${agent.wsPort}`); await ui.open();
   try {
     fs.writeFileSync(path.join(tmp, 'result.txt'), `winnerIndex=1\ntime=${Math.floor(Date.now() / 1000) - 3600}\n`);

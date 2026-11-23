@@ -23,9 +23,19 @@ When the lobby starts a match, the agent writes the agreed characters (as fight-
 `result.txt` the moment the match is decided, and the agent reports it to the lobby. The agent also links the two PCs over
 UDP (rendezvous through the lobby server, then hole punching) and reports the ping. That link will carry inputs next.
 
+## Netplay (delay-based lockstep, works in game)
+`hook/sc6hook.dll` (built with `hook/build.bat`, loaded by the UE4SS mod) hooks the game's per-player input fetch
+(`SoulcaliburVI.exe+0x3EEE80`, installed only if its 15 bytes match). When the bridge links two PCs it switches the DLL
+into `mode=netplay side=1|2 delay=D`: every frame the local controller is scheduled D frames ahead and sent through the
+bridges over the UDP link; the game is fed both players' inputs for the frame and waits if the opponent's has not
+arrived. D is picked from the measured ping (2-8 frames). Both players must start **Versus with both slots set to
+human** (CPU-controlled fighters bypass the input path).
+Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated network with latency, jitter and loss),
+`bridge/test` (relay between two agents), and the in-game checks in MODLOG.md.
+
 ## Not done yet
-- **Input exchange**: both PCs currently play their own offline Versus with the same setup. Sending controller inputs
-  over the UDP link (delay-based first) is the next step.
+- **Two-PC match on real hardware** (everything is verified on one PC so far).
+- **Rollback** (hide the delay by predicting and re-simulating): research phase, starting from the game's replay rewind.
 - **Rollback**: Phase 2. It needs SCVI's battle state saved and restored every frame, plus determinism checks.
 
 ## Run the server

@@ -3,6 +3,11 @@
 // from the DLL with the "remote player's" inputs for the same frames, taken from a pattern keyed on the frame number:
 //   frame gt -> PATTERN[floor(gt / PHASE) % PATTERN.length]
 // Usage: node tools/fakepeer.js --mod <mod folder> [--port 7471] [--side 1] [--delay 3] [--seconds 120] [--phase 240]
+//
+// --as-dll --bridge <port>: instead of standing where the bridge is, stand where the OPPONENT'S GAME DLL is. Registers
+// with a bridge agent's DLL socket (HELLO every second), never writes a control file, and answers the inputs that the
+// bridges relay from the real game with the pattern. Used for a full single-PC rehearsal: real game + agent A,
+// lobby, UDP link, agent B + this fake DLL.
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,8 +20,10 @@ const seconds = Number(opt('seconds', 120)), phase = Number(opt('phase', 240));
 const PATTERN = [0x8, 0x400, 0x0];
 const remoteBits = gt => PATTERN[Math.floor(gt / phase) % PATTERN.length];
 
+const asDll = argv.includes('--as-dll');
+const bridgePort = Number(opt('bridge', 7472));
 const ctl = path.join(modDir, 'sc6hook_ctl.txt');
-const writeCtl = text => { fs.writeFileSync(ctl + '.tmp', text); fs.renameSync(ctl + '.tmp', ctl); };
+const writeCtl = text => { if (asDll) return; fs.writeFileSync(ctl + '.tmp', text); fs.renameSync(ctl + '.tmp', ctl); };
 const stats = { hello: 0, inputPkts: 0, answered: 0, lastRound: null, lastGt: null };
 let dll = null;
 
@@ -35,11 +42,23 @@ sock.on('message', (buf, rinfo) => {
   sock.send(out, dll.port, dll.address);
   stats.answered++;
 });
-sock.bind(port, '127.0.0.1', () => {
-  writeCtl(`mode=netplay side=${side} delay=${delay} bridge=${port} timeout=3000\n`);
-  console.log(`fakepeer: listening 127.0.0.1:${port}; DLL switched to netplay side=${side} delay=${delay}; ` +
-              `remote pattern ${PATTERN.map(v => '0x' + v.toString(16)).join('/')} x ${phase} frames`);
-});
+const patternText = `${PATTERN.map(v => '0x' + v.toString(16)).join('/')} x ${phase} frames`;
+if (asDll) {
+  sock.bind(0, '127.0.0.1', () => {
+    const hello = Buffer.from([0x53, 0x36, 1, 1]);
+    const sayHello = () => sock.send(hello, bridgePort, '127.0.0.1');
+    sayHello();
+    setInterval(sayHello, 1000).unref();
+    console.log(`fakepeer: acting as the opponent's game DLL, registered with the bridge on 127.0.0.1:${bridgePort}; ` +
+                `answers relayed inputs with ${patternText}`);
+  });
+} else {
+  sock.bind(port, '127.0.0.1', () => {
+    writeCtl(`mode=netplay side=${side} delay=${delay} bridge=${port} timeout=3000\n`);
+    console.log(`fakepeer: listening 127.0.0.1:${port}; DLL switched to netplay side=${side} delay=${delay}; ` +
+                `remote pattern ${patternText}`);
+  });
+}
 const report = setInterval(() => console.log('fakepeer: ' + JSON.stringify(stats)), 10000);
 setTimeout(() => {
   clearInterval(report);

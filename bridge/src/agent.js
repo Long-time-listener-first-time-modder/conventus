@@ -53,14 +53,51 @@ function lanAddress() {
 }
 
 export class Agent {
-  constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000, log = console.log } = {}) {
-    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, log });
+  constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000,
+                dllPort = 7471, fixedDelay = null, log = console.log } = {}) {
+    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, dllPort, fixedDelay, log });
     this.ui = null;
     this.match = null;
+    this.dll = null;          // address of the in-game sc6hook.dll (learned from its HELLO packets)
+    this.relayed = { toPeer: 0, toDll: 0 };
   }
 
   get overridePath() { return path.join(this.modDir, 'override.txt'); }
   get resultPath() { return path.join(this.modDir, 'result.txt'); }
+  get ctlPath() { return path.join(this.modDir, 'sc6hook_ctl.txt'); }
+
+  /** Frames of input delay for a measured round-trip time: one-way latency + 10 ms margin, at 60 fps, 2..8. */
+  static delayFor(pingMs) {
+    const d = Math.ceil((pingMs / 2 + 10) / (1000 / 60));
+    return Math.min(8, Math.max(2, d));
+  }
+
+  writeCtl(text) {
+    try {
+      fs.writeFileSync(this.ctlPath + '.tmp', text);
+      fs.renameSync(this.ctlPath + '.tmp', this.ctlPath);
+    } catch (e) { this.log('bridge: could not write the DLL control file: ' + e.message); }
+  }
+
+  /** Localhost socket for sc6hook.dll: HELLO registers the DLL, INPUT packets are relayed to the linked peer. */
+  async openDllSocket() {
+    const s = dgram.createSocket('udp4');
+    this.dllSock = s;
+    s.on('message', (buf, rinfo) => {
+      if (buf.length < 4 || buf[0] !== 0x53 || buf[1] !== 0x36 || buf[2] !== 1) return;   // 'S6' v1
+      if (!this.dll || this.dll.port !== rinfo.port) this.log(`bridge: game DLL connected (127.0.0.1:${rinfo.port})`);
+      this.dll = { address: rinfo.address, port: rinfo.port };
+      if (buf[3] !== 2) return;                                                         // HELLO
+      const m = this.match;
+      if (m?.linked && m.peerAddr && m.udp) {
+        m.udp.send(buf, m.peerAddr.port, m.peerAddr.address);
+        this.relayed.toPeer++;
+      }
+    });
+    s.on('error', e => this.log('bridge: DLL socket error ' + e.message));
+    await new Promise((res, rej) => { s.once('error', rej); s.bind(this.dllPort, '127.0.0.1', () => { s.off('error', rej); res(); }); });
+    this.dllPort = s.address().port;
+  }
 
   async listen() {
     this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
@@ -75,7 +112,9 @@ export class Agent {
       });
       ws.on('close', () => { if (this.ui === ws) this.ui = null; });
     });
-    this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, mod folder ${this.modDir}`);
+    await this.openDllSocket();
+    this.writeCtl('mode=off\n');
+    this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, game DLL socket udp 127.0.0.1:${this.dllPort}, mod folder ${this.modDir}`);
     return this;
   }
 
@@ -102,7 +141,7 @@ export class Agent {
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
     };
     const lr = text.trim().replace(/\n/g, ' ');
-    this.status(`Characters and seed set in the game (${lr}). Start an offline Versus match.`);
+    this.status(`Characters and seed set in the game (${lr}). Start Versus with BOTH players set to human.`);
     this.watchResult();
     if (msg.rendezvous?.host && msg.rendezvous?.port) await this.openUdp();
   }
@@ -113,11 +152,16 @@ export class Agent {
     for (const t of m.timers) clearInterval(t);
     try { m.udp?.close(); } catch {}
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
+    if (m.netplay) this.writeCtl('mode=off\n');
     this.match = null;
-    this.log(`bridge: match ${m.id} closed (${reason}); override removed`);
+    this.log(`bridge: match ${m.id} closed (${reason}); override removed${m.netplay ? ', netplay off' : ''}`);
   }
 
-  async close() { this.end('agent closing'); await new Promise(r => this.wss ? this.wss.close(r) : r()); }
+  async close() {
+    this.end('agent closing');
+    try { this.dllSock?.close(); } catch {}
+    await new Promise(r => this.wss ? this.wss.close(r) : r());
+  }
 
   // ---------- result from the mod ----------
   watchResult() {
@@ -182,6 +226,14 @@ export class Agent {
 
   onUdp(m, buf, rinfo) {
     if (this.match !== m || buf.length > 2048) return;
+    if (buf.length >= 4 && buf[0] === 0x53 && buf[1] === 0x36) {
+      // game input from the opponent's DLL: only accept it from the linked peer, pass it to our DLL
+      if (m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port && this.dll) {
+        this.dllSock.send(buf, this.dll.port, this.dll.address);
+        this.relayed.toDll++;
+      }
+      return;
+    }
     let pkt; try { pkt = JSON.parse(buf.toString()); } catch { return; }
     if (pkt.t === 'match.peer' && pkt.matchId === m.id) return this.setPeer(pkt.peer, pkt.peerId);
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
@@ -191,8 +243,11 @@ export class Agent {
       m.linked = true;
       m.peerAddr = { address: rinfo.address, port: rinfo.port };
       const ping = Date.now() - pkt.ts;
-      this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms`);
-      this.toUi({ t: 'linked', ping });
+      const delay = this.fixedDelay ?? Agent.delayFor(ping);
+      m.netplay = { delay };
+      this.writeCtl(`mode=netplay side=${m.side === 2 ? 2 : 1} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
+      this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; netplay on (side ${m.side}, delay ${delay} frames)`);
+      this.toUi({ t: 'linked', ping, delay });
     }
   }
 }
@@ -201,7 +256,12 @@ export class Agent {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   const modDir = process.env.SC6_MOD_DIR ?? DEFAULT_MOD_DIR;
-  const agent = new Agent({ modDir, wsPort: Number(process.env.SC6_BRIDGE_PORT ?? 7462) });
+  const agent = new Agent({
+    modDir,
+    wsPort: Number(process.env.SC6_BRIDGE_PORT ?? 7462),
+    dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
+    fixedDelay: process.env.SC6_DELAY ? Number(process.env.SC6_DELAY) : null,
+  });
   agent.listen().catch(e => { console.error('bridge: ' + e.message); process.exit(1); });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => agent.close().then(() => process.exit(0)));
 }
