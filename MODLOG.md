@@ -459,3 +459,15 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
   constructing; cache stable objects found at a quiet time.**
 - tools/luacheck_strings.py now also checks Lua block balance (function/if/do/repeat vs end/until); verified it flags a
   deleted `end` (187 vs 186).
+
+## ✅ FULL SINGLE-PC REHEARSAL PASSED (2026-11-23 ~11:58–12:03)
+Lobby server → TestBlue (bridge A, real game) vs TestRed (bridge B + fakepeer --as-dll), casual, server put the real game
+on side 2: override left=4 Voldo / right=2 Taki, `mode=netplay side=2 delay=2` (ping-derived).
+- No crash at stage select (stable-setup fix holds).
+- Referee: **remote side (player index 0) 2012/2012 fight frames match the fake opponent's pattern**, after crossing
+  fake DLL → bridge B → UDP link → bridge A → game DLL. Local side (index 1) had input on only 4/2012 frames: the tester
+  probably held the second controller (the DLL takes "your controller" from pad slot 0 and routes it to your side).
+  Open question; consider letting the player's actual pad drive their side regardless of slot.
+- Whole match: 9938 netplay frames, 0 stalls, 0 timeouts, 27730 packets out / 27729 in.
+- Result winnerIndex=1 (side 2) → bridge A + bridge B reported → lobby: **TestBlue Victory, TestRed Defeat**.
+- Remaining before a real two-PC match: decide the local-pad source when the player is side 2; a second PC.
