@@ -476,3 +476,50 @@ on side 2: override left=4 Voldo / right=2 Taki, `mode=netplay side=2 delay=2` (
   (stand-in test still PASS, 900/900 fight frames, 0 timeouts).
 - STATUS: lobby + login + chat + matchmaking + character select + game bridge + character/seed/name override + automatic
   results + delay-based lockstep netplay all work on one PC. Next: real two-PC match; then rollback research.
+
+## Rollback research 1 — static map of the sim loop and the game's own save/load state (2026-11-23, no game running)
+New tools: tools/dispscan.py (find instructions using a struct displacement), tools/disasm.py (capstone, one function),
+tools/rtti.py (MSVC RTTI name -> vtable -> constructor sites), tools/callers.py (direct CALL/JMP xrefs).
+**Battle tick** `exe+0x3FE520` (ALuxBattleManager, called from its Tick while BattlePlaying):
+- steps = InputLog.GameTime(+0x3A4) − TickInfo.InputTime(manager+0x148C); InputTime := GameTime; InputRound(+0x1488) :=
+  log round. Loops `steps` times: per player `0x3FCD10(mgr, p, remaining-1, ...)` builds the step input, then
+  `inc ScBattleFrame (+0x1490)` (only in BattleMode 2/3), then **`(*(mgr+0x1450))->vt[0x68](&inputs)` = one Sc sim step**,
+  then delegates (+0xA30) and per-step managers (0x3FCE80, 0x3FCA60). ⇒ the game already runs several sim steps in one
+  tick when GameTime jumps (catch-up). manager+0x1450 = native Sc battle engine interface (unreflected).
+- Per-step input `0x3FCD10`: bits = **`InputLog::GetInput(p, round, GameTime − remaining − 1)` (`exe+0x3F0720`)**: record
+  = log+0x3C0 + p*0x2000 + (t & 511)*16, valid only if record.round/frame match (minus InputDelay +0x390 when enabled).
+  held→ TickInfo array (+0x14A8), pressed = (new^prev)&new with prev kept at manager+0x1498[p] (UE side, not Sc state).
+  ⇒ **the sim reads input by frame number from the 512-frame log ring**: re-simulation can be driven natively by
+  rewriting log records and moving InputTime back.
+- Round/training reset `0x3F7D70` uses engine vt[0x100] → reset interface (vt 0x38 apply ResetParam, 0xA8 RoundSkipData).
+**Battle state serializer (rollback save/load primitive) — the game has one:**
+- RTTI: `CBattleGameClass::WorkMemory` (0x19A710 bytes, global ptr exe+0x4843F00): +0xA8 = 4 × `CBattleSerializeStream
+  <char,0x28000>` (save slots, 160 KB each), +0xA0108 = one 0xA000 stream (view stash), +0xAA120 = short-replay object with
+  6 more 160 KB streams (+0x488, snapshot every 0x5A = 90 frames) + CRecordRingBuffer<stBattleFixedKeyRecordItem>.
+- Stream = { vt, u64 wpos, u64 rpos, u8 buf[cap] }; vt (exe+0x3E87118): [1] capacity, [2] reset, [3]/[4] set w/r pos,
+  [5] Write(src,n) = bounded memcpy, [6] Read(dst,n), [7]/[8] get w/r pos.
+- **`exe+0x3841E0` BattleSerialize(stream)** / **`exe+0x384540` BattleDeserialize(stream)** (same 16-byte prologue
+  `40 55 48 8B EC 48 83 EC 50 48 C7 45 D0 FE FF FF`). Serialize registers the two Sc player objects (globals
+  exe+0x470DE90 / +0x470DE98, 0x973F0 bytes each — likely a pointer-relocation table) and writes players (0x30A980),
+  battle globals (+0x470E2C8, +0x470D200, +0x470DEE8 ...), and subsystems (0x31DC00, 0x321750, 0x391CA0, 0x390690,
+  0x301820); total size accumulates in exe+0x470E870.
+- Game wrappers: SaveState(slot<4) `0x395790`, LoadState(slot<2, keepView) `0x395880` (stashes camera into the 40 KB
+  stream, keeps training settings: per-player +0x1268/+0x908/+0x840 and globals +0x48545B0..F4), both called only from the
+  command interpreter `0x376B20`; short replay calls Serialize/Deserialize directly (0x37D670...).
+⇒ Rollback plan, all native: per frame Serialize into our own ring of streams; on a late remote input: Deserialize the
+  frame-f snapshot, restore manager-side input edge state (+0x1498) and TickInfo, rewrite log records f..now with
+  confirmed inputs, set InputTime = f, let the battle tick re-simulate (catch-up loop). Unknowns to measure live: state
+  size, Serialize/Deserialize cost, determinism after a load, side effects of re-sim (sounds/VFX/HUD), round-end edges.
+
+## Rollback lab in sc6hook.dll (2026-11-23) — built, offline-tested, deployed, NOT yet run in game
+- `mode=rblab [rbhash=1] [rbdet=K] [rbreps=N]` (hook/rblab.inc.c). Entry points verified by bytes (Serialize/Deserialize
+  prologues, stream vtable vt[1] → `mov eax,0x28000; ret`); refuses otherwise; SEH around every call, a fault disables
+  the lab. Calls run on the game thread in the input hook (FrameInput tick, between sim steps).
+- rbdet: DLL scripts BOTH players (random direction+button every 6 frames, neutral first/last 8 frames so the edge state
+  outside the snapshot matches), waits for fight frame ≥ 90, 8 neutral frames, SAVE, K frames hashing the serialized
+  state each frame, LOAD (checks state-after-load == saved), K frames again, compares hashes; dumps both final streams on
+  divergence (sc6hook_rb_a/b.bin). Output sc6hook_rb.txt. Aborts a rep on round change / frame skip.
+- Offline (hook/run_rblab_test.py, toy sim with the game's one-frame input pipeline): det case 3/3 DETERMINISTIC +
+  load EQUALS; nondet case (state outside the serializer) 3/3 DIVERGED + dumps. Lockstep regression still PASS.
+- Live run needs: Versus, both slots human (CPU bypasses the input hook), ctl `mode=rblab rbdet=300 rbreps=3`.
+  Expected on screen: both fighters act randomly ~5 s, then snap back to where they were and repeat the same moves.
