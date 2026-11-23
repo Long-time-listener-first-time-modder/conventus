@@ -381,7 +381,11 @@ function startBridge(start) {
   };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
-    if (m.t === 'linked') { send({ t: 'match.ready', matchId: start.matchId }); setStatus(`Linked. Ping ${m.ping ?? '?'} ms. Waiting for your opponent…`); }
+    if (m.t === 'linked') {
+      send({ t: 'match.ready', matchId: start.matchId });
+      const delay = m.delay ? ` Input delay ${m.delay} frames.` : '';
+      setStatus(`Linked. Ping ${m.ping ?? '?'} ms.${delay} Start Versus in SOULCALIBUR VI with both players set to human.`);
+    }
     if (m.t === 'result') send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
     if (m.t === 'status') setStatus(m.text);
   };

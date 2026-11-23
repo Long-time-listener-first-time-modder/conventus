@@ -437,3 +437,13 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
   caller ignores the return value.)
 - Delay-based netplay works end to end in the real game on one PC. Next: bridge agent ↔ DLL relay over the punched UDP
   link for two PCs; pick D from the measured ping; requires both PCs to use Versus with both slots human.
+
+## Bridge ↔ DLL netplay relay (2026-11-23)
+- bridge/src/agent.js: UDP socket 127.0.0.1:7471 (SC6_DLL_PORT) for sc6hook.dll; learns the DLL from HELLO; on link
+  writes `mode=netplay side=<side> delay=<D> bridge=<port> timeout=5000` (D = ceil((ping/2 + 10 ms) / 16.7 ms), 2..8,
+  or SC6_DELAY); relays 'S6' INPUT packets DLL → peer over the punched socket and peer → DLL (only from the linked peer's
+  address); `mode=off` at match end. UI shows the chosen delay.
+- bridge e2e test extended with two fake DLLs: netplay control file per side with its own DLL port, input packets relayed
+  byte-for-byte both ways, mode=off after the result. 3/3 pass.
+- tools/fakepeer.js --as-dll --bridge <port>: the opponent's game DLL for a full single-PC rehearsal (real game + agent A,
+  lobby, UDP link, agent B + fake DLL).
