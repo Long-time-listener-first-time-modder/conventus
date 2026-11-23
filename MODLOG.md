@@ -272,3 +272,15 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   nameplates IVY / KILIK (screenshot); Ivy won → mod result.txt (winnerIndex=0, time=1795419703) → real agent
   "side 1 won", override removed → stand-in result copied → lobby: TestRed (side 1, Ivy) **Victory**, TestBlue Defeat.
 - Still per-PC: each player plays their own offline Versus with the same setup. Next: input exchange over the UDP link.
+
+## ❌ CRASH 01:48:40 (nameplate diagnostic) + first input-log capture
+- Crash at fight start (mode 2) inside `scanNameplates`: last lines were its TextBlock/RichTextBlock results; it died while
+  reading SourceText/DisplayText of ~1900 UITextFields (same scan ran safely at 01:24 and 01:27 → race with widgets being
+  built/destroyed). Crash report: CrashType=Crash, no callstack. Fix: scan + hudProbe + GetBattleChara* diag hooks removed.
+  The nameplate fix stays: it matches widgets by FName only and touches just P1/P2CharacterName, and only with an override.
+- **Rule: don't mass-read text/properties of every widget from Lua; target known objects.**
+- inputscan (read-only, external ReadProcessMemory) captured 933 frames (intros + 2 s of round 0) before the crash:
+  **input history = ring buffer of 512 records × 16 bytes at ALuxBattleFrameInputLog+0x3C0** (stride 16, 926/926 votes).
+  Record +0x00 = round (9 during intros, 0 in round 0), +0x04..+0x05 = frame number (u16). No input bits yet (no inputs held
+  in the captured window). inputscan now survives a moved object (re-reads INPUTLOG) and can analyze saved captures
+  (`--from-file`).

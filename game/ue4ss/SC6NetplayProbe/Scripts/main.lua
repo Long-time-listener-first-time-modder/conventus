@@ -304,15 +304,7 @@ local function hudOverride(fnName, sideParam)
   return value
 end
 
-for _, fn in ipairs({"GetBattleCharaCode", "GetBattleCharaName"}) do
-  local path = "/Script/LuxorGame.LuxUIBattleLauncher:" .. fn
-  local ok, err = pcall(RegisterHook, path, function() end, function(ctx, sideParam, indexParam)
-    local okR, v = pcall(hudOverride, fn, sideParam)
-    if not okR then log("hud override error " .. fn .. ": " .. tostring(v)); return nil end
-    return nil -- read-only until a safe replacement path is verified (see MODLOG 2026-11-23 crash)
-  end)
-  if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
-end
+-- (GetBattleCharaCode/Name post-hooks removed: diagnostics only; the HUD fix sets the nameplate widgets directly)
 
 
 -- REMOVED 2026-11-23: rewriting the launcher's per-side UI setting via UMGUtilUIDataObjectLibrary CRASHED the game.
@@ -320,46 +312,8 @@ end
 -- native code read garbage (crash right after "GetField(CharaCode): ok, out keys="). Never pass FUIDataObject from Lua.
 
 
--- Read-only: find the TextBlocks that show the nameplates (text equal to the launcher's names) so a later version can
--- set their text with UTextBlock:SetText, a normal UI call that needs no FUIDataObject.
-local nameplateScanned = {}
-local function scanNameplates(tag)
-  local la = FindFirstOf("LuxUIBattleLauncher")
-  if not valid(la) then return end
-  local names = {}
-  for side = 0, 1 do
-    local n = safe(function() return la:GetBattleCharaName(side, 0):ToString() end)
-    if n and n ~= "" then names[n:upper()] = side end
-  end
-  local function textOf(w)
-    -- UITextField keeps its text in SourceText (FString) / DisplayText (FText); TextBlock uses GetText()
-    local t = safe(function() return w.SourceText:ToString() end)
-    if t and t ~= "" then return t end
-    t = safe(function() return w.DisplayText:ToString() end)
-    if t and t ~= "" then return t end
-    return safe(function() return w:GetText():ToString() end)
-  end
-  local total = 0
-  for _, cls in ipairs({"TextBlock", "RichTextBlock", "UITextField", "UITextElement", "UITextTagString"}) do
-    local all = FindAllOf(cls) or {}
-    local hits, withText = 0, 0
-    for _, w in ipairs(all) do
-      local txt = valid(w) and textOf(w)
-      if txt and txt ~= "" then
-        withText = withText + 1
-        local side = names[txt:upper()]
-        if side ~= nil then
-          hits = hits + 1
-          if hits <= 6 then log(string.format("nameplate candidate %s side %d text='%s' %s", cls, side, txt, w:GetFullName())) end
-        end
-      end
-    end
-    total = total + hits
-    log(string.format("nameplate scan %s: %s instances=%d withText=%d matches=%d", tag, cls, #all, withText, hits))
-  end
-  log(string.format("nameplate scan %s: %d total match(es) for names %s", tag, total,
-    table.concat((function() local t = {} for k in pairs(names) do t[#t+1] = k end return t end)(), " / ")))
-end
+-- REMOVED 2026-11-23 01:48: scanNameplates (read SourceText/DisplayText of all ~1900 UITextFields at fight start)
+-- crashed the game once (race with widgets being built/destroyed). Nameplates are known: CockpitBase P1/P2CharacterName.
 
 
 -- HUD nameplates = CockpitBase_C_*.WidgetTree_*.P1CharacterName / P2CharacterName (UITextField), found 2026-11-23 01:24.
@@ -450,14 +404,9 @@ local function poll()
       key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
       tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
     pcall(applyNameplates, "mode " .. tostring(mode) .. " round " .. tostring(round))
-    if mode == 2 and not nameplateScanned[bm:GetAddress()] then
-      nameplateScanned[bm:GetAddress()] = true
-      pcall(scanNameplates, "fight start")
-    end
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
-      hudProbe("STAGE_INTRO (after hud override)")
       -- for tools/inputscan.py: the per-battle input log object (GameTime @0x3A4, InputDelay @0x390, history after 0x3B8)
       local il = safe(function() return bm.BattleFrameInputLog end)
       if valid(il) then
