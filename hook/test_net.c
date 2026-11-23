@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,                                                         /* mov rax, &g_pad */
         0x8B, 0x00,                                                                                 /* mov eax, [rax] */
         0x41, 0x89, 0x00,                                                                           /* mov [r8], eax */
-        0xB0, 0x01,                                                                                 /* mov al, 1 */
+        0xB0, 0x00,                                                                                 /* mov al, 0: like the game, the caller must not depend on the return value */
         0x48, 0x83, 0xC4, 0x20, 0x5F, 0x48, 0x8B, 0x5C, 0x24, 0x08, 0x48, 0x8B, 0x74, 0x24, 0x10, 0xC3
     };
     uint64_t padaddr = (uint64_t)(uintptr_t)&g_pad;

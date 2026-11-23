@@ -234,7 +234,9 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
             if (!read_key(&kr, &kgt)) { InterlockedExchange(&g_frame_ok, 0); return r; }
             if (kr != g_kround || kgt != g_kgt) {
                 g_kround = kr; g_kgt = kgt;
-                netplay_frame(r ? *out : 0, kr, kgt);
+                /* Use *out whatever the return value: the game's caller ignores AL and always reads the output word
+                 * (MOV EDX,[RSP+0x40] right after the call). Gating on r dropped the local pad (in-game test 08:03). */
+                netplay_frame(*out, kr, kgt);
             }
             InterlockedExchange(&g_frame_ok, 1);
             *out = g_out[0];
