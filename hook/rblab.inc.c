@@ -64,6 +64,31 @@ static const struct { uint32_t off, len; } RB_RAW[] = {
 static uint8_t g_rb_raw[2][0x3510 + 0x2300 + 0x30 + 0x11F0 + 0x60];
 static int g_rb_raw_ok;
 
+static uint8_t *rb_player(int i);
+/* rbdump: raw copies of both whole player objects (diagnostic, first rep only) */
+static volatile LONG g_rb_objdump;
+static uint8_t *g_rb_obj_saved, *g_rb_obj_j1;
+static void rb_obj_copy(uint8_t *dst) {
+    for (int i = 0; i < 2; i++) {
+        uint8_t *p = rb_player(i);
+        __try { if (p) memcpy(dst + (size_t)i * PLAYER_SIZE, p, PLAYER_SIZE); else memset(dst + (size_t)i * PLAYER_SIZE, 0, PLAYER_SIZE); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { memset(dst + (size_t)i * PLAYER_SIZE, 0, PLAYER_SIZE); }
+    }
+}
+static void rb_obj_dump(const wchar_t *name, const uint8_t *buf) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\%ls", g_dir, name);
+    FILE *f = _wfopen(path, L"wb");
+    if (!f) return;
+    fwrite(buf, 1, 2 * PLAYER_SIZE, f);
+    fclose(f);
+}
+static uint8_t *rb_obj_tmp(void) {
+    static uint8_t *t;
+    if (!t) t = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    return t;
+}
+
 static uint8_t *rb_player(int i) {
     uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
     uint8_t *p = NULL;
@@ -273,6 +298,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             double us = 0;
             if (!rb_save(g_rb_slot, &us)) return 1;
             g_rb_raw_ok = g_rb_fix ? rb_raw_copy(0) : 0;
+            if (g_rb_objdump && g_rb_rep == 0) {
+                if (!g_rb_obj_saved) g_rb_obj_saved = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+                if (!g_rb_obj_j1) g_rb_obj_j1 = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+                if (g_rb_obj_saved) rb_obj_copy(g_rb_obj_saved);
+            }
             g_rb_h1[0] = fnv64(g_rb_slot->buf, (size_t)g_rb_slot->wpos);
             g_rb_sz1[0] = (uint32_t)g_rb_slot->wpos;
             rbout("det rep %d SAVE r=%d gt=%d size=%llu us=%.1f h=%016llx", g_rb_rep, r, gt,
@@ -289,6 +319,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         if (n < 0) return 0;
         g_rb_h1[g_rb_j] = h; g_rb_sz1[g_rb_j] = (uint32_t)n;
         for (int i = 0; i < RB_NKEEP; i++) if (g_rb_rep == 0 && g_rb_j == RB_KEEP_J[i]) memcpy(g_rb_keep[i], g_rb_scratch, sizeof(SerStream));
+        if (g_rb_objdump && g_rb_rep == 0 && g_rb_j == 1 && g_rb_obj_j1) rb_obj_copy(g_rb_obj_j1);
         g_rb_ser_us_sum += us; g_rb_ser_n++; if (us > g_rb_ser_us_max) g_rb_ser_us_max = us;
         if (g_rb_j < k) {
             out[0] = rb_script(g_rb_rep, 0, g_rb_j, k); out[1] = rb_script(g_rb_rep, 1, g_rb_j, k);
@@ -309,6 +340,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         uint64_t h0; int n0 = rb_hash_now(&h0, NULL);
         g_rb_h2[0] = h0;
         if (g_rb_rep == 0) { rb_dump(L"sc6hook_rb_saved.bin", g_rb_slot); rb_dump(L"sc6hook_rb_loaded.bin", g_rb_scratch); }
+        if (g_rb_objdump && g_rb_rep == 0 && g_rb_obj_saved && rb_obj_tmp()) {
+            rb_obj_copy(rb_obj_tmp());
+            rb_obj_dump(L"sc6hook_obj_saved.bin", g_rb_obj_saved);
+            rb_obj_dump(L"sc6hook_obj_loaded.bin", rb_obj_tmp());
+        }
         rbout("det rep %d LOAD%s at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_fix && g_rb_raw_ok ? "+rbfix" : "", g_rb_j,
               lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
         g_rb_j = 0; g_rb_state = RB_RUN2;
@@ -324,6 +360,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             wchar_t na[64], nb[64];
             swprintf(na, 64, L"sc6hook_rb_j%d_run1.bin", g_rb_j); swprintf(nb, 64, L"sc6hook_rb_j%d_run2.bin", g_rb_j);
             rb_dump(na, g_rb_keep[i]); rb_dump(nb, g_rb_scratch);
+        }
+        if (g_rb_objdump && g_rb_rep == 0 && g_rb_j == 1 && g_rb_obj_j1 && rb_obj_tmp()) {
+            rb_obj_copy(rb_obj_tmp());
+            rb_obj_dump(L"sc6hook_obj_j1_run1.bin", g_rb_obj_j1);
+            rb_obj_dump(L"sc6hook_obj_j1_run2.bin", rb_obj_tmp());
         }
         if (h != g_rb_h1[g_rb_j] && g_rb_h2[g_rb_j - 1] == g_rb_h1[g_rb_j - 1])
             rbout("det rep %d MISMATCH starts at j=%d (size %d vs %u)", g_rb_rep, g_rb_j, n, g_rb_sz1[g_rb_j]);

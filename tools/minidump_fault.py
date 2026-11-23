@@ -83,6 +83,24 @@ def main(path):
                         print("    " + t)
                     break
                 off += size
+        elif 5 in streams:                     # MINIDUMP_MEMORY_LIST (32-bit descriptors)
+            _, mrva = streams[5]
+            nr = struct.unpack_from("<I", d, mrva)[0]
+            for i in range(nr):
+                start, dsz, drva = struct.unpack_from("<QII", d, mrva + 4 + 16 * i)
+                if start <= rsp < start + dsz:
+                    trail = []
+                    for p in range(rsp, min(start + dsz, rsp + 0x3000), 8):
+                        v = struct.unpack_from("<Q", d, drva + (p - start))[0]
+                        w = where(v)
+                        if "not in a module" not in w:
+                            trail.append(w)
+                        if len(trail) >= 40:
+                            break
+                    print("  stack trail (return-address candidates):")
+                    for t in trail:
+                        print("    " + t)
+                    break
     print(f"modules: {len(modules)}; ours/loaders: " +
           ", ".join(n for _, _, n in modules if n.lower() in ("sc6hook.dll", "ue4ss.dll", "dwmapi.dll", "dxgi.dll")))
 
