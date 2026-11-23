@@ -117,3 +117,22 @@ Conclusions:
   ⇒ (a) the bridge must latch the result on the FIRST matchDecided=true edge, not poll it later;
   ⇒ (b) the game can put the Sc sim back ~250 frames mid-round. Find out whether it restores a snapshot or re-simulates from
      round start (FLuxBattleStateResetData) — either is the template for rollback save/load. Top Phase-2 lead.
+
+## Override + winner tests (2026-11-23 00:30–00:36, user drove; override.txt left=11 right=12 seed=12345)
+- Hot reload works with Ctrl+R pressed by the user on the main menu ("Re-installing all mods").
+- Hooks that FIRE (through ProcessEvent): `LuxBattlePlayerSetup:CreatePlayerSetup` only — on EVERY cursor move/preview and
+  on confirm on the char-select screen (~15 calls in one select). Hooks that never fired: LuxPortableBattle
+  CreatePortableBattle / OverrideBattleSetup / RequestLoad / SpawnBattleManager / OverridePlayerSetupLeft/Right
+  (called natively). NotifyOnNewObject(LuxBattleSetup / LuxPortableBattle) logged nothing.
+- **Late override does not work**: writing BattleDNA.Character/STYLE + RandomSeed once ALuxBattleManager exists (mode 0, before
+  STAGE_INTRO) changes the values the probe reads (L=11 R=12 seed=12345) but the user's pick (2B, id 29) is what loaded and
+  fought. No crash over 5 rounds with the mismatched setup. Late path now report-only.
+- Next attempt (deployed, untested): apply override in a POST hook on CreatePlayerSetup (last call = confirm), side by
+  InputDeviceID (0 = left). Logs Identifier/outer to learn the real side mapping.
+- **Winner works**: latch on first edge of (BattleMode==GAMESET && IsMatchDecided && round>=0 && Match.WinnerIndex>=0).
+  Match went 5 rounds (rounds can exceed 3: draws/time-outs and/or first-to-3 rule) → MATCH DECIDED match.WinnerIndex=1,
+  round.ResultType=1; result.txt written. 4 s later the short replay flipped IsMatchDecided back to false (confirms latch need).
+  WinnerIndex 1 assumed = right side (CPU here) — confirm with the user.
+- Round.WinnerIndex sampled at the GAMESET transition is stale (showed 1 after a round the left side may have won);
+  don't use per-round winner at the transition edge.
+- RandomSeed differs per match (102710629, -552396345) → game picks a fresh seed each match; bridge must force the shared one.
