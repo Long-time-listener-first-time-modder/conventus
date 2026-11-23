@@ -35,6 +35,17 @@ game-styled UI incl. a character select screen, P2P matches. Rollback netcode as
    deterministic toy sim. Becomes the core of the UE4SS C++ mod once SCVI hooks are found.
 4. Game-side (next): UE4SS live view → find battle input path, versus-mode start, character/stage selection setters.
 
+## Progress
+- 2026-11-23: server done, 10/10 unit tests (`npm test`). UI verified in the browser pane with two accounts
+  (fixture: server/test/dev-accounts.json): register/login, lobby create/join/chat, lobby queue → char select sync →
+  versus → manual result → winner-stays chat line; ranked + casual queue pairing; arrow-key grid nav.
+- Fixed: instant lobby rematch skipped result screen (now ROTATE_DELAY_MS=6000); token shared across tabs/instances
+  (now sessionStorage per window); arrow nav assumed 8 columns on narrow layout.
+- UI bridge contract (to implement in UE4SS mod, ws://127.0.0.1:7462):
+  UI→bridge `start {matchId, side, seed, key, players[{id,side,char}], me, rendezvous{host,port}}`, `peer {...}`, `end`;
+  bridge→UI `linked {ping}`, `status {text}`, `result {winnerSide}`.
+  Bridge sends UDP `{matchId, playerId, key, local}` to rendezvous; server replies `match.peer` with peer endpoint.
+
 ## Open questions / next steps
 - UE version of SCVI (string not found by simple grep; check UE4SS log on first launch).
 - Does UE4SS dwmapi proxy coexist with ReShade dxgi? Verify on first launch.

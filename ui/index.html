@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC6 Netplay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- Original ornament: a compass-rose astrolabe ring used behind the select grid and as the logo mark. -->
+    <symbol id="astrolabe" viewBox="-100 -100 200 200">
+      <circle r="96" fill="none" stroke="currentColor" stroke-width="1"/>
+      <circle r="88" fill="none" stroke="currentColor" stroke-width="0.6" stroke-dasharray="1 3"/>
+      <circle r="62" fill="none" stroke="currentColor" stroke-width="0.8"/>
+      <g stroke="currentColor" stroke-width="0.7">
+        <line x1="0" y1="-96" x2="0" y2="96"/><line x1="-96" y1="0" x2="96" y2="0"/>
+        <line x1="-68" y1="-68" x2="68" y2="68"/><line x1="-68" y1="68" x2="68" y2="-68"/>
+      </g>
+      <path d="M0-80 L8-8 L80 0 L8 8 L0 80 L-8 8 L-80 0 L-8-8Z" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <circle r="10" fill="none" stroke="currentColor" stroke-width="1.2"/>
+    </symbol>
+    <symbol id="blade" viewBox="0 0 24 24"><path d="M12 1 L14 15 L12 23 L10 15Z M6 16 H18" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <header class="topbar" hidden>
+    <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SC6 Netplay</span></div>
+    <div class="presence" id="presence"></div>
+    <button class="plate" id="me-plate" type="button"></button>
+  </header>
+
+  <!-- LOGIN -->
+  <section class="screen" id="screen-login">
+    <div class="login-hero">
+      <svg class="login-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
+      <h1 class="title">SC6 Netplay</h1>
+      <p class="sub">Community lobbies and matchmaking for SOULCALIBUR VI.</p>
+    </div>
+    <form class="frame login-card" id="login-form" autocomplete="on">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab is-on" data-mode="login" aria-selected="true">Log in</button>
+        <button type="button" role="tab" class="tab" data-mode="register" aria-selected="false">Create account</button>
+      </div>
+      <label>Fighter name<input name="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required minlength="6" autocomplete="current-password"></label>
+      <p class="hint" id="login-hint">New fighters get a permanent player ID like SC6-K7QX-M2PA.</p>
+      <p class="err" id="login-err" role="alert"></p>
+      <button class="btn btn-gilt" type="submit" id="login-submit">Log in</button>
+      <label class="server-field">Server<input name="server" id="server-url" spellcheck="false"></label>
+    </form>
+  </section>
+
+  <!-- HOME -->
+  <section class="screen" id="screen-home" hidden>
+    <nav class="menu" aria-label="Main menu">
+      <button class="menu-item" data-go="browser"><b>Lobby browser</b><span>Find a room, chat, play winner-stays.</span></button>
+      <button class="menu-item" data-queue="casual"><b>Casual match</b><span>Quick game against anyone searching.</span></button>
+      <button class="menu-item" data-queue="ranked"><b>Ranked match</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top ranked fighters.</span></button>
+    </nav>
+    <aside class="frame profile" id="profile-card"></aside>
+  </section>
+
+  <!-- LOBBY BROWSER -->
+  <section class="screen" id="screen-browser" hidden>
+    <div class="screen-head">
+      <button class="back" data-go="home" aria-label="Back to menu">‹ Menu</button>
+      <h2>Lobby browser</h2>
+      <div class="head-tools">
+        <input id="lobby-filter" placeholder="Search lobbies" aria-label="Search lobbies">
+        <button class="btn" id="refresh-lobbies">Refresh</button>
+        <button class="btn btn-gilt" id="open-create">Create lobby</button>
+      </div>
+    </div>
+    <div class="frame table-wrap">
+      <table class="lobbies">
+        <thead><tr><th>Lobby</th><th>Host</th><th>Region</th><th>Fighters</th><th>Status</th><th></th></tr></thead>
+        <tbody id="lobby-rows"></tbody>
+      </table>
+      <p class="empty" id="lobby-empty" hidden>No lobbies are open. Create one and others will see it here.</p>
+    </div>
+    <dialog class="frame" id="create-dialog">
+      <form method="dialog" id="create-form">
+        <h3>Create lobby</h3>
+        <label>Name<input name="name" maxlength="32" placeholder="e.g. Late night sets"></label>
+        <div class="row">
+          <label>Fighters<select name="maxPlayers"><option>2</option><option>4</option><option>6</option><option selected>8</option></select></label>
+          <label>Region<select name="region"><option>ANY</option><option>NA-E</option><option>NA-W</option><option>EU</option><option>ASIA</option><option>SA</option><option>OCE</option></select></label>
+        </div>
+        <label>Password <small>(optional)</small><input name="password" maxlength="32"></label>
+        <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Open lobby</button></div>
+      </form>
+    </dialog>
+  </section>
+
+  <!-- LOBBY ROOM -->
+  <section class="screen" id="screen-lobby" hidden>
+    <div class="screen-head">
+      <button class="back" id="leave-lobby">‹ Leave lobby</button>
+      <h2 id="lobby-name"></h2>
+      <div class="head-tools"><span class="pill" id="lobby-meta"></span></div>
+    </div>
+    <div class="lobby-grid">
+      <div class="frame members">
+        <h3>Fighters</h3>
+        <ul id="member-list"></ul>
+        <h3>Next up</h3>
+        <ol id="queue-list" class="queue"></ol>
+        <button class="btn btn-gilt wide" id="toggle-queue">Join the queue</button>
+      </div>
+      <div class="frame chat">
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <form class="chat-input" id="chat-form"><input id="chat-text" maxlength="240" placeholder="Say something to the lobby" autocomplete="off"><button class="btn">Send</button></form>
+      </div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section class="screen" id="screen-leaderboard" hidden>
+    <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Leaderboard</h2></div>
+    <div class="frame table-wrap"><table class="lobbies"><thead><tr><th>#</th><th>Fighter</th><th>Tier</th><th>Rating</th><th>W–L</th></tr></thead><tbody id="lb-rows"></tbody></table>
+    <p class="empty" id="lb-empty" hidden>No ranked games yet. Win one and your name goes here.</p></div>
+  </section>
+
+  <!-- CHARACTER SELECT -->
+  <section class="screen cs" id="screen-select" hidden>
+    <div class="cs-side p1"><div class="cs-portrait" id="cs-p1-art"></div><div class="cs-who" id="cs-p1-who"></div><div class="cs-name" id="cs-p1-name"></div><div class="cs-state" id="cs-p1-state"></div></div>
+    <div class="cs-center">
+      <div class="cs-top"><span id="cs-mode"></span><span class="cs-timer" id="cs-timer"></span></div>
+      <div class="cs-grid-wrap">
+        <svg class="cs-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
+        <div class="cs-grid" id="cs-grid" role="grid" aria-label="Choose your fighter"></div>
+      </div>
+      <div class="cs-actions"><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
+    </div>
+    <div class="cs-side p2"><div class="cs-portrait" id="cs-p2-art"></div><div class="cs-who" id="cs-p2-who"></div><div class="cs-name" id="cs-p2-name"></div><div class="cs-state" id="cs-p2-state"></div></div>
+  </section>
+
+  <!-- MATCH (connecting / playing / result) -->
+  <section class="screen" id="screen-match" hidden>
+    <div class="versus">
+      <div class="vs-side p1"><span class="vs-char" id="vs-p1-char"></span><span class="vs-player" id="vs-p1"></span></div>
+      <div class="vs-mid">VS</div>
+      <div class="vs-side p2"><span class="vs-char" id="vs-p2-char"></span><span class="vs-player" id="vs-p2"></span></div>
+    </div>
+    <div class="frame match-panel">
+      <p id="match-status"></p>
+      <div id="match-actions"></div>
+    </div>
+  </section>
+
+  <!-- searching toast -->
+  <div class="searching" id="searching" hidden>
+    <svg class="spin"><use href="#astrolabe"/></svg>
+    <div><b id="search-mode"></b><span id="search-time"></span></div>
+    <button class="btn" id="cancel-search">Stop searching</button>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

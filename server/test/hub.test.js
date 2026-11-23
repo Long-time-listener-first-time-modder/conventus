@@ -188,7 +188,7 @@ test('select timer auto-picks; connect timeout aborts', () => {
 });
 
 test('lobby winner-stays rotation', () => {
-  const { hub, player, udpOut } = setup();
+  const { hub, clock, player, udpOut } = setup();
   const a = player('KingA'), b = player('KingB'), c = player('KingC');
   a.send({ t: 'lobby.create', name: 'KOTH' });
   const id = a.last('lobby.state').lobby.id;
@@ -197,6 +197,8 @@ test('lobby winner-stays rotation', () => {
   assert.ok(a.last('mm.found') && b.last('mm.found'));
   assert.equal(c.last('cs.state').spectating, true, 'lobby members spectate the select screen');
   playThrough(hub, a, b, udpOut, a);
+  assert.equal(c.last('mm.found'), undefined, 'next match waits so players see the result');
+  clock.advance(6000); hub.tickMatchmaking();
   // a won: a vs c next
   const next = c.last('mm.found');
   assert.ok(next, 'next match starts');
