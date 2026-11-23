@@ -648,3 +648,20 @@ Live result (3 reps, no crash):
 ⇒ Restoring the RNG + wind emitters is necessary for correctness but does not fix the frame-1 cloth residual. Remaining
   suspect: the live gust objects (heap, 0x1E0 bytes, list *(exe+0x470E038)), which differ between save and load.
   Next: snapshot/restore the gust list (or clear gusts on both sides at save and load to test the hypothesis).
+
+## Rollback research 5 — gust restore, rbfix=4 (2026-11-23 15:37–15:45)
+- Gust lifecycle (static): wind manager = *(exe+0x470E038); 0x333FD0 updates each gust through its vtable, sums the
+  forces, writes them per player to player+0x29310 and manager+0xC0, and frees a dead gust by unlinking it, setting the
+  base vtable exe+0x3E88D48 and calling exe+0x1F90000 (→ FMemory::Free 0xD46A00). 0x334960 allocates gusts with
+  exe+0x4A61C0(0x1E0) (→ FMemory::Malloc 0xD4F760) and pushes them at the list head (next +0x10, prev +0x18, owner
+  +0x28). No emitter holds a gust pointer.
+- **rbfix=4** = rbfix=3 + snapshot of every live gust (0x1E0 bytes each, max 64) and manager bytes +0x08..+0xE0; on
+  load: free the live gusts the game's way, allocate fresh ones with the game's allocator, copy, rebase any pointers into
+  saved gusts, relink. Load+restore 0.84–0.88 ms. No crash over 3 reps (6/8/8 gusts saved, 7/8/8 freed).
+- Result (_lab/run7): **j=300 final-frame diff: 4 dwords, all float noise (stream 0x13AD8/0x13B90) in every rep**
+  (rbfix=3: 359, rbfix=2: 442). The 25-dword residual at j=1..10 (P1 +0x27760 pair, globals 0x13AD8/0x13B80, 3 ints at
+  j=1) is unchanged but **decays** instead of spreading. The "after load DIFFERS" flag is still only the 4 padding
+  dwords at 0x1289C (see previous section).
+⇒ The gusts were the source of the chaotic, growing cloth/hair drift. The battle state now replays to within float
+  noise after a rewind. Left: a short-lived frame-1 transient (likely a previous-frame value outside the snapshot) and the
+  padding mask in the hash. Rollback state = BattleSerialize + RB_RAW2 player ranges + RNG + wind emitters + gusts/manager.
