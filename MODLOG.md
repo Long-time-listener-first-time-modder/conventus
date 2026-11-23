@@ -177,3 +177,11 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
 - Override design: never write STYLE (preset profiles are probably shared); set `ps.CreationProfile` on the newest setup to an
   existing LuxCreationProfile whose STYLE is the target (FindAllOf). Target's profile must be loaded (hover it once).
   Deployed with override.txt left=11 right=12 seed=12345; needs a game restart to load.
+
+## Swap test 1 (2026-11-23 00:59–01:00): profile repoint works, but on the wrong objects
+- Factory post-hook repointed every preview setup to RP_112 (Astaroth's preset profile; loaded at boot, no hover needed):
+  "style 8 -> 12 via RP_112 (ok)", read-back confirmed. Side guess by InputDeviceID failed (previews all device -1 → all "right").
+- Battle start check: L=17 (Zasalamel) R=30 (Amy) seed=-1858536586 ⇒ MISMATCH; screenshot confirms Zasalamel vs Amy.
+  ⇒ the fighting setups are separate objects built natively after confirm (confirm ~00:59:55, STAGE_INTRO 01:00:20).
+- Next (deployed): no override on previews; 50 ms poll while no LuxBattleManager exists repoints PlayerLeft/PlayerRight
+  CreationProfile + BattleRule.RandomSeed on any LuxBattleSetup that has both players; logs when each setup is first seen.
