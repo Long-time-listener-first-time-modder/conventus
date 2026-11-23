@@ -189,3 +189,8 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   with no Nightmare/Astaroth profile loaded yet, logged two failures every 50 ms (~40 lines/s). Stopped by renaming
   override.txt (read each poll). Fix: ignore setups that exist before the first CreatePlayerSetup call; log each failed
   side once. Override is re-enabled automatically only after the restarted game prints "probe loaded".
+- 01:03–01:04 swap test 2: MISMATCH again (L=17 Zasalamel, R=30 Amy). Only ONE LuxBattleSetup exists: LuxBattleSetup_0,
+  created at boot together with LuxPortableBattle_0 (menu background) and **reused for the real match**; the "ignore
+  pre-select setups" rule skipped exactly the battle's setup. 12 factory calls happened, so select was detected.
+  Fix (deployed): watch every setup once char select has started (cpsCount > 0); re-repoint whenever the game writes a
+  new pick; failure memo keyed by (setup, side, current style).
