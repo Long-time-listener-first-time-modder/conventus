@@ -408,6 +408,13 @@ local function poll()
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
       -- for tools/inputscan.py: the per-battle input log object (GameTime @0x3A4, InputDelay @0x390, history after 0x3B8)
+      -- live input candidates for tools/livescan.py (read-only scan against the input log as answer key)
+      for _, f in ipairs({"BattleFrameInput", "BattleCommonInput"}) do
+        local o = safe(function() return bm[f] end)
+        if valid(o) then
+          log(string.format("LIVEINPUT %s 0x%X class=%s", f, o:GetAddress(), o:GetClass():GetFName():ToString()))
+        end
+      end
       local il = safe(function() return bm.BattleFrameInputLog end)
       if valid(il) then
         log(string.format("INPUTLOG 0x%X class=%s delay=%s players=%s localMask=%s", il:GetAddress(),
