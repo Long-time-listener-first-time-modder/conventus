@@ -430,3 +430,10 @@ UE4SS Lua mod (package.loadlib) or as a UE4SS C++ mod; talk to the bridge over l
   local pad; the game's caller ignores the return value (reads [RSP+0x40] straight after the call), so the provider's
   false return discarded real input. Fix: always use *out. Stand-in fetch now returns AL=0 like the game; test still
   0 mismatches / 0 wrong / 0 timeouts.
+- ✅ In-game test 3 (08:06–08:08, both slots human, P1 = tester's controller, P2 = fakepeer): **P2 2408/2408 frames
+  match the remote pattern; P1 carried the tester's input on 1451/2408 frames (local pad → lockstep, delayed 3);
+  0 stalls, 0 timeouts, 0 ms waiting; 5872 packets answered.** (Test 2's "P1 had no input" was the tester's CPU P1:
+  CPU-controlled fighters bypass FetchPlayerInput and the input log. The `*out` change stays: the disassembly shows the
+  caller ignores the return value.)
+- Delay-based netplay works end to end in the real game on one PC. Next: bridge agent ↔ DLL relay over the punched UDP
+  link for two PCs; pick D from the measured ping; requires both PCs to use Versus with both slots human.
