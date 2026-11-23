@@ -23,6 +23,9 @@
  *  has not arrived the game thread waits (lockstep stall) up to `timeout` ms, then uses 0 and counts a timeout.
  *  Frames with GameTime < D use 0 on both sides. Side 1: local drives player index 0; side 2: local drives index 1.
  *  Packet: 'S' '6' ver=1 type, then type 1 HELLO (no body) | type 2 INPUTS: i32 round, i32 first_gt, u8 n, u32 bits[n].
+ *
+ * Rollback lab (mode=rblab rbhash=0|1 rbdet=K rbreps=N): calls the game's own battle serializer / deserializer to
+ * measure state size, save/load cost and determinism. See rblab.inc.c.
  */
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
@@ -55,7 +58,7 @@ static uint8_t g_saved[PATCH_LEN];
 static volatile LONG g_installed;
 
 /* control state, written by the control thread, read by the hook */
-enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2 };
+enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2, MODE_RBLAB = 3 };
 static volatile LONG g_mode = MODE_OFF;
 static volatile LONG g_player = 1;
 #define MAX_PHASES 8
@@ -221,6 +224,12 @@ trace:
     }
 }
 
+#include "rblab.inc.c"
+
+static volatile LONG g_rb_reset_req;
+static uint32_t g_last_pad1;
+static int g_rb_scripted;
+
 static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
     uint8_t r = ((FetchFn)g_tramp)(src, idx, out);
     if (idx == 0 || idx == 1) InterlockedIncrement64(&g_calls[idx]);
@@ -245,6 +254,21 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
             return 1;
         }
         if (idx == 1 && g_frame_ok) { *out = g_out[1]; return 1; }
+    }
+    if (g_mode == MODE_RBLAB) {
+        if (idx == 0) {
+            if (InterlockedExchange(&g_rb_reset_req, 0)) { rb_reset_experiment(); g_kround = -1; g_kgt = -1; }
+            int32_t kr, kgt;
+            if (!read_key(&kr, &kgt)) { g_rb_scripted = 0; return r; }
+            if (kr != g_kround || kgt != g_kgt) {
+                g_kround = kr; g_kgt = kgt;
+                g_rb_scripted = rblab_frame(kr, kgt, *out & 0xFFFF, g_last_pad1, g_out);
+            }
+            if (g_rb_scripted) { *out = g_out[0]; return 1; }
+        } else if (idx == 1) {
+            g_last_pad1 = *out & 0xFFFF;
+            if (g_rb_scripted) { *out = g_out[1]; return 1; }
+        }
     }
     return r;
 }
@@ -442,6 +466,7 @@ static void read_ctl(void) {
     if (m) {
         if (!strncmp(m + 5, "test", 4)) mode = MODE_TEST;
         else if (!strncmp(m + 5, "netplay", 7)) mode = MODE_NETPLAY;
+        else if (!strncmp(m + 5, "rblab", 5)) mode = MODE_RBLAB;
         else if (!strncmp(m + 5, "unhook", 6)) unhook = 1;
     }
     const char *v;
@@ -450,6 +475,9 @@ static void read_ctl(void) {
     if ((v = strstr(buf, "bridge="))) InterlockedExchange(&g_bridge_port, atoi(v + 7));
     if ((v = strstr(buf, "timeout="))) InterlockedExchange(&g_timeout_ms, atoi(v + 8));
     InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
+    InterlockedExchange(&g_rb_hash_every, strstr(buf, "rbhash=1") != NULL);
+    InterlockedExchange(&g_rb_det_k, (v = strstr(buf, "rbdet=")) ? atoi(v + 6) : 0);
+    if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
     const char *p = strstr(buf, "player=");
     if (p) InterlockedExchange(&g_player, atoi(p + 7) ? 1 : 0);
     const char *pt = strstr(buf, "pattern=");
@@ -457,10 +485,11 @@ static void read_ctl(void) {
     if (unhook) { uninstall(); return; }
     if (mode == MODE_TEST && g_mode != MODE_TEST) InterlockedExchange64(&g_test_start, (LONG64)GetTickCount64());
     if (mode == MODE_NETPLAY) { InterlockedExchange(&g_mode, MODE_OFF); netplay_open(); netplay_hello(); }
+    if (mode == MODE_RBLAB) InterlockedExchange(&g_rb_reset_req, 1);
     InterlockedExchange(&g_mode, mode);
-    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld",
-         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : "off", g_player, g_nphases,
-         g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace);
+    hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld",
+         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : "off", g_player,
+         g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps);
 }
 
 static DWORD WINAPI worker(LPVOID arg) {
@@ -469,12 +498,14 @@ static DWORD WINAPI worker(LPVOID arg) {
     swprintf(cfg, MAX_PATH, L"%ls\\sc6hook_cfg.txt", g_dir);
     g_target = (uint8_t *)GetModuleHandleW(NULL) + TARGET_RVA;
     FILE *f = _wfopen(cfg, L"r");
-    if (f) {
+    char cbuf[512] = {0};
+    if (f) { fread(cbuf, 1, sizeof(cbuf) - 1, f); fclose(f); }
+    {
         unsigned long long a = 0;
-        if (fscanf(f, "target=%llx", &a) == 1 && a) g_target = (uint8_t *)(uintptr_t)a;
-        fclose(f);
+        if (sscanf(cbuf, "target=%llx", &a) == 1 && a) g_target = (uint8_t *)(uintptr_t)a;
     }
     hlog("sc6hook loaded (pid %lu), target %p", GetCurrentProcessId(), g_target);
+    rb_init(cbuf);
     if (!install()) return 0;
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
     ULONGLONG last_report = GetTickCount64();
@@ -488,6 +519,7 @@ static DWORD WINAPI worker(LPVOID arg) {
         }
         if (g_mode == MODE_NETPLAY) { static ULONGLONG lh; if (GetTickCount64() - lh > 1000) { lh = GetTickCount64(); netplay_hello(); } }
         flush_trace();
+        rb_flush();
         ULONGLONG now = GetTickCount64();
         if (now - last_report >= 5000) {
             LONG64 c0 = g_calls[0], c1 = g_calls[1], inj = g_injected;

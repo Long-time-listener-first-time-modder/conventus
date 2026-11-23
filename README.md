@@ -35,8 +35,11 @@ Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated net
 
 ## Not done yet
 - **Two-PC match on real hardware** (everything is verified on one PC so far).
-- **Rollback** (hide the delay by predicting and re-simulating): research phase, starting from the game's replay rewind.
-- **Rollback**: Phase 2. It needs SCVI's battle state saved and restored every frame, plus determinism checks.
+- **Rollback** (hide the delay by predicting and re-simulating): research in progress. The game has its own battle
+  state serializer (`exe+0x3841E0` / `exe+0x384540`, used by training save/load and the end-of-match replay) and its sim
+  reads input by frame number from the input log, so save, load and re-simulation can all use the game's own code.
+  `sc6hook.dll` has a lab mode (`mode=rblab rbdet=300`) that measures state size, save/load cost and determinism
+  in a real match (offline test: `python hook/run_rblab_test.py`). Details in MODLOG.md, "Rollback research 1".
 
 ## Run the server
 ```

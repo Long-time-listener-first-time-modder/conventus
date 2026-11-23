@@ -1,0 +1,289 @@
+/* rblab.inc.c - rollback research lab, #included by sc6hook.c (shares its hook, logging and frame key).
+ *
+ * Static findings it relies on (MODLOG "Rollback research 1", 2026-11-23):
+ *  - exe+0x3841E0  BattleSerialize(CBattleSerializeStream*)    writes the whole Sc battle state into a stream
+ *  - exe+0x384540  BattleDeserialize(CBattleSerializeStream*)  reads it back (what the game's LoadState does)
+ *  - exe+0x3E87118 vtable of CBattleSerializeStream<char,0x28000>: object = { vt, u64 wpos, u64 rpos, u8 buf[0x28000] }
+ *    vt[1] capacity (mov eax,0x28000; ret), vt[5] Write(src,n), vt[6] Read(dst,n): plain memcpy with bounds checks.
+ *  The game itself uses these for training save/load (exe+0x395790 / +0x395880) and the end-of-match short replay
+ *  (a ring of 6 such streams, one snapshot every 90 frames).
+ *
+ * Calls happen on the game thread inside hook_fetch for player index 0, once per new frame key, i.e. in
+ * ALuxBattleFrameInput's tick, between two sim steps (the manager's battle tick runs the steps later in the frame).
+ *
+ * Control file (mode=rblab ...):
+ *   rbhash=1        every fight frame: serialize into a scratch stream, record size, time and FNV-1a hash
+ *   rbdet=K         determinism experiment, both players scripted by the DLL (needs a Versus match, both slots human):
+ *                   wait for a fight frame, neutral input 8 frames, SAVE, run K scripted frames recording state hashes,
+ *                   LOAD, run the same K frames again, compare hash by hash. Repeats rbreps times (default 3).
+ *   rbreps=N
+ * Output: sc6hook_rb.txt (per-frame lines when rbhash=1, experiment summaries always), sc6hook_rb_a/b.bin
+ * (the two streams at the first mismatching frame, for offline diffing).
+ */
+
+#define RVA_SERIALIZE   0x3841E0
+#define RVA_DESERIALIZE 0x384540
+#define RVA_STREAM_VT   0x3E87118
+#define RVA_STREAM_CAP  0x2FC1E0
+#define STREAM_CAP      0x28000
+
+static const uint8_t SER_PROLOGUE[16] = { 0x40, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x50,
+                                          0x48, 0xC7, 0x45, 0xD0, 0xFE, 0xFF, 0xFF };
+static const uint8_t CAP_BYTES[6] = { 0xB8, 0x00, 0x80, 0x02, 0x00, 0xC3 };   /* mov eax,0x28000 ; ret */
+
+typedef struct { void *vt; uint64_t wpos; uint64_t rpos; uint8_t buf[STREAM_CAP]; } SerStream;
+typedef void (*SerFn)(SerStream *s);
+
+static SerFn g_ser, g_deser;
+static void *g_stream_vt;
+static volatile LONG g_rb_ready;                  /* 1 = entry points verified, -1 = refused / disabled after a fault */
+static SerStream *g_rb_slot, *g_rb_scratch, *g_rb_ref;
+
+static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3;
+
+/* ---- output buffer (game thread appends, worker flushes) ---- */
+static CRITICAL_SECTION g_rb_cs;
+static char g_rb_out[1 << 20];
+static size_t g_rb_out_len;
+
+static void rbout(const char *fmt, ...) {
+    char line[512];
+    va_list ap; va_start(ap, fmt); int n = vsnprintf(line, sizeof(line) - 2, fmt, ap); va_end(ap);
+    if (n < 0) return;
+    if (n > (int)sizeof(line) - 2) n = (int)sizeof(line) - 2;
+    line[n++] = '\n';
+    EnterCriticalSection(&g_rb_cs);
+    if (g_rb_out_len + (size_t)n < sizeof(g_rb_out)) { memcpy(g_rb_out + g_rb_out_len, line, (size_t)n); g_rb_out_len += (size_t)n; }
+    LeaveCriticalSection(&g_rb_cs);
+}
+
+static void rb_flush(void) {
+    static char tmp[sizeof(g_rb_out)];
+    size_t n;
+    EnterCriticalSection(&g_rb_cs);
+    n = g_rb_out_len; memcpy(tmp, g_rb_out, n); g_rb_out_len = 0;
+    LeaveCriticalSection(&g_rb_cs);
+    if (!n) return;
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\sc6hook_rb.txt", g_dir);
+    FILE *f = _wfopen(path, L"ab");
+    if (!f) return;
+    fwrite(tmp, 1, n, f);
+    fclose(f);
+}
+
+static void rb_dump(const wchar_t *name, const SerStream *s) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\%ls", g_dir, name);
+    FILE *f = _wfopen(path, L"wb");
+    if (!f) return;
+    fwrite(s->buf, 1, (size_t)(s->wpos < STREAM_CAP ? s->wpos : STREAM_CAP), f);
+    fclose(f);
+}
+
+/* ---- verified entry points ---- */
+static void rb_init(const char *cfg) {
+    InitializeCriticalSection(&g_rb_cs);
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    uint8_t *ser = exe + RVA_SERIALIZE, *des = exe + RVA_DESERIALIZE;
+    void **vt = (void **)(exe + RVA_STREAM_VT);
+    int ok = 1;
+    /* stand-in tests only: rb_ser=<addr> rb_deser=<addr> in sc6hook_cfg.txt (no byte checks, vtable left NULL) */
+    const char *ts = strstr(cfg, "rb_ser="), *td = strstr(cfg, "rb_deser=");
+    if (ts && td) {
+        ser = (uint8_t *)(uintptr_t)_strtoui64(ts + 7, NULL, 16);
+        des = (uint8_t *)(uintptr_t)_strtoui64(td + 9, NULL, 16);
+        vt = NULL;
+        hlog("rblab: TEST override serializer %p deserializer %p", ser, des);
+        goto verified;
+    }
+    __try {
+        if (memcmp(ser, SER_PROLOGUE, 16) || memcmp(des, SER_PROLOGUE, 16)) ok = 0;
+        if ((uint8_t *)vt[1] != exe + RVA_STREAM_CAP || memcmp(exe + RVA_STREAM_CAP, CAP_BYTES, 6)) ok = 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    if (!ok) {
+        hlog("rblab: REFUSED - serializer entry points / stream vtable do not match this game build");
+        InterlockedExchange(&g_rb_ready, -1);
+        return;
+    }
+verified:
+    g_ser = (SerFn)ser; g_deser = (SerFn)des; g_stream_vt = vt;
+    g_rb_slot = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    g_rb_scratch = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    g_rb_ref = VirtualAlloc(NULL, sizeof(SerStream), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!g_rb_slot || !g_rb_scratch || !g_rb_ref) { hlog("rblab: VirtualAlloc failed"); InterlockedExchange(&g_rb_ready, -1); return; }
+    InterlockedExchange(&g_rb_ready, 1);
+    hlog("rblab: serializer %p deserializer %p stream vtable %p verified", ser, des, (void *)vt);
+}
+
+static double qpc_us(LARGE_INTEGER a, LARGE_INTEGER b) {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    return (double)(b.QuadPart - a.QuadPart) * 1e6 / (double)f.QuadPart;
+}
+
+/* serialize / deserialize with fault protection; a fault disables the lab for the rest of the session */
+static int rb_save(SerStream *s, double *us) {
+    if (g_rb_ready != 1) return 0;
+    s->vt = g_stream_vt; s->wpos = 0; s->rpos = 0;
+    LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
+    __try { g_ser(s); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange(&g_rb_ready, -1);
+        hlog("rblab: FAULT 0x%08lx inside BattleSerialize - lab disabled", GetExceptionCode());
+        return 0;
+    }
+    QueryPerformanceCounter(&b);
+    if (us) *us = qpc_us(a, b);
+    return 1;
+}
+
+static int rb_load(SerStream *s, double *us) {
+    if (g_rb_ready != 1) return 0;
+    s->vt = g_stream_vt; s->rpos = 0;
+    LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
+    __try { g_deser(s); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange(&g_rb_ready, -1);
+        hlog("rblab: FAULT 0x%08lx inside BattleDeserialize - lab disabled", GetExceptionCode());
+        return 0;
+    }
+    QueryPerformanceCounter(&b);
+    if (us) *us = qpc_us(a, b);
+    return 1;
+}
+
+static uint64_t fnv64(const uint8_t *p, size_t n) {
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; }
+    return h;
+}
+
+/* ---- scripted input for the determinism experiment ----
+ * Deterministic per (rep, j): a new random button/direction combination every 6 frames, neutral for the first and
+ * last 8 frames of the run so the input edge state (pressed/released, kept outside the battle state) matches at the
+ * save and load points. */
+static uint32_t rb_script(int rep, int player, int j, int k) {
+    if (j < 8 || j >= k - 8) return 0;
+    uint32_t x = (uint32_t)(rep * 7919 + player * 104729 + (j / 6) * 2654435761u);
+    x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15;
+    static const uint32_t dirs[] = { 0, 0x400, 0x800, 0x1000, 0x2000, 0x1400, 0x1800, 0x2400, 0x2800 };
+    uint32_t b = dirs[x % 9];
+    uint32_t btn = (x >> 8) % 6;            /* none, A, B, K, G, A+B */
+    static const uint32_t btns[] = { 0, 0x1, 0x2, 0x4, 0x8, 0x3 };
+    return b | btns[btn];
+}
+
+#define RB_MAXK 1200
+enum { RB_IDLE, RB_NEUTRAL, RB_RUN1, RB_RUN2, RB_DONE };
+static int g_rb_state = RB_IDLE, g_rb_j, g_rb_rep, g_rb_round, g_rb_neutral;
+static uint64_t g_rb_h1[RB_MAXK + 1], g_rb_h2[RB_MAXK + 1];
+static uint32_t g_rb_sz1[RB_MAXK + 1];
+static double g_rb_ser_us_max, g_rb_ser_us_sum, g_rb_load_us;
+static int g_rb_ser_n;
+static int32_t g_rb_last_gt = -1;
+
+static void rb_reset_experiment(void) { g_rb_state = RB_IDLE; g_rb_j = 0; g_rb_rep = 0; g_rb_last_gt = -1; }
+
+/* hash the current battle state into h; returns size or -1 */
+static int rb_hash_now(uint64_t *h, double *us) {
+    if (!rb_save(g_rb_scratch, us)) return -1;
+    size_t n = (size_t)(g_rb_scratch->wpos < STREAM_CAP ? g_rb_scratch->wpos : STREAM_CAP);
+    *h = fnv64(g_rb_scratch->buf, n);
+    return (int)n;
+}
+
+/* Called once per new frame key on the game thread. Returns 1 if it set both outputs (scripted). */
+static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint32_t out[2]) {
+    if (g_rb_ready != 1) return 0;
+    if (g_rb_hash_every && r <= 8) {
+        uint64_t h; double us = 0;
+        int n = rb_hash_now(&h, &us);
+        if (n >= 0) rbout("hash r=%d gt=%d size=%d us=%.1f h=%016llx in=%04x/%04x", r, gt, n, us, (unsigned long long)h, pad0, pad1);
+    }
+    int k = g_rb_det_k;
+    if (k <= 0) return 0;
+    if (k > RB_MAXK) k = RB_MAXK;
+    if (g_rb_state == RB_DONE) { out[0] = out[1] = 0; return 1; }
+    if (r > 8) { out[0] = out[1] = 0; return 1; }                      /* intros: hold neutral */
+    if (g_rb_state != RB_IDLE && (r != g_rb_round || gt != g_rb_last_gt + 1)) {
+        rbout("det rep %d ABORTED at j=%d (round %d->%d, gt %d->%d: round end, pause or frame skip)",
+              g_rb_rep, g_rb_j, g_rb_round, r, g_rb_last_gt, gt);
+        g_rb_state = RB_IDLE;
+    }
+    g_rb_last_gt = gt;
+    switch (g_rb_state) {
+    case RB_IDLE:
+        if (gt < 90) { out[0] = out[1] = 0; return 1; }                 /* let the round start settle */
+        g_rb_round = r; g_rb_neutral = 0; g_rb_state = RB_NEUTRAL;
+        /* fall through */
+    case RB_NEUTRAL:
+        out[0] = out[1] = 0;
+        if (++g_rb_neutral < 8) return 1;
+        {
+            double us = 0;
+            if (!rb_save(g_rb_slot, &us)) return 1;
+            g_rb_h1[0] = fnv64(g_rb_slot->buf, (size_t)g_rb_slot->wpos);
+            g_rb_sz1[0] = (uint32_t)g_rb_slot->wpos;
+            rbout("det rep %d SAVE r=%d gt=%d size=%llu us=%.1f h=%016llx", g_rb_rep, r, gt,
+                  (unsigned long long)g_rb_slot->wpos, us, (unsigned long long)g_rb_h1[0]);
+            g_rb_ser_us_max = 0; g_rb_ser_us_sum = 0; g_rb_ser_n = 0;
+        }
+        g_rb_j = 0; g_rb_state = RB_RUN1;
+        out[0] = rb_script(g_rb_rep, 0, 0, k); out[1] = rb_script(g_rb_rep, 1, 0, k);
+        return 1;
+    case RB_RUN1: {
+        g_rb_j++;
+        uint64_t h; double us = 0;
+        int n = rb_hash_now(&h, &us);
+        if (n < 0) return 0;
+        g_rb_h1[g_rb_j] = h; g_rb_sz1[g_rb_j] = (uint32_t)n;
+        g_rb_ser_us_sum += us; g_rb_ser_n++; if (us > g_rb_ser_us_max) g_rb_ser_us_max = us;
+        if (g_rb_j < k) {
+            out[0] = rb_script(g_rb_rep, 0, g_rb_j, k); out[1] = rb_script(g_rb_rep, 1, g_rb_j, k);
+            return 1;
+        }
+        /* end of run 1: keep a copy of the final state, then rewind */
+        memcpy(g_rb_ref, g_rb_scratch, sizeof(SerStream));
+        double lus = 0;
+        if (!rb_load(g_rb_slot, &lus)) return 0;
+        g_rb_load_us = lus;
+        uint64_t h0; int n0 = rb_hash_now(&h0, NULL);
+        g_rb_h2[0] = h0;
+        rbout("det rep %d LOAD at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_j,
+              lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
+        g_rb_j = 0; g_rb_state = RB_RUN2;
+        out[0] = rb_script(g_rb_rep, 0, 0, k); out[1] = rb_script(g_rb_rep, 1, 0, k);
+        return 1;
+    }
+    case RB_RUN2: {
+        g_rb_j++;
+        uint64_t h; int n = rb_hash_now(&h, NULL);
+        if (n < 0) return 0;
+        g_rb_h2[g_rb_j] = h;
+        if (h != g_rb_h1[g_rb_j] && g_rb_h2[g_rb_j - 1] == g_rb_h1[g_rb_j - 1])
+            rbout("det rep %d MISMATCH starts at j=%d (size %d vs %u)", g_rb_rep, g_rb_j, n, g_rb_sz1[g_rb_j]);
+        if (g_rb_j < k) {
+            out[0] = rb_script(g_rb_rep, 0, g_rb_j, k); out[1] = rb_script(g_rb_rep, 1, g_rb_j, k);
+            return 1;
+        }
+        int same = 0, first_bad = -1;
+        for (int j = 0; j <= k; j++) { if (g_rb_h1[j] == g_rb_h2[j]) same++; else if (first_bad < 0) first_bad = j; }
+        rbout("det rep %d RESULT %s: %d/%d frame hashes identical, first mismatch j=%d; serialize avg %.1f us max %.1f us,"
+              " load %.1f us, state size %u bytes",
+              g_rb_rep, same == k + 1 ? "DETERMINISTIC" : "DIVERGED", same, k + 1, first_bad,
+              g_rb_ser_n ? g_rb_ser_us_sum / g_rb_ser_n : 0.0, g_rb_ser_us_max, g_rb_load_us, g_rb_sz1[k]);
+        if (same != k + 1) {      /* g_rb_ref = run 1's final-frame stream, g_rb_scratch = run 2's */
+            rb_dump(L"sc6hook_rb_a.bin", g_rb_ref);
+            rb_dump(L"sc6hook_rb_b.bin", g_rb_scratch);
+            rbout("det rep %d dumped final-frame streams: sc6hook_rb_a.bin (run 1) sc6hook_rb_b.bin (run 2)", g_rb_rep);
+        }
+        g_rb_rep++;
+        g_rb_state = g_rb_rep >= g_rb_reps ? RB_DONE : RB_IDLE;
+        if (g_rb_state == RB_DONE) rbout("det: all %d reps done; input now neutral until mode changes", g_rb_rep);
+        out[0] = out[1] = 0;
+        return 1;
+    }
+    }
+    return 0;
+}
