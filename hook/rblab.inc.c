@@ -109,6 +109,57 @@ static uint8_t *rb_player(int i) {
     return p;
 }
 
+/* rbfix=3: state the battle serializer does not save at all (MODLOG "Rollback research 4"):
+ *  - the shared battle RNG (TT800, 25 words at exe+0x485EB30, index exe+0x485EB94; 280 call sites; seeded by 0x34F86F)
+ *  - wind emitters: std::list at *(exe+0x470F1C0), node+0x10 -> emitter (timer +0x5C, cycle +0x50/+0x54, params);
+ *    updated by 0x334960 each frame, which draws from the RNG and allocates gust objects (0x1E0 bytes) into the list
+ *    at *(exe+0x470E038). Gusts are heap objects created/freed during the fight: only counted here, not restored. */
+#define RVA_RNG       0x485EB28
+#define RNG_LEN       0x70
+#define RVA_WINDLIST  0x470F1C0
+#define RVA_GUSTHEAD  0x470E038
+#define WIND_MAX      16
+#define WIND_LEN      0xA8
+static uint8_t g_rb_rng[RNG_LEN];
+static uint8_t g_rb_wind[WIND_MAX][WIND_LEN];
+static uint8_t *g_rb_wind_ptr[WIND_MAX];
+static int g_rb_nwind;
+
+static int rb_count_gusts(void) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    int n = 0;
+    __try {
+        uint8_t **head = *(uint8_t ***)(exe + RVA_GUSTHEAD);
+        uint8_t *g = head ? *head : NULL;
+        while (g && n < 10000) { n++; g = *(uint8_t **)(g + 0x10); }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { n = -1; }
+    return n;
+}
+
+static int rb_global_copy(int dir) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    int ok = 1;
+    __try {
+        if (dir == 0) {
+            memcpy(g_rb_rng, exe + RVA_RNG, RNG_LEN);
+            g_rb_nwind = 0;
+            uint8_t *sent = *(uint8_t **)(exe + RVA_WINDLIST);
+            for (uint8_t *node = sent ? *(uint8_t **)sent : NULL; node && node != sent && g_rb_nwind < WIND_MAX;
+                 node = *(uint8_t **)node) {
+                uint8_t *w = *(uint8_t **)(node + 0x10);
+                if (!w) continue;
+                g_rb_wind_ptr[g_rb_nwind] = w;
+                memcpy(g_rb_wind[g_rb_nwind], w, WIND_LEN);
+                g_rb_nwind++;
+            }
+        } else {
+            memcpy(exe + RVA_RNG, g_rb_rng, RNG_LEN);
+            for (int i = 0; i < g_rb_nwind; i++) memcpy(g_rb_wind_ptr[i], g_rb_wind[i], WIND_LEN);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    return ok;
+}
+
 /* copy dir 0: object -> buffer (at save), 1: buffer -> object (after load) */
 static int rb_raw_copy(int dir) {
     int ok = 1;
@@ -315,6 +366,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             double us = 0;
             if (!rb_save(g_rb_slot, &us)) return 1;
             g_rb_raw_ok = g_rb_fix ? rb_raw_copy(0) : 0;
+            if (g_rb_fix >= 3) {
+                int ok3 = rb_global_copy(0);
+                rbout("det rep %d rbfix3 save: rng+wind %s, %d wind emitter(s), %d gust(s) alive", g_rb_rep, ok3 ? "ok" : "FAULT",
+                      g_rb_nwind, rb_count_gusts());
+            }
             if (g_rb_objdump && g_rb_rep == 0) {
                 if (!g_rb_obj_saved) g_rb_obj_saved = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
                 if (!g_rb_obj_j1) g_rb_obj_j1 = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -349,6 +405,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         if (g_rb_fix && g_rb_raw_ok) {
             LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
             int ok = rb_raw_copy(1);
+            if (g_rb_fix >= 3) {
+                int gusts_before = rb_count_gusts();
+                if (!rb_global_copy(1)) ok = 0;
+                rbout("det rep %d rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, gusts_before);
+            }
             QueryPerformanceCounter(&b);
             lus += qpc_us(a, b);
             if (!ok) rbout("det rep %d rbfix: raw restore FAULTED", g_rb_rep);
