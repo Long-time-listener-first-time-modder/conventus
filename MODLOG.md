@@ -251,3 +251,6 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
   (FString userdata for GetBattleCharaCode/Name), not the first UFunction parameter.
 - Reload trick: clicking "Restart All Mods" in the UE4SS window reloads mods in the running game (UE4SS window accepts
   clicks; the game window doesn't accept synthetic keys). A Steam overlay window in front blocks the click.
+- 01:27 visual check ✅: fight screenshot shows HUD nameplates **NIGHTMARE** (left) / **ASTAROTH** (right) while the
+  launcher still holds the user's picks (YOSHIMITSU / CERVANTES); scan finds no text field showing the launcher names.
+  Character swap + seed + nameplates now all consistent. Override switched off again (override.txt.off).
