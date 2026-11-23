@@ -6,3 +6,4 @@ server/data/
 *.uasset
 extracted/
 tools/setupscan_result.json
+tools/out/
