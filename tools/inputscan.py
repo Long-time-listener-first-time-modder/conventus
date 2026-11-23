@@ -43,29 +43,44 @@ def latest_addr(log_path: str) -> int | None:
     return addr
 
 
-def capture(rd: Reader, addr: int, seconds: float, out_path: str | None):
-    """Return list of (gametime, round, history_bytes) - one per distinct gametime."""
+def capture(rd: Reader, addr: int, seconds: float, out_path: str | None, log_path: str | None = None):
+    """Return (frames, reads, addresses): frames = list of (gametime, round, history_bytes), one per distinct gametime.
+    If the input log object goes away (the game rebuilds it), switch to the next INPUTLOG address from the log."""
     frames = []
-    last_gt = None
+    last_key = None
     t_end = time.perf_counter() + seconds
     out = open(out_path, "wb") if out_path else None
     reads = 0
+    addresses = [addr]
     while time.perf_counter() < t_end:
         data = rd.read(addr, OBJ_SIZE)
         reads += 1
         if data is None:
-            raise SystemExit(f"could not read input log at 0x{addr:X} (battle over / object freed?)")
+            nxt = latest_addr(log_path) if log_path else None
+            if nxt and nxt != addr:
+                print(f"inputscan: input log moved 0x{addr:X} -> 0x{nxt:X}", flush=True)
+                addr = nxt
+                addresses.append(addr)
+            else:
+                time.sleep(0.005)
+            continue
         gt = struct.unpack_from("<i", data, GAMETIME_OFF)[0]
-        if gt != last_gt:
-            rnd = struct.unpack_from("<i", data, ROUND_OFF)[0]
+        rnd = struct.unpack_from("<i", data, ROUND_OFF)[0]
+        if (rnd, gt) != last_key:
             hist = data[HIST_START:]
             frames.append((gt, rnd, hist))
             if out:
                 out.write(struct.pack("<ii", gt, rnd) + hist)
-            last_gt = gt
+            last_key = (rnd, gt)
     if out:
         out.close()
-    return frames, reads
+    return frames, reads, addresses
+
+
+def load(path: str):
+    rec = 8 + OBJ_SIZE - HIST_START
+    data = open(path, "rb").read()
+    return [(*struct.unpack_from("<ii", data, i), data[i + 8:i + rec]) for i in range(0, len(data) - rec + 1, rec)]
 
 
 def analyze(frames):
@@ -145,7 +160,13 @@ def main(argv=None) -> int:
     ap.add_argument("--seconds", type=float, default=40)
     ap.add_argument("--wait", type=float, default=0, help="seconds to wait for a new INPUTLOG line first")
     ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(__file__), "out"))
+    ap.add_argument("--from-file", help="analyze a saved inputscan_*.bin instead of capturing")
     a = ap.parse_args(argv)
+    os.makedirs(a.out_dir, exist_ok=True)
+    if a.from_file:
+        frames = load(a.from_file)
+        print(f"inputscan: {len(frames)} frames loaded from {a.from_file}", flush=True)
+        return report(analyze(frames), a.out_dir)
 
     addr = int(a.addr, 16) if a.addr else None
     if addr is None:
@@ -165,11 +186,14 @@ def main(argv=None) -> int:
     os.makedirs(a.out_dir, exist_ok=True)
     raw = os.path.join(a.out_dir, f"inputscan_{int(time.time())}.bin")
     print(f"inputscan: pid {pid}, input log 0x{addr:X}, capturing {a.seconds:.0f}s -> {raw}", flush=True)
-    frames, reads = capture(rd, addr, a.seconds, raw)
+    frames, reads, addresses = capture(rd, addr, a.seconds, raw, a.log)
     rd.close()
-    print(f"inputscan: {len(frames)} frames from {reads} reads", flush=True)
-    res = analyze(frames)
-    summary = os.path.join(a.out_dir, "inputscan_summary.json")
+    print(f"inputscan: {len(frames)} frames from {reads} reads, addresses {[hex(x) for x in addresses]}", flush=True)
+    return report(analyze(frames), a.out_dir)
+
+
+def report(res, out_dir) -> int:
+    summary = os.path.join(out_dir, "inputscan_summary.json")
     with open(summary, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
     for k in ("frames", "gametime_range", "bytes_ever_changed", "stride", "stride_votes", "stride_candidates",
