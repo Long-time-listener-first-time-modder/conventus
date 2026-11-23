@@ -151,3 +151,16 @@ Conclusions:
   GetFightStyle()/GetStyle() (ELuxFightStyle), EdgeMasterStyle, PathBases/Override*Paths. Probe now logs all getters at
   STAGE_INTRO and on each factory call (deployed; loads on next game start).
 - Gated winner latch confirmed: decided=true during mode 0 no longer produces a MATCH DECIDED line.
+
+## Where the roster pick lives (2026-11-23 00:44–00:46, logging only, override disabled)
+Match: HUD left **VOLDO**, right **MAXI** (ELuxCharacter VOLDO=4, MAXI=3). At STAGE_INTRO:
+- L: GetCharacter=5 GetFightStyle=4 GetStyle=5 EdgeMasterStyle=13 DNA.char=1
+- R: GetCharacter=4 GetFightStyle=3 GetStyle=4 EdgeMasterStyle=12 DNA.char=1
+⇒ **GetFightStyle() == ELuxCharacter** and **GetCharacter() == GetStyle() == ELuxCharacter + 1** (two data points; verify with a
+  non-adjacent pick). BattleDNA.Character is always 1 (body-shape data, not the roster id).
+- Char-select previews: every cursor move creates a NEW LuxBattlePlayerSetup_N (N increments; ~18 in one select) with
+  device=-1 and ident=None; values seen include 96/97/98/40 (special slots: Random / Creation / extra?) — map later.
+- GetCharacter/GetFightStyle have no reflected backing property ⇒ the writable field is native (unreflected) inside
+  ULuxBattlePlayerSetup (size 0x2E0; reflected gaps at 0x240–0x2A0 and 0x2B9–0x2E0 are candidates, also PathBases).
+Next: find the field by reading raw memory of two setups with known picks (Cheat Engine / UE4SS C++ mod / Live View hex),
+then write it in the factory post-hook on the newest instance. Alternative: drive the game's own select-screen selection.
