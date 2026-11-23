@@ -211,7 +211,6 @@ local function str(v)
   return "<" .. t .. ">"
 end
 
-local hudLogged = 0
 local function hudProbe(tag)
   local la = FindFirstOf("LuxUIBattleLauncher")
   if not valid(la) then log("hud probe " .. tag .. ": no LuxUIBattleLauncher instance"); return end
@@ -236,12 +235,61 @@ local function hudProbe(tag)
   end
 end
 
-for _, fn in ipairs({"GetBattleCharaName", "GetBattleCharaCode", "GetBattlePlayerSetting"}) do
+-- HUD nameplates read ULuxUIBattleLauncher:GetBattleCharaCode/GetBattleCharaName(side, index), which come from
+-- the launcher's per-side UI setting (3-digit CharaCode, e.g. Cervantes '014'), not from the battle setup.
+-- While an override is active, replace their results with the overridden character's code and name.
+local function gameContent()
+  local gc = FindFirstOf("LuxUIGameContent")
+  if valid(gc) then return gc end
+  return StaticFindObject("/Script/LuxorGame.Default__LuxUIGameContent")
+end
+
+local codeCache, nameCache = {}, {}
+local function codeForStyle(style)
+  if codeCache[style] then return codeCache[style] end
+  local gc = gameContent()
+  local code = valid(gc) and safe(function() return gc:GetCharaCodeByFightStyle(style):ToString() end)
+  if code and code ~= "" then codeCache[style] = code end
+  return code
+end
+local function nameForStyle(style)
+  if nameCache[style] then return nameCache[style] end
+  local code = codeForStyle(style)
+  local gc = gameContent()
+  local name = code and valid(gc) and safe(function() return gc:GetCharaNameByCharaCode(code, 0):ToString() end)
+  if name and name ~= "" then nameCache[style] = name end
+  return name
+end
+
+local function wantedStyleForSide(side)
+  local o = readOverride()
+  if not o then return nil end
+  if side == 0 then return o.left elseif side == 1 then return o.right end
+  return nil
+end
+
+local hudReplaced = {}
+local function hudOverride(fnName, sideParam)
+  local side = safe(function() return sideParam:get() end)
+  local style = wantedStyleForSide(side)
+  if style == nil then return nil end
+  local value = (fnName == "GetBattleCharaCode") and codeForStyle(style) or nameForStyle(style)
+  local key = fnName .. tostring(side) .. tostring(value)
+  if not hudReplaced[key] then
+    hudReplaced[key] = true
+    log(string.format("hud override %s(side %s) -> %s", fnName, tostring(side), tostring(value)))
+  end
+  return value
+end
+
+for _, fn in ipairs({"GetBattleCharaCode", "GetBattleCharaName"}) do
   local path = "/Script/LuxorGame.LuxUIBattleLauncher:" .. fn
-  pcall(RegisterHook, path, function() end, function()
-    hudLogged = hudLogged + 1
-    if hudLogged <= 12 then log("hud hook fired: " .. fn .. " #" .. hudLogged) end
+  local ok, err = pcall(RegisterHook, path, function() end, function(ctx, sideParam, indexParam)
+    local okR, v = pcall(hudOverride, fn, sideParam)
+    if not okR then log("hud override error " .. fn .. ": " .. tostring(v)); return nil end
+    return v   -- a post-callback return value replaces the UFunction's return value (verified live, or not)
   end)
+  if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
 end
 
 -- ---------- state polling + winner latch ----------
@@ -287,7 +335,7 @@ local function poll()
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
-      hudProbe("STAGE_INTRO")
+      hudProbe("STAGE_INTRO (after hud override)")
       emitSetupAddr(setup.PlayerLeft, "left")
       emitSetupAddr(setup.PlayerRight, "right")
     end

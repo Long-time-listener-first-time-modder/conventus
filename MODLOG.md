@@ -208,3 +208,15 @@ then write it in the factory post-hook on the newest instance. Alternative: driv
 - Override disabled again after the test (override.txt.off) so normal play is untouched.
 - For netplay the bridge writes override.txt-equivalent state (left/right fight styles + seed from match.start) instead of a
   file; side mapping = PlayerLeft/PlayerRight of the battle setup (no device guessing).
+
+## HUD nameplate source (2026-11-23 01:12, read-only probe, override on; user picked Cervantes vs Taki)
+- Swap held again: battle start check L=11 R=12 seed=12345 ⇒ CHARACTERS MATCH.
+- Nameplates come from `ULuxUIBattleLauncher` (BP_LuxUIGameFlowManager_C_0.LuxUIBattleLauncher_0):
+  GetBattleCharaCode(side,0) = '014' / '003', GetBattleCharaName(side,0) = 'CERVANTES' / 'TAKI'. Its own PlayerLeft/Right are
+  NULL (unused). Both getters are called by the UI through ProcessEvent (hooks fired before/at STAGE_INTRO).
+- Chara codes are 3-digit strings and NOT the fight style: GetCharaCodeByFightStyle(11)='011', (12)='012', (17)='024', (30)='030'.
+  Use ULuxUIGameContent:GetCharaCodeByFightStyle + GetCharaNameByCharaCode.
+- Fix attempt (deployed): post-hooks on GetBattleCharaCode/GetBattleCharaName return the overridden character's code/name
+  (relies on UE4SS post-callback return value replacing the UFunction result; verify live). Fallback if not supported: rewrite
+  the launcher's per-side UI setting (GetBattlePlayerSetting → UMGUtilUIDataObjectLibrary SetField "CharaCode" →
+  OverrideBattlePlayerSetting).
