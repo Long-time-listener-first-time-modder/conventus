@@ -477,7 +477,7 @@ static void read_ctl(void) {
     InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
     InterlockedExchange(&g_rb_hash_every, strstr(buf, "rbhash=1") != NULL);
     InterlockedExchange(&g_rb_det_k, (v = strstr(buf, "rbdet=")) ? atoi(v + 6) : 0);
-    InterlockedExchange(&g_rb_fix, strstr(buf, "rbfix=1") != NULL);
+    InterlockedExchange(&g_rb_fix, (v = strstr(buf, "rbfix=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_objdump, strstr(buf, "rbdump=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
     const char *p = strstr(buf, "player=");

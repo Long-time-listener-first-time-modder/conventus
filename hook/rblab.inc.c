@@ -53,15 +53,28 @@ static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3, g_rb_fix;
 #define RVA_PLAYER0 0x470DE90
 #define RVA_PLAYER1 0x470DE98
 #define PLAYER_SIZE 0x973F0
-static const struct { uint32_t off, len; } RB_RAW[] = {
+typedef struct { uint32_t off, len; } RawRange;
+static const RawRange RB_RAW[] = {          /* rbfix=1 */
     { 0x00090, 0x3510 },   /* main block: keeps +0x244/+0x248/+0x324, +0x1FF8 blend headers, +0x270 flags */
     { 0x29120, 0x2300 },   /* secondary motion (cloth/hair?) reset by 0x2F8FA0, not serialized */
     { 0x43DF0, 0x0030 },   /* self pointer written by the loader */
     { 0x95FA0, 0x11F0 },   /* blend channels / weights reset by 0x349290 */
     { 0x971E8, 0x0060 },   /* secondary-motion control struct rebuilt by 0x2F8FA0 */
 };
+/* rbfix=2: also the bytes the raw object dump (_lab/run4, 2026-11-23 12:51) showed as not restored: pose matrix
+ * arrays beyond the serialized 97 matrices, a second (previous-frame?) matrix buffer, and per-part arrays up to
+ * +0x5A380; floats/ints only, no heap pointers among the differing bytes. Contiguous span = differing bytes + no-ops. */
+static const RawRange RB_RAW2[] = {
+    { 0x00090, 0x3510 },
+    { 0x03600, 0x5A380 - 0x3600 },   /* includes +0x29120 and +0x43DF0 */
+    { 0x95780, 0x0280 },
+    { 0x95FA0, 0x11F0 },
+    { 0x971E8, 0x0060 },
+    { 0x972A0, 0x0018 },
+};
 #define RB_NRAW (sizeof(RB_RAW) / sizeof(RB_RAW[0]))
-static uint8_t g_rb_raw[2][0x3510 + 0x2300 + 0x30 + 0x11F0 + 0x60];
+#define RB_NRAW2 (sizeof(RB_RAW2) / sizeof(RB_RAW2[0]))
+static uint8_t *g_rb_raw[2];
 static int g_rb_raw_ok;
 
 static uint8_t *rb_player(int i);
@@ -99,15 +112,19 @@ static uint8_t *rb_player(int i) {
 /* copy dir 0: object -> buffer (at save), 1: buffer -> object (after load) */
 static int rb_raw_copy(int dir) {
     int ok = 1;
+    const RawRange *rr = g_rb_fix >= 2 ? RB_RAW2 : RB_RAW;
+    size_t nr = g_rb_fix >= 2 ? RB_NRAW2 : RB_NRAW;
     for (int i = 0; i < 2; i++) {
         uint8_t *p = rb_player(i);
         if (!p) return 0;
+        if (!g_rb_raw[i]) g_rb_raw[i] = VirtualAlloc(NULL, PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_rb_raw[i]) return 0;
         size_t at = 0;
         __try {
-            for (size_t r = 0; r < RB_NRAW; r++) {
-                if (dir == 0) memcpy(g_rb_raw[i] + at, p + RB_RAW[r].off, RB_RAW[r].len);
-                else memcpy(p + RB_RAW[r].off, g_rb_raw[i] + at, RB_RAW[r].len);
-                at += RB_RAW[r].len;
+            for (size_t r = 0; r < nr; r++) {
+                if (dir == 0) memcpy(g_rb_raw[i] + at, p + rr[r].off, rr[r].len);
+                else memcpy(p + rr[r].off, g_rb_raw[i] + at, rr[r].len);
+                at += rr[r].len;
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     }
