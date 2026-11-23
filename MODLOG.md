@@ -340,3 +340,12 @@ right after the game writes it (InputDelay=1 gives ~16 ms) and check P2 obeys; t
   SoulcaliburVI.exe: xrefs to the +0x470 store / XInput calls) and hook it (UE4SS C++ mod or a small injected DLL with
   MinHook): after the game writes the pad value, replace the remote side's value with the netplay input for that frame.
   Not a virtual controller (ViGEm): pad timing is not frame-exact, so the two simulations would desync.
+
+## Writer of the live input (2026-11-23 07:2x, tools/whowrites.py hardware watchpoint, game survived attach/detach)
+- Debugger attach worked (no anti-debug reaction): DR0 write-watch armed in 143 threads, cleared, detached; game kept running.
+- **P2 live input (FrameInput+0x470) is written by exactly one instruction**: 300/300 traps with RIP-after-write =
+  **SoulcaliburVI.exe+0x3FC6A1** (RVA; the store instruction ends there).
+- P1 live input (FrameInput+0x3E0): **0 writes** in the following 10 s (round over / paused, or P1 is written another way —
+  re-check). Ghidra 12.2 downloaded to _downloads/ghidra (not in git).
+- Watcher bug fixed: the game restart rewrites UE4SS.log, so "INPUTLOG count changed" fired at game start; the trigger now
+  waits for a new LIVEINPUT BattleFrameInput address via livescan.latest_battle.
