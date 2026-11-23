@@ -445,7 +445,7 @@ local function poll()
   if valid(ilog) and battleFileFor ~= ilog:GetAddress() then
     local f = io.open(MOD_DIR .. "sc6hook_battle.txt", "w")
     if f then
-      f:write(string.format("inputlog=%X\n", ilog:GetAddress())); f:close()
+      f:write(string.format("inputlog=%X\nmanager=%X\n", ilog:GetAddress(), bm:GetAddress())); f:close()
       battleFileFor = ilog:GetAddress()
       log(string.format("hook: battle file written (input log 0x%X)", battleFileFor))
     end
