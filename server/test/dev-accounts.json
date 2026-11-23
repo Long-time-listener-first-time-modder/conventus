@@ -1,0 +1,2 @@
+{ "note": "Local test accounts for the dev server only (http://localhost:7460).",
+  "accounts": [ { "username": "TestBlue", "password": "localtest-blue" }, { "username": "TestRed", "password": "localtest-red" } ] }

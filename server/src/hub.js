@@ -9,6 +9,7 @@ const CHAT_MAX = 240;
 const LOBBY_NAME_MAX = 32;
 const SELECT_SECONDS = 45;
 const CONNECT_SECONDS = 30;
+const ROTATE_DELAY_MS = 6000; // let players see the result before the next lobby match
 const CHAT_WINDOW_MS = 10_000, CHAT_MAX_IN_WINDOW = 8;
 
 const uid = (n = 6) => crypto.randomBytes(n).toString('base64url');
@@ -273,6 +274,7 @@ export class Hub {
 
   _tryLobbyMatch(l) {
     if (l.matchId || l.queue.length < 2) return;
+    if (l.nextMatchAt && this.now() < l.nextMatchAt) return;
     const [a, b] = l.queue;
     this._startMatch([a, b], 'lobby', l);
   }
@@ -504,11 +506,12 @@ export class Hub {
       if (l.members.includes(winner)) l.queue.unshift(winner);
       if (l.members.includes(loser)) l.queue.push(loser);
     }
+    l.nextMatchAt = this.now() + ROTATE_DELAY_MS;
     this._pushLobby(l);
-    this._tryLobbyMatch(l);
   }
 
   _tickMatches(now) {
+    for (const l of this.lobbies.values()) if (l.nextMatchAt && now >= l.nextMatchAt) { l.nextMatchAt = 0; this._tryLobbyMatch(l); }
     for (const m of this.matches.values()) {
       if (m.phase === 'select') {
         if (now >= m.deadline) this._toConnect(m);
