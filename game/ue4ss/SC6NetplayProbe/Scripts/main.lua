@@ -458,6 +458,12 @@ local function poll()
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
       hudProbe("STAGE_INTRO (after hud override)")
+      -- for tools/inputscan.py: the per-battle input log object (GameTime @0x3A4, InputDelay @0x390, history after 0x3B8)
+      local il = safe(function() return bm.BattleFrameInputLog end)
+      if valid(il) then
+        log(string.format("INPUTLOG 0x%X class=%s delay=%s players=%s localMask=%s", il:GetAddress(),
+          il:GetClass():GetFName():ToString(), tostring(il.InputDelay), tostring(il.PlayerNum), tostring(il.LocalInputMask)))
+      end
       emitSetupAddr(setup.PlayerLeft, "left")
       emitSetupAddr(setup.PlayerRight, "right")
     end
