@@ -11,7 +11,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import dgram from 'node:dgram';
+import http from 'node:http';
 import os from 'node:os';
+import { execFile, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { ROSTER } from '../../server/src/roster.js';
@@ -68,16 +70,41 @@ export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE,
   return JSON.stringify(o, null, 1);
 }
 
+/** The running game's process: { pid, startMs } or null (Windows: tasklist, start time via PowerShell once per pid). */
+let procCache = null;
+export async function gameProcess() {
+  const out = await new Promise(res => execFile('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/FO', 'CSV', '/NH'],
+    { windowsHide: true }, (err, o) => res(err ? '' : o)));
+  const m = out.match(/"SoulcaliburVI\.exe","(\d+)"/i);
+  if (!m) { procCache = null; return null; }
+  const pid = Number(m[1]);
+  if (procCache?.pid !== pid) {
+    const ft = await new Promise(res => execFile('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`],
+      { windowsHide: true }, (err, o) => res(err ? '' : o.trim())));
+    procCache = { pid, startMs: Date.parse(ft) || Date.now() };
+  }
+  return procCache;
+}
+
 /** Starts SOULCALIBUR VI through Steam unless it is already running (Windows). */
-export async function launchGame(log = console.log) {
-  const { execFile, spawn } = await import('node:child_process');
-  const running = await new Promise(res => execFile('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/NH'],
-    (err, out) => res(!err && /SoulcaliburVI\.exe/i.test(out))));
-  if (running) { log('bridge: game already running - it will start the match from its title / main menu'); return false; }
-  spawn('cmd', ['/c', 'start', '', SC6_STEAM_URL], { detached: true, stdio: 'ignore' }).unref();
+export async function launchGame(log = console.log, { isRunning = async () => !!(await gameProcess()), spawn = spawnChild } = {}) {
+  if (await isRunning()) { log('bridge: game already running - it will start the match from its title / main menu'); return false; }
+  spawn('cmd', ['/c', 'start', '', SC6_STEAM_URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   log('bridge: starting SOULCALIBUR VI through Steam');
   return true;
 }
+
+/** UI scene name -> launcher game state (see the launcher spec). */
+export function stateForScene(scene) {
+  if (!scene) return 'starting';
+  if (/^MainMenuScene_C/.test(scene)) return 'ready';
+  if (/^VersusBattleSetupScene_C/.test(scene)) return 'loading';
+  if (/^VersusBattleScene_C/.test(scene)) return 'battle';
+  return 'starting';
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 function writeAtomic(file, text) {
   fs.writeFileSync(file + '.tmp', text);
@@ -87,7 +114,13 @@ function writeAtomic(file, text) {
 export class Agent {
   constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000,
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
-                direct = false, launch = null } = {}) {
+                direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
+                gamePollMs = 1000, windowControl = false, spawnPractice = null } = {}) {
+    // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
+    // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
+    // spawnPractice = start the scripted test opponent for practice matches
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice });
+    this.game = { state: null, scene: null };
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -104,6 +137,57 @@ export class Agent {
   get ctlPath() { return path.join(this.modDir, 'sc6hook_ctl.txt'); }
   get directPath() { return path.join(this.modDir, 'sc6probe_direct.txt'); }
   get directSettingPath() { return path.join(this.modDir, 'direct_versus.json'); }
+  get scenePath() { return path.join(this.modDir, 'sc6probe_scene.txt'); }
+  get windowPath() { return path.join(this.modDir, 'sc6hook_window.txt'); }
+
+  /** Game window (sc6hook.dll applies it): 'hide' | 'show'. Only in launcher mode (windowControl). */
+  setWindow(state) {
+    if (!this.windowControl) return;
+    try { writeAtomic(this.windowPath, state); } catch (e) { this.log('bridge: could not write the window file: ' + e.message); }
+  }
+
+  gameState() { return this.game.state ?? 'missing'; }
+
+  /** Poll: game process + the mod's scene file (ignored if older than the game process) -> game state, battle start. */
+  async pollGame() {
+    let proc = null; try { proc = await this.gameProcessFn(); } catch {}
+    let scene = null;
+    if (proc) {
+      try {
+        const st = fs.statSync(this.scenePath);
+        if (st.mtimeMs >= proc.startMs - 1000) scene = fs.readFileSync(this.scenePath, 'utf8').trim();
+      } catch {}
+    }
+    const state = proc ? stateForScene(scene) : 'missing';
+    this.game.scene = scene;
+    if (state !== this.game.state) { this.game.state = state; this.toUi({ t: 'game', state }); }
+    const m = this.match;
+    if (m && scene) {
+      if (/^VersusBattleSetupScene_C/.test(scene)) m.sawSetup = true;
+      if (m.sawSetup && !m.battle && /^VersusBattleScene_C/.test(scene)) {
+        m.battle = true;
+        this.setWindow('show');
+        this.log(`bridge: match ${m.id}: battle started - game window shown`);
+        this.toUi({ t: 'battle' });
+      }
+    }
+  }
+
+  serveUi(req, res) {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/config.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, launcher: true }));
+    }
+    const root = path.resolve(this.uiDir);
+    const file = path.resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(root + path.sep)) { res.writeHead(404); return res.end(); }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
+      res.end(data);
+    });
+  }
 
   /** Frames of input delay for a measured round-trip time: one-way latency + 10 ms margin, at 60 fps, 2..8. */
   static delayFor(pingMs) {
@@ -152,12 +236,25 @@ export class Agent {
   }
 
   async listen() {
-    this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
-    await new Promise((res, rej) => { this.wss.once('listening', res); this.wss.once('error', rej); });
-    this.wsPort = this.wss.address().port;
+    if (this.uiDir) {
+      // launcher: the UI and the WebSocket share one port
+      this.http = http.createServer((req, res) => this.serveUi(req, res));
+      await new Promise((res, rej) => { this.http.once('error', rej); this.http.listen(this.wsPort, this.wsHost, () => { this.http.off('error', rej); res(); }); });
+      this.wss = new WebSocketServer({ server: this.http });
+      this.wsPort = this.http.address().port;
+    } else {
+      this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
+      await new Promise((res, rej) => { this.wss.once('listening', res); this.wss.once('error', rej); });
+      this.wsPort = this.wss.address().port;
+    }
+    if (this.gameProcessFn) {
+      let busy = false;
+      this.gameTimer = setInterval(() => { if (busy) return; busy = true; this.pollGame().finally(() => { busy = false; }); }, this.gamePollMs);
+    }
     this.wss.on('connection', ws => {
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
       this.ui = ws;
+      if (this.game.state) ws.send(JSON.stringify({ t: 'game', state: this.game.state }));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
@@ -177,6 +274,21 @@ export class Agent {
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return this.end('ended by UI');
+    if (msg.t === 'practice') return this.practice(msg);
+    if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
+  }
+
+  /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */
+  async practice({ char, opp, stage } = {}) {
+    if (!this.spawnPractice) throw new Error('practice is not available (no test opponent configured)');
+    const seed = Math.floor(Math.random() * 0x7fffffff);
+    await this.start({ t: 'start', matchId: 'practice', key: 'practice', me: 'you', side: 1, seed, stage,
+      players: [{ id: 'you', side: 1, char }, { id: 'test', side: 2, char: opp }] });
+    const m = this.match;
+    m.practice = this.spawnPractice({ log: this.log });
+    m.netplay = { delay: 1, netcode: 'ggpo' };
+    this.writeCtl('mode=ggpo side=1 gport=7591 gremote=7581 gdelay=1 gpdelay=1 timeout=8000\n');
+    this.status('Practice vs the test opponent: the game goes straight into the battle.');
   }
 
   // ---------- match lifecycle ----------
@@ -192,6 +304,7 @@ export class Agent {
     };
     const lr = text.trim().replace(/\n/g, ' ');
     this.watchResult();
+    this.setWindow('hide');
     if (this.direct) {
       // the setting first: the mod reads it once the trigger file appears
       writeAtomic(this.directSettingPath, directSetting(msg));
@@ -212,6 +325,8 @@ export class Agent {
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
     try { fs.rmSync(this.directPath, { force: true }); } catch {}     // a match the game never picked up
     if (m.netplay) this.writeCtl('mode=off\n');
+    try { m.practice?.kill(); } catch {}
+    this.setWindow('hide');
     this.match = null;
     this.log(`bridge: match ${m.id} closed (${reason}); override removed${m.netplay ? ', netplay off' : ''}`);
   }
@@ -219,7 +334,9 @@ export class Agent {
   async close() {
     this.end('agent closing');
     try { this.dllSock?.close(); } catch {}
+    clearInterval(this.gameTimer);
     await new Promise(r => this.wss ? this.wss.close(r) : r());
+    if (this.http) { this.http.closeAllConnections?.(); await new Promise(r => this.http.close(r)); }
   }
 
   // ---------- result from the mod ----------
