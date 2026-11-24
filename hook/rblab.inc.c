@@ -612,6 +612,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             }
             g_rb_cdumped = 0;
             g_rb_sz1[0] = (uint32_t)g_rb_slot->wpos;
+            hlog("rblab: SAVE rep %d (run 1 starts)", g_rb_rep);   /* timestamped, for the audio trace */
             rbout("det rep %d SAVE r=%d gt=%d size=%llu us=%.1f h=%016llx", g_rb_rep, r, gt,
                   (unsigned long long)g_rb_slot->wpos, us, (unsigned long long)g_rb_h1[0]);
             g_rb_ser_us_max = 0; g_rb_ser_us_sum = 0; g_rb_ser_n = 0;
@@ -660,6 +661,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
                   g_rb_rep, okt ? "captured" : "NOT captured (no manager address?)", rb_mgr_i32(0x148C), g_rb_burst_frame0, gt, g_rb_nheld);
             if (!okt) g_rb_nheld = -1;
         }
+        hlog("rblab: LOAD rep %d (run 2 starts)", g_rb_rep);
         g_rb_j = 0; g_rb_state = RB_RUN2;
         out[0] = rb_input2(g_rb_rep, 0, 0, k); out[1] = rb_input2(g_rb_rep, 1, 0, k);
         return 1;

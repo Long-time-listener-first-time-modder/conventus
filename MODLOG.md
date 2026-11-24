@@ -740,3 +740,17 @@ Live result (3 reps, no crash):
   playing): level rose from ≈0.19 to ≈0.5 for ≈0.4 s right after a 151-step burst, a smaller bump after 31, none after
   9 ⇒ re-simulated steps most likely replay their sound effects. Needs a proper check (game-only audio session, or the
   CRI player calls) before netplay; rollback will need to mute or dedupe sounds during re-sim.
+
+## ✅ Re-sim replays sound effects (2026-11-23 18:37–18:42, unattended, music muted)
+- main.lua: `sc6probe_audio.txt` ("Category=volume" lines) → CriWare `UAtomCategory.SetVolumeByName` (runtime only, not
+  saved). Category **"BGM"** exists (reads back 1.0; unknown names read 0.0); BGM=0 drops the title level 0.106 → 0.01.
+  tools/autorun.py `full CTL --audio "BGM=0"` mutes for the lab's duration and restores afterwards.
+- DLL logs timestamped `rblab: SAVE / LOAD / resim burst` lines; the driver's peak meter (~100 Hz) is lined up with them.
+- Run (_lab/auto-1123-184135): rbfix=5, three 151-frame bursts over attack-rich stretches, BGM muted (log: 1.0 → 0.0 at
+  18:40:40, back to 1.0 at 18:41:36). Level right before → right after each burst: 0.26 → 0.45–0.64 (rep 0),
+  **0.05 → 0.58** (rep 1), **0.07 → 0.46–0.54** (rep 2); mean 0.8 s after a burst 0.34–0.42 vs 0.23–0.34 before and
+  0.23–0.27 while the same frames were played normally. A jump at the burst instant in 3/3 reps ⇒ re-simulated frames
+  **do start their sound effects/voices again** (all at once, capped by the voice limits). Checksums still matched.
+- Consequence for rollback: sound starts must be suppressed (or de-duplicated) during re-sim steps. A category mute
+  around the burst tick is not enough (one-shots keep playing after unmute); the native sound request has to be found
+  and skipped while re-simulating. Visual effects likely behave the same (untested).

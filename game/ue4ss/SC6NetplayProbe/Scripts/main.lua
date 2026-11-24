@@ -432,7 +432,28 @@ local battleFileFor = nil   -- input log address last written to sc6hook_battle.
 local appliedForManager = nil
 local reportedForManager = nil  -- report each battle's result once (the end replay re-raises matchDecided)
 
+-- ---------- audio category test hook (lab only) ----------
+-- sc6probe_audio.txt: one "Category=volume" per line (CriWare UAtomCategory, runtime only, not saved). Applied once
+-- per new file content; logs the volume before and after so unknown category names show up in the log.
+local audioApplied = nil
+local function applyAudioFile()
+  local f = io.open(MOD_DIR .. "sc6probe_audio.txt", "r")
+  if not f then audioApplied = nil; return end
+  local txt = f:read("*a"); f:close()
+  if txt == audioApplied then return end
+  audioApplied = txt
+  local cat = StaticFindObject("/Script/CriWareRuntime.Default__AtomCategory")
+  if not valid(cat) then log("audio: UAtomCategory default object not found"); return end
+  for name, vol in txt:gmatch("([%w_]+)%s*=%s*([%d%.]+)") do
+    local before = safe(function() return cat:GetVolumeByName(name) end)
+    local ok, err = pcall(function() cat:SetVolumeByName(name, tonumber(vol)) end)
+    local after = safe(function() return cat:GetVolumeByName(name) end)
+    log(string.format("audio: %s volume %s -> %s (set %s%s)", name, tostring(before), tostring(after), vol, ok and "" or (" FAILED " .. tostring(err))))
+  end
+end
+
 local function poll()
+  safe(applyAudioFile)
   local bm = battleManager()
   if not bm then
     if lastKey ~= "none" then log("no battle manager"); lastKey = "none" end
