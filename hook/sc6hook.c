@@ -494,6 +494,8 @@ static void read_ctl(void) {
     InterlockedExchange(&g_rb_quiet, (v = strstr(buf, "rbquiet=")) ? atoi(v + 8) : 0);
     InterlockedExchange(&g_rb_evlog, (v = strstr(buf, "rbevlog=")) ? atoi(v + 8) : 0);
     InterlockedExchange(&g_rb_ko, (v = strstr(buf, "rbko=")) ? atoi(v + 5) : 0);
+    InterlockedExchange(&g_ev_dedupe, (v = strstr(buf, "rbdedupe=")) ? atoi(v + 9) : 0);
+    InterlockedExchange(&g_rb_rewrite, (v = strstr(buf, "rbrewrite=")) ? atoi(v + 10) : 0);
     if ((v = strstr(buf, "rbmute="))) {   /* rbmute=<hex slot mask> : mute these listener slots on replayed steps (needs rbsplit=1) */
         unsigned long long m = strtoull(v + 7, NULL, 16);
         InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(m & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(m >> 32));

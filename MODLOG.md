@@ -796,3 +796,21 @@ Live result (3 reps, no crash):
 ⇒ Rollback event policy: on replayed steps skip presentation slots; deliver flow/HUD slots only if that frame's event was
   not already delivered (and handle events a rollback cancels). Remaining checks: HUD correctness after bursts
   (screenshots), VFX behaviour.
+
+## ✅ Event de-duplication for re-simulation (2026-11-23 19:40–19:53, unattended)
+- events.inc.c ledger (`rbdedupe=1`): key (InputRound +0x1488, ScBattleFrame +0x1490, slot, n-th occurrence), ring of
+  1024 frames. Normal play: deliver + record. Replayed steps (g_ev_mute set by the split tick hook): presentation slots
+  (mute mask) skipped; other slots skipped if already delivered, else delivered + recorded ("new"). After the burst,
+  recorded-but-not-reproduced events of the replayed frames are reported as "cancelled". Events raised by
+  BattleDeserialize itself (slot 24 ×2, one per player — likely a HUD refresh) are delivered but not ledgered
+  (`g_ev_loading` around the load); before that fix they showed up as 2 false "cancelled" per burst.
+- `rbrewrite=J`: at the burst, rewrite P1's input-log records for 40 frames from run-2 frame J (A/K taps) — a late
+  input, as a real rollback would apply.
+- Same inputs (_lab/auto-1123-195011): per 151-frame burst 15–25 duplicate flow/HUD events skipped (incl. rep 0's
+  "Fight!"), 0 new, 131–167 presentation muted, **0 cancelled**; CHECKSUM MATCH 301/301 ×3.
+- Rewritten input (_lab/auto-1123-195228): rep 0 → 9 duplicates skipped, **14 new delivered, 16 cancelled**
+  (slots 22 combo counter, 31 gauge, 19) — exactly the bookkeeping a late-input rollback needs; reps 1–2: state changed
+  (checksum mismatch from the burst on, as expected) but no flow/HUD events changed (attacks whiffed / recovery).
+- Open: what to do with cancelled HUD events (the HUD may keep a stale combo count / gauge until its next update —
+  check whether the HUD polls state or only listens); events that a rollback cancels inside presentation (a hit spark
+  that should not have happened) are already gone by then (cosmetic).
