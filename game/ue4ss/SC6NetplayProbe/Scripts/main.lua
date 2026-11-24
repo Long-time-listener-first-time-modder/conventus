@@ -584,7 +584,12 @@ local function readAll(p) local f = io.open(p, "r"); if not f then return nil en
 local directWanted = readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil
 if directWanted then os.remove(MOD_DIR .. "sc6probe_direct.txt") end   -- one-shot: the launcher writes it per match
 os.remove(MOD_DIR .. "sc6hook_direct_state.txt")                         -- no stale "loaded" from an earlier run
-local directSeen, directDone = nil, not directWanted
+-- sc6probe_park.txt (written by the launcher before it starts the game): go through the title to the main menu and wait
+-- there, so a later direct match starts in ~20 s instead of a cold boot. A direct trigger wins over park.
+local directPark = readAll(MOD_DIR .. "sc6probe_park.txt") ~= nil
+if directPark then os.remove(MOD_DIR .. "sc6probe_park.txt") end
+if directWanted then directPark = nil end
+local directSeen, directDone = nil, not (directWanted or directPark)
 local directIdleCheck = 0
 -- The flow manager (outer of the launcher, a stable boot-time object) names the current UI scene; log each change.
 -- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
@@ -643,6 +648,9 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
+    -- current UI scene for the launcher (bridge): written atomically
+    local fs = io.open(MOD_DIR .. "sc6probe_scene.txt.tmp", "w")
+    if fs then fs:write(name); fs:close(); os.remove(MOD_DIR .. "sc6probe_scene.txt"); os.rename(MOD_DIR .. "sc6probe_scene.txt.tmp", MOD_DIR .. "sc6probe_scene.txt") end
     if not directWanted and name:find("^MainMenuScene_C") then directCallFile() end   -- fresh addresses for the DLL's recorders
     if name:find("^MainMenuScene_C") then      -- where does the "GameFlow" scene/transition table live?
       for _, p in ipairs({ "/Game/UI/GameFlow/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlow", "/Game/UI/GameFlow/DT_GameFlow.DT_GameFlow",
@@ -709,6 +717,13 @@ local function directMatch()
       directCall("sc6hook_direct_scene", "mainmenu")
       return
     end
+  end
+  if lname:find("mainmenu") and directPark then
+    directPark, directDone = nil, true
+    local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
+    if f then f:write("seq=1800000098 off\n"); f:close() end          -- real controllers back
+    log("direct: parked on the main menu")
+    return
   end
   if lname:find("mainmenu") then
     -- retried every 0.5 s while the main menu is up: the DLL calls ChangeScene once, when the flow manager's
