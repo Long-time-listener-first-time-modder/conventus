@@ -158,7 +158,8 @@ def shot(name):
     os.makedirs(os.path.join(LAB, "shots"), exist_ok=True)
     p = os.path.join(LAB, "shots", f"{name}.png")
     img.save(p)
-    log(f"shot {p} (foreground={'yes' if user32.GetForegroundWindow() == h else 'NO'})")
+    if name != "_now":
+        log(f"shot {p} (foreground={'yes' if user32.GetForegroundWindow() == h else 'NO'})")
     return p
 
 
@@ -385,8 +386,16 @@ class PeakMeter:
         log(f"audio meter: {len(self.rows)} samples -> {path}")
 
 
-def lab(ctl, timeout=600):
+AUDIO_FILE = os.path.join(MOD, "sc6probe_audio.txt")
+
+
+def lab(ctl, timeout=600, audio=None):
+    """audio: e.g. "BGM=0" -> CriWare category volumes for the lab's duration (runtime only, reset afterwards)."""
     t0 = time.time()
+    if audio:
+        with open(AUDIO_FILE, "w") as f:
+            f.write(audio.replace(",", "\n") + "\n")
+        log(f"audio categories: {audio}")
     rb = os.path.join(MOD, "sc6hook_rb.txt")
     for p in os.listdir(MOD):
         if p.startswith(("sc6hook_rb", "sc6hook_obj")):
@@ -412,19 +421,22 @@ def lab(ctl, timeout=600):
         if "RESULT" in line or "COST" in line or "CHECKSUM" in line or "ABORT" in line or "FAULT" in line:
             log("  " + line)
     log(f"lab outputs in {out}")
+    if audio:
+        with open(AUDIO_FILE, "w") as f:
+            f.write("\n".join(f"{kv.split('=')[0]}=1" for kv in audio.split(",")) + "\n")
     with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
         f.write("mode=off\n")
     return bool(done) and not c, out
 
 
-def full(ctl):
+def full(ctl, audio=None):
     for attempt in (1, 2):
         if not launch():
             close(); continue
         with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
             f.write(ctl + "\n")
         if tovs():
-            ok, out = lab(ctl)
+            ok, out = lab(ctl, audio=audio)
             padoff()
             close()
             return 0 if ok else 1
@@ -447,7 +459,7 @@ def main():
         t = int(a[a.index("--timeout") + 1]) if "--timeout" in a else 600
         return 0 if lab(a[1], t)[0] else 1
     if c == "close": return 0 if close() else 1
-    if c == "full": return full(a[1])
+    if c == "full": return full(a[1], a[a.index("--audio") + 1] if "--audio" in a else None)
     print(__doc__); return 2
 
 
