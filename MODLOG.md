@@ -926,3 +926,15 @@ Live result (3 reps, no crash):
 - ❌ Calling the launcher from Lua crashes the game: at the boot logos and on the title scene (null read inside a
   UFunction), and on the main menu inside `Setup(Parse(json))` — the FUIDataObject (opaque shared-pointer struct)
   apparently does not survive UE4SS's Lua marshalling. Direct start via Lua `Setup` is not viable as is.
+- 06:00–06:29 follow-up:
+  - Native calls through UObject::ProcessEvent (exe+0xF71540) from a DLL export Lua calls on the game thread
+    (`sc6hook_direct`, objects/UFunctions/offsets in sc6hook_direct_call.txt): Parse + Setup + settings + Start all
+    return without crashing on the main menu, but nothing happens: Start's "completed" callback belongs to the setup
+    scene. Recorded: the Versus setup scene passes `VersusBattleSetupScene_C_0.LoadedBattleResource`.
+  - UI scenes during Versus: MainMenuScene_C_0 → VersusBattleSetupScene_C_0 → (Start) → VersusBattleScene_C_0.
+  - The whole scene/transition table arrives at boot in UIGameFlowManager:CompleteToGetInitialGameSceneDataOnInitialize
+    (dumped as JSON, `_lab/gameflow.json.txt`, 65+ scenes): mainmenu --versus--> versus_setup --battle--> versus_battle;
+    also training_setup/training_battle, devBattle (dev), and the online ones (rank_*, player_match_*: never used).
+  - Getting from the main menu into versus_setup without the menus: native ChangeScene("versus") faults (unbound
+    OnPreUIChangeScene callback and/or data), Lua ChangeScene with the callback bound to the manager's "Empty" crashes
+    the game, RegisterInterruptScene("mainmenu", "versus_setup") at the title is accepted but changes nothing.
