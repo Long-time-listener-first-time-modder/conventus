@@ -971,3 +971,17 @@ FUIDataObject must never cross Lua; all such calls are native. Static RE workflo
 analysis (ChangeScene params, FUIDataObject layout {vtbl, Impl*, RefController*}, launcher Start job queue + tick).
 Next: the launcher/bridge writes direct_versus.json for the matched characters/stage (or uses
 ULuxUIDataObjectUtil.MakeVersusBattleSetting) plus the netplay control file, then launches the game.
+
+## ✅ Direct match wired to the bridge + GGPO (2026-11-24 15:03)
+Bridge (`bridge/src/agent.js`): on `start` it writes override.txt (fighters + seed), `direct_versus.json` (recorded
+template, StageCode from `start.stage` if it is `STG###`) and the trigger `sc6probe_direct.txt`; with
+`SC6_AUTOLAUNCH=1` it starts the game through Steam unless SoulcaliburVI.exe is running. `SC6_DIRECT=0` keeps the old
+menu flow. `end` removes an unclaimed trigger. On link it still writes `mode=ggpo …` (SC6_NETCODE=ggpo). Tests: 6/6.
+Mod: the trigger is also picked up while a running game idles on the title or main menu (checked 1/s); it resets the
+per-match state, incl. the DLL's once-per-tag ChangeScene guard (new export `sc6hook_direct_reset`). A stale
+`sc6hook_direct_state.txt` is deleted at load.
+In game (`autorun.py ggpo --direct --seconds 60`, scripted GGPO peer via netrelay 40±10 ms, 2 % loss): launch →
+battle scene in 52 s with no input; 2847 frames, 134 rollbacks, 0 stalls, verify ok=5648 bad=0. override.txt applied
+(Sophitia vs Astaroth fought, seed 4242). **Open:** the HUD names still show the template's characters (KILIK / GRØH):
+the JSON's CharaCode drives the HUD; the bridge needs a roster → CharaCode map (e.g. Kilik "00c", Grøh "062"). Also not
+yet: a second match from the same running game after a battle (the game returns to the setup scene, not the menu).

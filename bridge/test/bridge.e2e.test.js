@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import dgram from 'node:dgram';
-import { Agent, overrideText, toInt32, parseResult } from '../src/agent.js';
+import { Agent, overrideText, toInt32, parseResult, directSetting } from '../src/agent.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverMain = path.join(here, '..', '..', 'server', 'src', 'index.js');
@@ -209,4 +209,34 @@ test('a stale result from an earlier match is ignored', { timeout: 15000 }, asyn
   } finally {
     ui.close(); await agent.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('direct mode writes the battle setting and the trigger, launches the game, and cleans up', { timeout: 15000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bridge-'));
+  let launches = 0;
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {}, direct: true,
+    launch: async () => { launches++; } }).listen();
+  const ui = client(`ws://127.0.0.1:${agent.wsPort}`); await ui.open();
+  try {
+    ui.send({ t: 'start', matchId: 'm2', key: 'k', me: 'SC6-AAAA-BBBB', seed: 9, side: 1, stage: 'STG003',
+      players: [{ id: 'SC6-AAAA-BBBB', side: 1, char: 'taki' }, { id: 'SC6-CCCC-DDDD', side: 2, char: 'voldo' }] });
+    const st = await ui.wait('status');
+    assert.match(st.text, /straight into the battle/);
+    const setting = JSON.parse(fs.readFileSync(path.join(tmp, 'direct_versus.json'), 'utf8'));
+    assert.equal(setting.StageSetting.StageCode, 'STG003');
+    assert.equal(setting.BattleRule.VersusType, 'PvP');
+    assert.equal(fs.readFileSync(path.join(tmp, 'sc6probe_direct.txt'), 'utf8'), 'match=m2\n');
+    assert.equal(fs.readFileSync(path.join(tmp, 'override.txt'), 'utf8'), 'left=2\nright=4\nseed=9\n');
+    assert.equal(launches, 1);
+    ui.send({ t: 'end' });
+    await sleep(200);
+    assert.equal(fs.existsSync(path.join(tmp, 'sc6probe_direct.txt')), false, 'end removes an unclaimed trigger');
+  } finally {
+    ui.close(); await agent.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('direct setting keeps the recorded stage unless a valid stage code is given', () => {
+  assert.equal(JSON.parse(directSetting({})).StageSetting.StageCode, 'STG018');
+  assert.equal(JSON.parse(directSetting({ stage: 'x; rm' })).StageSetting.StageCode, 'STG018');
 });

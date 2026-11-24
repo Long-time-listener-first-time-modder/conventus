@@ -194,6 +194,13 @@ static int direct_delegate(uint8_t *dst, uint8_t *obj, const wchar_t *fn) {
     return 1;
 }
 
+/* per-match state: the tag ChangeScene was last called for (each tag once per match). sc6hook_direct_reset clears it
+ * and the state file, so a game that is already running takes the next match from its title / main menu. */
+static wchar_t g_dcalled[32];
+__declspec(dllexport) int sc6hook_direct_reset(void *L) {
+    (void)L; g_dcalled[0] = 0; direct_state("idle"); hlog("direct: reset for a new match"); return 0;
+}
+
 /* Main menu -> versus_setup: UIGameFlowManager::ChangeScene("versus", Parse("{}"), {OnPreUIChangeScene = mgr.Empty}). */
 __declspec(dllexport) int sc6hook_direct_scene(void *L) {
     (void)L;
@@ -207,7 +214,7 @@ __declspec(dllexport) int sc6hook_direct_scene(void *L) {
          * ChangeScene implementation leaves it 0) and a current scene must be set */
         uint8_t gate = 0; void *cur = NULL;
         __try { gate = *(uint8_t *)((uint8_t *)(uintptr_t)g_dmgr + 0xFA); cur = *(void **)((uint8_t *)(uintptr_t)g_dmgr + 0x150); } __except (EXCEPTION_EXECUTE_HANDLER) {}
-        static wchar_t called[32]; static int waits;
+        static int waits; wchar_t *called = g_dcalled;
         if (!wcscmp(called, g_dtag)) return 0;
         if (!gate || !cur) { if (waits++ % 10 == 0) hlog("direct: ChangeScene gate %u, current scene %p: waiting", gate, cur); return 0; }
         hlog("direct: ChangeScene gate open after %d wait(s)", waits);

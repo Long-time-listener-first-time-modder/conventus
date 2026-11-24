@@ -566,8 +566,9 @@ def full(ctl, audio=None):
     return 2
 
 
-def ggpo(seconds=150, latency=40, jitter=10, loss=0.02, delay=1):
-    """Game (side 1) vs a GGPO peer without a game (side 2), both on the scripted inputs of hook/ggpo_script.h."""
+def ggpo(seconds=150, latency=40, jitter=10, loss=0.02, delay=1, direct=False):
+    """Game (side 1) vs a GGPO peer without a game (side 2), both on the scripted inputs of hook/ggpo_script.h.
+    direct: no menu navigation - sc6probe_direct.txt makes the mod start the Versus battle itself (as the bridge does)."""
     out = os.path.join(LAB, f"ggpo-{datetime.datetime.now():%m%d-%H%M%S}")
     os.makedirs(out, exist_ok=True)
     total = seconds + 400                                   # launch + menus + battle; both helpers are killed at the end
@@ -585,12 +586,19 @@ def ggpo(seconds=150, latency=40, jitter=10, loss=0.02, delay=1):
     rc = 2
     try:
         for attempt in (1, 2):
+            if direct:
+                with open(os.path.join(MOD, "sc6probe_direct.txt"), "w") as f:
+                    f.write("match=autorun\n")
             if not launch():
                 close(); continue
             with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
                 f.write(ctl + "\n")
             t0 = time.time()
-            if not tovs():
+            if direct:
+                if not wait_for(lambda: "SCENE now VersusBattleScene" in read(UE4SS_LOG), 180, 2, "direct battle scene"):
+                    shot("ggpo_direct_fail"); log(f"attempt {attempt}: direct start failed"); close(); continue
+                log(f"direct: battle scene after {time.time() - t0:.0f} s")
+            elif not tovs():
                 log(f"attempt {attempt}: menus failed; relaunching"); close(); continue
             # keep the virtual pads connected (idle): unplugging them pauses the match ("Press START on the controller
             # you wish to use"); the DLL replaces both players' input anyway
@@ -734,7 +742,8 @@ def main():
     if c == "full": return full(a[1], a[a.index("--audio") + 1] if "--audio" in a else None)
     if c in ("ggpo", "ggpo2"):
         opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
-        return (ggpo2 if c == "ggpo2" else ggpo)(opt("--seconds", 150), opt("--latency", 40), opt("--jitter", 10), opt("--loss", 0.02), opt("--delay", 1))
+        return (ggpo2 if c == "ggpo2" else ggpo)(opt("--seconds", 150), opt("--latency", 40), opt("--jitter", 10), opt("--loss", 0.02), opt("--delay", 1),
+                                                    **({"direct": True} if c == "ggpo" and "--direct" in a else {}))
     print(__doc__); return 2
 
 

@@ -54,12 +54,45 @@ function lanAddress() {
 
 const G6 = Buffer.from('G6', 'latin1');   // tag of relayed GGPO datagrams on the peer link
 
+// Direct match: the mod skips the menus and starts an offline Versus battle from the title / main menu when
+// sc6probe_direct.txt appears, using direct_versus.json as the launcher's battle setting (recorded from the Versus
+// menus). The fighters themselves come from override.txt, which the mod applies to the loading battle setups.
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const DIRECT_TEMPLATE = path.join(HERE, '..', '..', 'game', 'ue4ss', 'SC6NetplayProbe', 'direct_versus.json');
+export const SC6_STEAM_URL = 'steam://rungameid/544750';
+
+/** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
+export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
+  const o = JSON.parse(template);
+  if (typeof start.stage === 'string' && /^STG\d{3}$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
+  return JSON.stringify(o, null, 1);
+}
+
+/** Starts SOULCALIBUR VI through Steam unless it is already running (Windows). */
+export async function launchGame(log = console.log) {
+  const { execFile, spawn } = await import('node:child_process');
+  const running = await new Promise(res => execFile('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/NH'],
+    (err, out) => res(!err && /SoulcaliburVI\.exe/i.test(out))));
+  if (running) { log('bridge: game already running - it will start the match from its title / main menu'); return false; }
+  spawn('cmd', ['/c', 'start', '', SC6_STEAM_URL], { detached: true, stdio: 'ignore' }).unref();
+  log('bridge: starting SOULCALIBUR VI through Steam');
+  return true;
+}
+
+function writeAtomic(file, text) {
+  fs.writeFileSync(file + '.tmp', text);
+  fs.renameSync(file + '.tmp', file);
+}
+
 export class Agent {
   constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000,
-                dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log } = {}) {
+                dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
+                direct = false, launch = null } = {}) {
+    // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
+    // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
     // its datagrams cross the punched link tagged 'G6' and are delivered back from the DLL socket on the other PC.
-    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, dllPort, fixedDelay, netcode, ggpoPort, log });
+    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, dllPort, fixedDelay, netcode, ggpoPort, log, direct, launch });
     this.ui = null;
     this.match = null;
     this.dll = null;          // address of the in-game sc6hook.dll (learned from its HELLO packets)
@@ -69,6 +102,8 @@ export class Agent {
   get overridePath() { return path.join(this.modDir, 'override.txt'); }
   get resultPath() { return path.join(this.modDir, 'result.txt'); }
   get ctlPath() { return path.join(this.modDir, 'sc6hook_ctl.txt'); }
+  get directPath() { return path.join(this.modDir, 'sc6probe_direct.txt'); }
+  get directSettingPath() { return path.join(this.modDir, 'direct_versus.json'); }
 
   /** Frames of input delay for a measured round-trip time: one-way latency + 10 ms margin, at 60 fps, 2..8. */
   static delayFor(pingMs) {
@@ -150,16 +185,22 @@ export class Agent {
     this.end('new match');
     if (!fs.existsSync(this.modDir)) throw new Error(`SC6 Netplay mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);
-    const tmp = this.overridePath + '.tmp';
-    fs.writeFileSync(tmp, text);
-    fs.renameSync(tmp, this.overridePath);
+    writeAtomic(this.overridePath, text);
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
     };
     const lr = text.trim().replace(/\n/g, ' ');
-    this.status(`Characters and seed set in the game (${lr}). Start Versus with BOTH players set to human.`);
     this.watchResult();
+    if (this.direct) {
+      // the setting first: the mod reads it once the trigger file appears
+      writeAtomic(this.directSettingPath, directSetting(msg));
+      writeAtomic(this.directPath, `match=${msg.matchId}\n`);
+      this.status(`Characters and seed set (${lr}); the game goes straight into the battle.`);
+      if (this.launch) await this.launch(this.log);
+    } else {
+      this.status(`Characters and seed set in the game (${lr}). Start Versus with BOTH players set to human.`);
+    }
     if (msg.rendezvous?.host && msg.rendezvous?.port) await this.openUdp();
   }
 
@@ -169,6 +210,7 @@ export class Agent {
     for (const t of m.timers) clearInterval(t);
     try { m.udp?.close(); } catch {}
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
+    try { fs.rmSync(this.directPath, { force: true }); } catch {}     // a match the game never picked up
     if (m.netplay) this.writeCtl('mode=off\n');
     this.match = null;
     this.log(`bridge: match ${m.id} closed (${reason}); override removed${m.netplay ? ', netplay off' : ''}`);
@@ -292,6 +334,8 @@ if (isMain) {
     fixedDelay: process.env.SC6_DELAY ? Number(process.env.SC6_DELAY) : null,
     netcode: process.env.SC6_NETCODE === 'ggpo' ? 'ggpo' : 'lockstep',
     ggpoPort: Number(process.env.SC6_GGPO_PORT ?? 7472),
+    direct: process.env.SC6_DIRECT !== '0',                 // straight into the battle (SC6_DIRECT=0: use the menus)
+    launch: process.env.SC6_AUTOLAUNCH === '1' ? launchGame : null,
   });
   agent.listen().catch(e => { console.error('bridge: ' + e.message); process.exit(1); });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => agent.close().then(() => process.exit(0)));
