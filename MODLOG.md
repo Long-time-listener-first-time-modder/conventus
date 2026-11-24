@@ -1007,3 +1007,20 @@ address) and gets no session; the next battle opens one (`gnow=1` restores the i
 1 still alive 1.3 s after the link, no session there; battle 2 opened a fresh session: 1527 frames, 171 rollbacks,
 0 stalls, verify ok=3032 bad=0; match 1 1475 frames, bad=0; no crash. Note: `mode=off` alone doesn't close a session
 until the next GGPO frame/battle (the close request is handled on the game thread in GGPO mode).
+
+## ✅ Launcher: title → login → menu → practice match, game preloaded hidden (2026-11-24 16:29)
+Plan `docs/superpowers/plans/2026-11-24-launcher.md` (spec `docs/superpowers/specs/2026-11-24-launcher-design.md`).
+`npm run launcher` (bridge): serves `ui/` + `/config.json` on 127.0.0.1:7462 (same port as the bridge socket), opens an
+Edge app window (own profile → login kept), writes `sc6probe_park.txt` and starts the game. Mod: park = title START →
+main menu, stop; writes the UI scene to `sc6probe_scene.txt`. sc6hook.dll: `sc6hook_window.txt` hide/show (hidden
+from boot, re-hidden whenever the game shows it; show = SW_SHOW + foreground). Bridge game state from process + scene
+file (stale file older than the process ignored): missing/starting/ready/loading/battle; battle = battle scene after a
+setup scene in this match → window shown; end → hidden. Practice: bridge runs netrelay + test_ggpo peer, ctl
+`mode=ggpo side=1 gport=7591 gremote=7581` (local pad drives side 1).
+In game (browser pane as the UI, `SC6_NO_EDGE=1`): login → "Game: ready" 32 s (game window never visible) → Casual →
+Practice → Siegfried vs Nightmare VS screen → battle 13 s later, window foreground, HUD names right, GGPO session vs the
+test opponent (6573 frames, 0 stalls) → result "side 2 won" → window hidden, UI "Defeat." → Practice again →
+Xianghua vs Tira through the rematch path (`_lab/launcher_practice.png`). Edge app window spawn checked separately.
+Bridge tests 14/14 (launcher.test.js: UI/config, scene→state, stale scene, missing game, battle→show, end→hide,
+practice files/helpers, launch skipped when running). Not yet: a real two-player Casual/Ranked match through two
+launchers; Character creator (project 3); created characters online (project 4).
