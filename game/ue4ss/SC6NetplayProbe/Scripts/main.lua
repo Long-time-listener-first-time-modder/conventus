@@ -590,7 +590,7 @@ local directIdleCheck = 0
 -- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
 local flowLauncher, lastScene, sceneSince = nil, nil, 0
 local padHooksDone, directPads, directLoaded, directBattle
-local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks
+local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks, directCodes
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
 function directCallFile(tag)
   local la = flowLauncher
@@ -661,7 +661,7 @@ local function directMatch()
     if readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
       os.remove(MOD_DIR .. "sc6probe_direct.txt")
       directWanted, directDone = true, false
-      directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses = nil, nil, nil, nil, nil, nil, nil
+      directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses, directCodes = nil, nil, nil, nil, nil, nil, nil, nil
       sceneSince = os.time() - 2
       local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
       if reset then reset() end
@@ -737,6 +737,23 @@ local function directMatch()
   end
   if os.time() - directPads < 1 then return end
   if os.time() - directPads < 3 then return end              -- let the scene's own loads settle
+  -- the HUD names come from the setting's CharaCode (the fighters themselves from override.txt): put the overridden
+  -- fighters' codes (ULuxUIGameContent.GetCharaCodeByFightStyle) into direct_versus.json before Setup reads it
+  if not directCodes then
+    directCodes = true
+    local o, js = readOverride(), readAll(MOD_DIR .. "direct_versus.json")
+    if o and js then
+      local codes, n = { codeForStyle(o.left), codeForStyle(o.right) }, 0
+      js = js:gsub('("CharaCode"%s*:%s*")(%w*)(")', function(a, old, b)
+        n = n + 1
+        local c = codes[n]
+        return (c and c:match("^%w+$")) and (a .. c .. b) or nil
+      end)
+      local f = io.open(MOD_DIR .. "direct_versus.json", "w")
+      if f then f:write(js); f:close() end
+      log(string.format("direct: CharaCode left %s right %s (styles %s/%s)", tostring(codes[1]), tostring(codes[2]), tostring(o.left), tostring(o.right)))
+    end
+  end
   -- Setup + Start (natively); the DLL starts only when the launcher and the UI load manager are idle and reports
   -- "wait" / "started" in sc6hook_direct_state.txt
   directCall("sc6hook_direct")
