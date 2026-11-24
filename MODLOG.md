@@ -996,3 +996,14 @@ the way: the scene checks matched `VersusBattleSetupScene_C_0` exactly; the seco
 Test `tools/rematch_test.py`: match 1 (Sophitia vs Astaroth) 52 s after launch; new override + trigger 25 s into it →
 battle 2 (Mitsurugi vs Ivy, HUD names right) 23 s later, no restart, no crash (`_lab/direct_rematch.png`). The
 rematch test ran with netplay off; GGPO across two matches in one session is not yet tested.
+
+## ✅ GGPO across a rematch in one game session (2026-11-24 15:51)
+Test `tools/rematch_ggpo_test.py` (bridge sequence: match 1 vs a scripted GGPO peer → `mode=off` → new override +
+trigger → fresh peer → `mode=ggpo` → match 2). Run 1 (15:45) failed: the link's `mode=ggpo` arrived while battle 1
+was still being torn down, and the control handler's open request started a session inside that dying battle
+(15:46:57). It used up the new peer and stalled at frame 44, so battle 2's session had nobody to talk to. Fix in sc6hook.dll: when
+`mode=ggpo` is written while not already in GGPO mode, the battle running at that moment is marked stale (input log
+address) and gets no session; the next battle opens one (`gnow=1` restores the immediate open). Run 2 (15:48): battle
+1 still alive 1.3 s after the link, no session there; battle 2 opened a fresh session: 1527 frames, 171 rollbacks,
+0 stalls, verify ok=3032 bad=0; match 1 1475 frames, bad=0; no crash. Note: `mode=off` alone doesn't close a session
+until the next GGPO frame/battle (the close request is handled on the game thread in GGPO mode).
