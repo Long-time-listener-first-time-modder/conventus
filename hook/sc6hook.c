@@ -433,6 +433,8 @@ static int install(void) {
     return 1;
 }
 
+#include "ticktime.inc.c"
+
 static void uninstall(void) {
     if (!InterlockedExchange(&g_installed, 0)) return;
     InterlockedExchange(&g_mode, MODE_OFF);
@@ -481,7 +483,13 @@ static void read_ctl(void) {
     InterlockedExchange(&g_rb_hash_every, strstr(buf, "rbhash=1") != NULL);
     InterlockedExchange(&g_rb_det_k, (v = strstr(buf, "rbdet=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_resim, (v = strstr(buf, "rbresim=")) ? atoi(v + 8) : 0);
+    {   /* rbresim=8,30,150 : one burst frame per rep, cycled */
+        LONG n = 0;
+        if (v) { char *q = (char *)v + 8; while (n < 8) { long x = strtol(q, &q, 10); if (x <= 0) break; g_rb_resim_list[n++] = x; if (*q != ',') break; q++; } }
+        InterlockedExchange(&g_rb_resim_n, n);
+    }
     InterlockedExchange(&g_rb_perturb, (v = strstr(buf, "rbperturb=")) ? atoi(v + 10) : 0);
+    InterlockedExchange(&g_rb_split, (v = strstr(buf, "rbsplit=")) ? atoi(v + 8) : 0);
     InterlockedExchange(&g_rb_fix, (v = strstr(buf, "rbfix=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_objdump, strstr(buf, "rbdump=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
@@ -515,6 +523,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     rb_init(cbuf);
     if (!install()) return 0;
     pad_init();
+    tick_init();
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {

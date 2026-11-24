@@ -716,3 +716,27 @@ Live result (3 reps, no crash):
 - Automation fixes on the way: Battle/Versus/char-select screens are checked (a lost DOWN once opened ARCADE, whose box
   offers ranked standby — the script backs out with B and never confirms there); P2's START is retried until its
   "Press START" popup is gone (user spotted P2 not registering).
+
+## Re-sim cost and the triple-buffered pose (2026-11-23 18:13–18:35, unattended)
+- hook/ticktime.inc.c hooks the battle tick 0x3FE520 (one arg, the manager; prologue 4C 8B DC 53 48 81 EC E0 00 00 00
+  48 8B 05 disp32 — trampoline replays 11 bytes + `mov rax,[cookie]`) and times every tick and its step count.
+- **Cost** (Kilik vs Grøh-style matchups, Astral Chaos, this PC): normal 1-step tick avg ≈ 0.34 ms (max ≈ 0.8–1.0 ms);
+  re-sim ≈ **0.17–0.25 ms per step**: 8 steps 1.4 ms, 9 → 1.6 ms, 13 → 3.1 ms, 21 → 4.6 ms, 31–32 → 7.0–7.5 ms,
+  151–152 → 33.7–34.9 ms. Load + all restores ≈ 0.8–0.9 ms. ⇒ a typical 7–8 frame rollback costs ≈ 2.5 ms per frame:
+  fits easily in a 16.7 ms frame; very long rewinds (> ~50 frames) would drop frames.
+- **Bug found by short bursts**: bursts after 8 and 20 frames desynced (checksum mismatch from the next frame, ULP-level
+  float differences everywhere → real divergence by j=10) while 12/30/150 matched; splitting the burst into one-step
+  ticks (`rbsplit=1`, the tick hook lowers InputLog.GameTime per inner call) changed nothing. Raw object diff "after the
+  run-2 start load" vs "after the burst load" (`rbdump=1` + rbresim → sc6hook_obj_r<rep>_start/burst.bin) showed
+  player+0x35C0..0x35D4 differing only in the failing reps: the pose sub-objects (+0x35A0, +0x27760) are
+  **triple-buffered** — buf[3] at +0x08/+0x10/+0x18 (0xC000 / 0x800 bytes), index +0x20 rotating each frame, cur/prev
+  pointers +0x28/+0x30. BattleSerialize saves only the current buffer's contents; index, pointers and the other two
+  buffers are not saved, so a load whose frame distance is not a multiple of 3 reads current/previous pose from the
+  wrong buffers. (All earlier det runs loaded 300 frames later — a multiple of 3 — which hid it.)
+- **rbfix=5** = rbfix=4 + snapshot of both sub-objects' index/pointers and all 3 buffers per player, restored after the
+  deserializer. Result: bursts of 9/13/21 and 8/32/152 steps → **CHECKSUM MATCH 301/301 in all 6 reps**; the raw
+  (unmasked) hash was even identical on 276/301 frames in one rep. Residual j=1 blip in the +0x27760 data: 15 dwords.
+- **Sound side effects (indicative only)**: Windows output peak meter (tools/autorun.py PeakMeter, ~100 Hz, music
+  playing): level rose from ≈0.19 to ≈0.5 for ≈0.4 s right after a 151-step burst, a smaller bump after 31, none after
+  9 ⇒ re-simulated steps most likely replay their sound effects. Needs a proper check (game-only audio session, or the
+  CRI player calls) before netplay; rollback will need to mute or dedupe sounds during re-sim.

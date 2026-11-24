@@ -47,6 +47,15 @@ static const int RB_KEEP_J[RB_NKEEP] = { 1, 2, 3, 10 };
 static SerStream *g_rb_keep[RB_NKEEP];
 
 static volatile LONG g_rb_hash_every, g_rb_det_k, g_rb_reps = 3, g_rb_fix, g_rb_resim, g_rb_perturb;
+static volatile LONG g_rb_resim_list[8], g_rb_resim_n;   /* rbresim=8,30,150 : burst frame per rep (cycled) */
+/* battle tick timing, filled by ticktime.inc.c (tentative definitions; the hook is installed after the lab) */
+static int32_t g_tick_last_steps;
+static double g_tick_last_us;
+static double g_tick1_sum, g_tick1_max;
+static int g_tick1_n;
+static volatile LONG g_tick_split_pending, g_rb_split;
+static int g_tick_split_calls;
+static int rb_resim_now(void);
 #include "rbmask.h"
 
 /* ---- rbfix: raw copies of the player-object ranges that BattleDeserialize resets or does not restore ----
@@ -84,7 +93,7 @@ static int g_rb_raw_ok;
 static uint8_t *rb_player(int i);
 /* rbdump: raw copies of both whole player objects (diagnostic, first rep only) */
 static volatile LONG g_rb_objdump;
-static uint8_t *g_rb_obj_saved, *g_rb_obj_j1;
+static uint8_t *g_rb_obj_saved, *g_rb_obj_j1, *g_rb_obj_start;
 static void rb_obj_copy(uint8_t *dst) {
     for (int i = 0; i < 2; i++) {
         uint8_t *p = rb_player(i);
@@ -233,6 +242,47 @@ static int rb_gust_copy(int dir) {
             memcpy(mgr + WMGR_LO, g_rb_wmgr, sizeof(g_rb_wmgr));
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    return ok;
+}
+
+/* rbfix=5: the pose sub-objects at player+0x35A0 and +0x27760 are triple-buffered: {vt, buf[3] (+0x08/+0x10/+0x18),
+ * index (+0x20), cur (+0x28) = buf[index], prev (+0x30)}; the index rotates every frame. BattleSerialize saves only
+ * the current buffer's contents (through vt[0x28]); index, pointers and the other two buffers are not saved, so after a
+ * load whose frame count differs from the save by a non-multiple of 3, current/previous pose come from the wrong
+ * buffers (MODLOG "Re-sim cost and the triple-buffered pose"). Snapshot all of it; restore after BattleDeserialize. */
+#define POSE_SUBS 2
+static const uint32_t POSE_SUB_OFF[POSE_SUBS] = { 0x35A0, 0x27760 };
+#define POSE_BUF_MAX 0xC000
+static uint8_t *g_rb_pose[2][POSE_SUBS];          /* [player][sub]: 0x18 header bytes + 3 buffers */
+static uint32_t g_rb_pose_len[2][POSE_SUBS];
+static int g_rb_pose_ok;
+
+static int rb_pose_copy(int dir) {
+    int ok = 1;
+    for (int i = 0; i < 2; i++) {
+        uint8_t *p = rb_player(i);
+        if (!p) return 0;
+        for (int k = 0; k < POSE_SUBS; k++) {
+            uint8_t *sub = p + POSE_SUB_OFF[k];
+            __try {
+                uint8_t **buf = (uint8_t **)(sub + 0x08);
+                size_t len = (size_t)(buf[1] - buf[0]);
+                if (buf[2] - buf[1] != (ptrdiff_t)len || len == 0 || len > POSE_BUF_MAX || *(uint32_t *)(sub + 0x20) > 2) { ok = 0; continue; }
+                if (!g_rb_pose[i][k]) g_rb_pose[i][k] = VirtualAlloc(NULL, 0x18 + 3 * POSE_BUF_MAX, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+                uint8_t *s = g_rb_pose[i][k];
+                if (!s) { ok = 0; continue; }
+                if (dir == 0) {
+                    memcpy(s, sub + 0x20, 0x18);
+                    for (int b = 0; b < 3; b++) memcpy(s + 0x18 + b * len, buf[b], len);
+                    g_rb_pose_len[i][k] = (uint32_t)len;
+                } else {
+                    if (g_rb_pose_len[i][k] != len) { ok = 0; continue; }
+                    for (int b = 0; b < 3; b++) memcpy(buf[b], s + 0x18 + b * len, len);
+                    memcpy(sub + 0x20, s, 0x18);
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+        }
+    }
     return ok;
 }
 
@@ -401,6 +451,7 @@ static double g_rb_ser_us_max, g_rb_ser_us_sum, g_rb_load_us;
 static int g_rb_ser_n;
 static int32_t g_rb_last_gt = -1;
 
+static int rb_resim_now(void) { return g_rb_resim_n ? (int)g_rb_resim_list[g_rb_rep % g_rb_resim_n] : 0; }
 static void rb_reset_experiment(void) { g_rb_state = RB_IDLE; g_rb_j = 0; g_rb_rep = 0; g_rb_last_gt = -1; }
 
 /* hash the current battle state into h; returns size or -1 */
@@ -410,6 +461,7 @@ static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
     if (g_rb_fix && g_rb_raw_ok) {
         LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
         int ok = rb_raw_copy(1);
+        if (g_rb_fix >= 5 && g_rb_pose_ok && !rb_pose_copy(1)) { ok = 0; rbout("det rep %d %s rbfix5: pose restore FAILED", g_rb_rep, tag); }
         if (g_rb_fix >= 3) {
             int gusts_before = rb_count_gusts();
             if (!rb_global_copy(1)) ok = 0;
@@ -539,6 +591,10 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
                 rbout("det rep %d rbfix3 save: rng+wind %s, %d wind emitter(s), %d gust(s) alive", g_rb_rep, ok3 ? "ok" : "FAULT",
                       g_rb_nwind, rb_count_gusts());
             }
+            if (g_rb_fix >= 5) {
+                g_rb_pose_ok = rb_pose_copy(0);
+                rbout("det rep %d rbfix5 save: triple-buffered pose %s", g_rb_rep, g_rb_pose_ok ? "ok" : "NOT captured");
+            }
             if (g_rb_fix >= 4) {
                 int ok4 = rb_gust_copy(0);
                 rbout("det rep %d rbfix4 save: gusts+wind manager %s, %d gust(s) saved", g_rb_rep, ok4 ? "ok" : "FAULT", g_rb_ngust);
@@ -593,7 +649,11 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         rbout("det rep %d LOAD%s at j=%d us=%.1f; state after load %s the saved state (size %d vs %u)", g_rb_rep, g_rb_fix && g_rb_raw_ok ? "+rbfix" : "", g_rb_j,
               lus, h0 == g_rb_h1[0] ? "EQUALS" : "DIFFERS FROM", n0, g_rb_sz1[0]);
         g_rb_burst_gt = -1;
-        if (g_rb_resim > 0) {
+        if (g_rb_objdump && rb_resim_now() > 0) {
+            if (!g_rb_obj_start) g_rb_obj_start = VirtualAlloc(NULL, 2 * PLAYER_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            if (g_rb_obj_start) rb_obj_copy(g_rb_obj_start);
+        }
+        if (rb_resim_now() > 0) {
             int okt = rb_tick_copy(0);
             g_rb_burst_frame0 = rb_mgr_i32(0x1490);
             rbout("det rep %d resim: tick block at run-2 start %s (InputTime=%d ScBattleFrame=%d gt=%d, %d held entries)",
@@ -632,14 +692,26 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             int32_t f = rb_mgr_i32(0x1490);
             rbout("det rep %d resim: next frame InputTime=%d ScBattleFrame=%d (advanced %d since run-2 start, expected %d)",
                   g_rb_rep, rb_mgr_i32(0x148C), f, f - g_rb_burst_frame0, g_rb_j);
+            rbout("det rep %d resim COST (%s): burst tick ran %d steps in %.2f ms (%.1f us/step); 1-step ticks so far: avg %.1f us,"
+                  " max %.1f us (n=%d)", g_rb_rep, g_rb_split ? (g_tick_split_calls > 0 ? "split" : "split NOT applied") : "one tick", g_tick_last_steps, g_tick_last_us / 1000.0,
+                  g_tick_last_steps > 0 ? g_tick_last_us / g_tick_last_steps : 0.0,
+                  g_tick1_n ? g_tick1_sum / g_tick1_n : 0.0, g_tick1_max, g_tick1_n);
         }
-        if (g_rb_resim > 0 && g_rb_j == g_rb_resim && g_rb_resim < k && g_rb_nheld >= 0) {
+        if (rb_resim_now() > 0 && g_rb_j == rb_resim_now() && rb_resim_now() < k && g_rb_nheld >= 0) {
             /* rewind to the run-2 start and let this frame's battle tick re-simulate all j+1 frames at once */
             double lus = 0;
             int32_t it_before = rb_mgr_i32(0x148C), f_before = rb_mgr_i32(0x1490);
             if (!rb_load_full(g_rb_slot, &lus, "RESIM")) return 0;
             int okt = rb_tick_copy(1);
+            if (g_rb_split) InterlockedExchange(&g_tick_split_pending, 1);
+            if (g_rb_objdump && g_rb_obj_start && rb_obj_tmp()) {   /* both are "snapshot loaded": diffs = not restored */
+                wchar_t na[64], nb[64];
+                rb_obj_copy(rb_obj_tmp());
+                swprintf(na, 64, L"sc6hook_obj_r%d_start.bin", g_rb_rep); swprintf(nb, 64, L"sc6hook_obj_r%d_burst.bin", g_rb_rep);
+                rb_obj_dump(na, g_rb_obj_start); rb_obj_dump(nb, rb_obj_tmp());
+            }
             g_rb_burst_gt = gt;
+            hlog("rblab: resim burst rep %d j=%d (%d frames)", g_rb_rep, g_rb_j, g_rb_j + 1);   /* timestamped, for the audio trace */
             rbout("det rep %d resim BURST at j=%d gt=%d: InputTime %d -> %d, ScBattleFrame %d -> %d, tick block %s; "
                   "this tick should run %d steps; load %.1f us",
                   g_rb_rep, g_rb_j, gt, it_before, rb_mgr_i32(0x148C), f_before, rb_mgr_i32(0x1490), okt ? "restored" : "FAILED",
