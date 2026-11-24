@@ -582,12 +582,37 @@ end)
 -- Setup(<direct_versus.json parsed by the game's UIDataObject library>), versus type PvP, 3 rounds, time, Start.
 local function readAll(p) local f = io.open(p, "r"); if not f then return nil end; local s = f:read("*a"); f:close(); return s end
 local directWanted = readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil
+if directWanted then os.remove(MOD_DIR .. "sc6probe_direct.txt") end   -- one-shot: the launcher writes it per match
 local directSeen, directDone = nil, not directWanted
 -- The flow manager (outer of the launcher, a stable boot-time object) names the current UI scene; log each change.
 -- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
 local flowLauncher, lastScene, sceneSince = nil, nil, 0
-local padHooksDone, directPads
+local padHooksDone, directPads, directLoaded, directBattle
 local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks
+-- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
+function directCallFile(tag)
+  local la = flowLauncher
+  if not valid(la) then return false end
+  local mgr = la:GetOuter()
+  local lines = { "tag " .. (tag or "versus"), string.format("obj lib %X", uido():GetAddress()), string.format("obj la %X", la:GetAddress()),
+                  string.format("obj mgr %X", mgr:GetAddress()) }
+  local base = "/Script/LuxorGame.LuxUIBattleLauncher:"
+  for key, path in pairs({ parse = "/Script/UMGUtil.UMGUtilUIDataObjectLibrary:Parse", setup = base .. "Setup",
+      start = base .. "Start", bgm = base .. "SetBGM", vtype = base .. "ChangeBattleVersusType",
+      rounds = base .. "ChangeBattleRounds", time = base .. "ChangeBattleTime",
+      scene = "/Script/UMGUtil.UIGameFlowManager:ChangeScene", stringify = "/Script/UMGUtil.UMGUtilUIDataObjectLibrary:Stringify",
+      stagepath = "/Script/LuxorGame.LuxUIGameContent:GetStagePathByStageCode" }) do
+    local fobj = StaticFindObject(path)
+    if not valid(fobj) then log("direct: no UFunction " .. path); return false end
+    local props = {}
+    fobj:ForEachProperty(function(p) props[#props + 1] = p:GetFName():ToString() .. "=" .. p:GetOffset_Internal() .. ":0" end)
+    lines[#lines + 1] = string.format("fn %s %X %s", key, fobj:GetAddress(), table.concat(props, ","))
+  end
+  local f2 = io.open(MOD_DIR .. "sc6hook_direct_call.txt", "w")
+  f2:write(table.concat(lines, "\n") .. "\n"); f2:close()
+  return true
+end
+
 local function directMatch()
   if not valid(flowLauncher) then flowLauncher = FindFirstOf("LuxUIBattleLauncher") end
   local la = flowLauncher
@@ -615,6 +640,7 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
+    if not directWanted and name == "MainMenuScene_C_0" then directCallFile() end   -- fresh addresses for the DLL's recorders
     if name == "MainMenuScene_C_0" then      -- where does the "GameFlow" scene/transition table live?
       for _, p in ipairs({ "/Game/UI/GameFlow/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlow", "/Game/UI/GameFlow/DT_GameFlow.DT_GameFlow",
           "/Game/UI/Data/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlowData.GameFlowData" }) do
@@ -645,26 +671,10 @@ local function directMatch()
   -- that struct crashed the game, 05:53); Start (a delegate only) is called from Lua with the setup scene's own
   -- callback, LoadedBattleResource, which is what moves versus_setup on to the battle.
   local function directCall(export, tag)
-    local mgr = la:GetOuter()
-    local lines = { "tag " .. (tag or "versus"), string.format("obj lib %X", uido():GetAddress()), string.format("obj la %X", la:GetAddress()),
-                    string.format("obj mgr %X", mgr:GetAddress()) }
-    local base = "/Script/LuxorGame.LuxUIBattleLauncher:"
-    for key, path in pairs({ parse = "/Script/UMGUtil.UMGUtilUIDataObjectLibrary:Parse", setup = base .. "Setup",
-        start = base .. "Start", bgm = base .. "SetBGM", vtype = base .. "ChangeBattleVersusType",
-        rounds = base .. "ChangeBattleRounds", time = base .. "ChangeBattleTime",
-        scene = "/Script/UMGUtil.UIGameFlowManager:ChangeScene" }) do
-      local fobj = StaticFindObject(path)
-      if not valid(fobj) then log("direct: no UFunction " .. path); return false end
-      local props = {}
-      fobj:ForEachProperty(function(p) props[#props + 1] = p:GetFName():ToString() .. "=" .. p:GetOffset_Internal() .. ":0" end)
-      lines[#lines + 1] = string.format("fn %s %X %s", key, fobj:GetAddress(), table.concat(props, ","))
-    end
-    local f2 = io.open(MOD_DIR .. "sc6hook_direct_call.txt", "w")
-    f2:write(table.concat(lines, "\n") .. "\n"); f2:close()
+    if not directCallFile(tag) then return false end
     local call, err = package.loadlib(MOD_DIR .. "sc6hook.dll", export)
     if not call then log("direct: loadlib " .. export .. " failed: " .. tostring(err)); return false end
     call()
-    log("direct: " .. export .. " returned (see sc6hook.log)")
     return true
   end
   if lname:find("mainmenu") then
@@ -683,11 +693,19 @@ local function directMatch()
     return
   end
   if name == "VersusBattleSetupScene_C_0" and directStarted then
-    -- after Start: versus_setup --"battle"--> versus_battle, natively, once the scene-change gate is open
-    if os.time() - directStarted < 20 then return end   -- Start's own callback normally does it; fallback only
-    directBattleAsks = (directBattleAsks or 0) + 1
-    if directBattleAsks > 60 then log("direct: battle scene change never allowed (30 s)"); directDone = true; return end
-    directCall("sc6hook_direct_scene", "battle")
+    -- after Start: the launcher finishes its load jobs and calls the scene's LoadedBattleResource, which goes to
+    -- versus_battle. Poll the job queue (and unblock a dropped stage-preload callback) through the DLL.
+    directCall("sc6hook_direct_status")
+    -- the jobs finish and the callback runs, but the scene stays on character select (11:02): once loaded, take the
+    -- scene table's versus_setup --"battle"--> versus_battle transition natively
+    if readAll(MOD_DIR .. "sc6hook_direct_state.txt") == "loaded" then
+      directLoaded = directLoaded or os.time()
+      if os.time() - directLoaded >= 1 and not directBattle then
+        directBattle = true
+        log("direct: battle resources loaded - ChangeScene(battle)")
+        directCall("sc6hook_direct_scene", "battle")
+      end
+    end
     return
   end
   if name ~= "VersusBattleSetupScene_C_0" or os.time() - sceneSince < 1 then return end
@@ -702,11 +720,15 @@ local function directMatch()
     return
   end
   if os.time() - directPads < 1 then return end
+  if os.time() - directPads < 3 then return end              -- let the scene's own loads settle
+  -- Setup + Start (natively); the DLL starts only when the launcher and the UI load manager are idle and reports
+  -- "wait" / "started" in sc6hook_direct_state.txt
+  directCall("sc6hook_direct")
+  if readAll(MOD_DIR .. "sc6hook_direct_state.txt") ~= "started" then return end
   directStarted = os.time()
   local fpad = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
   if fpad then fpad:write("seq=1800000099 off\n"); fpad:close() end
-  log("direct: versus setup scene: Setup + Start")
-  if not directCall("sc6hook_direct") then return end
+  log("direct: versus setup scene: Setup + Start done")
 end
 if directWanted then log("direct: sc6probe_direct.txt present - will start a Versus match from the title scene") end
 gameLoop(500, function() local ok, err = pcall(directMatch); if not ok then directDone = true; log("direct/scene error: " .. tostring(err)) end end)

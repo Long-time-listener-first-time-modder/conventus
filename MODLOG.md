@@ -948,3 +948,26 @@ Live result (3 reps, no crash):
   Open: Start (callback = CurrentScene.LoadedBattleResource, bound natively) does not move on to the battle within
   20 s; a forced native ChangeScene("battle") enters versus_battle and crashes while loading (exe+0x21BB700, null+0x190,
   stack through the battle input update 0x3EF099). Static-RE workflow wf_fd4000ea running on Start's preconditions.
+
+## ✅ Direct match: boot straight into a Versus battle (2026-11-24 11:17)
+Trigger: `<mod>\sc6probe_direct.txt` present at launch (one-shot, the mod deletes it) + `<mod>\direct_versus.json`
+(the launcher's Setup JSON: characters, stage code, rules). No user input; the only "menu" step is the mod's own START
+press at the title (it loads the save). Sequence (Lua state machine on UI scene names + sc6hook.dll natively through
+UObject::ProcessEvent; capture `_lab/direct_match_success.png`, Kilik vs Grøh on STG018):
+1. TitleScene: virtual-pad START → MainMenuScene.
+2. Native `UIGameFlowManager::ChangeScene("versus", Parse("{}"), callback mgr.Empty)` once the gate mgr+0xFA is open
+   → VersusBattleSetupScene.
+3. Lua `OnPadAssigned_L(true,0,0)` / `OnPadAssigned_R(true,1,0)` (what the two START prompts do).
+4. When the launcher's job queue (+0x178) and the UI load manager (+0x198 busy) are idle: native Parse(JSON) + Setup +
+   SetBGM/VersusType/Rounds/Time + Start(callback CurrentScene.LoadedBattleResource). Its 3 load jobs finish in seconds.
+5. Native `ChangeScene("battle", …, callback CurrentScene.OnPreChangeBattleScene)` (the game's own callback, recorded by
+   a native detour on the ChangeScene impl 0x2EF6E30). That callback takes the map from the scene's stage-select state,
+   which a direct start skips, so the transition still names `/LuxorDeveloper/Maps/DevBattle` (not shipped → LoadMap
+   failed → null-world crash in a PostLoadMap listener). A native detour on the transition setup 0x2F1E210 substitutes
+   `ULuxUIGameContent.GetStagePathByStageCode(StageCode)` (e.g. /Game/DLC/13/Stage/STG018/Maps/STG018) and assigns the
+   re-parsed data (FUIDataObject operator= 0x2ED9000) → VersusBattleScene, battle runs, sc6hook sees the input log.
+Lessons: UE4SS Lua hooks that read/convert parameters inside these calls broke them (FName::ToString on a bogus FName);
+FUIDataObject must never cross Lua; all such calls are native. Static RE workflows wf_983815bb / wf_fd4000ea did the
+analysis (ChangeScene params, FUIDataObject layout {vtbl, Impl*, RefController*}, launcher Start job queue + tick).
+Next: the launcher/bridge writes direct_versus.json for the matched characters/stage (or uses
+ULuxUIDataObjectUtil.MakeVersusBattleSetting) plus the netplay control file, then launches the game.

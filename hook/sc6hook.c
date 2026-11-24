@@ -56,6 +56,8 @@ static HMODULE g_self;
 static wchar_t g_dir[MAX_PATH];
 static int g_inst;              /* 0 = first game process using this mod folder; 1 = a second one (files in inst1\) */
 static HANDLE g_inst_lock;
+static void scene_hook_init(void);
+static void transition_hook_init(void);
 static volatile LONG g_two_inst;   /* instance 0: a second instance is running (the shared battle file is not ours) */
 static uint8_t *g_target;
 static uint8_t *g_tramp;
@@ -582,6 +584,8 @@ static DWORD WINAPI worker(LPVOID arg) {
     pad_init();
     tick_init();
     ev_init();
+    scene_hook_init();
+    transition_hook_init();
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {

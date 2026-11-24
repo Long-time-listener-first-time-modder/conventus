@@ -12,6 +12,10 @@ typedef void (*ProcessEventFn)(void *obj, void *fn, void *parms);
 
 typedef struct { char key[16]; uint64_t addr; char props[480]; } DirectFn;
 static int direct_delegate(uint8_t *dst, uint8_t *obj, const wchar_t *fn);
+static void direct_state(const char *st) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_direct_state.txt", g_dir);
+    FILE *f = _wfopen(p, L"w"); if (f) { fputs(st, f); fclose(f); }
+}
 static int direct_filter(EXCEPTION_POINTERS *ep);
 static char g_dfault[400];
 static DirectFn g_dfn[12];
@@ -89,6 +93,21 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
     hlog("direct: ProcessEvent %p lib %llx launcher %llx; Parse(json@%d, ret@%d size %d) Setup(arg@%d size %d); %zu bytes JSON",
          (void *)pe, (unsigned long long)g_dlib, (unsigned long long)g_dla, os, orr, rs, oa, as, jn);
     if (os < 0 || orr < 0 || oa < 0 || rs != as || rs > 64) { hlog("direct: unexpected parameter layout - not calling"); return 0; }
+    {   /* Start queues load jobs on the launcher (count +0x178) and a stage preload on the UI load manager
+         * (flowMgr+0xD0 -> +0x98, busy flag +0x198); start only when both are idle and L is not a class default object */
+        uint8_t *L8 = (uint8_t *)(uintptr_t)g_dla, *lm = NULL; int32_t jobs = -1; uint8_t busy = 0xFF; uint32_t flags = 0;
+        __try {
+            flags = *(uint32_t *)(L8 + 8); jobs = *(int32_t *)(L8 + 0x178);
+            uint8_t *tm = *(uint8_t **)((uint8_t *)(uintptr_t)g_dmgr + 0xD0); lm = tm ? *(uint8_t **)(tm + 0x98) : NULL;
+            busy = lm ? *(lm + 0x198) : 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        static int waits;
+        if ((flags & 0x10) || jobs != 0 || busy) {
+            if (waits++ % 10 == 0) hlog("direct: launcher not ready (flags %08x, jobs %d, preload busy %u)", flags, jobs, busy);
+            direct_state("wait"); return 0;
+        }
+        hlog("direct: launcher ready after %d wait(s) (flags %08x, load manager %p)", waits, flags, lm);
+    }
     __try {
         uint8_t *parse = pb, *setup = pb + 512, *small = pb + 1024;
         *(wchar_t **)(parse + os) = wjs; *(int32_t *)(parse + os + 8) = wn; *(int32_t *)(parse + os + 12) = wn;   /* FString */
@@ -116,7 +135,8 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
             hlog("direct: Start not called (param@%d scene %p)", osp, scene);
         } else {
             pe((void *)(uintptr_t)g_dla, (void *)(uintptr_t)fst->addr, st);
-            hlog("direct: Start called with callback CurrentScene %p.LoadedBattleResource", scene);
+            hlog("direct: Start called with callback CurrentScene %p.LoadedBattleResource; jobs now %d", scene, *(int32_t *)((uint8_t *)(uintptr_t)g_dla + 0x178));
+            direct_state("started");
         }
     } __except (direct_filter(GetExceptionInformation())) {
         hlog("direct: FAULT during the launcher calls: %s", g_dfault);
@@ -206,9 +226,178 @@ __declspec(dllexport) int sc6hook_direct_scene(void *L) {
         hlog("direct: Parse(\"{}\") -> %016llx %016llx %016llx", *(unsigned long long *)(pp + orr), *(unsigned long long *)(pp + orr + 8), *(unsigned long long *)(pp + orr + 16));
         memcpy(pb + od, pp + orr, 0x18);
         { int tn = (int)wcslen(tag) + 1; *(wchar_t **)(pb + ot) = tag; *(int32_t *)(pb + ot + 8) = tn; *(int32_t *)(pb + ot + 12) = tn; }
-        if (!direct_delegate(pb + oc, (uint8_t *)(uintptr_t)g_dmgr, L"Empty")) { hlog("direct: callback not bound - not calling ChangeScene"); return 0; }
+        /* callback: what the game itself passes (recorded 11:08 by the ChangeScene recorder). The battle transition's
+         * VersusBattleSetupScene_C.OnPreChangeBattleScene rewrites the transition "map" (the scene table's
+         * /LuxorDeveloper/Maps/DevBattle does not exist: without it LoadMap failed and the game crashed). */
+        int battle = !wcscmp(tag, L"battle");
+        uint8_t *cbobj = battle ? *(uint8_t **)((uint8_t *)(uintptr_t)g_dmgr + 0x150) : (uint8_t *)(uintptr_t)g_dmgr;
+        if (!cbobj || !direct_delegate(pb + oc, cbobj, battle ? L"OnPreChangeBattleScene" : L"Empty")) { hlog("direct: callback not bound - not calling ChangeScene"); return 0; }
         pe((void *)(uintptr_t)g_dmgr, (void *)(uintptr_t)fsc->addr, pb);
         hlog("direct: ChangeScene(%ls) returned", tag);
     } __except (direct_filter(GetExceptionInformation())) { hlog("direct: FAULT in ChangeScene: %s", g_dfault); }
     return 0;
+}
+
+/* After Start: per poll, log the launcher's job queue (count +0x178, head job check fn [[+0x170]]) and the UI load
+ * manager's preload state; unblock a stage-preload job whose callback was dropped (static RE wf_fd4000ea: job check fn
+ * 0x5999E0 reads launcher+0x168, set by the preload callback; ClearPreLoad 0x2F103D0 can drop that callback). */
+#define RVA_JOB_PLAYER 0x599860
+#define RVA_JOB_STAGE  0x5999E0
+#define RVA_LM_RUNCB   0x2F02820
+typedef void (*LmRunFn)(void *lm);
+__declspec(dllexport) int sc6hook_direct_status(void *L) {
+    (void)L;
+    direct_read();
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL), *L8 = (uint8_t *)(uintptr_t)g_dla;
+    static int32_t last_jobs = -2; static uintptr_t last_head; static int polls, stuck;
+    __try {
+        int32_t jobs = *(int32_t *)(L8 + 0x178);
+        uint8_t *arr = *(uint8_t **)(L8 + 0x170);
+        uintptr_t head = (jobs > 0 && arr) ? (uintptr_t)(*(uint8_t **)arr - exe) : 0;
+        uint8_t *tm = *(uint8_t **)((uint8_t *)(uintptr_t)g_dmgr + 0xD0), *lm = tm ? *(uint8_t **)(tm + 0x98) : NULL;
+        uint8_t busy = lm ? *(lm + 0x198) : 0; int32_t ncb = lm ? *(int32_t *)(lm + 0x1A8) : -1;
+        uint8_t stageflag = *(L8 + 0x168);
+        polls++;
+        if (jobs != last_jobs || head != last_head || polls % 10 == 0)
+            hlog("direct: jobs %d head %s (0x%llX) stageflag %u | preload busy %u queued callbacks %d", jobs,
+                 head == RVA_JOB_PLAYER ? "player-load" : head == RVA_JOB_STAGE ? "stage-preload" : "?", (unsigned long long)head, stageflag, busy, ncb);
+        if (jobs == last_jobs && head == last_head) stuck++; else stuck = 0;
+        last_jobs = jobs; last_head = head;
+        if (head == RVA_JOB_STAGE && !busy && stuck >= 6) {          /* ~3 s on the stage job with no preload running */
+            if (ncb > 0) { hlog("direct: stage job stuck, preload idle with %d queued callback(s): running them", ncb); ((LmRunFn)(exe + RVA_LM_RUNCB))(lm); }
+            else { hlog("direct: stage job stuck, its preload callback was dropped: setting launcher+0x168"); *(L8 + 0x168) = 1; }
+            stuck = 0;
+        }
+        if (jobs == 0 && last_jobs != -2) direct_state("loaded");
+    } __except (direct_filter(GetExceptionInformation())) { hlog("direct: FAULT in status: %s", g_dfault); }
+    return 0;
+}
+
+/* ---- ChangeScene recorder: a native detour on UIGameFlowManager::ChangeScene's implementation (exe+0x2EF6E30,
+ * (this, const FString* tag, const FUIDataObject* inherited, const FUIChangeSceneParam* param)) that logs the tag and
+ * the OnPreUIChangeScene callback (object + function name) - the game's own transitions show which callback rewrites
+ * the battle transition's "map". Native only: Lua hooks inside ChangeScene broke it (06:33). ---- */
+#define RVA_CHANGESCENE_IMPL 0x2EF6E30
+#define RVA_FNAME_TOSTRING   0xE12B20
+static const uint8_t CS_PRO[19] = { 0x48,0x8B,0xC4, 0x4C,0x89,0x48,0x20, 0x4C,0x89,0x40,0x18, 0x55, 0x56, 0x41,0x56, 0x48,0x8D,0x68,0xA8 };
+typedef void (*ChangeSceneFn)(void *mgr, void *tag, void *data, void *param);
+typedef void (*FNameToStringFn)(const void *fname, void *outFString);
+static ChangeSceneFn g_cs_tramp;
+static void fname_str(const void *fname, char *out, size_t cap) {
+    struct { wchar_t *d; int32_t n, m; } fs = { 0, 0, 0 };
+    out[0] = 0;
+    __try {
+        ((FNameToStringFn)((uint8_t *)GetModuleHandleW(NULL) + RVA_FNAME_TOSTRING))(fname, &fs);
+        if (fs.d) WideCharToMultiByte(CP_UTF8, 0, fs.d, -1, out, (int)cap, NULL, NULL);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(out, "?"); }
+}
+static uint8_t *gobj_by_index(int32_t idx) {               /* GUObjectArray fixed items at +0x10, stride 0x18 */
+    uint8_t *items = *(uint8_t **)((uint8_t *)GetModuleHandleW(NULL) + RVA_GUOBJECTARRAY + 0x10);
+    return items ? *(uint8_t **)(items + (size_t)idx * 0x18) : NULL;
+}
+static void cs_hook(void *mgr, void *tag, void *data, void *param) {
+    __try {
+        char t[64] = "", fn[96] = "", on[96] = "";
+        wchar_t *tw = *(wchar_t **)tag; if (tw) WideCharToMultiByte(CP_UTF8, 0, tw, -1, t, sizeof(t), NULL, NULL);
+        int32_t oi = *(int32_t *)param; uint8_t *obj = NULL;
+        if (*(uint64_t *)((uint8_t *)param + 8)) { fname_str((uint8_t *)param + 8, fn, sizeof(fn)); obj = gobj_by_index(oi); }
+        if (obj) fname_str(obj + 0x18, on, sizeof(on));
+        hlog("scene: ChangeScene(\"%s\") callback %s.%s (object index %d) data %p", t, obj ? on : "-", fn[0] ? fn : "-", oi, data);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { hlog("scene: ChangeScene recorder fault"); }
+    g_cs_tramp(mgr, tag, data, param);
+}
+static void scene_hook_init(void) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL), *t = exe + RVA_CHANGESCENE_IMPL;
+    int match = 0;
+    __try { match = memcmp(t, CS_PRO, sizeof(CS_PRO)) == 0; } __except (EXCEPTION_EXECUTE_HANDLER) { match = 0; }
+    if (!match) { hlog("scene: ChangeScene prologue not found; no scene recorder"); return; }
+    uint8_t *tr = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!tr) return;
+    memcpy(tr, t, sizeof(CS_PRO));
+    abs_jmp(tr + sizeof(CS_PRO), t + sizeof(CS_PRO));
+    FlushInstructionCache(GetCurrentProcess(), tr, 64);
+    g_cs_tramp = (ChangeSceneFn)tr;
+    uint8_t patch[19];
+    abs_jmp(patch, (void *)cs_hook);
+    for (int i = 14; i < 19; i++) patch[i] = 0x90;
+    if (!write_code(t, patch, sizeof(patch))) { hlog("scene: could not patch ChangeScene"); return; }
+    hlog("scene: ChangeScene recorder on %p", (void *)t);
+}
+
+/* ---- transition-data recorder: detour on the TransitionManager setup exe+0x2F1E210(tm, const FUIDataObject*
+ * transitionData), called by ChangeScene right after the OnPreUIChangeScene callback; prints the data (incl. "map")
+ * with UMGUtilUIDataObjectLibrary.Stringify through ProcessEvent (needs "fn stringify" in sc6hook_direct_call.txt). ---- */
+#define RVA_TRANSITION_SETUP 0x2F1E210
+static const uint8_t TS_PRO[18] = { 0x48,0x8B,0xC4, 0x48,0x89,0x58,0x20, 0x48,0x89,0x50,0x10, 0x55, 0x56, 0x57, 0x41,0x54, 0x41,0x55 };
+typedef void (*TransSetupFn)(void *tm, void *data);
+static TransSetupFn g_ts_tramp;
+#define RVA_UIDO_ASSIGN 0x2ED9000                      /* FUIDataObject::operator=(this, const FUIDataObject&) */
+typedef void *(*UidoAssignFn)(void *dst, const void *src);
+static void direct_fix_map(void *data, const char *js, const char *dev, DirectFn *fsp, DirectFn *fp) {
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    ProcessEventFn pe = (ProcessEventFn)(exe + RVA_PROCESS_EVENT);
+    /* stage code from the setup JSON */
+    wchar_t jp[MAX_PATH]; swprintf(jp, MAX_PATH, L"%ls\\direct_versus.json", g_dir);
+    FILE *jf = _wfopen(jp, L"rb"); char sj[8192] = ""; if (jf) { sj[fread(sj, 1, sizeof(sj) - 1, jf)] = 0; fclose(jf); }
+    char code[32] = ""; const char *k = strstr(sj, "\"StageCode\"");
+    if (k && (k = strchr(k + 11, '"'))) { int n = 0; k++; while (k[n] && k[n] != '"' && n < 31) { code[n] = k[n]; n++; } code[n] = 0; }
+    uint8_t *gc = *(uint8_t **)((uint8_t *)(uintptr_t)g_dmgr + 0x268);   /* UIGameContent */
+    int oin = dprop(fsp, "InStageCode", NULL), orv = dprop(fsp, "ReturnValue", NULL);
+    if (!code[0] || !gc || oin < 0 || orv < 0) { hlog("direct: map fix: no stage code (%s) / game content %p / layout", code, gc); return; }
+    static wchar_t wcode[32]; MultiByteToWideChar(CP_UTF8, 0, code, -1, wcode, 32);
+    static uint8_t pb[512]; memset(pb, 0, sizeof(pb));
+    int wl = (int)wcslen(wcode) + 1;
+    *(wchar_t **)(pb + oin) = wcode; *(int32_t *)(pb + oin + 8) = wl; *(int32_t *)(pb + oin + 12) = wl;
+    pe(gc, (void *)(uintptr_t)fsp->addr, pb);
+    wchar_t *path = *(wchar_t **)(pb + orv); char p8[256] = "";
+    if (path) WideCharToMultiByte(CP_UTF8, 0, path, -1, p8, sizeof(p8), NULL, NULL);
+    if (!p8[0]) { hlog("direct: map fix: GetStagePathByStageCode(%s) returned nothing", code); return; }
+    /* new JSON = old with the developer map replaced */
+    static char nj[4096]; size_t pre = (size_t)(dev - js);
+    _snprintf(nj, sizeof(nj) - 1, "%.*s%s%s", (int)pre, js, p8, dev + strlen("/LuxorDeveloper/Maps/DevBattle"));
+    static wchar_t wnj[4096]; MultiByteToWideChar(CP_UTF8, 0, nj, -1, wnj, 4096);
+    int os_ = dprop(fp, "JsonStringToParse", NULL), opr = dprop(fp, "ReturnValue", NULL);
+    static uint8_t pp[512]; memset(pp, 0, sizeof(pp));
+    int nl = (int)wcslen(wnj) + 1;
+    *(wchar_t **)(pp + os_) = wnj; *(int32_t *)(pp + os_ + 8) = nl; *(int32_t *)(pp + os_ + 12) = nl;
+    pe((void *)(uintptr_t)g_dlib, (void *)(uintptr_t)fp->addr, pp);
+    ((UidoAssignFn)(exe + RVA_UIDO_ASSIGN))(data, pp + opr);
+    hlog("direct: battle map set to %s (stage %s)", p8, code);
+}
+static void ts_hook(void *tm, void *data) {
+    __try {
+        direct_read();
+        DirectFn *fs = dfn("stringify");
+        int od = dprop(fs, "DataObject", NULL), orv = dprop(fs, "ReturnValue", NULL);
+        if (fs && g_dlib && od >= 0 && orv >= 0) {
+            static uint8_t pb[256]; memset(pb, 0, sizeof(pb));
+            memcpy(pb + od, data, 0x18);
+            ((ProcessEventFn)((uint8_t *)GetModuleHandleW(NULL) + RVA_PROCESS_EVENT))((void *)(uintptr_t)g_dlib, (void *)(uintptr_t)fs->addr, pb);
+            wchar_t *w = *(wchar_t **)(pb + orv); static char js[2048]; js[0] = 0;
+            if (w) WideCharToMultiByte(CP_UTF8, 0, w, -1, js, sizeof(js) - 1, NULL, NULL);
+            for (char *c = js; *c; c++) if (*c == '\n' || *c == '\r' || *c == '\t') *c = ' ';
+            hlog("scene: transition data %s", js);
+            /* direct match: the battle transition still names the developer map (OnPreChangeBattleScene takes the stage
+             * from the scene's stage-select state, which a direct start skips): substitute the game's own path for the
+             * setup JSON's StageCode (ULuxUIGameContent.GetStagePathByStageCode) and assign the re-parsed data */
+            char *dev = strstr(js, "/LuxorDeveloper/Maps/DevBattle");
+            DirectFn *fsp = dfn("stagepath"), *fp = dfn("parse");
+            if (dev && fsp && fp) direct_fix_map(data, js, dev, fsp, fp);
+        } else hlog("scene: transition setup (no Stringify in the call file)");
+    } __except (EXCEPTION_EXECUTE_HANDLER) { hlog("scene: transition recorder fault"); }
+    g_ts_tramp(tm, data);
+}
+static void transition_hook_init(void) {
+    uint8_t *t = (uint8_t *)GetModuleHandleW(NULL) + RVA_TRANSITION_SETUP;
+    int match = 0;
+    __try { match = memcmp(t, TS_PRO, sizeof(TS_PRO)) == 0; } __except (EXCEPTION_EXECUTE_HANDLER) { match = 0; }
+    if (!match) { hlog("scene: transition setup prologue not found"); return; }
+    uint8_t *tr = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!tr) return;
+    memcpy(tr, t, sizeof(TS_PRO)); abs_jmp(tr + sizeof(TS_PRO), t + sizeof(TS_PRO));
+    FlushInstructionCache(GetCurrentProcess(), tr, 64);
+    g_ts_tramp = (TransSetupFn)tr;
+    uint8_t patch[18]; abs_jmp(patch, (void *)ts_hook); patch[14] = patch[15] = patch[16] = patch[17] = 0x90;
+    if (!write_code(t, patch, sizeof(patch))) { hlog("scene: could not patch the transition setup"); return; }
+    hlog("scene: transition recorder on %p", (void *)t);
 }
