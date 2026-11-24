@@ -339,6 +339,52 @@ def tovs():
     return bool(ok)
 
 
+class PeakMeter:
+    """Windows output peak level (IAudioMeterInformation on the default render endpoint), sampled every ~10 ms on a
+    thread. Written to <out>/audio_peak.csv as 'HH:MM:SS.mmm,peak'. Plain COM through ctypes, no extra packages."""
+
+    def __init__(self):
+        import threading
+        self.rows, self.stop, self.t = [], False, threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        ole = ctypes.WinDLL("ole32")
+        ole.CoInitializeEx(None, 0)
+        class GUID(ctypes.Structure):
+            _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+        def guid(s):
+            g = GUID(); ole.CLSIDFromString(ctypes.c_wchar_p("{" + s + "}"), ctypes.byref(g)); return g
+        def call(obj, idx, restype, *args):
+            vt = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+            f = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *[type(a) if isinstance(a, ctypes._SimpleCData) else ctypes.c_void_p for a in args])(vt[idx])
+            return f(obj, *args)
+        enum = ctypes.c_void_p()
+        if ole.CoCreateInstance(ctypes.byref(guid("BCDE0395-E52F-467C-8E3D-C4579291692E")), None, 1,
+                                ctypes.byref(guid("A95664D2-9614-4F35-A746-DE8DB63617E6")), ctypes.byref(enum)):
+            log("audio meter: no device enumerator"); return
+        dev = ctypes.c_void_p()
+        if call(enum.value, 4, ctypes.c_long, ctypes.c_int(0), ctypes.c_int(0), ctypes.byref(dev)):
+            log("audio meter: no default output device"); return
+        meter = ctypes.c_void_p()
+        if call(dev.value, 3, ctypes.c_long, ctypes.byref(guid("C02216F6-8C67-4B5B-9D00-D008E73E0064")), ctypes.c_uint32(1),
+                ctypes.c_void_p(None), ctypes.byref(meter)):
+            log("audio meter: Activate failed"); return
+        v = ctypes.c_float()
+        while not self.stop:
+            call(meter.value, 3, ctypes.c_long, ctypes.byref(v))
+            self.rows.append((datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3], v.value))
+            time.sleep(0.01)
+
+    def start(self):
+        self.t.start(); return self
+
+    def save(self, path):
+        self.stop = True; self.t.join(2)
+        with open(path, "w") as f:
+            f.writelines(f"{t},{p:.4f}\n" for t, p in self.rows)
+        log(f"audio meter: {len(self.rows)} samples -> {path}")
+
+
 def lab(ctl, timeout=600):
     t0 = time.time()
     rb = os.path.join(MOD, "sc6hook_rb.txt")
@@ -350,9 +396,11 @@ def lab(ctl, timeout=600):
     log(f"lab armed: {ctl}")
     m = re.search(r"rbreps=(\d+)", ctl)
     reps = int(m.group(1)) if m else 3
+    meter = PeakMeter().start()
     done = wait_for(lambda: "all %d reps done" % reps in read(rb) or crash_since(t0), timeout, 2, "lab results")
     out = os.path.join(LAB, f"auto-{datetime.datetime.now():%m%d-%H%M%S}")
     os.makedirs(out, exist_ok=True)
+    meter.save(os.path.join(out, "audio_peak.csv"))
     for p in os.listdir(MOD):
         if p.startswith(("sc6hook_rb", "sc6hook_obj")) or p == "sc6hook.log":
             shutil.copy(os.path.join(MOD, p), out)
@@ -361,7 +409,7 @@ def lab(ctl, timeout=600):
         shutil.copytree(c, os.path.join(out, "crash"), dirs_exist_ok=True)
         log(f"CRASH during lab: {c}")
     for line in read(rb).splitlines():
-        if "RESULT" in line or "resim" in line or "ABORT" in line or "FAULT" in line:
+        if "RESULT" in line or "COST" in line or "CHECKSUM" in line or "ABORT" in line or "FAULT" in line:
             log("  " + line)
     log(f"lab outputs in {out}")
     with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
