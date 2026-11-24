@@ -3,17 +3,21 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
-const BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).get('bridge')) || 7462}`;
+let BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).get('bridge')) || 7462}`;
+// Launcher mode: the page is served by the local bridge (GET /config.json answers), which also runs the game.
+let CONFIG = null;
 
 const S = {
   ws: null, me: null, token: sessionStorage.getItem('sc6.token') ?? localStorage.getItem('sc6.token'), roster: [], lobby: null, lobbies: [],
-  match: null, start: null, cursor: 0, locked: false, search: null, stats: null, screen: 'login', bridge: null,
+  match: null, start: null, cursor: 0, locked: false, search: null, stats: null, screen: 'title', bridge: null,
+  game: null,
 };
 
 // ---------- server connection ----------
 function serverUrl() {
   const saved = localStorage.getItem('sc6.server');
   if (saved) return saved;
+  if (CONFIG?.lobby) return CONFIG.lobby;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   return location.host ? `${proto}://${location.host}/ws` : 'ws://localhost:7460/ws';
 }
@@ -23,11 +27,13 @@ function connect() {
   $('#server-url').value = url;
   const ws = new WebSocket(url);
   S.ws = ws;
-  ws.onopen = () => { if (S.token) send({ t: 'resume', token: S.token }); };
+  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
-    toast('Lost connection to the server. Reconnecting…');
+    const was = S.online; S.online = false; renderTitle();
+    if (S.screen === 'login') $('#login-err').textContent = `Server unreachable (${url}). Check the address below or in Options.`;
+    else if (was !== false) toast('Lost connection to the server. Reconnecting…');
     setTimeout(connect, 2000);
   };
 }
@@ -40,6 +46,7 @@ const H = {
     S.me = m.player; S.token = m.token; sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = false; renderMe();
     if (S.screen === 'login') go('home');
+    renderTitle();
   },
   error(m) {
     if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
@@ -122,6 +129,10 @@ function go(name) {
   if (name === 'browser') send({ t: 'lobby.list' });
   if (name === 'leaderboard') send({ t: 'leaderboard' });
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
+  if (name === 'options') renderOptions();
+  if (name === 'title') renderTitle();
+  $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
+  setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
 }
 
@@ -151,7 +162,7 @@ $('#login-form').onsubmit = e => {
 function logout(tell = true) {
   if (tell) send({ t: 'logout' });
   sessionStorage.removeItem('sc6.token'); localStorage.removeItem('sc6.token'); S.token = null; S.me = null; S.lobby = null; S.match = null;
-  $('.topbar').hidden = true; go('login');
+  $('.topbar').hidden = true; go('title');
 }
 
 function renderMe() {
@@ -285,8 +296,14 @@ $('#cs-grid').onmouseover = e => {
   if (Number(t.dataset.i) !== S.cursor) { S.cursor = Number(t.dataset.i); hover(); }
 };
 $('#cs-lock').onclick = () => S.locked ? unlock() : lock();
-function hover() { send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor(); }
-function lock() { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id }); $('#cs-lock').textContent = 'Change fighter'; }
+function hover() {
+  if (S.match.mode === 'practice') { renderPracticeSelect(); markCursor(); return; }
+  send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor();
+}
+function lock() {
+  if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
+  S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id }); $('#cs-lock').textContent = 'Change fighter';
+}
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
 function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
 
@@ -297,13 +314,14 @@ document.addEventListener('keydown', e => {
   const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
   if (mv && !S.locked) { e.preventDefault(); S.cursor = (S.cursor + mv + n) % n; hover(); }
   else if (e.key === 'Enter') { e.preventDefault(); S.locked ? null : lock(); }
+  else if (e.key === 'Escape' && S.match.mode === 'practice') { e.preventDefault(); S.match = null; go('casual'); }
   else if (e.key === 'Escape' && S.locked) { e.preventDefault(); unlock(); }
 });
 
 function nameOf(id) { if (!id) return ''; if (id === 'random') return 'Random'; return S.roster.find(r => r.id === id)?.name ?? id; }
 
 function renderSelect(m) {
-  $('#cs-mode').textContent = { ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match' }[m.mode] + (m.spectating ? ' · spectating' : '');
+  $('#cs-mode').textContent = MODE_NAME[m.mode] + (m.spectating ? ' · spectating' : '');
   const tEl = $('#cs-timer'); tEl.textContent = m.phase === 'select' ? m.secondsLeft : ''; tEl.classList.toggle('low', m.secondsLeft <= 10);
   $$('.tile').forEach(t => t.classList.remove('c1', 'c2', 'l1', 'l2'));
   for (const p of m.players) {
@@ -325,9 +343,11 @@ function renderSelect(m) {
 }
 
 // ---------- versus / match ----------
+const MODE_NAME = { ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', practice: 'Practice vs test opponent' };
 function renderVersus() {
   const st = S.start;
   if (!st) return;
+  $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
   for (const p of st.players) {
     $(`#vs-p${p.side}-char`).textContent = nameOf(p.char);
     $(`#vs-p${p.side}`).textContent = `${p.username} · ${p.tier}`;
@@ -338,9 +358,12 @@ function setStatus(html, raw = false) { $('#match-status')[raw ? 'innerHTML' : '
 function renderMatchActions(phase) {
   const box = $('#match-actions');
   if (phase === 'done') {
-    box.innerHTML = `<button class="btn btn-gilt" id="m-again">${S.match?.mode === 'lobby' ? 'Back to lobby' : 'Search again'}</button><button class="btn" id="m-menu">Main menu</button>`;
+    const again = { lobby: 'Back to lobby', practice: 'Practice again' }[S.match?.mode] ?? 'Search again';
+    box.innerHTML = `<button class="btn btn-gilt" id="m-again">${again}</button><button class="btn" id="m-menu">Main menu</button>`;
+    setTimeout(() => $('#m-again')?.focus(), 0);
     $('#m-again').onclick = () => {
       const mode = S.match?.mode; S.match = null; S.start = null;
+      if (mode === 'practice') return openPractice();
       if (mode === 'lobby' && S.lobby) { go('lobby'); renderLobby(); } else { go('home'); if (mode) send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
@@ -356,9 +379,40 @@ function renderMatchActions(phase) {
 }
 
 // ---------- game bridge (UE4SS mod in the game process) ----------
+// Messages from the bridge: status, linked, battle, result, game (launcher: the preloaded game's state).
+function onBridge(m) {
+  const start = S.start;
+  if (m.t === 'game') { S.game = m.state; renderGame(); return; }
+  if (!start) return;
+  if (m.t === 'linked') {
+    if (start.mode !== 'practice') send({ t: 'match.ready', matchId: start.matchId });
+    const delay = m.delay ? ` Input delay ${m.delay} frames.` : '';
+    setStatus(`Linked. Ping ${m.ping ?? '?'} ms.${delay} Preparing the battle…`);
+  }
+  if (m.t === 'battle') setStatus('Fight!');
+  if (m.t === 'result') {
+    if (start.mode === 'practice') {
+      setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });
+    } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
+  }
+  if (m.t === 'status') setStatus(m.text);
+  if (m.t === 'error') toast(m.text);
+}
+
+// Launcher: one bridge connection for the whole session (game state + matches).
+function openLauncherBridge() {
+  const ws = new WebSocket(BRIDGE_URL);
+  ws.onopen = () => { S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) }; renderGame(); };
+  ws.onmessage = ev => onBridge(JSON.parse(ev.data));
+  ws.onclose = () => { S.bridge = { live: false }; S.game = null; renderGame(); setTimeout(openLauncherBridge, 2000); };
+}
+
 function startBridge(start) {
-  setStatus('Connecting to your game…');
+  setStatus('Preparing the battle…');
   $('#match-actions').innerHTML = '';
+  const srv = new URL(serverUrl().replace(/^ws/, 'http'));
+  const msg = { ...start, t: 'start', me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } };
+  if (S.bridge?.persistent && S.bridge.live) { S.bridge.send(msg); return; }
   let opened = false;
   let ws;
   try { ws = new WebSocket(BRIDGE_URL); } catch { ws = null; }
@@ -375,26 +429,138 @@ function startBridge(start) {
   ws.onopen = () => {
     opened = true; clearTimeout(timer);
     S.bridge = { live: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
-    const srv = new URL(serverUrl().replace(/^ws/, 'http'));
-    S.bridge.send({ ...start, t: 'start', me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } });
+    S.bridge.send(msg);
     setStatus('Game found. Finding your opponent on the network…');
   };
-  ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.t === 'linked') {
-      send({ t: 'match.ready', matchId: start.matchId });
-      const delay = m.delay ? ` Input delay ${m.delay} frames.` : '';
-      setStatus(`Linked. Ping ${m.ping ?? '?'} ms.${delay} Start Versus in SOULCALIBUR VI with both players set to human.`);
-    }
-    if (m.t === 'result') send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
-    if (m.t === 'status') setStatus(m.text);
-  };
+  ws.onmessage = ev => onBridge(JSON.parse(ev.data));
   ws.onclose = () => { if (S.bridge?.live) S.bridge.live = false; };
 }
+
+// ---------- game state (launcher) ----------
+const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…', ready: 'Game: ready', loading: 'Game: loading a battle', battle: 'Game: in battle' };
+function gameText() { return S.bridge?.live ? (GAME_TEXT[S.game] ?? 'Game: …') : 'Launcher bridge offline'; }
+function renderGame() {
+  const chip = $('#game-chip');
+  chip.hidden = !CONFIG?.launcher;
+  chip.textContent = gameText();
+  chip.dataset.state = S.bridge?.live ? (S.game ?? '') : 'missing';
+  renderTitle();
+  if (S.screen === 'options') renderOptions();
+}
+
+// ---------- title / options ----------
+function renderTitle() {
+  const t = $('#title-game'); if (!t) return;
+  const parts = [];
+  if (CONFIG?.launcher) parts.push(gameText());
+  if (S.online === false) parts.push('Server unreachable');
+  else if (S.me) parts.push(`Signed in as ${S.me.username}`);
+  t.textContent = parts.join(' · ');
+}
+function leaveTitle() { go(S.me ? 'home' : 'login'); }
+$('#press-start').onclick = leaveTitle;
+
+function renderOptions() {
+  $('#opt-server').value = serverUrl();
+  $('#opt-show-game').disabled = !CONFIG?.launcher;
+  $('#opt-game').textContent = CONFIG?.launcher ? gameText() : 'Game window options need the launcher (npm run launcher).';
+}
+$('#options-form').onsubmit = e => {
+  e.preventDefault();
+  const srv = $('#opt-server').value.trim();
+  if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); toast('Server saved. Reconnecting…'); }
+  else toast('Saved.');
+};
+$('#opt-show-game').onchange = e => S.bridge?.send?.({ t: 'window', state: e.target.checked ? 'show' : 'hide' });
+$('#opt-logout').onclick = () => logout();
+
+// ---------- practice vs the test opponent (bridge only, no server) ----------
+function openPractice() {
+  if (!CONFIG?.launcher || !S.bridge?.live) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
+  if (S.game === 'missing') { toast('SOULCALIBUR VI is not running. The launcher starts it; try again in a minute.'); return; }
+  S.match = { id: 'practice', mode: 'practice', side: 1, opponent: { username: 'Test opponent' } };
+  S.locked = false; S.start = null;
+  go('select'); buildGrid(); S.cursor = 0; renderPracticeSelect(); markCursor();
+}
+$('#practice-btn').onclick = openPractice;
+function renderPracticeSelect() {
+  const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
+  renderSelect({ mode: 'practice', phase: 'practice', players: [
+    { side: 1, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: gridItems()[S.cursor].id },
+    { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', rating: '', pick: null }] });
+}
+function startPractice(charId) {
+  const real = S.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc);
+  const pick = charId === 'random' ? real[Math.floor(Math.random() * real.length)].id : charId;
+  const opp = real[Math.floor(Math.random() * real.length)].id;
+  const me = S.me ?? { username: 'You', tier: '' };
+  S.start = { matchId: 'practice', mode: 'practice', players: [
+    { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
+    { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
+  go('match'); renderVersus(); setStatus('Preparing the battle…'); $('#match-actions').innerHTML = '';
+  S.bridge.send({ t: 'practice', char: pick, opp });
+}
+
+// ---------- keyboard / gamepad navigation ----------
+function focusables() {
+  const scr = $(`#screen-${S.screen}`);
+  return scr ? [...scr.querySelectorAll('button:not([disabled]), input, select, a[href]')].filter(el => el.offsetParent !== null) : [];
+}
+document.addEventListener('keydown', e => {
+  if ($('dialog[open]')) return;
+  if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); leaveTitle(); return; }
+  if (S.screen === 'select') return;                      // the grid has its own keys
+  const el = document.activeElement;
+  const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(el?.tagName) && el.type !== 'checkbox';
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !inField) {
+    const list = focusables(); if (!list.length) return;
+    e.preventDefault();
+    const i = list.indexOf(el);
+    list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus();
+  }
+  if (e.key === 'Escape' && !inField) {
+    const back = $(`#screen-${S.screen} .back`);
+    if (back) { e.preventDefault(); back.click(); }
+    else if (S.screen === 'login') go('title');
+  }
+});
+// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter.
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter' };
+const padPrev = {};
+function padKey(key) {
+  const el = document.activeElement;
+  if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+}
+function pollPads() {
+  for (const gp of navigator.getGamepads?.() ?? []) {
+    if (!gp) continue;
+    const down = {};
+    for (const [b, key] of Object.entries(PAD_KEYS)) if (gp.buttons[b]?.pressed) down[key] = true;
+    const [x = 0, y = 0] = gp.axes;
+    if (y < -0.6) down.ArrowUp = true;
+    if (y > 0.6) down.ArrowDown = true;
+    if (x < -0.6) down.ArrowLeft = true;
+    if (x > 0.6) down.ArrowRight = true;
+    const prev = padPrev[gp.index] ?? {};
+    for (const key of Object.keys(down)) if (!prev[key]) padKey(key);
+    padPrev[gp.index] = down;
+  }
+  requestAnimationFrame(pollPads);
+}
+requestAnimationFrame(pollPads);
 
 // ---------- utils ----------
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); }
 
-connect();
+// ---------- start-up ----------
+(async () => {
+  try {
+    const r = await fetch('/config.json', { cache: 'no-store' });
+    if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
+  } catch {}
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); openLauncherBridge(); }
+  renderGame(); go('title'); connect();
+})();

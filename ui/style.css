@@ -246,3 +246,27 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
   .screen { padding: var(--s4); }
   .topbar { padding: var(--s3) var(--s4); }
 }
+
+/* ---------- launcher: title, game chip, submenus, options, VS ---------- */
+.title-screen { min-height: 78vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; }
+.title-ring { position: absolute; width: min(80vh, 90vw); height: min(80vh, 90vw); color: var(--gilt); opacity: .12; animation: spin 120s linear infinite; }
+.title-screen .title { font-size: clamp(56px, 9vw, 120px); }
+.title-screen .sub { position: relative; color: var(--vellum-dim); margin: var(--s3) 0 var(--s7); letter-spacing: .08em; }
+.press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; animation: blink 1.6s ease-in-out infinite; }
+.press-start:focus-visible { outline: none; text-shadow: 0 0 18px rgba(230,195,111,.7); }
+.title-game { position: relative; margin-top: var(--s6); color: var(--vellum-dim); font-size: 14px; min-height: 1.4em; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.game-chip { font-size: 13px; padding: 4px 10px; border: 1px solid rgba(230,195,111,.35); color: var(--vellum-dim); white-space: nowrap; }
+.game-chip[data-state="ready"] { color: var(--gilt); border-color: var(--gilt); }
+.game-chip[data-state="missing"] { color: #d9826f; border-color: #d9826f; }
+.menu-item.is-soon { opacity: .45; cursor: default; }
+.menu-item.is-soon:hover { border-left-color: transparent; background: none; }
+.menu-item.is-soon:hover b { color: var(--vellum); }
+.menu-item:focus { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
+.menu-item:focus b { color: var(--gilt); }
+#screen-casual .menu, #screen-ranked .menu { max-width: 720px; margin-top: var(--s5); }
+.options { max-width: 640px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.options .check { display: flex; align-items: center; gap: var(--s2); }
+.vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
+body.launcher #screen-match .vs-char { font-size: clamp(40px, 6vw, 76px); }

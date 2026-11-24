@@ -31,11 +31,21 @@
   <header class="topbar" hidden>
     <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SC6 Netplay</span></div>
     <div class="presence" id="presence"></div>
+    <span class="game-chip" id="game-chip" hidden></span>
     <button class="plate" id="me-plate" type="button"></button>
   </header>
 
+  <!-- TITLE -->
+  <section class="screen title-screen" id="screen-title">
+    <svg class="title-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
+    <h1 class="title">SC6 Netplay</h1>
+    <p class="sub">Community netplay for SOULCALIBUR VI</p>
+    <button class="press-start" id="press-start" type="button">Press Start</button>
+    <p class="title-game" id="title-game"></p>
+  </section>
+
   <!-- LOGIN -->
-  <section class="screen" id="screen-login">
+  <section class="screen" id="screen-login" hidden>
     <div class="login-hero">
       <svg class="login-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
       <h1 class="title">SC6 Netplay</h1>
@@ -58,18 +68,49 @@
   <!-- HOME -->
   <section class="screen" id="screen-home" hidden>
     <nav class="menu" aria-label="Main menu">
-      <button class="menu-item" data-go="browser"><b>Lobby browser</b><span>Find a room, chat, play winner-stays.</span></button>
-      <button class="menu-item" data-queue="casual"><b>Casual match</b><span>Quick game against anyone searching.</span></button>
-      <button class="menu-item" data-queue="ranked"><b>Ranked match</b><span>Rated games. Your tier rises and falls.</span></button>
-      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top ranked fighters.</span></button>
+      <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
+      <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item is-soon" disabled aria-disabled="true"><b>Character creator</b><span>Coming soon: make a fighter and bring it online.</span></button>
+      <button class="menu-item" data-go="options"><b>Options</b><span>Server, game window, account.</span></button>
     </nav>
     <aside class="frame profile" id="profile-card"></aside>
+  </section>
+
+  <!-- CASUAL -->
+  <section class="screen" id="screen-casual" hidden>
+    <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Casual</h2></div>
+    <nav class="menu" aria-label="Casual">
+      <button class="menu-item" data-queue="casual"><b>Quick match</b><span>Fight anyone who is searching.</span></button>
+      <button class="menu-item" data-go="browser"><b>Lobby browser</b><span>Find a room, chat, play winner-stays.</span></button>
+      <button class="menu-item" id="practice-btn"><b>Practice vs test opponent</b><span>A scripted opponent on this PC. No server needed.</span></button>
+    </nav>
+  </section>
+
+  <!-- RANKED -->
+  <section class="screen" id="screen-ranked" hidden>
+    <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Ranked</h2></div>
+    <nav class="menu" aria-label="Ranked">
+      <button class="menu-item" data-queue="ranked"><b>Find ranked match</b><span>Rated games against players near your rating.</span></button>
+      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top ranked fighters.</span></button>
+    </nav>
+  </section>
+
+  <!-- OPTIONS -->
+  <section class="screen" id="screen-options" hidden>
+    <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Options</h2></div>
+    <form class="frame options" id="options-form">
+      <label>Lobby server<input id="opt-server" spellcheck="false"></label>
+      <p class="hint">Both players must use the same server. Default: the address the launcher was started with.</p>
+      <label class="check"><input type="checkbox" id="opt-show-game"> Show the game window while it loads (troubleshooting)</label>
+      <p class="hint" id="opt-game"></p>
+      <div class="row end"><button class="btn" type="button" id="opt-logout">Log out</button><button class="btn btn-gilt" type="submit">Save</button></div>
+    </form>
   </section>
 
   <!-- LOBBY BROWSER -->
   <section class="screen" id="screen-browser" hidden>
     <div class="screen-head">
-      <button class="back" data-go="home" aria-label="Back to menu">‹ Menu</button>
+      <button class="back" data-go="casual" aria-label="Back to Casual">‹ Casual</button>
       <h2>Lobby browser</h2>
       <div class="head-tools">
         <input id="lobby-filter" placeholder="Search lobbies" aria-label="Search lobbies">
@@ -122,7 +163,7 @@
 
   <!-- LEADERBOARD -->
   <section class="screen" id="screen-leaderboard" hidden>
-    <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Leaderboard</h2></div>
+    <div class="screen-head"><button class="back" data-go="ranked">‹ Ranked</button><h2>Leaderboard</h2></div>
     <div class="frame table-wrap"><table class="lobbies"><thead><tr><th>#</th><th>Fighter</th><th>Tier</th><th>Rating</th><th>W–L</th></tr></thead><tbody id="lb-rows"></tbody></table>
     <p class="empty" id="lb-empty" hidden>No ranked games yet. Win one and your name goes here.</p></div>
   </section>
@@ -143,6 +184,7 @@
 
   <!-- MATCH (connecting / playing / result) -->
   <section class="screen" id="screen-match" hidden>
+    <p class="vs-mode" id="vs-mode"></p>
     <div class="versus">
       <div class="vs-side p1"><span class="vs-char" id="vs-p1-char"></span><span class="vs-player" id="vs-p1"></span></div>
       <div class="vs-mid">VS</div>

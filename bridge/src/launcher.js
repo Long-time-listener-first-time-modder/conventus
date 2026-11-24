@@ -29,7 +29,11 @@ await agent.listen();
 const url = `http://127.0.0.1:${agent.wsPort}/`;
 
 // preload: the mod parks the game on its main menu; the DLL keeps the window hidden until a battle starts
-if (fs.existsSync(modDir)) {
+// SC6_NO_GAME=1: UI only (no game launch, no Edge window) - for working on the launcher screens
+const noGame = process.env.SC6_NO_GAME === '1';
+if (noGame) {
+  agent.log('bridge: SC6_NO_GAME=1 - not starting the game');
+} else if (fs.existsSync(modDir)) {
   agent.setWindow('hide');
   if (!(await gameProcess())) fs.writeFileSync(path.join(modDir, 'sc6probe_park.txt'), 'park\n');
   await launchGame(agent.log);
@@ -37,7 +41,7 @@ if (fs.existsSync(modDir)) {
   agent.log(`bridge: mod folder not found (${modDir}) - the launcher runs without the game`);
 }
 
-const edge = EDGE.find(p => fs.existsSync(p));
+const edge = noGame ? null : EDGE.find(p => fs.existsSync(p));
 if (edge) {
   fs.mkdirSync(PROFILE, { recursive: true });
   spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, '--window-size=1280,760', '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
