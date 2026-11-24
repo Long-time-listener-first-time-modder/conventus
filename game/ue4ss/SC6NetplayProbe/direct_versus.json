@@ -1,0 +1,97 @@
+{
+ "CommonParam": {
+  "BattleTime": -1,
+  "BattleType": {
+   "BattleType": "BATTLE_RULE_BATTLETYPE_NORMAL"
+  },
+  "Camera": {
+   "BattleCameraType": "BATTLE_RULE_CAMERATYPE_NORMAL"
+  },
+  "Demo": {
+   "IntroType": "BATTLE_RULE_INTROTYPE_NORMAL",
+   "CharacterIntroType": "BATTLE_RULE_CHARACTER_INTROTYPE_NORMAL",
+   "OutroType": "BATTLE_RULE_OUTROTYPE_NORMAL",
+   "BattleDrawType": "BATTLE_RULE_DRAWTYPE_DRAW"
+  }
+ },
+ "BattleRule": {
+  "VersusType": "PvP",
+  "Endless": false,
+  "bIsWeaponPowerIgnored": true
+ },
+ "BattleReplay": false,
+ "BattleRecord": false,
+ "PlayerLeft": [
+  {
+   "CharaCode": "00c",
+   "CharaColor": 0,
+   "PlayerParam": {
+    "CPU": {
+     "CPUType": "CPU_TYPE_AI",
+     "CpuRankLevel": 0,
+     "CpuWazaLevel": 0,
+     "CpuPersonality": 0
+    }
+   },
+   "WeaponSetting": {
+    "name": "ID_CRE_WPN_00C_001",
+    "description": "ID_CRE_WPN_00C_001",
+    "style": "EFS_KILIK",
+    "variation": "EWV_00",
+    "color": {
+     "r": 0,
+     "g": 0,
+     "b": 0
+    },
+    "minPower": 100,
+    "maxPower": 100,
+    "critical": 0,
+    "libra": 0,
+    "equipLevel": 1,
+    "damageBonusLimit": 0,
+    "parts": []
+   },
+   "FoodID": ""
+  }
+ ],
+ "PlayerRight": [
+  {
+   "CharaCode": "062",
+   "CharaColor": 0,
+   "PlayerParam": {
+    "CPU": {
+     "CPUType": "CPU_TYPE_AI",
+     "CpuRankLevel": 0,
+     "CpuWazaLevel": 0,
+     "CpuPersonality": 0
+    }
+   },
+   "WeaponSetting": {
+    "name": "ID_CRE_WPN_098_001",
+    "description": "ID_CRE_WPN_098_101",
+    "style": "EFS_GROH",
+    "variation": "EWV_00",
+    "color": {
+     "r": 0,
+     "g": 0,
+     "b": 0
+    },
+    "minPower": 100,
+    "maxPower": 100,
+    "critical": 0,
+    "libra": 0,
+    "equipLevel": 1,
+    "damageBonusLimit": 0,
+    "parts": []
+   },
+   "FoodID": ""
+  }
+ ],
+ "StageSetting": {
+  "StageCode": "STG018",
+  "Anomaly": false
+ },
+ "SoundSetting": {
+  "BgmID": -1
+ }
+}

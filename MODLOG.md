@@ -913,3 +913,16 @@ Live result (3 reps, no crash):
   Namco Privacy Policy (I Disagree / I Agree)**. Not accepted (an agreement is the user's call); run stopped there.
 - Also seen: instance 0 was found inside MISSION (story save slots) at 05:29 with its virtual pads never switched on
   (real input, not the scripts); backed out with B, saves untouched.
+
+## Direct match research (2026-11-24 05:44–05:54)
+- The Versus menus drive `ULuxUIBattleLauncher` (BP_LuxUIGameFlowManager_C_0.LuxUIBattleLauncher_0). Recorded with
+  UE4SS hooks + the game's `UMGUtilUIDataObjectLibrary.Stringify`: `Setup(<JSON>)`, `ChangeBattlePlayerWeaponSetting`
+  ×2, `SetBGM(-1)`, `SetBlowUpMode/DamageUp/NoRingOut/SlipOut(false)`, `ChangeBattleVersusType(0)`,
+  `ChangeBattleRounds(3)`, `ChangeBattleTime(0)`, `Start`. The Setup JSON (characters by CharaCode + weapon/style,
+  `StageSetting.StageCode` e.g. STG018, rules, sound) is in `game/ue4ss/SC6NetplayProbe/direct_versus.json`.
+- UI scenes (flow manager `CurrentScene`, polled from the launcher's outer): InitScene_C_0 → AdvertiseScene_C_0 →
+  TitleScene_C_0 → (START) → MainMenuScene_C_0. The mod can press START itself (sc6hook virtual pad) and reach the main
+  menu without the launcher tool (`sc6probe_direct.txt` present).
+- ❌ Calling the launcher from Lua crashes the game: at the boot logos and on the title scene (null read inside a
+  UFunction), and on the main menu inside `Setup(Parse(json))` — the FUIDataObject (opaque shared-pointer struct)
+  apparently does not survive UE4SS's Lua marshalling. Direct start via Lua `Setup` is not viable as is.
