@@ -540,4 +540,103 @@ end
 gameLoop(250, function() local ok, err = pcall(poll); if not ok then log("poll error: " .. tostring(err)) end end)
 
 local o = readOverride()
+-- ---------- launcher recording: how the Versus menus drive ULuxUIBattleLauncher (direct-match research) ----------
+-- Logs every launcher call with its arguments; FUIDataObject arguments are turned into JSON with the game's own
+-- UMGUtilUIDataObjectLibrary.Stringify, so the same calls can be replayed at boot (Parse) without the menus.
+local uidoLib
+local function uido()
+  if not valid(uidoLib) then uidoLib = StaticFindObject("/Script/UMGUtil.Default__UMGUtilUIDataObjectLibrary") end
+  return uidoLib
+end
+local function launcherArg(p)
+  local ok, v = pcall(function() return p:get() end)
+  if not ok or v == nil then return "nil" end
+  local t = type(v)
+  if t == "number" or t == "boolean" or t == "string" then return tostring(v) end
+  local okj, js = pcall(function() return uido():Stringify(v) end)
+  if okj and js ~= nil then return "json=" .. str(js) end
+  return str(v)
+end
+for _, fn in ipairs({ "Setup", "Start", "SetRandomSeed", "SetCurrentBattlePlayerIndex", "OverrideBattleSetting",
+    "OverrideBattlePlayerSetting", "ChangeBattleVersusType", "ChangeBattleTime", "ChangeBattleStageSetting",
+    "ChangeBattleRounds", "ChangeBattlePlayerSetting", "ChangeBattlePlayerWeaponSetting", "ChangeBattlePlayerItemSetting",
+    "ChangeBattleLifeInit", "ChangeBattleWeaponGauge", "SetConsecutiveBattleSetting", "SetBGM", "ResetAccumulatedRoundNum",
+    "SetEndlessMode", "SetReplayMode", "SetRecordMode", "SetSlipOutMode", "SetNoRingOutMode", "SetDamageUpMode",
+    "SetBlowUpMode", "Finish" }) do
+  local path = "/Script/LuxorGame.LuxUIBattleLauncher:" .. fn
+  local ok, err = pcall(RegisterHook, path, function(ctx, ...)
+    local parts = {}
+    for _, p in ipairs({ ... }) do parts[#parts + 1] = launcherArg(p) end
+    log("LAUNCHER " .. fn .. "(" .. table.concat(parts, ", ") .. ")")
+  end)
+  if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
+end
+
+-- scene recording: transition tags and scene data the menus use (title -> main menu -> versus -> battle)
+local function sceneName(mgr)
+  local ok, n = pcall(function() local s = mgr.CurrentScene; return valid(s) and s:GetFName():ToString() or "none" end)
+  return ok and n or "?"
+end
+for _, fn in ipairs({ "ChangeScene", "OnPreChangeScene", "OnPostChangeScene" }) do
+  local path = "/Script/UMGUtil.UIGameFlowManager:" .. fn
+  local ok, err = pcall(RegisterHook, path, function(ctx, ...)
+    local parts = {}
+    for _, p in ipairs({ ... }) do
+      local a = launcherArg(p)
+      parts[#parts + 1] = #a > 300 and (a:sub(1, 300) .. "...") or a
+    end
+    log("SCENE " .. fn .. " current=" .. sceneName(ctx:get()) .. " (" .. table.concat(parts, ", ") .. ")")
+  end)
+  if not ok then log("could not hook " .. path .. ": " .. tostring(err)) end
+end
+
+-- ---------- direct match: start a Versus battle without the menus ----------
+-- If sc6probe_direct.txt exists when the mod loads, the mod waits until the game's battle launcher exists (title
+-- screen) plus a settle time, then replays what the Versus menus do (recorded 2026-11-24 with the LAUNCHER hooks):
+-- Setup(<direct_versus.json parsed by the game's UIDataObject library>), versus type PvP, 3 rounds, time, Start.
+local function readAll(p) local f = io.open(p, "r"); if not f then return nil end; local s = f:read("*a"); f:close(); return s end
+local directWanted = readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil
+local directSeen, directDone = nil, not directWanted
+-- The flow manager (outer of the launcher, a stable boot-time object) names the current UI scene; log each change.
+-- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
+local flowLauncher, lastScene, sceneSince = nil, nil, 0
+local directPress, directPresses
+local function directMatch()
+  if not valid(flowLauncher) then flowLauncher = FindFirstOf("LuxUIBattleLauncher") end
+  local la = flowLauncher
+  if not valid(la) then return end
+  local name = sceneName(la:GetOuter())
+  if name ~= lastScene then lastScene = name; sceneSince = os.time(); log("SCENE now " .. name) end
+  if directDone then return end
+  local lname = name:lower()
+  -- The launcher can't run before the main menu: calling it at the boot logos (05:48) or on the title scene (05:51)
+  -- crashed the game (the title press loads save data / game content). So: press START at the title through
+  -- sc6hook's virtual pad (sc6hook_pad.txt), then start the launcher from the main menu.
+  if lname:find("title") then
+    if os.time() - sceneSince >= 2 and os.time() - (directPress or 0) >= 4 and (directPresses or 0) < 6 then
+      directPress, directPresses = os.time(), (directPresses or 0) + 1
+      local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
+      if f then f:write(string.format("seq=%d on\nwait 1200\n0 START 150\n", 1800000000 + directPresses)); f:close() end
+      log("direct: START at the title (try " .. directPresses .. ")")
+    end
+    return
+  end
+  if not lname:find("mainmenu") or os.time() - sceneSince < 2 then return end
+  directDone = true
+  local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
+  if f then f:write("seq=1800000099 off\n"); f:close() end          -- real controllers back
+  local js = readAll(MOD_DIR .. "direct_versus.json")
+  if not js then log("direct: direct_versus.json missing"); return end
+  log("direct: main menu reached; parsing setup"); local data = uido():Parse(js)
+  log("direct: Setup"); la:Setup(data)
+  la:SetBGM(-1)
+  la:ChangeBattleVersusType(0)
+  la:ChangeBattleRounds(3)
+  la:ChangeBattleTime(0)
+  log("direct: Start"); la:Start({})
+  log("direct: launcher Start returned (" .. #js .. " bytes of setup JSON)")
+end
+if directWanted then log("direct: sc6probe_direct.txt present - will start a Versus match from the title scene") end
+gameLoop(500, function() local ok, err = pcall(directMatch); if not ok then directDone = true; log("direct/scene error: " .. tostring(err)) end end)
+
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
