@@ -60,6 +60,9 @@ static volatile LONG64 g_ev_count[EV_SLOTS];
 static volatile LONG g_ev_on, g_ev_mute, g_ev_mute_mask_lo, g_ev_mute_mask_hi;
 static volatile LONG g_rb_mute_resim;
 static volatile LONG g_ev_log_n, g_ev_log_on, g_rb_ko, g_rb_evlog;
+static volatile LONG g_ev_dedupe, g_ev_epoch, g_dd_dup, g_dd_new, g_dd_muted, g_rb_rewrite, g_ev_loading;
+static int32_t g_rb_run2_gt0;
+static int ledger_cancelled(int32_t rd, int32_t f0, int32_t f1, char *buf, size_t cap);
 static int g_rb_ko_rounds = -1, g_rb_ko_last_r = -1, g_rb_ko_done;
 static void rb_ev_dump(void);
 static LONG64 g_rb_ev_r1a[EV_SLOTS], g_rb_ev_r1b[EV_SLOTS], g_rb_ev_ba[EV_SLOTS];
@@ -478,7 +481,10 @@ static void rb_reset_experiment(void) { g_rb_state = RB_IDLE; g_rb_j = 0; g_rb_r
 /* hash the current battle state into h; returns size or -1 */
 /* Load slot + every rbfix restore. Returns 0 if the deserializer faulted (lab disabled). */
 static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
-    if (!rb_load(slot, lus)) return 0;
+    InterlockedExchange(&g_ev_loading, 1);
+    int okl = rb_load(slot, lus);
+    InterlockedExchange(&g_ev_loading, 0);
+    if (!okl) return 0;
     if (g_rb_fix && g_rb_raw_ok) {
         LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
         int ok = rb_raw_copy(1);
@@ -703,6 +709,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         if (rb_resim_now() > 0) {
             int okt = rb_tick_copy(0);
             g_rb_burst_frame0 = rb_mgr_i32(0x1490);
+            g_rb_run2_gt0 = gt;
             rbout("det rep %d resim: tick block at run-2 start %s (InputTime=%d ScBattleFrame=%d gt=%d, %d held entries)",
                   g_rb_rep, okt ? "captured" : "NOT captured (no manager address?)", rb_mgr_i32(0x148C), g_rb_burst_frame0, gt, g_rb_nheld);
             if (!okt) g_rb_nheld = -1;
@@ -740,6 +747,13 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             int32_t f = rb_mgr_i32(0x1490);
             rbout("det rep %d resim: next frame InputTime=%d ScBattleFrame=%d (advanced %d since run-2 start, expected %d)",
                   g_rb_rep, rb_mgr_i32(0x148C), f, f - g_rb_burst_frame0, g_rb_j);
+            if (g_ev_dedupe) {
+                char cl[512]; int32_t fnow = rb_mgr_i32(0x1490);
+                int canc = ledger_cancelled(rb_mgr_i32(0x1488), g_rb_burst_frame0 + 1, fnow, cl, sizeof(cl));
+                rbout("det rep %d DEDUPE: replayed steps: %ld duplicate flow/HUD events skipped, %ld new delivered, "
+                      "%ld presentation muted; %d earlier events not produced again (cancelled)%s", g_rb_rep,
+                      g_dd_dup, g_dd_new, g_dd_muted, canc, cl);
+            }
             if (g_ev_on) { LONG64 now[EV_SLOTS]; rb_ev_snap(now); rb_ev_log(g_rb_mute_resim ? "burst tick (replayed steps muted)" : "burst tick", g_rb_ev_ba, now); }
             rbout("det rep %d resim COST (%s): burst tick ran %d steps in %.2f ms (%.1f us/step); 1-step ticks so far: avg %.1f us,"
                   " max %.1f us (n=%d)", g_rb_rep, g_rb_split ? (g_tick_split_calls > 0 ? "split" : "split NOT applied") : "one tick", g_tick_last_steps, g_tick_last_us / 1000.0,
@@ -754,6 +768,23 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             int okt = rb_tick_copy(1);
             if (g_rb_split) InterlockedExchange(&g_tick_split_pending, 1);
             rb_ev_snap(g_rb_ev_ba);
+            g_dd_dup = g_dd_new = g_dd_muted = 0;
+            if (g_rb_rewrite > 0 && g_rb_rewrite + 40 < g_rb_j) {   /* "late input": P1 attacks (A / K alternating) for 40 frames */
+                uint8_t *il = (uint8_t *)(uintptr_t)g_inputlog; int nrw = 0;
+                __try {
+                    for (int32_t t = g_rb_run2_gt0 + g_rb_rewrite; t < g_rb_run2_gt0 + g_rb_rewrite + 40; t++) {
+                        uint8_t *rec = il + 0x3C0 + 0 * 0x2000 + (size_t)(t & 511) * 16;
+                        if (*(int32_t *)rec != r || *(uint16_t *)(rec + 4) != (uint16_t)t) continue;
+                        int k = t - (g_rb_run2_gt0 + g_rb_rewrite);
+                        uint32_t v = (k % 8) < 3 ? (((k / 8) & 1) ? 0x4u : 0x1u) : 0u;   /* tap A, tap K, ... */
+                        uint32_t *bits = (uint32_t *)(rec + 8);
+                        *bits = (*bits & 0xFFFF0000u) | v;
+                        nrw++;
+                    }
+                } __except (EXCEPTION_EXECUTE_HANDLER) { nrw = -1; }
+                rbout("det rep %d rewrite: P1 log records for gt %d..%d changed (%d records)", g_rb_rep,
+                      g_rb_run2_gt0 + g_rb_rewrite, g_rb_run2_gt0 + g_rb_rewrite + 39, nrw);
+            }
             if (g_rb_objdump && g_rb_obj_start && rb_obj_tmp()) {   /* both are "snapshot loaded": diffs = not restored */
                 wchar_t na[64], nb[64];
                 rb_obj_copy(rb_obj_tmp());

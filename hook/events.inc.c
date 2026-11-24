@@ -24,11 +24,64 @@ static EvRec *g_ev_log;
 static volatile LONG g_ev_log_n, g_ev_log_on;
 static void *volatile g_ev_self;
 
+/* De-duplication ledger (rbdedupe=1). While re-simulating (g_ev_mute set by the tick hook on replayed steps):
+ * presentation slots (the mute mask) are skipped; every other slot is delivered only if this (round, ScBattleFrame,
+ * slot, n-th occurrence) was not delivered before; new ones are delivered and recorded. Normal play records everything.
+ * ScBattleFrame (manager +0x1490) is rewound with the tick block on a rollback, so replayed steps reuse their numbers. */
+#define LEDGER_N 1024
+typedef struct { int32_t round, frame; uint32_t epoch; uint8_t delivered[EV_SLOTS], seen[EV_SLOTS]; } LedgerRow;
+static LedgerRow g_ledger[LEDGER_N];
+static volatile LONG g_ev_dedupe, g_ev_epoch;          /* also tentatively declared in rblab.inc.c */
+static volatile LONG g_dd_dup, g_dd_new, g_dd_muted, g_ev_loading;
+
+static LedgerRow *ledger_row(int32_t rd, int32_t fr, int replay) {
+    LedgerRow *r = &g_ledger[(uint32_t)fr % LEDGER_N];
+    if (r->frame != fr || r->round != rd) {        /* new frame (or a stale ring slot) */
+        memset(r, 0, sizeof(*r)); r->round = rd; r->frame = fr; r->epoch = (uint32_t)g_ev_epoch;
+    }
+    if (replay && r->epoch != (uint32_t)g_ev_epoch) { memset(r->seen, 0, sizeof(r->seen)); r->epoch = (uint32_t)g_ev_epoch; }
+    return r;
+}
+
+/* After a re-sim of frames [f0, f1): events recorded for those frames that the re-sim did not produce again. */
+static int ledger_cancelled(int32_t rd, int32_t f0, int32_t f1, char *buf, size_t cap) {
+    int total = 0; size_t n = 0; buf[0] = 0;
+    for (int32_t f = f0; f < f1; f++) {
+        LedgerRow *r = &g_ledger[(uint32_t)f % LEDGER_N];
+        if (r->frame != f || r->round != rd) continue;
+        int fresh = r->epoch == (uint32_t)g_ev_epoch;       /* rows the re-sim never touched: nothing seen again */
+        for (int i = 1; i < EV_SLOTS; i++) {
+            int presentation = (i < 32 ? g_ev_mute_mask_lo >> i : g_ev_mute_mask_hi >> (i - 32)) & 1;
+            int seen = fresh ? r->seen[i] : 0;
+            if (presentation || seen >= r->delivered[i]) continue;
+            total += r->delivered[i] - seen;
+            if (n + 24 < cap) n += (size_t)sprintf(buf + n, " f%d:s%d", f, i);
+        }
+    }
+    return total;
+}
+
 /* Called by every slot thunk: count, optionally log, decide whether to skip the original. */
 static int ev_hook(int i, const uint8_t *p, void *self) {
     InterlockedIncrement64(&g_ev_count[i]);
     g_ev_self = self;
-    int mute = g_ev_mute && ((i < 32 ? g_ev_mute_mask_lo >> i : g_ev_mute_mask_hi >> (i - 32)) & 1);
+    int presentation = (i < 32 ? g_ev_mute_mask_lo >> i : g_ev_mute_mask_hi >> (i - 32)) & 1;
+    int mute = g_ev_mute && presentation;
+    if (g_ev_dedupe && !g_ev_loading) {     /* events raised by BattleDeserialize itself are delivered, not ledgered */
+        uint8_t *m = (uint8_t *)(uintptr_t)g_manager;
+        int32_t rd = -1, fr = -1;
+        __try { if (m) { rd = *(int32_t *)(m + 0x1488); fr = *(int32_t *)(m + 0x1490); } } __except (EXCEPTION_EXECUTE_HANDLER) { m = NULL; }
+        if (m) {
+            LedgerRow *r = ledger_row(rd, fr, g_ev_mute);
+            if (!g_ev_mute) { if (r->delivered[i] < 255) r->delivered[i]++; }
+            else if (presentation) { InterlockedIncrement(&g_dd_muted); mute = 1; }
+            else {
+                if (r->seen[i] < 255) r->seen[i]++;
+                if (r->seen[i] <= r->delivered[i]) { mute = 1; InterlockedIncrement(&g_dd_dup); }          /* already delivered */
+                else { mute = 0; if (r->delivered[i] < 255) r->delivered[i]++; InterlockedIncrement(&g_dd_new); }
+            }
+        }
+    }
     if (g_ev_log_on && g_ev_log) {
         LONG n = InterlockedIncrement(&g_ev_log_n) - 1;
         if (n < EV_LOG_MAX) {
