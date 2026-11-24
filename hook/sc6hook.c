@@ -478,6 +478,43 @@ static void parse_pattern(const char *s) {
     InterlockedExchange(&g_nphases, n);
 }
 
+/* sc6hook_window.txt: "hide" | "show" (written by the launcher/bridge). hide keeps the game window (this process's
+ * top-level UnrealWindow) hidden, re-applied whenever the game shows it again (it is created after the DLL loads);
+ * show makes it visible and brings it to the front once per change. */
+static BOOL CALLBACK window_enum(HWND h, LPARAM lp) {
+    DWORD pid = 0; char cls[64] = "";
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || GetWindow(h, GW_OWNER)) return TRUE;
+    GetClassNameA(h, cls, sizeof(cls));
+    if (strcmp(cls, "UnrealWindow")) return TRUE;
+    *(HWND *)lp = h;
+    return FALSE;
+}
+static void window_poll(void) {
+    static char applied[8]; static HWND applied_h;
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_window.txt", g_dir);
+    char s[16] = ""; FILE *f = _wfopen(p, L"r");
+    if (!f) return;
+    fgets(s, sizeof(s), f); fclose(f);
+    for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
+    int hide = !strcmp(s, "hide");
+    if (!hide && strcmp(s, "show")) return;
+    HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
+    if (!h) return;
+    int changed = strcmp(s, applied) || h != applied_h;
+    if (hide) {
+        if (changed || IsWindowVisible(h)) { ShowWindow(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); }
+    } else if (changed) {
+        ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
+        if (!SetForegroundWindow(h)) {            /* foreground lock: an Alt tap lets this process take the foreground */
+            keybd_event(VK_MENU, 0, 0, 0); keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+            SetForegroundWindow(h);
+        }
+        hlog("window: show (hwnd %p, foreground %s)", (void *)h, GetForegroundWindow() == h ? "yes" : "no");
+    }
+    strcpy(applied, s); applied_h = h;
+}
+
 static void read_ctl(void) {
     static char last[512];
     wchar_t path[MAX_PATH];
@@ -591,6 +628,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {
         read_ctl();
+        window_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
             LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;
