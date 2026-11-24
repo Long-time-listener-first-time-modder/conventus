@@ -13,7 +13,7 @@ import path from 'node:path';
 import dgram from 'node:dgram';
 import http from 'node:http';
 import os from 'node:os';
-import { execFile, spawn as spawnChild } from 'node:child_process';
+import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { ROSTER } from '../../server/src/roster.js';
@@ -96,11 +96,32 @@ export async function launchGame(log = console.log, { isRunning = async () => !!
 
 /** UI scene name -> launcher game state (see the launcher spec). */
 export function stateForScene(scene) {
-  if (!scene) return 'starting';
+  if (!scene || scene === 'none' || /^(Init|Advertise|Title)Scene_C/.test(scene)) return 'starting';
   if (/^MainMenuScene_C/.test(scene)) return 'ready';
   if (/^VersusBattleSetupScene_C/.test(scene)) return 'loading';
   if (/^VersusBattleScene_C/.test(scene)) return 'battle';
-  return 'starting';
+  return 'busy';                       // another game mode (training, creation, ...): the player must return to the menu
+}
+
+/** The mod folder inside an installed SOULCALIBUR VI, found through Steam's library list; null if not installed. */
+export const MOD_SUBDIR = path.join('steamapps', 'common', 'SoulcaliburVI', 'SoulcaliburVI', 'Binaries', 'Win64', 'ue4ss', 'Mods', 'SC6NetplayProbe');
+export function findModDir({ vdfFiles = steamLibraryFiles() } = {}) {
+  for (const vdf of vdfFiles) {
+    let text; try { text = fs.readFileSync(vdf, 'utf8'); } catch { continue; }
+    for (const m of text.matchAll(/"path"\s+"([^"]+)"/g)) {
+      const dir = path.join(m[1].replace(/\\\\/g, '\\'), MOD_SUBDIR);
+      if (fs.existsSync(dir)) return dir;
+    }
+  }
+  return null;
+}
+function steamLibraryFiles() {
+  const roots = ['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam'];
+  try {
+    const out = execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true });
+    const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/); if (m) roots.unshift(m[1].trim().replace(/\//g, '\\'));
+  } catch {}
+  return roots.map(r => path.join(r, 'steamapps', 'libraryfolders.vdf'));
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -115,12 +136,16 @@ export class Agent {
   constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000,
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
-                gamePollMs = 1000, windowControl = false, spawnPractice = null } = {}) {
+                gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
+                startTimeoutMs = 120000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice });
+    // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
+    // game never reaches the Versus setup scene is ended with an error
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs });
     this.game = { state: null, scene: null };
+    this.windowState = null; this.lastRelaunch = 0;
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -141,9 +166,22 @@ export class Agent {
   get windowPath() { return path.join(this.modDir, 'sc6hook_window.txt'); }
 
   /** Game window (sc6hook.dll applies it): 'hide' | 'show'. Only in launcher mode (windowControl). */
+  // The DLL treats a 'hide' file older than a few seconds as stale and shows the window again, so the bridge rewrites
+  // it on every game poll (heartbeat) and removes it on close: a game started later without the launcher is never hidden.
   setWindow(state) {
     if (!this.windowControl) return;
+    this.windowState = state;
     try { writeAtomic(this.windowPath, state); } catch (e) { this.log('bridge: could not write the window file: ' + e.message); }
+  }
+
+  /** Start the game (parked on its main menu) through `launch`; at most once per relaunchDebounceMs. */
+  async relaunchGame() {
+    if (!this.launch || Date.now() - this.lastRelaunch < this.relaunchDebounceMs) return false;
+    this.lastRelaunch = Date.now();
+    if (!fs.existsSync(this.modDir)) return false;
+    try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
+    await this.launch(this.log);
+    return true;
   }
 
   gameState() { return this.game.state ?? 'missing'; }
@@ -160,8 +198,14 @@ export class Agent {
     }
     const state = proc ? stateForScene(scene) : 'missing';
     this.game.scene = scene;
-    if (state !== this.game.state) { this.game.state = state; this.toUi({ t: 'game', state }); }
     const m = this.match;
+    if (state !== this.game.state) {
+      this.game.state = state; this.toUi({ t: 'game', state });
+      if (this.windowControl && !m && state === 'busy') this.setWindow('show');     // let the player get back to the menu
+      if (this.windowControl && !m && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
+    }
+    if (this.windowControl && this.windowState) this.setWindow(this.windowState);     // heartbeat
+    if (state === 'missing' && this.windowControl) await this.relaunchGame();
     if (m && scene) {
       if (/^VersusBattleSetupScene_C/.test(scene)) m.sawSetup = true;
       if (m.sawSetup && !m.battle && /^VersusBattleScene_C/.test(scene)) {
@@ -177,10 +221,11 @@ export class Agent {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ lobby: this.lobbyUrl, launcher: true }));
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
     }
     const root = path.resolve(this.uiDir);
-    const file = path.resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    let rel; try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { res.writeHead(400); return res.end(); }
+    const file = path.resolve(root, '.' + rel);
     if (!file.startsWith(root + path.sep)) { res.writeHead(404); return res.end(); }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); return res.end(); }
@@ -240,7 +285,9 @@ export class Agent {
       // launcher: the UI and the WebSocket share one port
       this.http = http.createServer((req, res) => this.serveUi(req, res));
       await new Promise((res, rej) => { this.http.once('error', rej); this.http.listen(this.wsPort, this.wsHost, () => { this.http.off('error', rej); res(); }); });
-      this.wss = new WebSocketServer({ server: this.http });
+      // only the launcher page itself may drive the bridge (any open website could reach ws://127.0.0.1 otherwise)
+      const own = () => [`http://127.0.0.1:${this.wsPort}`, `http://localhost:${this.wsPort}`];
+      this.wss = new WebSocketServer({ server: this.http, verifyClient: ({ origin }) => !origin || own().includes(origin) });
       this.wsPort = this.http.address().port;
     } else {
       this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
@@ -305,6 +352,16 @@ export class Agent {
     const lr = text.trim().replace(/\n/g, ' ');
     this.watchResult();
     this.setWindow('hide');
+    if (this.gameProcessFn && this.direct) {
+      // launcher: the game must reach the Versus setup scene in time, or the player is stuck on the VS screen
+      const m = this.match;
+      const t = setTimeout(() => {
+        if (this.match !== m || m.sawSetup) return;
+        this.toUi({ t: 'error', text: 'The game did not start the battle. Check that SOULCALIBUR VI is on its main menu, then try again.' });
+        this.end('start timeout');
+      }, this.startTimeoutMs);
+      m.timers.push(t);
+    }
     if (this.direct) {
       // the setting first: the mod reads it once the trigger file appears
       writeAtomic(this.directSettingPath, directSetting(msg));
@@ -320,7 +377,7 @@ export class Agent {
   end(reason) {
     const m = this.match;
     if (!m) return;
-    for (const t of m.timers) clearInterval(t);
+    for (const t of m.timers) { clearInterval(t); clearTimeout(t); }
     try { m.udp?.close(); } catch {}
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
     try { fs.rmSync(this.directPath, { force: true }); } catch {}     // a match the game never picked up
@@ -335,6 +392,8 @@ export class Agent {
     this.end('agent closing');
     try { this.dllSock?.close(); } catch {}
     clearInterval(this.gameTimer);
+    if (this.windowControl) { try { fs.rmSync(this.windowPath, { force: true }); } catch {} }
+    for (const c of this.wss?.clients ?? []) c.terminate();          // an open UI would keep the server from closing
     await new Promise(r => this.wss ? this.wss.close(r) : r());
     if (this.http) { this.http.closeAllConnections?.(); await new Promise(r => this.http.close(r)); }
   }

@@ -25,7 +25,13 @@ function serverUrl() {
 function connect() {
   const url = serverUrl();
   $('#server-url').value = url;
-  const ws = new WebSocket(url);
+  let ws;
+  try { ws = new WebSocket(url); } catch {
+    S.online = false; S.ws = null; renderTitle();
+    const msg = `Invalid server address "${url}". It must look like ws://host:7460/ws. Fix it below or in Options.`;
+    $('#login-err').textContent = msg; if (S.screen !== 'login') toast(msg);
+    return;
+  }
   S.ws = ws;
   ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
@@ -38,6 +44,7 @@ function connect() {
   };
 }
 const send = m => S.ws?.readyState === 1 && S.ws.send(JSON.stringify(m));
+function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.protocol) && !!x.hostname; } catch { return false; } }
 
 // ---------- message handlers ----------
 const H = {
@@ -138,7 +145,8 @@ function go(name) {
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
-  const q = e.target.closest('[data-queue]'); if (q) send({ t: 'mm.queue', mode: q.dataset.queue });
+  const q = e.target.closest('[data-queue]');
+  if (q) { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode: q.dataset.queue }); }
 });
 
 // ---------- login ----------
@@ -154,6 +162,7 @@ $('#login-form').onsubmit = e => {
   e.preventDefault();
   const f = new FormData(e.target);
   const srv = String(f.get('server')).trim();
+  if (srv && !validServer(srv)) { $('#login-err').textContent = 'The server address must look like ws://host:7460/ws.'; return; }
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); setTimeout(() => $('#login-form').requestSubmit(), 600); return; }
   $('#login-err').textContent = '';
   send({ t: loginMode, username: f.get('username'), password: f.get('password') });
@@ -355,8 +364,15 @@ function renderVersus() {
 }
 function setStatus(html, raw = false) { $('#match-status')[raw ? 'innerHTML' : 'textContent'] = html; }
 
+function leaveMatch() {
+  const mode = S.match?.mode ?? S.start?.mode;
+  S.bridge?.send?.({ t: 'end' });
+  S.match = null; S.start = null;
+  go(mode === 'practice' ? 'casual' : 'home');
+}
 function renderMatchActions(phase) {
   const box = $('#match-actions');
+  S.matchDone = phase === 'done';
   if (phase === 'done') {
     const again = { lobby: 'Back to lobby', practice: 'Practice again' }[S.match?.mode] ?? 'Search again';
     box.innerHTML = `<button class="btn btn-gilt" id="m-again">${again}</button><button class="btn" id="m-menu">Main menu</button>`;
@@ -367,6 +383,13 @@ function renderMatchActions(phase) {
       if (mode === 'lobby' && S.lobby) { go('lobby'); renderLobby(); } else { go('home'); if (mode) send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
+    return;
+  }
+  if (phase === 'failed' || phase === 'cancel') {
+    // practice (no server to abort it) or a match whose game never started: the player can always leave
+    const label = phase === 'cancel' ? 'Cancel' : 'Back';
+    box.innerHTML = `<button class="btn" id="m-leave">${label}</button>`;
+    $('#m-leave').onclick = leaveMatch;
     return;
   }
   if (phase === 'playing' && !S.bridge?.live) {
@@ -389,14 +412,17 @@ function onBridge(m) {
     const delay = m.delay ? ` Input delay ${m.delay} frames.` : '';
     setStatus(`Linked. Ping ${m.ping ?? '?'} ms.${delay} Preparing the battle…`);
   }
-  if (m.t === 'battle') setStatus('Fight!');
+  if (m.t === 'battle') { setStatus('Fight!'); if (start.mode === 'practice') renderMatchActions('cancel'); }
   if (m.t === 'result') {
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });
     } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
   }
   if (m.t === 'status') setStatus(m.text);
-  if (m.t === 'error') toast(m.text);
+  if (m.t === 'error') {
+    if (S.screen === 'match' && !S.matchDone) { setStatus(m.text); renderMatchActions('failed'); }
+    else toast(m.text);
+  }
 }
 
 // Launcher: one bridge connection for the whole session (game state + matches).
@@ -437,7 +463,17 @@ function startBridge(start) {
 }
 
 // ---------- game state (launcher) ----------
-const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…', ready: 'Game: ready', loading: 'Game: loading a battle', battle: 'Game: in battle' };
+const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…', ready: 'Game: ready', loading: 'Game: loading a battle', battle: 'Game: in battle',
+  busy: 'Game: in another mode' };
+/** Launcher only: why a match can't be played right now (null = fine). */
+function gameProblem() {
+  if (!CONFIG?.launcher) return null;
+  if (!CONFIG.modDirOk) return `SC6 Netplay mod not found (${CONFIG.modDir}). See Options.`;
+  if (!S.bridge?.live) return 'The launcher bridge is not running. Restart the launcher.';
+  if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
+  if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
+  return null;
+}
 function gameText() { return S.bridge?.live ? (GAME_TEXT[S.game] ?? 'Game: …') : 'Launcher bridge offline'; }
 function renderGame() {
   const chip = $('#game-chip');
@@ -463,11 +499,14 @@ $('#press-start').onclick = leaveTitle;
 function renderOptions() {
   $('#opt-server').value = serverUrl();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
-  $('#opt-game').textContent = CONFIG?.launcher ? gameText() : 'Game window options need the launcher (npm run launcher).';
+  $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
+    : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
+    : `SC6 Netplay mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
 }
 $('#options-form').onsubmit = e => {
   e.preventDefault();
   const srv = $('#opt-server').value.trim();
+  if (srv && !validServer(srv)) { toast('The server address must look like ws://host:7460/ws.'); return; }
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); toast('Server saved. Reconnecting…'); }
   else toast('Saved.');
 };
@@ -476,8 +515,9 @@ $('#opt-logout').onclick = () => logout();
 
 // ---------- practice vs the test opponent (bridge only, no server) ----------
 function openPractice() {
-  if (!CONFIG?.launcher || !S.bridge?.live) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
-  if (S.game === 'missing') { toast('SOULCALIBUR VI is not running. The launcher starts it; try again in a minute.'); return; }
+  if (!CONFIG?.launcher) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
+  const why = gameProblem(); if (why) { toast(why); return; }
+  if (!S.roster.length) { toast('Waiting for the fighter list from the server…'); return; }
   S.match = { id: 'practice', mode: 'practice', side: 1, opponent: { username: 'Test opponent' } };
   S.locked = false; S.start = null;
   go('select'); buildGrid(); S.cursor = 0; renderPracticeSelect(); markCursor();
@@ -497,7 +537,7 @@ function startPractice(charId) {
   S.start = { matchId: 'practice', mode: 'practice', players: [
     { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
-  go('match'); renderVersus(); setStatus('Preparing the battle…'); $('#match-actions').innerHTML = '';
+  go('match'); renderVersus(); setStatus('Preparing the battle…'); renderMatchActions('cancel');
   S.bridge.send({ t: 'practice', char: pick, opp });
 }
 
@@ -519,6 +559,7 @@ document.addEventListener('keydown', e => {
     list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus();
   }
   if (e.key === 'Escape' && !inField) {
+    if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
     const back = $(`#screen-${S.screen} .back`);
     if (back) { e.preventDefault(); back.click(); }
     else if (S.screen === 'login') go('title');

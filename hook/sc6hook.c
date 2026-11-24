@@ -501,6 +501,17 @@ static void window_poll(void) {
     if (!hide && strcmp(s, "show")) return;
     HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
     if (!h) return;
+    if (hide) {   /* the launcher rewrites the file every second: an old "hide" is left over (launcher gone) -> show */
+        WIN32_FILE_ATTRIBUTE_DATA fa; FILETIME now; GetSystemTimeAsFileTime(&now);
+        if (GetFileAttributesExW(p, GetFileExInfoStandard, &fa)) {
+            ULONGLONG t = ((ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+            ULONGLONG n = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+            if (n > t && n - t > 8ull * 10000000ull) {
+                if (strcmp(applied, "stale")) { ShowWindow(h, SW_SHOW); hlog("window: stale hide file (launcher gone) - window shown"); strcpy(applied, "stale"); applied_h = h; }
+                return;
+            }
+        }
+    }
     int changed = strcmp(s, applied) || h != applied_h;
     if (hide) {
         if (changed || IsWindowVisible(h)) { ShowWindow(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); }
