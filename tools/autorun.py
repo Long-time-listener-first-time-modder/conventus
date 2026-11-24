@@ -240,15 +240,34 @@ def in_battle():
 REFS = os.path.join(ROOT, "tools", "autorun_refs")
 
 
-def screen_score(name):
-    """Mean grey-level difference (0-255) between the game window and a reference capture; < 15 = same screen."""
+# Optional crop per reference (the Versus and Arcade boxes look alike as a whole; their option labels differ).
+REF_BOX = {"vssettings": (360, 150, 540, 345),
+           "p1prompt": (105, 265, 600, 455), "p2prompt": (680, 265, 1190, 460)}   # char select "Press START" popups
+
+
+def screen_score(name, tries=3):
+    """Mean grey-level difference (0-255) between the game window and a reference capture; < 15 = same screen.
+    Best of a few grabs: a grab can catch a half-presented frame."""
     from PIL import Image, ImageChops, ImageStat
-    p = shot("_now")
-    if not p:
-        return 255.0
-    a = Image.open(p).convert("L").resize((64, 36))
-    b = Image.open(os.path.join(REFS, f"{name}.png")).convert("L").resize((64, 36))
-    return ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
+    box = REF_BOX.get(name)
+    ref = Image.open(os.path.join(REFS, f"{name}.png")).convert("L")
+    if box:
+        ref = ref.crop(box)
+    size = (90, 98) if box else (64, 36)
+    ref = ref.resize(size)
+    best = 255.0
+    for _ in range(tries):
+        p = shot("_now")
+        if not p:
+            return 255.0
+        a = Image.open(p).convert("L")
+        if box:
+            a = a.crop(box)
+        best = min(best, ImageStat.Stat(ImageChops.difference(a.resize(size), ref)).mean[0])
+        if best < 15:
+            break
+        time.sleep(0.3)
+    return best
 
 
 def wait_screen(name, timeout, every=2.0):
@@ -277,9 +296,21 @@ def tovs():
     if not wait_screen("mainmenu", 90):    # "Checking downloadable content..." comes first
         return False
     pad("0 DOWN 100; 0 DOWN 100; 0 DOWN 100; wait 400; 0 A 120")   # BATTLE
-    time.sleep(1.5)
-    pad("0 DOWN 100; wait 400; 0 A 120")                            # VERSUS -> settings box
-    time.sleep(2)
+    if not wait_screen("battle", 10, 1.0):
+        return False
+    for attempt in range(3):                                        # VERSUS -> settings box
+        pad("wait 500; 0 DOWN 100; wait 500; 0 A 120")
+        time.sleep(1.5)
+        if wait_screen("vssettings", 5, 1.0):
+            break
+        # A lost DOWN opens ARCADE (whose box offers ranked standby): never confirm anything there, back out.
+        log(f"tovs: wrong box after VERSUS attempt {attempt + 1}; backing out")
+        pad("0 B 120")
+        time.sleep(1.5)
+        if not wait_screen("battle", 6, 1.0):
+            return False
+    else:
+        return False
     pad("1 START 150; wait 800")                                    # register a 2P controller
     # Player: RIGHT stops at the last option, Player vs Player. Battle Time: RIGHT stops at infinity.
     pad("0 DOWN 100; wait 300; " + "0 RIGHT 100; " * 4 + "0 DOWN 100; 0 DOWN 100; wait 300; " + "0 RIGHT 100; " * 8)
@@ -287,7 +318,19 @@ def tovs():
     pad("0 UP 100; 0 UP 100; 0 UP 100; wait 300; 0 A 120")         # Start VS Battle
     if not wait_screen("charselect", 30, 1.0):
         return False
-    pad("0 START 150; wait 800; 1 START 150; wait 800; 0 A 120; wait 400; 1 A 120; wait 1200; 0 A 120; wait 400; 1 A 120")
+    # Each player's "Press START on the controller you wish to use" popup: wait for it, press, check it went away.
+    for prompt, p in (("p1prompt", 0), ("p2prompt", 1)):
+        if not wait_screen(prompt, 10, 0.5):
+            return False
+        for attempt in range(4):
+            pad(f"wait 300; {p} START 150")
+            time.sleep(1.2)
+            if screen_score(prompt) >= 15:
+                break
+            log(f"tovs: {prompt} still up after START (attempt {attempt + 1})")
+        else:
+            return False
+    pad("wait 500; 0 A 120; wait 400; 1 A 120; wait 1200; 0 A 120; wait 400; 1 A 120")   # character, then colour
     time.sleep(4)
     shot("tovs_stage")
     pad("0 A 120")                         # stage: whatever the cursor is on
