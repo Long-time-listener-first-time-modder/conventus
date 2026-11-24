@@ -411,7 +411,7 @@ def lab(ctl, timeout=600, audio=None):
         timeout = max(timeout, 420)
     last_shot = [time.time()]
     def check():
-        if time.time() - last_shot[0] > 60:
+        if time.time() - last_shot[0] > (2 if "rbhudtest=1" in ctl else 60):
             last_shot[0] = time.time(); shot(f"lab_{datetime.datetime.now():%H%M%S}")
         return marker in read(rb) or crash_since(t0)
     done = wait_for(check, timeout, 2, "lab results")

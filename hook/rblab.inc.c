@@ -63,7 +63,8 @@ static volatile LONG g_ev_log_n, g_ev_log_on, g_rb_ko, g_rb_evlog;
 static volatile LONG g_ev_dedupe, g_ev_epoch, g_dd_dup, g_dd_new, g_dd_muted, g_rb_rewrite, g_ev_loading;
 static int32_t g_rb_run2_gt0;
 static int ledger_cancelled(int32_t rd, int32_t f0, int32_t f1, char *buf, size_t cap);
-static int g_rb_ko_rounds = -1, g_rb_ko_last_r = -1, g_rb_ko_done;
+static int g_rb_ko_rounds = -1, g_rb_ko_last_r = -1, g_rb_ko_done, g_rb_hud_win = -1;
+static volatile LONG g_rb_hudtest;
 static void rb_ev_dump(void);
 static LONG64 g_rb_ev_r1a[EV_SLOTS], g_rb_ev_r1b[EV_SLOTS], g_rb_ev_ba[EV_SLOTS];
 static void rb_ev_snap(LONG64 *d) { for (int i = 0; i < EV_SLOTS; i++) d[i] = g_ev_count[i]; }
@@ -611,6 +612,20 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
                 else out[0] = (((gt / 180) & 1) ? 0x800 : 0x400) | ((gt & 1) ? 0x1 : 0);
             }
             if ((gt % 600) == 0) rb_ev_dump();
+            if (g_rb_hudtest && r <= 8) {
+                /* HUD test: in alternating 10 s windows, skip every listener event except match flow
+                 * (8,11,12,13,24,27,28,29,30,32,38) during NORMAL play. If a HUD element still updates while its events
+                 * are skipped, it reads the fight state itself; if it freezes, it is event-driven. */
+                int win = (gt / 600) & 1;
+                if (win != g_rb_hud_win) {
+                    g_rb_hud_win = win;
+                    uint64_t flow = (1ull<<8)|(1ull<<11)|(1ull<<12)|(1ull<<13)|(1ull<<24)|(1ull<<27)|(1ull<<28)|(1ull<<29)|(1ull<<30)|(1ull<<32)|(1ull<<38);
+                    uint64_t m = win ? (((1ull << EV_SLOTS) - 2) & ~flow) : 0;
+                    InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(m & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(m >> 32));
+                    InterlockedExchange(&g_ev_mute, win);
+                    hlog("hudtest: non-flow listener events %s (round %d gt %d)", win ? "SKIPPED" : "delivered", r, gt);
+                }
+            }
         } else if (g_rb_evlog && !g_rb_ko && !g_rb_ko_done) { g_rb_ko_done = 1; rb_ev_dump(); }
         return 1;
     }
