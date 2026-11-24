@@ -54,6 +54,14 @@ static double g_tick_last_us;
 static double g_tick1_sum, g_tick1_max;
 static int g_tick1_n;
 static volatile LONG g_tick_split_pending, g_rb_split;
+/* listener event counts (events.inc.c, tentative definitions) and re-sim muting */
+#define EV_SLOTS 39
+static volatile LONG64 g_ev_count[EV_SLOTS];
+static volatile LONG g_ev_on, g_ev_mute, g_ev_mute_mask_lo, g_ev_mute_mask_hi;
+static volatile LONG g_rb_mute_resim;
+static LONG64 g_rb_ev_r1a[EV_SLOTS], g_rb_ev_r1b[EV_SLOTS], g_rb_ev_ba[EV_SLOTS];
+static void rb_ev_snap(LONG64 *d) { for (int i = 0; i < EV_SLOTS; i++) d[i] = g_ev_count[i]; }
+static void rb_ev_log(const char *what, const LONG64 *a, const LONG64 *b);
 static int g_tick_split_calls;
 static int rb_resim_now(void);
 #include "rbmask.h"
@@ -431,8 +439,11 @@ static uint64_t fnv64(const uint8_t *p, size_t n) {
  * Deterministic per (rep, j): a new random button/direction combination every 6 frames, neutral for the first and
  * last 8 frames of the run so the input edge state (pressed/released, kept outside the battle state) matches at the
  * save and load points. */
+static volatile LONG g_rb_quiet;   /* rbquiet=1: both players idle from 30 frames before the re-sim burst on (audio tests) */
+static int rb_resim_now(void);
 static uint32_t rb_script(int rep, int player, int j, int k) {
     if (j < 8 || j >= k - 8) return 0;
+    if (g_rb_quiet && rb_resim_now() > 0 && j >= rb_resim_now() - 30) return 0;
     uint32_t x = (uint32_t)(rep * 7919 + player * 104729 + (j / 6) * 2654435761u);
     x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15;
     static const uint32_t dirs[] = { 0, 0x400, 0x800, 0x1000, 0x2000, 0x1400, 0x1800, 0x2400, 0x2800 };
@@ -452,6 +463,13 @@ static int g_rb_ser_n;
 static int32_t g_rb_last_gt = -1;
 
 static int rb_resim_now(void) { return g_rb_resim_n ? (int)g_rb_resim_list[g_rb_rep % g_rb_resim_n] : 0; }
+static void rb_ev_log(const char *what, const LONG64 *a, const LONG64 *b) {
+    char line[1024]; int n = 0;
+    for (int i = 1; i < EV_SLOTS && n < 960; i++) if (b[i] != a[i]) n += sprintf(line + n, " %d:%lld", i, (long long)(b[i] - a[i]));
+    line[n] = 0;
+    rbout("det rep %d events %s:%s", g_rb_rep, what, n ? line : " none");
+}
+
 static void rb_reset_experiment(void) { g_rb_state = RB_IDLE; g_rb_j = 0; g_rb_rep = 0; g_rb_last_gt = -1; }
 
 /* hash the current battle state into h; returns size or -1 */
@@ -612,7 +630,8 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             }
             g_rb_cdumped = 0;
             g_rb_sz1[0] = (uint32_t)g_rb_slot->wpos;
-            hlog("rblab: SAVE rep %d (run 1 starts)", g_rb_rep);   /* timestamped, for the audio trace */
+            hlog("rblab: SAVE rep %d (run 1 starts)", g_rb_rep);
+            rb_ev_snap(g_rb_ev_r1a);   /* timestamped, for the audio trace */
             rbout("det rep %d SAVE r=%d gt=%d size=%llu us=%.1f h=%016llx", g_rb_rep, r, gt,
                   (unsigned long long)g_rb_slot->wpos, us, (unsigned long long)g_rb_h1[0]);
             g_rb_ser_us_max = 0; g_rb_ser_us_sum = 0; g_rb_ser_n = 0;
@@ -626,6 +645,10 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
         int n = rb_hash_now(&h, &us);
         if (n < 0) return 0;
         g_rb_h1[g_rb_j] = h; g_rb_sz1[g_rb_j] = (uint32_t)n; g_rb_c1[g_rb_j] = g_rb_last_c;
+        if (g_ev_on && rb_resim_now() > 0 && g_rb_j == rb_resim_now() + 1) {
+            rb_ev_snap(g_rb_ev_r1b);
+            rb_ev_log("run 1, the same frames played normally", g_rb_ev_r1a, g_rb_ev_r1b);
+        }
         if (g_rb_all && g_rb_j < g_rb_all_n) memcpy(&g_rb_all[g_rb_j], g_rb_scratch, 24 + (size_t)n);
         for (int i = 0; i < RB_NKEEP; i++) if (g_rb_rep == 0 && g_rb_j == RB_KEEP_J[i]) memcpy(g_rb_keep[i], g_rb_scratch, sizeof(SerStream));
         if (g_rb_objdump && g_rb_rep == 0 && g_rb_j == 1 && g_rb_obj_j1) rb_obj_copy(g_rb_obj_j1);
@@ -694,6 +717,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             int32_t f = rb_mgr_i32(0x1490);
             rbout("det rep %d resim: next frame InputTime=%d ScBattleFrame=%d (advanced %d since run-2 start, expected %d)",
                   g_rb_rep, rb_mgr_i32(0x148C), f, f - g_rb_burst_frame0, g_rb_j);
+            if (g_ev_on) { LONG64 now[EV_SLOTS]; rb_ev_snap(now); rb_ev_log(g_rb_mute_resim ? "burst tick (replayed steps muted)" : "burst tick", g_rb_ev_ba, now); }
             rbout("det rep %d resim COST (%s): burst tick ran %d steps in %.2f ms (%.1f us/step); 1-step ticks so far: avg %.1f us,"
                   " max %.1f us (n=%d)", g_rb_rep, g_rb_split ? (g_tick_split_calls > 0 ? "split" : "split NOT applied") : "one tick", g_tick_last_steps, g_tick_last_us / 1000.0,
                   g_tick_last_steps > 0 ? g_tick_last_us / g_tick_last_steps : 0.0,
@@ -706,6 +730,7 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
             if (!rb_load_full(g_rb_slot, &lus, "RESIM")) return 0;
             int okt = rb_tick_copy(1);
             if (g_rb_split) InterlockedExchange(&g_tick_split_pending, 1);
+            rb_ev_snap(g_rb_ev_ba);
             if (g_rb_objdump && g_rb_obj_start && rb_obj_tmp()) {   /* both are "snapshot loaded": diffs = not restored */
                 wchar_t na[64], nb[64];
                 rb_obj_copy(rb_obj_tmp());

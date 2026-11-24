@@ -31,11 +31,13 @@ static uint64_t tick_hook(void *mgr) {
         __try {
             uint8_t *lg = *(uint8_t **)((uint8_t *)mgr + 0x478);
             int32_t G = *(int32_t *)(lg + 0x3A4), I = *(int32_t *)((uint8_t *)mgr + 0x148C);
+            if (g_rb_mute_resim) InterlockedExchange(&g_ev_mute, 1);       /* replayed steps: listener events muted */
             for (int32_t t = I + 1; t < G; t++) {
                 *(int32_t *)(lg + 0x3A4) = t;
                 g_tick_tramp(mgr);
                 g_tick_split_calls++;
             }
+            InterlockedExchange(&g_ev_mute, 0);                             /* the real (newest) step runs normally */
             *(int32_t *)(lg + 0x3A4) = G;
         } __except (EXCEPTION_EXECUTE_HANDLER) { g_tick_split_calls = -1; }
     }
