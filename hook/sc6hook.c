@@ -629,6 +629,8 @@ static DWORD WINAPI worker(LPVOID arg) {
     return 0;
 }
 
+#include "direct.inc.c"
+
 /* Exported so Lua's package.loadlib(path, "sc6hook_status") can call it; returns 1 if the hook is installed. */
 __declspec(dllexport) int sc6hook_status(void *L) { (void)L; return 0; }
 
