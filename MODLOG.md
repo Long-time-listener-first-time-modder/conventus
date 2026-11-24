@@ -938,3 +938,13 @@ Live result (3 reps, no crash):
   - Getting from the main menu into versus_setup without the menus: native ChangeScene("versus") faults (unbound
     OnPreUIChangeScene callback and/or data), Lua ChangeScene with the callback bound to the manager's "Empty" crashes
     the game, RegisterInterruptScene("mainmenu", "versus_setup") at the title is accepted but changes nothing.
+- 2026-11-24 10:00–10:27 (after static-RE workflow wf_983815bb): **native ChangeScene works**. The 06:33 fault was
+  not the game: the mod's own UE4SS RegisterHooks on UIGameFlowManager:ChangeScene / BP Empty (recording) ran inside the
+  native call and handed FName::ToString (0xE12B20) a bogus FName. Those hooks, and the LAUNCHER recording hooks (same
+  problem inside Setup/Start), are removed. The scene-change gate mgr+0xFA must be open (IsEnableChangeScene).
+  Boot → title (mod presses START) → MainMenuScene → native ChangeScene("versus") → **VersusBattleSetupScene with our
+  characters applied by Setup (Kilik vs Grøh), no menu presses**. Pads: the setup scene's two START prompts end in
+  BP OnPadAssigned_L(true,0,0) / OnPadAssigned_R(true,1,0) (recorded); the mod calls them.
+  Open: Start (callback = CurrentScene.LoadedBattleResource, bound natively) does not move on to the battle within
+  20 s; a forced native ChangeScene("battle") enters versus_battle and crashes while loading (exe+0x21BB700, null+0x190,
+  stack through the battle input update 0x3EF099). Static-RE workflow wf_fd4000ea running on Start's preconditions.
