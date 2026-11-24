@@ -987,3 +987,12 @@ the setting's CharaCode); fixed 15:34: before Setup the mod puts `GetCharaCodeBy
 CharaCode fields of direct_versus.json (styles 5/12 → "006"/"012") → HUD SOPHITIA vs ASTAROTH
 (`_lab/direct_names_fixed.png`), GGPO 852 frames, verify bad=0. Not
 yet: a second match from the same running game after a battle (the game returns to the setup scene, not the menu).
+
+## ✅ Direct rematch in a running game (2026-11-24 15:43)
+A new `sc6probe_direct.txt` is now also picked up on the Versus battle / setup scenes (after or during a match). The
+mod resets the per-match state, then calls native `ChangeScene("mainmenu")` (scene table: versus_battle and
+versus_setup both have a "mainmenu" transition), and the usual main menu → versus → battle steps follow. Bug found on
+the way: the scene checks matched `VersusBattleSetupScene_C_0` exactly; the second instance is `_C_1` → prefix match.
+Test `tools/rematch_test.py`: match 1 (Sophitia vs Astaroth) 52 s after launch; new override + trigger 25 s into it →
+battle 2 (Mitsurugi vs Ivy, HUD names right) 23 s later, no restart, no crash (`_lab/direct_rematch.png`). The
+rematch test ran with netplay off; GGPO across two matches in one session is not yet tested.
