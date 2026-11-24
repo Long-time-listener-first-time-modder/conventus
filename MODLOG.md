@@ -814,3 +814,16 @@ Live result (3 reps, no crash):
 - Open: what to do with cancelled HUD events (the HUD may keep a stale combo count / gauge until its next update —
   check whether the HUD polls state or only listens); events that a rollback cancels inside presentation (a hit spark
   that should not have happened) are already gone by then (cosmetic).
+
+## HUD check: health bars read the state; round pips come from flow events (2026-11-23 19:55–20:05, unattended)
+- `rbhudtest=1` (KO phase): alternating 10 s windows in NORMAL play where every listener event except match flow
+  (8,11,12,13,24,27,28,29,30,32,38) is skipped; the driver captures the game every 2 s (_lab/hudtest, shots
+  lab_1957*.png..lab_2004*.png; hudtest window changes are timestamped in sc6hook.log).
+- **Health bars poll the fight state**: Grøh's bar kept shrinking through whole skipped windows (19:57:33 → :35 → :37 →
+  :40, round 0; same in round 1) down to the KO. So rollback needs nothing for health: it follows the restored state.
+- **Round-win pips** appear after each KO (flow events, never skipped): correct in all rounds.
+- Skipping presentation + HUD-suspect events during normal play did not disturb the match: KOs, round transitions and
+  the replay all ran.
+- Not settled: the combo counter (slot 22 suspect) and the soul gauge never showed in the 2 s captures (combo text is
+  brief; gauge not visible in this HUD layout) — needs a burst of fast captures around a combo. Worst case after a
+  rollback: a briefly stale combo number.
