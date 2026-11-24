@@ -982,6 +982,8 @@ per-match state, incl. the DLL's once-per-tag ChangeScene guard (new export `sc6
 `sc6hook_direct_state.txt` is deleted at load.
 In game (`autorun.py ggpo --direct --seconds 60`, scripted GGPO peer via netrelay 40±10 ms, 2 % loss): launch →
 battle scene in 52 s with no input; 2847 frames, 134 rollbacks, 0 stalls, verify ok=5648 bad=0. override.txt applied
-(Sophitia vs Astaroth fought, seed 4242). **Open:** the HUD names still show the template's characters (KILIK / GRØH):
-the JSON's CharaCode drives the HUD; the bridge needs a roster → CharaCode map (e.g. Kilik "00c", Grøh "062"). Also not
+(Sophitia vs Astaroth fought, seed 4242). HUD names first still showed the template's KILIK / GRØH (they come from
+the setting's CharaCode); fixed 15:34: before Setup the mod puts `GetCharaCodeByFightStyle(override style)` into both
+CharaCode fields of direct_versus.json (styles 5/12 → "006"/"012") → HUD SOPHITIA vs ASTAROTH
+(`_lab/direct_names_fixed.png`), GGPO 852 frames, verify bad=0. Not
 yet: a second match from the same running game after a battle (the game returns to the setup scene, not the menu).
