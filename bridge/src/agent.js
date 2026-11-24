@@ -52,10 +52,14 @@ function lanAddress() {
   return '127.0.0.1';
 }
 
+const G6 = Buffer.from('G6', 'latin1');   // tag of relayed GGPO datagrams on the peer link
+
 export class Agent {
   constructor({ modDir = DEFAULT_MOD_DIR, wsPort = 7462, wsHost = '127.0.0.1', pollMs = 250, linkTimeoutMs = 20000,
-                dllPort = 7471, fixedDelay = null, log = console.log } = {}) {
-    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, dllPort, fixedDelay, log });
+                dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log } = {}) {
+    // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
+    // its datagrams cross the punched link tagged 'G6' and are delivered back from the DLL socket on the other PC.
+    Object.assign(this, { modDir, wsPort, wsHost, pollMs, linkTimeoutMs, dllPort, fixedDelay, netcode, ggpoPort, log });
     this.ui = null;
     this.match = null;
     this.dll = null;          // address of the in-game sc6hook.dll (learned from its HELLO packets)
@@ -72,6 +76,11 @@ export class Agent {
     return Math.min(8, Math.max(2, d));
   }
 
+  /** GGPO local frame delay: rollback hides the rest of the latency; a frame or two of delay keeps rollbacks short. */
+  static ggpoDelayFor(pingMs) {
+    return pingMs <= 60 ? 1 : pingMs <= 140 ? 2 : 3;
+  }
+
   writeCtl(text) {
     try {
       fs.writeFileSync(this.ctlPath + '.tmp', text);
@@ -84,6 +93,14 @@ export class Agent {
     const s = dgram.createSocket('udp4');
     this.dllSock = s;
     s.on('message', (buf, rinfo) => {
+      if (this.netcode === 'ggpo' && rinfo.port === this.ggpoPort) {                      // GGPO session -> peer
+        const m = this.match;
+        if (m?.linked && m.peerAddr && m.udp) {
+          m.udp.send(Buffer.concat([G6, buf]), m.peerAddr.port, m.peerAddr.address);
+          this.relayed.toPeer++;
+        }
+        return;
+      }
       if (buf.length < 4 || buf[0] !== 0x53 || buf[1] !== 0x36 || buf[2] !== 1) return;   // 'S6' v1
       if (!this.dll || this.dll.port !== rinfo.port) this.log(`bridge: game DLL connected (127.0.0.1:${rinfo.port})`);
       this.dll = { address: rinfo.address, port: rinfo.port };
@@ -226,6 +243,14 @@ export class Agent {
 
   onUdp(m, buf, rinfo) {
     if (this.match !== m || buf.length > 2048) return;
+    if (buf.length >= 2 && buf[0] === 0x47 && buf[1] === 0x36) {
+      // 'G6': the opponent's GGPO datagram; deliver it to our DLL's GGPO port from the DLL socket (its GGPO remote)
+      if (this.netcode === 'ggpo' && m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port) {
+        this.dllSock.send(buf.subarray(2), this.ggpoPort, '127.0.0.1');
+        this.relayed.toDll++;
+      }
+      return;
+    }
     if (buf.length >= 4 && buf[0] === 0x53 && buf[1] === 0x36) {
       // game input from the opponent's DLL: only accept it from the linked peer, pass it to our DLL
       if (m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port && this.dll) {
@@ -243,10 +268,14 @@ export class Agent {
       m.linked = true;
       m.peerAddr = { address: rinfo.address, port: rinfo.port };
       const ping = Date.now() - pkt.ts;
-      const delay = this.fixedDelay ?? Agent.delayFor(ping);
-      m.netplay = { delay };
-      this.writeCtl(`mode=netplay side=${m.side === 2 ? 2 : 1} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
-      this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; netplay on (side ${m.side}, delay ${delay} frames)`);
+      const side = m.side === 2 ? 2 : 1;
+      const ggpo = this.netcode === 'ggpo';
+      const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
+      m.netplay = { delay, netcode: this.netcode };
+      this.writeCtl(ggpo
+        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} timeout=5000\n`
+        : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
+      this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
       this.toUi({ t: 'linked', ping, delay });
     }
   }
@@ -261,6 +290,8 @@ if (isMain) {
     wsPort: Number(process.env.SC6_BRIDGE_PORT ?? 7462),
     dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
     fixedDelay: process.env.SC6_DELAY ? Number(process.env.SC6_DELAY) : null,
+    netcode: process.env.SC6_NETCODE === 'ggpo' ? 'ggpo' : 'lockstep',
+    ggpoPort: Number(process.env.SC6_GGPO_PORT ?? 7472),
   });
   agent.listen().catch(e => { console.error('bridge: ' + e.message); process.exit(1); });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => agent.close().then(() => process.exit(0)));

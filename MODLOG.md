@@ -827,3 +827,67 @@ Live result (3 reps, no crash):
 - Not settled: the combo counter (slot 22 suspect) and the soul gauge never showed in the 2 s captures (combo text is
   brief; gauge not visible in this HUD layout) — needs a burst of fast captures around a combo. Worst case after a
   rollback: a briefly stale combo number.
+
+## GGPO integration, step 1: rollback sessions in sc6hook.dll (2026-11-23 20:10–)
+- GGPO (github.com/pond3r/ggpo, commit 7ddadef, MIT; cloned with the user's OK) vendored as `hook/ggpo/` (library sources +
+  ggponet.h + LICENSE), built as a static lib by `hook/build_ggpo.bat` and linked into sc6hook.dll. Patches (all listed in
+  `hook/ggpo/PATCHES.md`): ASSERT no longer `exit(0)`s or opens a MessageBox (reported to sc6hook.log); no DllMain in the
+  static build (rand seeded in ggpo_start_session); `Logv` re-read a consumed va_list (crashed with ggpo.log=1); the empty
+  `local` struct gets a member so ggponet.h compiles as C; `SetLastConfirmedFrame` never discards inputs of frames not
+  simulated yet; new `ggpo_get_last_frame` (newest input frame of a player).
+- `hook/ggposess.inc.c`, `mode=ggpo side=1|2 gport= gremote= [ghost=] gdelay= [gtest=1 gpdelay=] [rbfix=5]`
+  (defaults: rbfix 5, event de-dup on, presentation mute mask 0x3002B600E6). Mapping of GGPO onto the lab's mechanics:
+  - save_game_state = BattleSerialize + every rbfix=5 source (raw player ranges, triple-buffered pose, RNG, wind,
+    gusts) + manager tick block, into a ring of 24 slots (~1.4 MB each). Taken at the player-0 input fetch.
+  - load_game_state only records the frame; advance_frame writes that frame's corrected inputs into both players'
+    input-log records (round/frame-tagged ring at +0x3C0/+0x23C0). After the GGPO call returns, "commit" loads the newest
+    REAL slot at or before the oldest requested frame and arms the split re-sim: this frame's battle tick replays every
+    frame since the slot from the log, one step per inner tick, presentation muted, flow/HUD events de-duplicated.
+  - Slots GGPO re-saves while replaying are "virtual"; the tick hook fills each one with a real snapshot right after the
+    inner step that reaches it (frame = InputTime + c, c = GameTime − InputTime learned at real saves). A later rollback
+    to a still-virtual slot falls back to the newest real one before it (valid: the log holds every corrected input).
+  - GGPO frame 0 = first fetch after the round-9 intro; one GGPO frame per new (round, GameTime) key; round changes stay
+    in the session; a rollback reaching into the previous round re-simulates from the round's first frame (the old-round
+    part is the KO pause; counted as xround). Start barrier: frame 0 is played only after the peer's first input arrived.
+  - Order matters: once running, the first GGPO call of a fetch must be ggpo_advance_frame. An earlier `ggpo_idle` let
+    GGPO roll back as if the frame just shown had not been played (the live frame kept its predicted input).
+- `gtest=1`: both sides play `hook/ggpo_script.h` (a move per 8-frame block, so the "repeat last input" prediction is
+  wrong about every 8 frames) and the DLL checks every frame's log records 12 frames later (verify ok/bad).
+- Stand-in test `hook/run_ggpo_test.py`: two `test_ggpo.exe dll` PCs = a toy battle with the game's shapes (input log,
+  manager tick block, fetch + tick prologues, serializer) at 60 fps, PC 2 arriving 700 ms late, round change at frame 800,
+  through `tools/netrelay.js --raw 1`. Pass = both PCs end on the digest of the scripted inputs played without network.
+  50 ms ± 15 one-way, 5 % loss, 1500 frames: **PASS on both PCs** (PC 2: 174 rollbacks, 652 frames re-simulated, avg 3.7,
+  max 5; PC 1: 13; 0 stalls; verify bad 0 of ~2900 per PC; 0 GGPO assertions). 0 ms network: PASS.
+  (The toy's pacing must not catch up after a late frame, like a vsync-paced game; otherwise GGPO's time-sync sleeps are
+  absorbed and one PC sits at the 8-frame prediction limit, stalling.)
+- Bridge: `SC6_NETCODE=ggpo` → on link writes `mode=ggpo side=S gport=<SC6_GGPO_PORT, 7472> gremote=<DLL socket>
+  gdelay=gpdelay=1|2|3` (ping ≤ 60 / ≤ 140 / more); GGPO datagrams from the DLL's GGPO port cross the punched link tagged
+  'G6' and are delivered to the other DLL's GGPO port from its bridge DLL socket (= its GGPO remote). e2e test runs the
+  full flow for both netcodes: 4/4 pass.
+- `tools/autorun.py ggpo`: game = side 1 vs `test_ggpo.exe peer` (GGPO without a game, side 2) through netrelay
+  (UDP 7581/7582/7591/7592), both scripted, capture every 10 s, outputs in `_lab/ggpo-<time>/`.
+- In-game run 1 (20:40, 40 ± 10 ms, 2 % loss): session opened in the intro, synchronized, frame 0 at round 0; then the
+  match PAUSED at frame 121: autorun had unplugged the virtual pads after the menus ("Press START on the controller you
+  wish to use"). Also: at a round's first fetch the tick block still holds the intro's InputTime (c read −842), so c is
+  now learned from later frames; and the peer lacked the start barrier, so it ran ahead and the game never predicted
+  (0 rollbacks, verify 220/220 ok). All three fixed.
+- In-game runs 2–5 (20:46–21:09, unattended, Kilik vs Grøh-style match, both players scripted, game = side 1 vs the
+  scripted GGPO peer, 40 ± 10 ms one-way, 2 % loss, GGPO frame delay 1):
+  - Run 2: 5619 frames, 3 rounds, 643 rollbacks, **verify 11166/0**, no crash. In the real game GameTime − InputTime at
+    the fetch = **0** (the stand-in has 1; the adapter learns it; fills worked: 4441/4441). But 4633 stalls / ~44 fps:
+    the peer ran at ~44 fps (no timeBeginPeriod(1): Sleep(1) = 15.6 ms), so the game sat at the prediction limit.
+    Also one 417 ms re-sim after a round change: loading the round's FIRST frame restores the previous round's
+    InputTime/InputRound (the tick resets them only when it sees the new round) → the tick re-simulated ~2200 steps.
+  - Run 3: a battle file left by run 2's game (closed mid-battle) held dead addresses; the DLL read it at launch,
+    started a session on garbage keys, then reopened it when the real file came → the peer never re-synced.
+    Fixes: battle files older than the game process are ignored; one session per input-log address.
+  - Fix for round starts: the round's first frame is never a rollback base, and a **round barrier** plays a round's
+    first frame only once the peer's inputs up to it have arrived (corrections of the old round are found there; the
+    old round's tail is the KO pause). Stand-in: PASS (barrier waits 46–78 ms at 100 ms ping).
+  - **Run 5 (final): 8321 frames, 5 rounds, 252 rollbacks (avg 3.8, max 5 frames, 947 frames re-simulated, all
+    snapshots filled), 0 stalls, verify 16524/0, 0 asserts, no crash**; snapshot load avg 0.79 ms (max 1.26 ms); round
+    barriers waited 0 ms. Captures (_lab/shots/ggpo_2106*–2108*) show the fight and KO replays running normally.
+  - One slow tick left: 419 ms at F=2196, 3 inner steps, one frame before the round 0→1 change — the same tick runs the
+    game's KO→next-round transition, so most likely that work, not re-sim (not yet measured separately).
+- Not verified yet: state equality between two real games (needs a second PC or two game instances: compare per-frame
+  checksums, `gsums=1`), audio/visual quality of rollbacks during real play, the bridge path in a real match.

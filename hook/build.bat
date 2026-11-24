@@ -3,8 +3,10 @@ rem Build sc6hook.dll and the stand-in test host with MSVC (x64).
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"
 if not exist out mkdir out
-cl /nologo /W4 /O2 /LD /MT sc6hook.c /Fe:out\sc6hook.dll /Fo:out\ /link /NOLOGO || exit /b 1
+if not exist out\ggpo.lib call "%~dp0build_ggpo.bat" || exit /b 1
+cl /nologo /W4 /O2 /LD /MT sc6hook.c /Fe:out\sc6hook.dll /Fo:out\ /link /NOLOGO out\ggpo.lib || exit /b 1
 cl /nologo /W4 /O2 /MT test_host.c /Fe:out\test_host.exe /Fo:out\ /link /NOLOGO || exit /b 1
 cl /nologo /W4 /O2 /MT test_net.c /Fe:out\test_net.exe /Fo:out\ /link /NOLOGO || exit /b 1
 cl /nologo /W4 /O2 /MT test_rblab.c /Fe:out\test_rblab.exe /Fo:out\ /link /NOLOGO || exit /b 1
+cl /nologo /W4 /O2 /MT test_ggpo.c /Fe:out\test_ggpo.exe /Fo:out\ /link /NOLOGO out\ggpo.lib || exit /b 1
 echo BUILD OK

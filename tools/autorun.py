@@ -11,6 +11,10 @@ Subcommands (python tools/autorun.py <cmd> ...):
                           wait for the lab to finish (or a crash/timeout), copy the outputs to _lab/auto-<time>/
   close                   close the game (WM_CLOSE, then kill after 20 s)
   full CTL                launch, tovs, lab CTL, close; retries the menu part once after a relaunch
+  ggpo [--seconds S] [--latency MS] [--jitter MS] [--loss P] [--delay D]
+                          GGPO rollback match against a scripted GGPO peer (hook/out/test_ggpo.exe peer, UDP 7581/7582/7591/7592) through
+                          tools/netrelay.js: game = side 1, both sides scripted (gtest=1); launch, tovs, play S seconds
+                          of battle with a capture every 10 s, close; outputs in _lab/ggpo-<time>/
 Everything is logged to _lab/autorun.log. Never touches online modes: the menu path only uses OFFLINE > VERSUS.
 """
 import ctypes
@@ -453,6 +457,57 @@ def full(ctl, audio=None):
     return 2
 
 
+def ggpo(seconds=150, latency=40, jitter=10, loss=0.02, delay=1):
+    """Game (side 1) vs a GGPO peer without a game (side 2), both on the scripted inputs of hook/ggpo_script.h."""
+    out = os.path.join(LAB, f"ggpo-{datetime.datetime.now():%m%d-%H%M%S}")
+    os.makedirs(out, exist_ok=True)
+    total = seconds + 400                                   # launch + menus + battle; both helpers are killed at the end
+    relay_log = open(os.path.join(out, "netrelay.txt"), "w")
+    peer_log = open(os.path.join(out, "peer.txt"), "w")
+    relay = subprocess.Popen(["node", os.path.join(ROOT, "tools", "netrelay.js"), "--a", "7581", "--b", "7582",
+                              "--latency", str(latency), "--jitter", str(jitter), "--loss", str(loss),
+                              "--seconds", str(total), "--raw", "1"], stdout=relay_log, stderr=subprocess.STDOUT)
+    peer_exe = os.path.join(out, "test_ggpo.exe")          # own copy: hook/out stays rebuildable during the run
+    shutil.copy(os.path.join(ROOT, "hook", "out", "test_ggpo.exe"), peer_exe)
+    peer = subprocess.Popen([peer_exe, "peer", "2", "7592", "7582", str(total),
+                             str(delay)], stdout=peer_log, stderr=subprocess.STDOUT)
+    ctl = f"mode=ggpo side=1 gport=7591 gremote=7581 gdelay={delay} gpdelay={delay} gtest=1 timeout=8000"
+    log(f"ggpo: relay {latency}+-{jitter} ms loss {loss}, peer side 2, ctl: {ctl}")
+    rc = 2
+    try:
+        for attempt in (1, 2):
+            if not launch():
+                close(); continue
+            with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+                f.write(ctl + "\n")
+            t0 = time.time()
+            if not tovs():
+                log(f"attempt {attempt}: menus failed; relaunching"); close(); continue
+            # keep the virtual pads connected (idle): unplugging them pauses the match ("Press START on the controller
+            # you wish to use"); the DLL replaces both players' input anyway
+            end = time.time() + seconds
+            while time.time() < end and game_pid() and not crash_since(t0):
+                shot(f"ggpo_{datetime.datetime.now():%H%M%S}")
+                time.sleep(10)
+            c = crash_since(t0)
+            if c:
+                shutil.copytree(c, os.path.join(out, "crash"), dirs_exist_ok=True); log(f"CRASH during ggpo: {c}")
+            shutil.copy(HOOK_LOG, out)
+            stats = [l for l in read(HOOK_LOG).splitlines() if "ggpo: frame=" in l]
+            log("  " + (stats[-1] if stats else "(no ggpo stats line)"))
+            rc = 1 if c or not game_pid() else 0
+            break
+    finally:
+        with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+            f.write("mode=off\n")
+        close()
+        for p in (peer, relay):
+            p.kill()
+        relay_log.close(); peer_log.close()
+        log(f"ggpo outputs in {out}")
+    return rc
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -468,6 +523,9 @@ def main():
         return 0 if lab(a[1], t)[0] else 1
     if c == "close": return 0 if close() else 1
     if c == "full": return full(a[1], a[a.index("--audio") + 1] if "--audio" in a else None)
+    if c == "ggpo":
+        opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
+        return ggpo(opt("--seconds", 150), opt("--latency", 40), opt("--jitter", 10), opt("--loss", 0.02), opt("--delay", 1))
     print(__doc__); return 2
 
 

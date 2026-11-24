@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "user32.lib")
 
@@ -59,7 +60,7 @@ static uint8_t g_saved[PATCH_LEN];
 static volatile LONG g_installed;
 
 /* control state, written by the control thread, read by the hook */
-enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2, MODE_RBLAB = 3 };
+enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2, MODE_RBLAB = 3, MODE_GGPO = 4 };
 static volatile LONG g_mode = MODE_OFF;
 static volatile LONG g_player = 1;
 #define MAX_PHASES 8
@@ -228,6 +229,7 @@ trace:
 
 #include "rblab.inc.c"
 #include "autopad.inc.c"
+#include "ggposess.inc.c"
 
 static volatile LONG g_rb_reset_req;
 static uint32_t g_last_pad1;
@@ -251,6 +253,20 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
                 /* Use *out whatever the return value: the game's caller ignores AL and always reads the output word
                  * (MOV EDX,[RSP+0x40] right after the call). Gating on r dropped the local pad (in-game test 08:03). */
                 netplay_frame(*out, kr, kgt);
+            }
+            InterlockedExchange(&g_frame_ok, 1);
+            *out = g_out[0];
+            return 1;
+        }
+        if (idx == 1 && g_frame_ok) { *out = g_out[1]; return 1; }
+    }
+    if (g_mode == MODE_GGPO) {
+        if (idx == 0) {
+            int32_t kr, kgt;
+            if (!read_key(&kr, &kgt)) { InterlockedExchange(&g_frame_ok, 0); return r; }
+            if (kr != g_kround || kgt != g_kgt) {
+                g_kround = kr; g_kgt = kgt;
+                ggpo_frame(*out, kr, kgt);       /* *out = the local pad (slot 0), as in lockstep netplay */
             }
             InterlockedExchange(&g_frame_ok, 1);
             *out = g_out[0];
@@ -473,6 +489,7 @@ static void read_ctl(void) {
         if (!strncmp(m + 5, "test", 4)) mode = MODE_TEST;
         else if (!strncmp(m + 5, "netplay", 7)) mode = MODE_NETPLAY;
         else if (!strncmp(m + 5, "rblab", 5)) mode = MODE_RBLAB;
+        else if (!strncmp(m + 5, "ggpo", 4)) mode = MODE_GGPO;
         else if (!strncmp(m + 5, "unhook", 6)) unhook = 1;
     }
     const char *v;
@@ -498,13 +515,31 @@ static void read_ctl(void) {
     InterlockedExchange(&g_rb_rewrite, (v = strstr(buf, "rbrewrite=")) ? atoi(v + 10) : 0);
     InterlockedExchange(&g_rb_hudtest, (v = strstr(buf, "rbhudtest=")) ? atoi(v + 10) : 0);
     if ((v = strstr(buf, "rbmute="))) {   /* rbmute=<hex slot mask> : mute these listener slots on replayed steps (needs rbsplit=1) */
-        unsigned long long m = strtoull(v + 7, NULL, 16);
-        InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(m & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(m >> 32));
-        InterlockedExchange(&g_rb_mute_resim, m != 0);
+        unsigned long long mm7 = strtoull(v + 7, NULL, 16);
+        InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(mm7 & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(mm7 >> 32));
+        InterlockedExchange(&g_rb_mute_resim, mm7 != 0);
     } else InterlockedExchange(&g_rb_mute_resim, 0);
     InterlockedExchange(&g_rb_fix, (v = strstr(buf, "rbfix=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_objdump, strstr(buf, "rbdump=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
+    if (mode == MODE_GGPO) {   /* GGPO: rollback needs the full restore set, de-duplicated events, muted presentation */
+        if ((v = strstr(buf, "gport="))) InterlockedExchange(&g_gg_port, atoi(v + 6));
+        if ((v = strstr(buf, "gremote="))) InterlockedExchange(&g_gg_rport, atoi(v + 8));
+        if ((v = strstr(buf, "ghost="))) { int n = 0; v += 6; while (n < 31 && (isdigit((unsigned char)v[n]) || v[n] == '.')) n++; memcpy(g_gg_host, v, (size_t)n); g_gg_host[n] = 0; }
+        InterlockedExchange(&g_gg_delay, (v = strstr(buf, "gdelay=")) ? atoi(v + 7) : 1);
+        InterlockedExchange(&g_gg_pdelay, (v = strstr(buf, "gpdelay=")) ? atoi(v + 8) : 0);
+        InterlockedExchange(&g_gg_test, strstr(buf, "gtest=1") != NULL);
+        InterlockedExchange(&g_gg_sums, strstr(buf, "gsums=1") != NULL);
+        if (!strstr(buf, "rbfix=")) InterlockedExchange(&g_rb_fix, 5);
+        if (!strstr(buf, "rbdedupe=")) InterlockedExchange(&g_ev_dedupe, 1);
+        if (!strstr(buf, "rbmute=")) {
+            unsigned long long mm = 0x3002B600E6ull;   /* presentation slots (MODLOG "Listener slot classification") */
+            InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(mm & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(mm >> 32));
+            InterlockedExchange(&g_rb_mute_resim, 1);
+        }
+        g_kround = -1; g_kgt = -1;
+        InterlockedExchange(&g_gg_open_req, 1);
+    } else if (g_mode == MODE_GGPO) InterlockedExchange(&g_gg_close_req, 1);
     const char *p = strstr(buf, "player=");
     if (p) InterlockedExchange(&g_player, atoi(p + 7) ? 1 : 0);
     const char *pt = strstr(buf, "pattern=");
@@ -515,7 +550,7 @@ static void read_ctl(void) {
     if (mode == MODE_RBLAB) InterlockedExchange(&g_rb_reset_req, 1);
     InterlockedExchange(&g_mode, mode);
     hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld rbfix=%ld rbresim=%ld rbperturb=%ld",
-         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : "off", g_player,
+         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : mode == MODE_GGPO ? "ggpo" : "off", g_player,
          g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix, g_rb_resim, g_rb_perturb);
 }
 
@@ -530,6 +565,8 @@ static DWORD WINAPI worker(LPVOID arg) {
     {
         unsigned long long a = 0;
         if (sscanf(cbuf, "target=%llx", &a) == 1 && a) g_target = (uint8_t *)(uintptr_t)a;
+        const char *tk = strstr(cbuf, "tick=");
+        if (tk) g_tick_override = (uint8_t *)(uintptr_t)_strtoui64(tk + 5, NULL, 16);
     }
     hlog("sc6hook loaded (pid %lu), target %p", GetCurrentProcessId(), g_target);
     rb_init(cbuf);
@@ -545,7 +582,18 @@ static DWORD WINAPI worker(LPVOID arg) {
             wchar_t bp[MAX_PATH]; swprintf(bp, MAX_PATH, L"%ls\\sc6hook_battle.txt", g_dir);
             unsigned long long a = 0, m = 0; FILE *bf = _wfopen(bp, L"r");
             if (bf) { if (fscanf(bf, "inputlog=%llx manager=%llx", &a, &m) < 1) a = 0; fclose(bf); }
-            if ((LONG64)a != g_inputlog) { InterlockedExchange64(&g_inputlog, (LONG64)a); hlog("battle: input log %p", (void *)(uintptr_t)a); }
+            {   /* a file left by an earlier game session (closed mid-battle) holds dead addresses: ignore it */
+                static FILETIME pstart; FILETIME e1, e2, e3; WIN32_FILE_ATTRIBUTE_DATA fa;
+                if (!pstart.dwHighDateTime) GetProcessTimes(GetCurrentProcess(), &pstart, &e1, &e2, &e3);
+                if (a && GetFileAttributesExW(bp, GetFileExInfoStandard, &fa) && CompareFileTime(&fa.ftLastWriteTime, &pstart) < 0) {
+                    static int warned; if (!warned++) hlog("battle: ignoring a battle file older than this game process");
+                    a = m = 0;
+                }
+            }
+            if ((LONG64)a != g_inputlog) {
+                InterlockedExchange64(&g_inputlog, (LONG64)a); hlog("battle: input log %p", (void *)(uintptr_t)a);
+                if (g_mode == MODE_GGPO) InterlockedExchange(a ? &g_gg_open_req : &g_gg_close_req, 1);   /* one session per battle */
+            }
             if ((LONG64)m != g_manager) { InterlockedExchange64(&g_manager, (LONG64)m); hlog("battle: manager %p", (void *)(uintptr_t)m); }
         }
         if (g_mode == MODE_NETPLAY) { static ULONGLONG lh; if (GetTickCount64() - lh > 1000) { lh = GetTickCount64(); netplay_hello(); } }
@@ -560,6 +608,7 @@ static DWORD WINAPI worker(LPVOID arg) {
             if (g_mode == MODE_NETPLAY)
                 hlog("netplay: frames=%lld local_pad_active=%lld stalls=%lld stall_ms=%lld max_wait_ms=%lld timeouts=%lld pkts out=%lld in=%lld",
                      g_frames, g_local_active, g_stall_frames, g_stall_ms, g_max_wait_ms, g_timeouts, g_pkts_out, g_pkts_in);
+            if (g_mode == MODE_GGPO) gg_report();
             last_calls0 = c0; last_calls1 = c1; last_inj = inj; last_report = now;
         }
         Sleep(250);

@@ -37,6 +37,7 @@ static uint64_t tick_hook(void *mgr) {
                 *(int32_t *)(lg + 0x3A4) = t;
                 g_tick_tramp(mgr);
                 g_tick_split_calls++;
+                gg_after_inner_step(mgr);                                   /* GGPO: fill the re-simulated frame's slot */
             }
             InterlockedExchange(&g_ev_mute, 0);                             /* the real (newest) step runs normally */
             *(int32_t *)(lg + 0x3A4) = G;
@@ -50,16 +51,18 @@ static uint64_t tick_hook(void *mgr) {
     g_tick_last_steps = f1 - f0;
     g_tick_last_us = us;
     if (f1 - f0 == 1) { g_tick1_sum += us; g_tick1_n++; if (us > g_tick1_max) g_tick1_max = us; }
+    gg_after_tick(g_tick_split_calls, us);
     return r;
 }
 
+static uint8_t *g_tick_override;      /* stand-in tests: tick=<addr> in sc6hook_cfg.txt */
 static void tick_init(void) {
     uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
-    uint8_t *t = exe + RVA_BATTLE_TICK;
+    uint8_t *t = g_tick_override ? g_tick_override : exe + RVA_BATTLE_TICK;
     int match = 0;
     __try {
         IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);
-        match = nt->OptionalHeader.SizeOfImage > RVA_BATTLE_TICK + 32 && memcmp(t, TICK_PRO, sizeof(TICK_PRO)) == 0;
+        match = (g_tick_override || nt->OptionalHeader.SizeOfImage > RVA_BATTLE_TICK + 32) && memcmp(t, TICK_PRO, sizeof(TICK_PRO)) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { match = 0; }
     if (!match) { hlog("ticktime: battle tick prologue not found; not timing ticks"); return; }
     int32_t disp = *(int32_t *)(t + 14);
