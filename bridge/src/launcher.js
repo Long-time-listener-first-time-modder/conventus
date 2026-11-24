@@ -41,12 +41,14 @@ if (noGame) {
   agent.log(`bridge: mod folder not found (${modDir}) - the launcher runs without the game`);
 }
 
-const edge = noGame ? null : EDGE.find(p => fs.existsSync(p));
+// SC6_NO_EDGE=1: no Edge window (the UI is opened elsewhere, e.g. for automated tests)
+const edge = noGame || process.env.SC6_NO_EDGE === '1' ? null : EDGE.find(p => fs.existsSync(p));
 if (edge) {
   fs.mkdirSync(PROFILE, { recursive: true });
   spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, '--window-size=1280,760', '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
 } else {
-  agent.log(`bridge: Microsoft Edge not found - open ${url} in a browser`);
+  agent.log(noGame || process.env.SC6_NO_EDGE === '1' ? `bridge: no launcher window - open ${url} in a browser`
+    : `bridge: Microsoft Edge not found - open ${url} in a browser`);
 }
 agent.log(`launcher: ${url}`);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => agent.close().then(() => process.exit(0)));
