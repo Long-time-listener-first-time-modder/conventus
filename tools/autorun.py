@@ -398,7 +398,7 @@ def lab(ctl, timeout=600, audio=None):
         log(f"audio categories: {audio}")
     rb = os.path.join(MOD, "sc6hook_rb.txt")
     for p in os.listdir(MOD):
-        if p.startswith(("sc6hook_rb", "sc6hook_obj")):
+        if p.startswith(("sc6hook_rb", "sc6hook_obj", "sc6hook_events")):
             os.remove(os.path.join(MOD, p))
     with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
         f.write(ctl + "\n")
@@ -406,12 +406,20 @@ def lab(ctl, timeout=600, audio=None):
     m = re.search(r"rbreps=(\d+)", ctl)
     reps = int(m.group(1)) if m else 3
     meter = PeakMeter().start()
-    done = wait_for(lambda: "all %d reps done" % reps in read(rb) or crash_since(t0), timeout, 2, "lab results")
+    marker = "rbko: done" if "rbko=1" in ctl else "all %d reps done" % reps
+    if "rbko=1" in ctl:
+        timeout = max(timeout, 420)
+    last_shot = [time.time()]
+    def check():
+        if time.time() - last_shot[0] > 60:
+            last_shot[0] = time.time(); shot(f"lab_{datetime.datetime.now():%H%M%S}")
+        return marker in read(rb) or crash_since(t0)
+    done = wait_for(check, timeout, 2, "lab results")
     out = os.path.join(LAB, f"auto-{datetime.datetime.now():%m%d-%H%M%S}")
     os.makedirs(out, exist_ok=True)
     meter.save(os.path.join(out, "audio_peak.csv"))
     for p in os.listdir(MOD):
-        if p.startswith(("sc6hook_rb", "sc6hook_obj")) or p == "sc6hook.log":
+        if p.startswith(("sc6hook_rb", "sc6hook_obj", "sc6hook_events")) or p == "sc6hook.log":
             shutil.copy(os.path.join(MOD, p), out)
     c = crash_since(t0)
     if c:
