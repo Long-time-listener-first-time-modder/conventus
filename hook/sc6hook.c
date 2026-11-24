@@ -548,6 +548,7 @@ static void read_ctl(void) {
             InterlockedExchange(&g_rb_mute_resim, 1);
         }
         g_kround = -1; g_kgt = -1;
+        InterlockedExchange64(&g_gg_stale_il, (g_mode == MODE_GGPO || strstr(buf, "gnow=1")) ? 0 : g_inputlog);
         InterlockedExchange(&g_gg_open_req, 1);
     } else if (g_mode == MODE_GGPO) InterlockedExchange(&g_gg_close_req, 1);
     const char *p = strstr(buf, "player=");

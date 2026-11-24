@@ -51,6 +51,9 @@ static int g_gg_dump[4], g_gg_ndump;                    /* gdump=F1,F2..: write 
 static volatile LONG g_gg_port = 7500, g_gg_rport = 7501, g_gg_delay = 1, g_gg_pdelay = 0, g_gg_test, g_gg_sums;
 static char g_gg_host[32] = "127.0.0.1";
 static volatile LONG g_gg_open_req, g_gg_close_req;     /* set by the control thread, acted on by the game thread */
+/* input log of the battle that was running when mode=ggpo was written: no session for it (a rematch link arrives while the
+ * previous battle is still being torn down; a session there used up the new peer). gnow=1 in the control file: allow it. */
+static volatile LONG64 g_gg_stale_il;
 static int g_gg_running, g_gg_started, g_gg_dead, g_gg_replaying, g_gg_fill;
 static int g_gg_F = -1, g_gg_rf0, g_gg_rf;              /* current GGPO frame, first frame of this round, replay frame */
 static int32_t g_gg_r = -1, g_gg_g = -1;                /* (round, GameTime) of g_gg_F */
@@ -368,7 +371,10 @@ static void gg_verify(void) {
 /* One new frame (round r, GameTime gt) at the player-0 input fetch. local = the local pad. Fills g_out[0..1]. */
 static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
     if (InterlockedExchange(&g_gg_close_req, 0)) gg_close();
-    if (InterlockedExchange(&g_gg_open_req, 0) && !(g_gg && !g_gg_dead && g_gg_il == g_inputlog)) gg_open();
+    if (InterlockedExchange(&g_gg_open_req, 0) && !(g_gg && !g_gg_dead && g_gg_il == g_inputlog)) {
+        if (g_inputlog && g_inputlog == g_gg_stale_il) { static LONG64 said; if (said != g_inputlog) { said = g_inputlog; hlog("ggpo: no session for the battle that was already running at link time (waiting for the next battle)"); } }
+        else gg_open();
+    }
     g_out[0] = g_out[1] = 0;
     if (!g_gg || g_gg_dead) {                             /* no session: the local pad drives the local side */
         g_out[g_side - 1] = local & 0xFFFF;
