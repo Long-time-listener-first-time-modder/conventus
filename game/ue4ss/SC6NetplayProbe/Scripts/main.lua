@@ -583,7 +583,9 @@ end)
 local function readAll(p) local f = io.open(p, "r"); if not f then return nil end; local s = f:read("*a"); f:close(); return s end
 local directWanted = readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil
 if directWanted then os.remove(MOD_DIR .. "sc6probe_direct.txt") end   -- one-shot: the launcher writes it per match
+os.remove(MOD_DIR .. "sc6hook_direct_state.txt")                         -- no stale "loaded" from an earlier run
 local directSeen, directDone = nil, not directWanted
+local directIdleCheck = 0
 -- The flow manager (outer of the launcher, a stable boot-time object) names the current UI scene; log each change.
 -- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
 local flowLauncher, lastScene, sceneSince = nil, nil, 0
@@ -651,8 +653,22 @@ local function directMatch()
       log("gameflow probe TransitionManager: " .. tostring(ok and ts or "?"))
     end
   end
-  if directDone then return end
   local lname = name:lower()
+  -- a game that is already running: the bridge drops sc6probe_direct.txt for each match; pick it up whenever the game
+  -- is idle on the title or main menu (checked once a second), reset the per-match state and run the match from there
+  if directDone and (lname:find("title") or lname:find("mainmenu")) and os.time() ~= directIdleCheck then
+    directIdleCheck = os.time()
+    if readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
+      os.remove(MOD_DIR .. "sc6probe_direct.txt")
+      directWanted, directDone = true, false
+      directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses = nil, nil, nil, nil, nil, nil, nil
+      sceneSince = os.time() - 2
+      local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
+      if reset then reset() end
+      log("direct: sc6probe_direct.txt appeared on " .. name .. " - starting a Versus match")
+    end
+  end
+  if directDone then return end
   -- The launcher can't run before the main menu: calling it at the boot logos (05:48) or on the title scene (05:51)
   -- crashed the game (the title press loads save data / game content). So: press START at the title through
   -- sc6hook's virtual pad (sc6hook_pad.txt), then start the launcher from the main menu.
