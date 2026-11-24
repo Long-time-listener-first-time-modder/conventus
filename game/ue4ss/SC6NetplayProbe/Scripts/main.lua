@@ -591,6 +591,7 @@ local directIdleCheck = 0
 local flowLauncher, lastScene, sceneSince = nil, nil, 0
 local padHooksDone, directPads, directLoaded, directBattle
 local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks, directCodes
+local directLeave, directLeaveAsks
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
 function directCallFile(tag)
   local la = flowLauncher
@@ -642,8 +643,8 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
-    if not directWanted and name == "MainMenuScene_C_0" then directCallFile() end   -- fresh addresses for the DLL's recorders
-    if name == "MainMenuScene_C_0" then      -- where does the "GameFlow" scene/transition table live?
+    if not directWanted and name:find("^MainMenuScene_C") then directCallFile() end   -- fresh addresses for the DLL's recorders
+    if name:find("^MainMenuScene_C") then      -- where does the "GameFlow" scene/transition table live?
       for _, p in ipairs({ "/Game/UI/GameFlow/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlow", "/Game/UI/GameFlow/DT_GameFlow.DT_GameFlow",
           "/Game/UI/Data/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlowData.GameFlowData" }) do
         local ok, o = pcall(StaticFindObject, p)
@@ -655,14 +656,17 @@ local function directMatch()
   end
   local lname = name:lower()
   -- a game that is already running: the bridge drops sc6probe_direct.txt for each match; pick it up whenever the game
-  -- is idle on the title or main menu (checked once a second), reset the per-match state and run the match from there
-  if directDone and (lname:find("title") or lname:find("mainmenu")) and os.time() ~= directIdleCheck then
+  -- is idle on the title or main menu (checked once a second), reset the per-match state and run the match from there.
+  -- Rematch: on a Versus battle / setup scene (after a match) it first leaves to the main menu (directLeave).
+  local onVersus = lname:find("versusbattle") ~= nil
+  if (directDone or directBattle) and (lname:find("title") or lname:find("mainmenu") or onVersus) and os.time() ~= directIdleCheck then
     directIdleCheck = os.time()
     if readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
       os.remove(MOD_DIR .. "sc6probe_direct.txt")
       directWanted, directDone = true, false
-      directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses, directCodes = nil, nil, nil, nil, nil, nil, nil, nil
+      directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses, directCodes, directLeaveAsks = nil, nil, nil, nil, nil, nil, nil, nil, nil
       sceneSince = os.time() - 2
+      directLeave = onVersus or nil
       local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
       if reset then reset() end
       log("direct: sc6probe_direct.txt appeared on " .. name .. " - starting a Versus match")
@@ -693,6 +697,19 @@ local function directMatch()
     call()
     return true
   end
+  if directLeave then
+    -- versus_battle / versus_setup --"mainmenu"--> mainmenu (scene table), natively, retried until the gate opens;
+    -- the main-menu step below then runs the new match as usual
+    if lname:find("mainmenu") then directLeave = nil; sceneSince = os.time() - 1
+    else
+      if os.time() - sceneSince < 1 then return end
+      directLeaveAsks = (directLeaveAsks or 0) + 1
+      if directLeaveAsks == 1 then log("direct: rematch - ChangeScene(mainmenu) from " .. name) end
+      if directLeaveAsks > 60 then log("direct: could not leave " .. name .. " (30 s)"); directDone = true; directLeave = nil; return end
+      directCall("sc6hook_direct_scene", "mainmenu")
+      return
+    end
+  end
   if lname:find("mainmenu") then
     -- retried every 0.5 s while the main menu is up: the DLL calls ChangeScene once, when the flow manager's
     -- "scene change allowed" gate (mgr+0xFA) is open (it was still closed 1 s after the menu appeared, 10:13)
@@ -708,7 +725,7 @@ local function directMatch()
     if not directCall("sc6hook_direct_scene") then directDone = true end
     return
   end
-  if name == "VersusBattleSetupScene_C_0" and directStarted then
+  if name:find("^VersusBattleSetupScene_C") and directStarted then
     -- after Start: the launcher finishes its load jobs and calls the scene's LoadedBattleResource, which goes to
     -- versus_battle. Poll the job queue (and unblock a dropped stage-preload callback) through the DLL.
     directCall("sc6hook_direct_status")
@@ -724,7 +741,7 @@ local function directMatch()
     end
     return
   end
-  if name ~= "VersusBattleSetupScene_C_0" or os.time() - sceneSince < 1 then return end
+  if not name:find("^VersusBattleSetupScene_C") or os.time() - sceneSince < 1 then return end
   if not directPads then
     -- what the two "Press START on the controller you wish to use" prompts end in (recorded 10:24): controller 0 on
     -- the left side, 1 on the right. Without it the battle crashed while loading, in the player-input code.
