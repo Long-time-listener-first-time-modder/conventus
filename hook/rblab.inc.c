@@ -496,9 +496,10 @@ static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
             if (g_rb_fix >= 4) {
                 int ok4 = rb_gust_copy(1);
                 if (!ok4) ok = 0;
-                rbout("det rep %d %s rbfix4 load: %d live gust(s) freed, %d restored (%s), now %d", g_rb_rep, tag, gusts_before,
-                      g_rb_ngust, ok4 ? "ok" : "FAULT", rb_count_gusts());
-            } else
+                if (strcmp(tag, "GGPO") || !ok4)   /* GGPO loads every few frames: log failures only */
+                    rbout("det rep %d %s rbfix4 load: %d live gust(s) freed, %d restored (%s), now %d", g_rb_rep, tag, gusts_before,
+                          g_rb_ngust, ok4 ? "ok" : "FAULT", rb_count_gusts());
+            } else if (strcmp(tag, "GGPO"))
                 rbout("det rep %d %s rbfix3 load: gusts alive now %d (not restored)", g_rb_rep, tag, gusts_before);
         }
         QueryPerformanceCounter(&b);

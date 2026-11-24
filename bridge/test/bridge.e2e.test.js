@@ -49,7 +49,8 @@ function client(url) {
   };
 }
 
-test('full flow: matchmaking -> override files -> UDP link -> mod result -> server result', { timeout: 60000 }, async () => {
+for (const netcode of ['lockstep', 'ggpo'])
+test(`full flow (${netcode}): matchmaking -> override files -> UDP link -> mod result -> server result`, { timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bridge-'));
   const port = 17460 + Math.floor(Math.random() * 400), udpPort = port + 1;
   const srv = spawn(process.execPath, [serverMain], {
@@ -68,7 +69,14 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
 
     const mk = async (name, pick) => {
       const modDir = path.join(tmp, name); fs.mkdirSync(modDir);
-      const agent = await new Agent({ modDir, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
+      // fake GGPO session socket of the DLL (ggpo netcode): records what the bridge delivers and from where
+      const ggpoSock = dgram.createSocket('udp4');
+      const ggpoInbox = [];
+      ggpoSock.on('message', (buf, rinfo) => ggpoInbox.push({ buf: Buffer.from(buf), port: rinfo.port }));
+      await new Promise(res => ggpoSock.bind(0, '127.0.0.1', res));
+      dlls.push(ggpoSock);
+      const agent = await new Agent({ modDir, wsPort: 0, dllPort: 0, pollMs: 50, netcode, ggpoPort: ggpoSock.address().port,
+                                      log: () => {} }).listen();
       agents.push(agent);
       const lobby = client(`ws://127.0.0.1:${port}/ws`); clients.push(lobby); await lobby.open();
       const bridge = client(`ws://127.0.0.1:${agent.wsPort}`); clients.push(bridge); await bridge.open();
@@ -81,7 +89,7 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
       await new Promise(res => dll.bind(0, '127.0.0.1', res));
       dlls.push(dll);
       dll.send(Buffer.from([0x53, 0x36, 1, 1]), agent.dllPort, '127.0.0.1');
-      return { name, pick, modDir, agent, lobby, bridge, me, dll, dllInbox };
+      return { name, pick, modDir, agent, lobby, bridge, me, dll, dllInbox, ggpoSock, ggpoInbox };
     };
     const a = await mk('BridgeA', 'nightmare');
     const b = await mk('BridgeB', 'astaroth');
@@ -115,7 +123,8 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
     for (const p of [a, b]) {
       const l = await p.bridge.wait('linked', 15000);
       assert.ok(l.ping >= 0 && l.ping < 2000, 'ping measured');
-      assert.ok(l.delay >= 2 && l.delay <= 8, 'delay chosen from ping');
+      if (netcode === 'ggpo') assert.ok(l.delay >= 1 && l.delay <= 3, 'GGPO frame delay chosen from ping');
+      else assert.ok(l.delay >= 2 && l.delay <= 8, 'delay chosen from ping');
       p.lobby.send({ t: 'match.ready', matchId: sa.matchId });
     }
     await a.lobby.wait('match.playing');
@@ -123,8 +132,21 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
     // each bridge switched its game DLL into netplay for its own side, pointing at its own DLL socket
     for (const [p, s] of [[a, sa], [b, sb]]) {
       const ctl = fs.readFileSync(path.join(p.modDir, 'sc6hook_ctl.txt'), 'utf8');
-      assert.match(ctl, new RegExp(`^mode=netplay side=${s.side} delay=\\d bridge=${p.agent.dllPort} `));
+      if (netcode === 'ggpo')
+        assert.match(ctl, new RegExp(`^mode=ggpo side=${s.side} gport=${p.ggpoSock.address().port} gremote=${p.agent.dllPort} gdelay=\\d gpdelay=\\d `));
+      else assert.match(ctl, new RegExp(`^mode=netplay side=${s.side} delay=\\d bridge=${p.agent.dllPort} `));
     }
+    if (netcode === 'ggpo') {
+      // GGPO datagrams (any bytes) cross DLL GGPO port -> bridge -> peer bridge -> peer DLL GGPO port unchanged, and
+      // arrive from the peer's DLL socket: the address its GGPO session was told is the remote player
+      const ga = Buffer.from([0x12, 0x34, 0x00, 0x01, 0x02, 0xAA, 0x55]), gb = Buffer.from([0x53, 0x36, 0x01, 0x02, 0x99]);
+      a.ggpoSock.send(ga, a.agent.dllPort, '127.0.0.1');
+      b.ggpoSock.send(gb, b.agent.dllPort, '127.0.0.1');   // starts like 'S6' INPUT: must still be treated as GGPO
+      for (let i = 0; i < 50 && !(a.ggpoInbox.length && b.ggpoInbox.length); i++) await sleep(20);
+      assert.ok(b.ggpoInbox.some(x => x.buf.equals(ga) && x.port === b.agent.dllPort), "A's GGPO datagram reached B's session from B's DLL socket");
+      assert.ok(a.ggpoInbox.some(x => x.buf.equals(gb) && x.port === a.agent.dllPort), "B's GGPO datagram reached A's session from A's DLL socket");
+      assert.equal(a.dllInbox.length + b.dllInbox.length, 0, 'GGPO traffic is not handed to the lockstep path');
+    } else {
     // game input packets are relayed DLL -> bridge -> peer bridge -> peer DLL, byte for byte, both ways
     const pkt = (round, first, bits) => {
       const buf = Buffer.alloc(13 + 4 * bits.length);
@@ -139,6 +161,7 @@ test('full flow: matchmaking -> override files -> UDP link -> mod result -> serv
     for (let i = 0; i < 50 && !(b.dllInbox.length && a.dllInbox.length); i++) await sleep(20);
     assert.ok(b.dllInbox.some(x => x.equals(fromA)), "A's input reached B's DLL unchanged");
     assert.ok(a.dllInbox.some(x => x.equals(fromB)), "B's input reached A's DLL unchanged");
+    }
 
     // the in-game mod latches the winner (left side) into result.txt on both PCs
     const t = Math.floor(Date.now() / 1000);
