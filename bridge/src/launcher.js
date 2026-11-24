@@ -3,52 +3,78 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { Agent, DEFAULT_MOD_DIR, gameProcess, launchGame } from './agent.js';
+import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './agent.js';
 import { ROOT, spawnPractice } from './practice.js';
 
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
 const PROFILE = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'launcher');
+// SC6_NO_GAME=1: UI only (no game launch, no Edge window) - for working on the launcher screens
+// SC6_NO_EDGE=1: no Edge window (the UI is opened elsewhere, e.g. for automated tests)
+const noGame = process.env.SC6_NO_GAME === '1';
+const noEdge = noGame || process.env.SC6_NO_EDGE === '1';
+const port = Number(process.env.SC6_BRIDGE_PORT ?? 7462);
 
-const modDir = process.env.SC6_MOD_DIR ?? DEFAULT_MOD_DIR;
+function openWindow(url) {
+  const edge = noEdge ? null : EDGE.find(p => fs.existsSync(p));
+  if (!edge) { console.log(noEdge ? `launcher: no window - open ${url} in a browser` : `launcher: Microsoft Edge not found - open ${url} in a browser`); return; }
+  fs.mkdirSync(PROFILE, { recursive: true });
+  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, '--window-size=1280,760', '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
+}
+
+/** A launcher already serving on this port (e.g. its window was closed but it kept running)? */
+function launcherRunning() {
+  return new Promise(res => {
+    http.get(`http://127.0.0.1:${port}/config.json`, { timeout: 1500 }, r => {
+      let b = ''; r.on('data', d => b += d); r.on('end', () => { try { res(JSON.parse(b).launcher === true); } catch { res(false); } });
+    }).on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); });
+  });
+}
+
+const modDir = process.env.SC6_MOD_DIR ?? findModDir() ?? DEFAULT_MOD_DIR;
 const agent = new Agent({
   modDir,
-  wsPort: Number(process.env.SC6_BRIDGE_PORT ?? 7462),
+  wsPort: port,
   dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
   netcode: process.env.SC6_NETCODE === 'lockstep' ? 'lockstep' : 'ggpo',
   direct: true,
-  launch: launchGame,
+  launch: noGame ? null : launchGame,
   uiDir: path.join(ROOT, 'ui'),
   lobbyUrl: process.env.SC6_LOBBY ?? 'ws://localhost:7460/ws',
   gameProcess,
-  windowControl: true,
+  windowControl: !noGame,
   spawnPractice,
 });
 
-await agent.listen();
+try {
+  await agent.listen();
+} catch (e) {
+  if (e.code === 'EADDRINUSE' && await launcherRunning()) {
+    console.log('launcher: already running - opening its window');
+    openWindow(`http://127.0.0.1:${port}/`);
+    process.exit(0);
+  }
+  console.error(`launcher: could not start (${e.code ?? e.message}). Is another SC6 Netplay bridge running on port ${port}?`);
+  process.exit(1);
+}
 const url = `http://127.0.0.1:${agent.wsPort}/`;
 
 // preload: the mod parks the game on its main menu; the DLL keeps the window hidden until a battle starts
-// SC6_NO_GAME=1: UI only (no game launch, no Edge window) - for working on the launcher screens
-const noGame = process.env.SC6_NO_GAME === '1';
 if (noGame) {
-  agent.log('bridge: SC6_NO_GAME=1 - not starting the game');
+  agent.log('launcher: SC6_NO_GAME=1 - not starting the game');
 } else if (fs.existsSync(modDir)) {
-  agent.setWindow('hide');
-  if (!(await gameProcess())) fs.writeFileSync(path.join(modDir, 'sc6probe_park.txt'), 'park\n');
-  await launchGame(agent.log);
+  if (!(await gameProcess())) { agent.setWindow('hide'); await agent.relaunchGame(); }
+  else agent.log('launcher: the game is already running - it is used as it is');
 } else {
-  agent.log(`bridge: mod folder not found (${modDir}) - the launcher runs without the game`);
+  agent.log(`launcher: mod folder not found (${modDir}) - set SC6_MOD_DIR; the launcher runs without the game`);
 }
 
-// SC6_NO_EDGE=1: no Edge window (the UI is opened elsewhere, e.g. for automated tests)
-const edge = noGame || process.env.SC6_NO_EDGE === '1' ? null : EDGE.find(p => fs.existsSync(p));
-if (edge) {
-  fs.mkdirSync(PROFILE, { recursive: true });
-  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, '--window-size=1280,760', '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
-} else {
-  agent.log(noGame || process.env.SC6_NO_EDGE === '1' ? `bridge: no launcher window - open ${url} in a browser`
-    : `bridge: Microsoft Edge not found - open ${url} in a browser`);
-}
+openWindow(url);
 agent.log(`launcher: ${url}`);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => agent.close().then(() => process.exit(0)));
+// on exit the window file goes away (close), so a game started later without the launcher is never hidden; the DLL
+// also ignores a stale one if this process dies without cleaning up
+let closing = false;
+const shutdown = () => { if (closing) return; closing = true; agent.close().finally(() => process.exit(0)); };
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, shutdown);
+process.on('exit', () => { try { fs.rmSync(path.join(modDir, 'sc6hook_window.txt'), { force: true }); } catch {} });

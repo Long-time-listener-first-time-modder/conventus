@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
-import { Agent, launchGame } from '../src/agent.js';
+import { Agent, launchGame, findModDir } from '../src/agent.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
@@ -58,7 +58,8 @@ test('serves ui and config', async () => {
     const page = await get(`http://127.0.0.1:${s.agent.wsPort}/`);
     assert.equal(page.status, 200); assert.match(page.body, /<html/i);
     const cfg = await get(`http://127.0.0.1:${s.agent.wsPort}/config.json`);
-    assert.deepEqual(JSON.parse(cfg.body), { lobby: 'ws://example:1/ws', launcher: true });
+    const c = JSON.parse(cfg.body);
+    assert.deepEqual({ lobby: c.lobby, launcher: c.launcher }, { lobby: 'ws://example:1/ws', launcher: true });
     assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/../package.json`)).status, 404);
   } finally { await s.done(); }
 });
@@ -144,4 +145,90 @@ test('launch skipped when running', async () => {
   assert.equal(r, false); assert.equal(spawns, 0);
   const r2 = await launchGame(() => {}, { isRunning: async () => false, spawn: () => { spawns++; return { unref() {} }; } });
   assert.equal(r2, true); assert.equal(spawns, 1);
+});
+
+// ---------- final-review fixes ----------
+test('window file heartbeat while the launcher runs; close removes it (C1)', async () => {
+  const s = await setup();
+  const f = path.join(s.dir, 'sc6hook_window.txt');
+  s.agent.setWindow('hide');
+  const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old);
+  await sleep(150);
+  assert.ok(fs.statSync(f).mtimeMs > Date.now() - 5000, 'refreshed');
+  assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  await s.agent.close();
+  assert.equal(fs.existsSync(f), false, 'close removes the window file');
+  s.ui.close(); fs.rmSync(s.dir, { recursive: true, force: true });
+});
+
+test('config reports the mod folder (I2/I3)', async () => {
+  const s = await setup();
+  try {
+    const cfg = JSON.parse((await get(`http://127.0.0.1:${s.agent.wsPort}/config.json`)).body);
+    assert.equal(cfg.modDirOk, true); assert.equal(cfg.modDir, s.dir);
+  } finally { await s.done(); }
+  const t = await setup({ modDir: path.join(os.tmpdir(), 'sc6-no-such-mod-dir') });
+  try {
+    const cfg = JSON.parse((await get(`http://127.0.0.1:${t.agent.wsPort}/config.json`)).body);
+    assert.equal(cfg.modDirOk, false);
+  } finally { await t.done(); }
+});
+
+test('findModDir finds the mod in a Steam library (I3)', async () => {
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6lib-'));
+  const mod = path.join(lib, 'steamapps', 'common', 'SoulcaliburVI', 'SoulcaliburVI', 'Binaries', 'Win64', 'ue4ss', 'Mods', 'SC6NetplayProbe');
+  fs.mkdirSync(mod, { recursive: true });
+  const vdf = path.join(lib, 'libraryfolders.vdf');
+  fs.writeFileSync(vdf, `"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"C:\\\\nowhere"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"${lib.replace(/\\/g, '\\\\')}"\n\t}\n}\n`);
+  assert.equal(findModDir({ vdfFiles: [vdf] }), mod);
+  assert.equal(findModDir({ vdfFiles: [path.join(lib, 'none.vdf')] }), null);
+  fs.rmSync(lib, { recursive: true, force: true });
+});
+
+test('unknown scene = game busy in another mode, window shown (I7)', async () => {
+  const s = await setup();
+  try {
+    s.agent.setWindow('hide');
+    s.scene('TrainingScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'busy');
+    assert.equal(s.file('sc6hook_window.txt'), 'show');
+  } finally { await s.done(); }
+});
+
+test('missing game is relaunched with park, debounced (I4)', async () => {
+  let launches = 0;
+  const s = await setup({ launch: async () => { launches++; }, relaunchDebounceMs: 10000 });
+  try {
+    s.proc.value = null;
+    await s.ui.until(m => m.t === 'game' && m.state === 'missing');
+    await sleep(150);
+    assert.equal(launches, 1);
+    assert.equal(s.file('sc6probe_park.txt'), 'park\n');
+  } finally { await s.done(); }
+});
+
+test('practice that never reaches the setup scene times out (I5)', async () => {
+  const s = await setup({ startTimeoutMs: 200 });
+  try {
+    s.scene('MainMenuScene_C_0');
+    s.ui.send({ t: 'practice', char: 'taki', opp: 'voldo' });
+    const e = await s.ui.until(m => m.t === 'error');
+    assert.match(e.text, /did not start/);
+    assert.equal(s.spawned[0].killed, true);
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  } finally { await s.done(); }
+});
+
+test('foreign origins are refused; malformed paths do not crash (I8)', async () => {
+  const s = await setup();
+  try {
+    const evil = new WebSocket(`ws://127.0.0.1:${s.agent.wsPort}`, { headers: { Origin: 'http://evil.example' } });
+    const r = await new Promise(res => { evil.once('open', () => res('open')); evil.once('error', () => res('refused')); evil.once('unexpected-response', () => res('refused')); });
+    assert.equal(r, 'refused');
+    const own = new WebSocket(`ws://127.0.0.1:${s.agent.wsPort}`, { headers: { Origin: `http://127.0.0.1:${s.agent.wsPort}` } });
+    assert.equal(await new Promise(res => { own.once('open', () => res('open')); own.once('error', () => res('refused')); }), 'open');
+    own.close();
+    assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/%E0%A4%A`)).status, 400);
+    assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/config.json`)).status, 200);
+  } finally { await s.done(); }
 });
