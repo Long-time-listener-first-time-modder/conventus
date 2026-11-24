@@ -23,6 +23,22 @@ static int g_tick_split_calls;
 
 static uint64_t tick_hook(void *mgr) {
     int32_t f0 = 0, f1 = 0;
+    {   /* the tick's argument is the battle manager and +0x478 its input log: a second game instance (no battle file of
+         * its own) takes the addresses from here; instance 0 logs whether they agree with the battle file */
+        static void *seen;
+        if (mgr != seen) {
+            seen = mgr;
+            uint8_t *lg = NULL;
+            __try { lg = *(uint8_t **)((uint8_t *)mgr + 0x478); } __except (EXCEPTION_EXECUTE_HANDLER) { lg = NULL; }
+            if ((g_inst > 0 || g_two_inst) && lg) {
+                InterlockedExchange64(&g_manager, (LONG64)(uintptr_t)mgr);
+                InterlockedExchange64(&g_inputlog, (LONG64)(uintptr_t)lg);
+                hlog("battle: input log %p", (void *)lg);
+                hlog("battle: manager %p (from the battle tick)", mgr);
+                if (g_mode == MODE_GGPO) InterlockedExchange(&g_gg_open_req, 1);
+            } else hlog("battle tick: manager %p, +0x478 = %p (battle file: input log %p)", mgr, (void *)lg, (void *)(uintptr_t)g_inputlog);
+        }
+    }
     __try { f0 = *(int32_t *)((uint8_t *)mgr + 0x1490); } __except (EXCEPTION_EXECUTE_HANDLER) { f0 = 0; }
     LARGE_INTEGER a, b, fq;
     QueryPerformanceCounter(&a);

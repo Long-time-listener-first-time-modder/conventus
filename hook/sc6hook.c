@@ -54,6 +54,9 @@ typedef uint8_t (*FetchFn)(void *src, int idx, uint32_t *out);
 
 static HMODULE g_self;
 static wchar_t g_dir[MAX_PATH];
+static int g_inst;              /* 0 = first game process using this mod folder; 1 = a second one (files in inst1\) */
+static HANDLE g_inst_lock;
+static volatile LONG g_two_inst;   /* instance 0: a second instance is running (the shared battle file is not ours) */
 static uint8_t *g_target;
 static uint8_t *g_tramp;
 static uint8_t g_saved[PATCH_LEN];
@@ -530,6 +533,11 @@ static void read_ctl(void) {
         InterlockedExchange(&g_gg_pdelay, (v = strstr(buf, "gpdelay=")) ? atoi(v + 8) : 0);
         InterlockedExchange(&g_gg_test, strstr(buf, "gtest=1") != NULL);
         InterlockedExchange(&g_gg_sums, strstr(buf, "gsums=1") != NULL);
+        InterlockedExchange(&g_gg_wait, (v = strstr(buf, "gwait=")) ? atoi(v + 6) : 30000);
+        {   int n = 0;
+            if ((v = strstr(buf, "gdump="))) { char *q = (char *)v + 6; while (n < 4) { long x = strtol(q, &q, 10); g_gg_dump[n++] = (int)x; if (*q != ',') break; q++; } }
+            g_gg_ndump = n;
+        }
         if (!strstr(buf, "rbfix=")) InterlockedExchange(&g_rb_fix, 5);
         if (!strstr(buf, "rbdedupe=")) InterlockedExchange(&g_ev_dedupe, 1);
         if (!strstr(buf, "rbmute=")) {
@@ -568,7 +576,7 @@ static DWORD WINAPI worker(LPVOID arg) {
         const char *tk = strstr(cbuf, "tick=");
         if (tk) g_tick_override = (uint8_t *)(uintptr_t)_strtoui64(tk + 5, NULL, 16);
     }
-    hlog("sc6hook loaded (pid %lu), target %p", GetCurrentProcessId(), g_target);
+    hlog("sc6hook loaded (pid %lu), target %p, instance %d", GetCurrentProcessId(), g_target, g_inst);
     rb_init(cbuf);
     if (!install()) return 0;
     pad_init();
@@ -578,7 +586,12 @@ static DWORD WINAPI worker(LPVOID arg) {
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {
         read_ctl();
-        {   /* battle file: inputlog=0x... (written by the mod at STAGE_INTRO, removed at battle end) */
+        if (g_inst == 0) {
+            wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
+            LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;
+            if (two != g_two_inst) { InterlockedExchange(&g_two_inst, two); hlog("instances: second game instance %s", two ? "present: battle addresses from the battle tick" : "gone"); }
+        }
+        if (g_inst == 0 && !g_two_inst) {   /* battle file: inputlog=0x... (written by the mod at STAGE_INTRO, removed at battle end) */
             wchar_t bp[MAX_PATH]; swprintf(bp, MAX_PATH, L"%ls\\sc6hook_battle.txt", g_dir);
             unsigned long long a = 0, m = 0; FILE *bf = _wfopen(bp, L"r");
             if (bf) { if (fscanf(bf, "inputlog=%llx manager=%llx", &a, &m) < 1) a = 0; fclose(bf); }
@@ -627,6 +640,19 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         GetModuleFileNameW(h, g_dir, MAX_PATH);
         wchar_t *slash = wcsrchr(g_dir, L'\\');
         if (slash) *slash = 0;
+        /* Two game processes on one PC (two-game GGPO test) share the mod folder: the first one holds an exclusive
+         * lock file; a second one works in <mod>\inst1 (own control, log, pad and output files) and takes the battle
+         * addresses from its own battle tick instead of the mod's shared sc6hook_battle.txt. */
+        for (int i = 0; i < 2; i++) {
+            wchar_t lp[MAX_PATH];
+            swprintf(lp, MAX_PATH, L"%ls\\sc6hook_inst%d.lock", g_dir, i);
+            g_inst_lock = CreateFileW(lp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+            if (g_inst_lock != INVALID_HANDLE_VALUE) { g_inst = i; break; }
+        }
+        if (g_inst == 1) {
+            wcscat(g_dir, L"\\inst1");
+            CreateDirectoryW(g_dir, NULL);
+        }
         HANDLE t = CreateThread(NULL, 0, worker, NULL, 0, NULL);
         if (t) CloseHandle(t);
     }

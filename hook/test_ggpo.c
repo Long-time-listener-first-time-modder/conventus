@@ -147,7 +147,7 @@ static int run_dll(int argc, char **argv) {
     sprintf(text, "inputlog=%llx manager=%llx\n", (unsigned long long)(uintptr_t)g_il, (unsigned long long)(uintptr_t)g_mgr);
     write_file(path, text);
     sprintf(path, "%s/sc6hook_ctl.txt", dir);
-    sprintf(text, "mode=ggpo side=%d gport=%d gremote=%d gdelay=%d gpdelay=%d gtest=1 rbfix=0 timeout=8000\n", side, gport, grem, gdelay, pdelay);
+    sprintf(text, "mode=ggpo side=%d gport=%d gremote=%d gdelay=%d gpdelay=%d gtest=1 gsums=1 rbfix=0 timeout=8000\n", side, gport, grem, gdelay, pdelay);
     write_file(path, text);
     sprintf(path, "%s/sc6hook.dll", dir);
     if (!LoadLibraryA(path)) { printf("LoadLibrary failed %lu\n", GetLastError()); return 1; }

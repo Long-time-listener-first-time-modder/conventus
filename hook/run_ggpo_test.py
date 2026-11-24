@@ -67,5 +67,9 @@ for s in (1, 2):
     for l in events[:12]:
         print("   " + l[l.find("ggpo:"):])
     print("   " + last[last.find("ggpo:"):])
+sums = subprocess.run([sys.executable, os.path.join(root, "tools", "ggposums.py"), os.path.join(dirs[1], "sc6hook_sums.txt"),
+                       os.path.join(dirs[2], "sc6hook_sums.txt")], capture_output=True, text=True)
+print("checksums: " + sums.stdout.strip().replace("\n", "\n   "))
+ok = ok and sums.returncode == 0
 print("PASS" if ok else "FAIL", "- logs in", work)
 sys.exit(0 if ok else 1)
