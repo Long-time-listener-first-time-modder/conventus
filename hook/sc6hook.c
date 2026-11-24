@@ -434,6 +434,7 @@ static int install(void) {
 }
 
 #include "ticktime.inc.c"
+#include "events.inc.c"
 
 static void uninstall(void) {
     if (!InterlockedExchange(&g_installed, 0)) return;
@@ -490,6 +491,12 @@ static void read_ctl(void) {
     }
     InterlockedExchange(&g_rb_perturb, (v = strstr(buf, "rbperturb=")) ? atoi(v + 10) : 0);
     InterlockedExchange(&g_rb_split, (v = strstr(buf, "rbsplit=")) ? atoi(v + 8) : 0);
+    InterlockedExchange(&g_rb_quiet, (v = strstr(buf, "rbquiet=")) ? atoi(v + 8) : 0);
+    if ((v = strstr(buf, "rbmute="))) {   /* rbmute=<hex slot mask> : mute these listener slots on replayed steps (needs rbsplit=1) */
+        unsigned long long m = strtoull(v + 7, NULL, 16);
+        InterlockedExchange(&g_ev_mute_mask_lo, (LONG)(m & 0xFFFFFFFFu)); InterlockedExchange(&g_ev_mute_mask_hi, (LONG)(m >> 32));
+        InterlockedExchange(&g_rb_mute_resim, m != 0);
+    } else InterlockedExchange(&g_rb_mute_resim, 0);
     InterlockedExchange(&g_rb_fix, (v = strstr(buf, "rbfix=")) ? atoi(v + 6) : 0);
     InterlockedExchange(&g_rb_objdump, strstr(buf, "rbdump=1") != NULL);
     if ((v = strstr(buf, "rbreps="))) InterlockedExchange(&g_rb_reps, atoi(v + 7) > 0 ? atoi(v + 7) : 1);
@@ -524,6 +531,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     if (!install()) return 0;
     pad_init();
     tick_init();
+    ev_init();
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {

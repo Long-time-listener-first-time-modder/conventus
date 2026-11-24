@@ -754,3 +754,23 @@ Live result (3 reps, no crash):
 - Consequence for rollback: sound starts must be suppressed (or de-duplicated) during re-sim steps. A category mute
   around the burst tick is not enough (one-shots keep playing after unmute); the native sound request has to be found
   and skipped while re-simulating. Visual effects likely behave the same (untested).
+
+## ✅ Sound trigger found: the battle event listener; muting it during re-sim works (2026-11-23 18:43–18:56)
+- The Sc engine reports presentation events through `scbattle::EventListenerBase` (RTTI; base vtable exe+0x3E853C8,
+  38 empty methods at 0x2D2BC0). The UE implementation: object 0x12A0 bytes, listener subobject at +0x28, deleting dtor
+  0x9131F0 (thunk 0x91315C); **listener vtable rva 0x337C4F8**, slots 1..38 = exe+0x3FFE20..0x400C00 (next to the
+  battle tick). Found via the base dtor reference at 0x913038 → dtor 0x912DF0 → caller 0x9131F0 → vtable scan.
+- hook/events.inc.c wraps slots 1..38 with counting thunks (vtable data patch) that can also skip the call while
+  `g_ev_mute` is set and the slot is in `rbmute=<hex mask>`. With `rbsplit=1` the tick hook runs replayed steps muted
+  and the newest step normally.
+- Counts (151-frame bursts): the burst fires **the same listener events as the original play of those frames**, e.g. rep 0
+  `1:6 2:23 5:38 6:12 7:9 11:1 18:19 19:4 20:12 21:4 22:10 23:6 25:29 31:10 36:5 37:4` both times (+1–3 in slots 5/18/25
+  from the newest step). Active slots: 1, 2, 5, 6, 7, 11, 17, 18–23, 25, 31, 36, 37.
+- Audio, BGM muted, fighters idle from 30 frames before the burst (`rbquiet=1`), 3 reps each:
+  - unmuted (_lab/auto-1123-185335): level jumps at the burst, 0.6 s after mean 0.37–0.50, peaks 0.54–0.69;
+  - `rbmute=7FFFFFFFFE` (all slots, _lab/auto-1123-185552): no jump, the level just keeps decaying
+    (e.g. 0.42 → 0.05), 0.6 s after mean 0.11–0.21.
+  - CHECKSUM MATCH 301/301 in all 6 reps ⇒ skipping listener events does not affect the fight state.
+⇒ Rollback can silence re-simulation by skipping the listener's events on replayed steps. Open: classify the slots
+  (sound vs VFX vs HUD/flow). Skipping everything may lose events that must not be lost (e.g. KO / round end / HUD
+  updates) if they fall inside replayed frames — those should be replayed (or re-derived), only sound/VFX muted.
