@@ -774,3 +774,25 @@ Live result (3 reps, no crash):
 ⇒ Rollback can silence re-simulation by skipping the listener's events on replayed steps. Open: classify the slots
   (sound vs VFX vs HUD/flow). Skipping everything may lose events that must not be lost (e.g. KO / round end / HUD
   updates) if they fall inside replayed frames — those should be replayed (or re-derived), only sound/VFX muted.
+
+## Listener slot classification (2026-11-23 19:00–19:40, unattended + user watching)
+- events.inc.c thunks now call a C hook `ev_hook(slot, params, self)` (saves rax/rcx/rdx/r8/r9 + xmm0–3) that counts,
+  optionally logs `{round, frame, slot, first 0x30 bytes of the parameter block}` (rbevlog=1 → sc6hook_events.bin,
+  tools/evlog.py), and decides muting. The UE class is `ULuxBattleEventListenerHub` (0x12A0 bytes; native delegates,
+  no reflected names); slot i broadcasts the delegate at hub+0x30+0x70·(i−1) (0x1D38300 = multicast Broadcast).
+- KO run (`rbko=1`: after the lab P1 walks in tapping A, every other 20-frame block down+K — the user spotted that A
+  never hits a grounded idle opponent; _lab/ko1, 7008 events, 3 KOs; rounds 1 and 2 replay identically):
+  - **flow (do not mute; dedupe):** 11 battle phase (p0: 7 intro, 2 "Fight!" at gt 119, 3 pre-KO cinematic, 9 KO,
+    1 next round, 5 match set, 10 result), 13 KO (once per round), 12 + 32 (20 = 2 players × 10) + 24 pre-KO block,
+    27 + 28/30 pairs around KO and round start, 8 / 29 / 38 intro + match end.
+  - **HUD suspects (keep):** 19, 22 (counter +1 per hit: combo display?), 31 (gauge-like floats).
+  - **presentation (mute on replayed steps):** 1 effect id + position, 2 / 6 / 7 / 25 sound/voice-like ids per
+    player, 5 id + hit position (most frequent), 17 small intensity 0.15–0.25 (vibration / shake), 18 60-frame screen
+    effect, 20 / 21 / 23 / 36 / 37 hit sparks / positions.
+- Selective mask `rbmute=3002B600E6` (slots 1,2,5,6,7,17,18,20,21,23,25,36,37), rbquiet, BGM muted, 151-frame bursts
+  (_lab/auto-1123-193928): CHECKSUM MATCH 301/301 ×3; reps 1–2 no audio jump (like mute-all); rep 0's replayed frames
+  contained the round start, so the unmuted flow event 11 ("Fight!") replayed — flow events must be **de-duplicated**
+  (deliver each (slot, frame, params) once), not muted.
+⇒ Rollback event policy: on replayed steps skip presentation slots; deliver flow/HUD slots only if that frame's event was
+  not already delivered (and handle events a rollback cancels). Remaining checks: HUD correctness after bursts
+  (screenshots), VFX behaviour.

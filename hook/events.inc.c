@@ -17,33 +17,65 @@ static volatile LONG g_ev_mute_mask_lo, g_ev_mute_mask_hi;   /* slots 0..31 / 32
 static uint8_t *g_ev_thunks;
 static void *g_ev_orig[EV_SLOTS];
 
-/* thunk i (64 bytes):
- *   push rax
- *   mov rax, &g_ev_count[i]        48 B8 imm64
- *   lock inc qword [rax]           F0 48 FF 00
- *   mov eax, [&g_ev_mute]          (via rax) 48 B8 imm64 ; 8B 00
- *   test eax, eax ; jz call        85 C0 ; 74 xx
- *   mov rax, &mask ; mov eax,[rax] ; bt eax, bit ; jnc call ; pop rax ; ret     (muted)
- * call: pop rax ; jmp [rip+0] ; dq original
+/* Event log (rbevlog=1): every listener call with the battle frame and the first 0x30 bytes of its parameter block. */
+#define EV_LOG_MAX 65536
+typedef struct { int32_t round, gt; uint8_t slot, muted, pad[2]; uint8_t p[0x30]; } EvRec;
+static EvRec *g_ev_log;
+static volatile LONG g_ev_log_n, g_ev_log_on;
+static void *volatile g_ev_self;
+
+/* Called by every slot thunk: count, optionally log, decide whether to skip the original. */
+static int ev_hook(int i, const uint8_t *p, void *self) {
+    InterlockedIncrement64(&g_ev_count[i]);
+    g_ev_self = self;
+    int mute = g_ev_mute && ((i < 32 ? g_ev_mute_mask_lo >> i : g_ev_mute_mask_hi >> (i - 32)) & 1);
+    if (g_ev_log_on && g_ev_log) {
+        LONG n = InterlockedIncrement(&g_ev_log_n) - 1;
+        if (n < EV_LOG_MAX) {
+            EvRec *r = &g_ev_log[n];
+            int32_t rd = -1, gt = -1;
+            uint8_t *il = (uint8_t *)(uintptr_t)g_inputlog;
+            __try { if (il) { rd = *(int32_t *)(il + 0x3A0); gt = *(int32_t *)(il + 0x3A4); } } __except (EXCEPTION_EXECUTE_HANDLER) { rd = gt = -1; }
+            r->round = rd; r->gt = gt; r->slot = (uint8_t)i; r->muted = (uint8_t)mute;
+            __try { memcpy(r->p, p, sizeof(r->p)); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(r->p, 0xEE, sizeof(r->p)); }
+        }
+    }
+    return mute;
+}
+
+/* Thunk i: save rax/rcx/rdx/r8/r9 and xmm0-3, call ev_hook(i, rdx, rcx), restore, then jump to the original or return.
+ *   50 51 52 41 50 41 51            push rax, rcx, rdx, r8, r9        (rsp now 16-aligned)
+ *   48 83 EC 60                     sub rsp, 0x60
+ *   F3 0F 7F 44 24 20 / 30 / 40 / 50   movdqu [rsp+0x20..0x50], xmm0..xmm3
+ *   49 89 C8                        mov r8, rcx      (self)
+ *   B9 imm32                        mov ecx, i       (rdx = parameter block, untouched)
+ *   48 B8 imm64 ; FF D0             mov rax, ev_hook ; call rax
+ *   41 89 C2                        mov r10d, eax
+ *   F3 0F 6F 44 24 20 / ...         movdqu xmm0..xmm3, [rsp+0x20..0x50]
+ *   48 83 C4 60                     add rsp, 0x60
+ *   41 59 41 58 5A 59 58            pop r9, r8, rdx, rcx, rax
+ *   45 85 D2 ; 75 0E                test r10d,r10d ; jnz skip
+ *   FF 25 00000000 imm64            jmp original
+ *   skip: C3                        ret
  */
 static int ev_build_thunk(uint8_t *t, int i) {
     uint8_t *p = t;
-    *p++ = 0x50;                                                        /* push rax */
-    *p++ = 0x48; *p++ = 0xB8; *(uint64_t *)p = (uint64_t)&g_ev_count[i]; p += 8;
-    *p++ = 0xF0; *p++ = 0x48; *p++ = 0xFF; *p++ = 0x00;                 /* lock inc qword [rax] */
-    *p++ = 0x48; *p++ = 0xB8; *(uint64_t *)p = (uint64_t)&g_ev_mute; p += 8;
-    *p++ = 0x8B; *p++ = 0x00;                                           /* mov eax,[rax] */
-    *p++ = 0x85; *p++ = 0xC0;                                           /* test eax,eax */
-    uint8_t *jz = p; *p++ = 0x74; *p++ = 0x00;                          /* jz call */
-    *p++ = 0x48; *p++ = 0xB8; *(uint64_t *)p = (uint64_t)(i < 32 ? &g_ev_mute_mask_lo : &g_ev_mute_mask_hi); p += 8;
-    *p++ = 0x8B; *p++ = 0x00;                                           /* mov eax,[rax] */
-    *p++ = 0x0F; *p++ = 0xBA; *p++ = 0xE0; *p++ = (uint8_t)(i & 31);   /* bt eax, i */
-    uint8_t *jnc = p; *p++ = 0x73; *p++ = 0x00;                         /* jnc call */
-    *p++ = 0x58; *p++ = 0xC3;                                           /* pop rax ; ret  (muted: skip the event) */
-    uint8_t *call = p;
-    jz[1] = (uint8_t)(call - (jz + 2)); jnc[1] = (uint8_t)(call - (jnc + 2));
-    *p++ = 0x58;                                                        /* pop rax */
+    static const uint8_t pre[] = { 0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x48, 0x83, 0xEC, 0x60,
+        0xF3, 0x0F, 0x7F, 0x44, 0x24, 0x20, 0xF3, 0x0F, 0x7F, 0x4C, 0x24, 0x30,
+        0xF3, 0x0F, 0x7F, 0x54, 0x24, 0x40, 0xF3, 0x0F, 0x7F, 0x5C, 0x24, 0x50,
+        0x49, 0x89, 0xC8 };
+    memcpy(p, pre, sizeof(pre)); p += sizeof(pre);
+    *p++ = 0xB9; *(uint32_t *)p = (uint32_t)i; p += 4;
+    *p++ = 0x48; *p++ = 0xB8; *(uint64_t *)p = (uint64_t)(uintptr_t)ev_hook; p += 8;
+    *p++ = 0xFF; *p++ = 0xD0;
+    static const uint8_t post[] = { 0x41, 0x89, 0xC2,
+        0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20, 0xF3, 0x0F, 0x6F, 0x4C, 0x24, 0x30,
+        0xF3, 0x0F, 0x6F, 0x54, 0x24, 0x40, 0xF3, 0x0F, 0x6F, 0x5C, 0x24, 0x50,
+        0x48, 0x83, 0xC4, 0x60, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58,
+        0x45, 0x85, 0xD2, 0x75, 0x0E };
+    memcpy(p, post, sizeof(post)); p += sizeof(post);
     abs_jmp(p, g_ev_orig[i]); p += 14;
+    *p++ = 0xC3;
     return (int)(p - t);
 }
 
@@ -60,22 +92,31 @@ static void ev_init(void) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     if (!ok) { hlog("events: listener vtable not found; no event counting"); return; }
-    g_ev_thunks = VirtualAlloc(NULL, EV_SLOTS * 96, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    g_ev_thunks = VirtualAlloc(NULL, EV_SLOTS * 160, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!g_ev_thunks) return;
     void *nvt[EV_SLOTS];
     nvt[0] = vt[0];
     for (int i = 1; i < EV_SLOTS; i++) {
         g_ev_orig[i] = vt[i];
-        ev_build_thunk(g_ev_thunks + i * 96, i);
-        nvt[i] = g_ev_thunks + i * 96;
+        ev_build_thunk(g_ev_thunks + i * 160, i);
+        nvt[i] = g_ev_thunks + i * 160;
     }
-    FlushInstructionCache(GetCurrentProcess(), g_ev_thunks, EV_SLOTS * 96);
+    FlushInstructionCache(GetCurrentProcess(), g_ev_thunks, EV_SLOTS * 160);
     DWORD old;
     if (!VirtualProtect(vt, sizeof(nvt), PAGE_READWRITE, &old)) { hlog("events: cannot unprotect the vtable"); return; }
     for (int i = 1; i < EV_SLOTS; i++) InterlockedExchangePointer(&vt[i], nvt[i]);
     VirtualProtect(vt, sizeof(nvt), old, &old);
+    g_ev_log = VirtualAlloc(NULL, EV_LOG_MAX * sizeof(EvRec), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     InterlockedExchange(&g_ev_on, 1);
     hlog("events: listener vtable %p instrumented (%d slots)", (void *)vt, EV_SLOTS - 1);
 }
 
 static void ev_snapshot(LONG64 *dst) { for (int i = 0; i < EV_SLOTS; i++) dst[i] = g_ev_count[i]; }
+
+static void rb_ev_dump(void) {
+    wchar_t path[MAX_PATH]; swprintf(path, MAX_PATH, L"%ls\\sc6hook_events.bin", g_dir);
+    FILE *f = _wfopen(path, L"wb");
+    LONG n = g_ev_log_n < EV_LOG_MAX ? g_ev_log_n : EV_LOG_MAX;
+    if (f && g_ev_log) { fwrite(g_ev_log, sizeof(EvRec), (size_t)n, f); fclose(f); }
+    rbout("events: dumped %ld listener events (%ld total) to sc6hook_events.bin (record %u bytes)", n, g_ev_log_n, (unsigned)sizeof(EvRec));
+}

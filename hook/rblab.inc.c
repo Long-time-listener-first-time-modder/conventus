@@ -59,6 +59,9 @@ static volatile LONG g_tick_split_pending, g_rb_split;
 static volatile LONG64 g_ev_count[EV_SLOTS];
 static volatile LONG g_ev_on, g_ev_mute, g_ev_mute_mask_lo, g_ev_mute_mask_hi;
 static volatile LONG g_rb_mute_resim;
+static volatile LONG g_ev_log_n, g_ev_log_on, g_rb_ko, g_rb_evlog;
+static int g_rb_ko_rounds = -1, g_rb_ko_last_r = -1, g_rb_ko_done;
+static void rb_ev_dump(void);
 static LONG64 g_rb_ev_r1a[EV_SLOTS], g_rb_ev_r1b[EV_SLOTS], g_rb_ev_ba[EV_SLOTS];
 static void rb_ev_snap(LONG64 *d) { for (int i = 0; i < EV_SLOTS; i++) d[i] = g_ev_count[i]; }
 static void rb_ev_log(const char *what, const LONG64 *a, const LONG64 *b);
@@ -584,7 +587,27 @@ static int rblab_frame(int32_t r, int32_t gt, uint32_t pad0, uint32_t pad1, uint
     int k = g_rb_det_k;
     if (k <= 0) return 0;
     if (k > RB_MAXK) k = RB_MAXK;
-    if (g_rb_state == RB_DONE) { out[0] = out[1] = 0; return 1; }
+    if (g_rb_evlog && !g_ev_log_on) InterlockedExchange(&g_ev_log_on, 1);
+    if (g_rb_state == RB_DONE) {
+        out[0] = out[1] = 0;
+        if (g_rb_ko && !g_rb_ko_done) {          /* KO phase: P1 presses A every other frame, P2 idle, until 3 round changes */
+            if (r != g_rb_ko_last_r) {
+                g_rb_ko_rounds++;
+                rbout("rbko: round %d -> %d at gt=%d (change %d)", g_rb_ko_last_r, r, gt, g_rb_ko_rounds);
+                g_rb_ko_last_r = r;
+                rb_ev_dump();                                   /* keep the file current: the match may end any time */
+                if (g_rb_ko_rounds >= 4) { g_rb_ko_done = 1; rbout("rbko: done"); }
+            }
+            /* walk right / left alternately (sides may have swapped during the lab) + tap A; every other 20-frame
+             * block press down+K instead, which hits a grounded opponent (an idle P2 never gets up by itself) */
+            if (r <= 8) {
+                if ((gt / 20) & 1) out[0] = ((gt % 20) < 3) ? (0x1000 | 0x4) : 0x1000;
+                else out[0] = (((gt / 180) & 1) ? 0x800 : 0x400) | ((gt & 1) ? 0x1 : 0);
+            }
+            if ((gt % 600) == 0) rb_ev_dump();
+        } else if (g_rb_evlog && !g_rb_ko && !g_rb_ko_done) { g_rb_ko_done = 1; rb_ev_dump(); }
+        return 1;
+    }
     if (r > 8) { out[0] = out[1] = 0; return 1; }                      /* intros: hold neutral */
     if (g_rb_state != RB_IDLE && (r != g_rb_round || gt != g_rb_last_gt + 1)) {
         rbout("det rep %d ABORTED at j=%d (round %d->%d, gt %d->%d: round end, pause or frame skip)",
