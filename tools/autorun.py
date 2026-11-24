@@ -52,7 +52,23 @@ def log(msg):
         f.write(line + "\n")
 
 
+BASE_MOD = MOD
+_PID = [None]          # set by use_instance: the game process the helpers act on (None = the first one found)
+
+
+def use_instance(i, pid=None):
+    """Point every helper at game instance i (0 = first game process, 1 = second one; sc6hook.dll keeps instance 1's
+    control/log/pad files in <mod>\\inst1) and its process id."""
+    global MOD, HOOK_LOG
+    MOD = BASE_MOD if i == 0 else os.path.join(BASE_MOD, "inst1")
+    HOOK_LOG = os.path.join(MOD, "sc6hook.log")
+    _PID[0] = pid
+
+
 def game_pid():
+    if _PID[0]:
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {_PID[0]}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+        return _PID[0] if f'"{_PID[0]}"' in out else None
     out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {EXE}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
     m = re.search(r'"%s","(\d+)"' % re.escape(EXE), out)
     return int(m.group(1)) if m else None
@@ -125,6 +141,16 @@ def focus(h=None):
         # window (bottom-right area, clear of the UE4SS debug/console windows) with a real input event.
         r = wt.RECT(); user32.GetWindowRect(h, ctypes.byref(r))
         x, y = r.left + (r.right - r.left) * 85 // 100, r.top + (r.bottom - r.top) * 80 // 100
+        if user32.WindowFromPoint(wt.POINT(x, y)) != h:
+            # another window covers it (e.g. a second game instance, possibly hung while waiting for its GGPO peer):
+            # raise this one above everything for the click, then drop the topmost flag
+            user32.SetWindowPos(h, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)    # HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE
+            time.sleep(0.3)
+            if user32.WindowFromPoint(wt.POINT(x, y)) == h:
+                user32.SetCursorPos(x, y)
+                user32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.05); user32.mouse_event(0x0004, 0, 0, 0, 0)
+                time.sleep(0.4)
+            user32.SetWindowPos(h, -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)    # HWND_NOTOPMOST
         if user32.WindowFromPoint(wt.POINT(x, y)) == h:
             user32.SetCursorPos(x, y)
             user32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.05); user32.mouse_event(0x0004, 0, 0, 0, 0)
@@ -289,18 +315,84 @@ def wait_screen(name, timeout, every=2.0):
 
 
 # Menu path learned on screen 2026-11-23 (MODLOG "Unattended runs"). Fresh launch: main menu cursor on MISSION.
-def tovs():
-    if not wait_screen("title", 120):
-        return False
-    pad("wait 1500")                       # let UE see the virtual pads as connected before the first press
-    for _ in range(5):                     # the first press after a pad connects can be lost
-        pad("0 A 150")
-        time.sleep(4)
-        if screen_score("title") >= 15:
+MAIN_ROWS = ["MISSION", "STORY", "CREATION", "BATTLE", "NETWORK", "MUSEUM", "OPTIONS", "STORE", "EXIT"]
+
+
+def main_menu_row():
+    """Index of the highlighted main-menu row (gold bar), from a capture: rows are 48 px apart from y=71 in the
+    1280x720 capture, text column x 60..360. None if no row stands out (not on the main menu / popup on top)."""
+    from PIL import Image, ImageStat
+    p = shot("_now")
+    if not p:
+        return None
+    im = Image.open(p).convert("L").resize((1280, 720))
+    lum = [ImageStat.Stat(im.crop((60, 71 + 48 * i - 14, 360, 71 + 48 * i + 14))).mean[0] for i in range(len(MAIN_ROWS))]
+    best = max(range(len(lum)), key=lambda i: lum[i])
+    rest = sorted(lum)[-2]
+    return best if lum[best] > rest + 25 else None
+
+
+def select_main(name, tries=4):
+    """Move the main-menu cursor to `name` and press A only once the highlight is verified on it. The menu wraps
+    around, so the cursor is moved by the measured difference (an assumed position once landed on NETWORK = online)."""
+    want = MAIN_ROWS.index(name)
+    for _ in range(tries):
+        cur = main_menu_row()
+        if cur is None:
+            time.sleep(1.0); continue
+        if cur == want:
+            pad("wait 200; 0 A 120")
+            return True
+        d = want - cur
+        pad("; ".join([f"0 {'DOWN' if d > 0 else 'UP'} 100; wait 250"] * abs(d)))
+        time.sleep(0.8)
+    log(f"select_main: could not verify the cursor on {name}; nothing pressed")
+    return False
+
+
+def clear_popups(screen, tries=16, good=15):
+    """First-start tutorial / news popups (a fresh save: the second game instance starts without a Steam user and
+    makes a new save every launch): press A (next page) or B (close) until `screen` matches its reference."""
+    for i in range(tries):
+        if screen_score(screen, 1) < good:
+            if i:
+                log(f"popups cleared over '{screen}' ({i} step(s))")
+            return True
+        pad("0 A 120" if i % 2 == 0 else "0 B 120")
+        time.sleep(1.3)
+    return screen_score(screen, 1) < good
+
+
+def tovs(final=True):
+    # a fresh save opens on first-start notices instead of the title: accept either before pressing anything
+    if not wait_for(lambda: screen_score("title", 1) < 15, 40, 2, "title"):
+        log("tovs: no title screen after 40 s; treating the screen as a first-start notice")
+    pad("wait 1500")                      # let UE see the virtual pads as connected before the first press
+    # Title -> main menu. A fresh save (second game instance) adds first-start notices (keyboard controls, save
+    # created, auto-save, graphics), a second title screen and tutorial/news popups over the main menu; A presses
+    # were ignored at its title after those, START works. Every press is preceded by a check, and the loop stops as
+    # soon as the bare main menu matches (an extra A there would open the highlighted mode).
+    t_end, n = time.time() + 180, 0
+    while time.time() < t_end:
+        if screen_score("mainmenu", 1) < 15:
             break
-    if not wait_screen("mainmenu", 90):    # "Checking downloadable content..." comes first
+        if screen_score("title", 1) < 15:
+            pad("0 START 150" if n % 2 else "0 A 150")
+            time.sleep(4)
+        else:                              # loading, a notice or a popup: OK/next, then close
+            pad("0 A 120" if n % 2 == 0 else "0 B 120")
+            time.sleep(1.5)
+        n += 1
+    else:
+        log("tovs: main menu not reached"); shot(f"fail_mainmenu_{int(time.time())}")
         return False
-    pad("0 DOWN 100; 0 DOWN 100; 0 DOWN 100; wait 400; 0 A 120")   # BATTLE
+    if not select_main("BATTLE"):          # verified highlight before A (never NETWORK)
+        return False
+    return tovs_battle_menu(final)
+
+
+def tovs_battle_menu(final=True):
+    """From the BATTLE menu to a Versus battle (or to stage select when final=False)."""
     if not wait_screen("battle", 10, 1.0):
         return False
     for attempt in range(3):                                        # VERSUS -> settings box
@@ -338,6 +430,23 @@ def tovs():
     pad("wait 500; 0 A 120; wait 400; 1 A 120; wait 1200; 0 A 120; wait 400; 1 A 120")   # character, then colour
     time.sleep(4)
     shot("tovs_stage")
+    if not final:                          # stop at stage select (two-game runs confirm both stages back to back)
+        log("tovs: at stage select")
+        return True
+    return tovs_finish()
+
+
+def stage_label():
+    """Grey crop of the stage-select name label (the stage under the cursor), 1280x720 capture coordinates."""
+    from PIL import Image
+    p = shot("_now")
+    return Image.open(p).convert("L").resize((1280, 720)).crop((470, 255, 810, 295)) if p else None
+
+
+def tovs_finish(move=None):
+    if move:                               # e.g. two-game runs: both cursors start on RANDOM; DOWN = centre stage
+        pad(move)
+        time.sleep(1.0)
     pad("0 A 120")                         # stage: whatever the cursor is on
     ok = wait_for(in_battle, 60, 1, "battle start")
     log("tovs: in battle" if ok else "tovs: did not reach a battle")
@@ -508,6 +617,106 @@ def ggpo(seconds=150, latency=40, jitter=10, loss=0.02, delay=1):
     return rc
 
 
+def ggpo2(seconds=150, latency=40, jitter=10, loss=0.02, delay=1):
+    """Two game processes on this PC play one GGPO match against each other (instance 0 = side 1, launched through
+    Steam; instance 1 = side 2, started directly with a temporary steam_appid.txt), both players scripted (gtest=1),
+    through netrelay. Both write per-frame checksums of final frames (gsums=1); tools/ggposums.py compares them."""
+    out = os.path.join(LAB, f"ggpo2-{datetime.datetime.now():%m%d-%H%M%S}")
+    os.makedirs(out, exist_ok=True)
+    appid = os.path.join(WIN64, "steam_appid.txt")
+    made_appid = not os.path.exists(appid)
+    if made_appid:
+        with open(appid, "w") as f:
+            f.write("544750")
+    relay_log = open(os.path.join(out, "netrelay.txt"), "w")
+    relay = subprocess.Popen(["node", os.path.join(ROOT, "tools", "netrelay.js"), "--a", "7581", "--b", "7582",
+                              "--latency", str(latency), "--jitter", str(jitter), "--loss", str(loss),
+                              "--seconds", str(seconds + 900), "--raw", "1"], stdout=relay_log, stderr=subprocess.STDOUT)
+    common = f"gdelay={delay} gpdelay={delay} gtest=1 gsums=1 gwait=400000 timeout=8000"
+    ctl = {0: f"mode=ggpo side=1 gport=7591 gremote=7581 {common}", 1: f"mode=ggpo side=2 gport=7592 gremote=7582 {common}"}
+    pids = {}
+    log(f"ggpo2: two games, relay {latency}+-{jitter} ms loss {loss}, delay {delay}")
+    rc = 2
+    try:
+        use_instance(0)
+        if not launch():
+            return 2
+        pids[0] = game_pid()
+        use_instance(0, pids[0])
+        with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+            f.write(ctl[0] + "\n")
+        inst1_log = os.path.join(BASE_MOD, "inst1", "sc6hook.log")
+        if os.path.exists(inst1_log):
+            os.remove(inst1_log)
+        subprocess.Popen([os.path.join(WIN64, EXE)], cwd=WIN64)
+        if not wait_for(lambda: "autopad: XInputGetState import patched" in read(inst1_log), 120, 1, "instance 1 sc6hook",
+                        need_game=False):
+            return 2
+        pids[1] = int(re.search(r"sc6hook loaded \(pid (\d+)\)", read(inst1_log)).group(1))
+        use_instance(1, pids[1])
+        with open(os.path.join(MOD, "sc6hook_ctl.txt"), "w") as f:
+            f.write(ctl[1] + "\n")
+        if not wait_for(game_hwnd, 90, 1, "instance 1 window"):
+            return 2
+        time.sleep(10)
+        log(f"ggpo2: instance 0 pid {pids[0]}, instance 1 pid {pids[1]}")
+        # menus of both games up to stage select first: a game that is in battle blocks while it waits for its GGPO
+        # peer, and the other game ignores pad input while that hung window is around (run 1, run 2)
+        for i in (0, 1):
+            use_instance(i, pids[i])
+            if not tovs(final=False):
+                log(f"ggpo2: instance {i}: menus failed"); return 2
+        # same stage on both: move both cursors (they start on RANDOM) one tile DOWN and compare the name labels
+        from PIL import ImageChops, ImageStat
+        labels = {}
+        for i in (0, 1):
+            use_instance(i, pids[i])
+            pad("0 DOWN 100; wait 600")
+            time.sleep(0.8)
+            labels[i] = stage_label()
+        diff = ImageStat.Stat(ImageChops.difference(labels[0], labels[1])).mean[0] if labels[0] and labels[1] else 255
+        log(f"ggpo2: stage labels differ by {diff:.1f}")
+        if diff > 12:
+            log("ggpo2: the two games show different stages - not starting"); return 2
+        for i in (0, 1):
+            use_instance(i, pids[i])
+            if not tovs_finish():
+                log(f"ggpo2: instance {i}: battle did not start"); return 2
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            for i in (0, 1):
+                use_instance(i, pids[i])
+                if not game_pid() or crash_since(t0 - 600):
+                    log(f"ggpo2: instance {i} gone or crashed"); break
+                shot(f"ggpo2_i{i}_{datetime.datetime.now():%H%M%S}")
+            time.sleep(10)
+        for i in (0, 1):
+            use_instance(i, pids[i])
+            d = os.path.join(out, f"inst{i}")
+            os.makedirs(d, exist_ok=True)
+            for p in os.listdir(MOD):
+                if p.startswith(("sc6hook_sums", "sc6hook_ggpo_f")) or p == "sc6hook.log":
+                    shutil.copy(os.path.join(MOD, p), d)
+            stats = [l for l in read(HOOK_LOG).splitlines() if "ggpo: frame=" in l]
+            log(f"  instance {i}: " + (stats[-1] if stats else "(no ggpo stats line)"))
+        cmp = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ggposums.py"),
+                              os.path.join(out, "inst0", "sc6hook_sums.txt"), os.path.join(out, "inst1", "sc6hook_sums.txt")],
+                             capture_output=True, text=True)
+        log("  checksums: " + cmp.stdout.strip().replace("\n", " | "))
+        rc = cmp.returncode
+    finally:
+        for i in (1, 0):
+            if i in pids:
+                use_instance(i, pids[i])
+                close()
+        use_instance(0)
+        relay.kill(); relay_log.close()
+        if made_appid and os.path.exists(appid):
+            os.remove(appid)
+        log(f"ggpo2 outputs in {out}")
+    return rc
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -523,9 +732,9 @@ def main():
         return 0 if lab(a[1], t)[0] else 1
     if c == "close": return 0 if close() else 1
     if c == "full": return full(a[1], a[a.index("--audio") + 1] if "--audio" in a else None)
-    if c == "ggpo":
+    if c in ("ggpo", "ggpo2"):
         opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
-        return ggpo(opt("--seconds", 150), opt("--latency", 40), opt("--jitter", 10), opt("--loss", 0.02), opt("--delay", 1))
+        return (ggpo2 if c == "ggpo2" else ggpo)(opt("--seconds", 150), opt("--latency", 40), opt("--jitter", 10), opt("--loss", 0.02), opt("--delay", 1))
     print(__doc__); return 2
 
 

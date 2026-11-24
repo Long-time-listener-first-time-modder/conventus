@@ -891,3 +891,25 @@ Live result (3 reps, no crash):
     game's KO→next-round transition, so most likely that work, not re-sim (not yet measured separately).
 - Not verified yet: state equality between two real games (needs a second PC or two game instances: compare per-frame
   checksums, `gsums=1`), audio/visual quality of rollbacks during real play, the bridge path in a real match.
+
+## Two-game state check — attempt (2026-11-24 05:00–05:41): tooling done, blocked by the second instance's first-start
+- A second SoulcaliburVI.exe runs next to the Steam-launched one when started directly with a temporary
+  `Win64\steam_appid.txt` (544750; created and removed by `autorun ggpo2`). Both load UE4SS + sc6hook.dll.
+- sc6hook.dll: the first process in the mod folder holds `sc6hook_inst0.lock`; a second one works in `<mod>\inst1\`
+  (own control/log/pad/sum files) and takes the manager + input log from its battle tick (manager = the tick's argument,
+  input log = manager+0x478). While a second instance exists, instance 0 ignores the shared battle file too.
+- `gsums=1`: each frame's masked state checksum is written 12 frames after it was played (final: confirmed, re-filled
+  after any rollback) to `sc6hook_sums.txt`; `tools/ggposums.py A B` compares two sides. Stand-in two-PC test now checks
+  it: **1488/1488 final frames equal** at 100 ms ping, 5 % loss (and 888/888).
+- `autorun ggpo2`: both games to stage select first, then both battles (a game waiting for its GGPO peer blocks its
+  window, and the other game then ignored pad input); stage = one tile DOWN from RANDOM on both, checked by comparing
+  the stage-name labels; main-menu entries are chosen by reading the highlighted row (the menu wraps).
+- ⚠️ 05:25: while exploring instance 1 by hand, UP presses wrapped the main menu and A opened **NETWORK** on instance 1.
+  It showed "An error has occurred. You will be unable to play this mode." (no Steam user) and was dismissed; nothing
+  online was played. Fixed by the verified row selection above.
+- Instance 1 has no Steam user: every launch makes a new `%LOCALAPPDATA%\SoulcaliburVI\Saved\SaveGames\<Windows user>-<id>`
+  save (the real save, in the Steam-ID folder, is untouched), so it always shows first-start screens: keyboard
+  controls, "save data created", auto-save, graphics notice, title, welcome/news popups, and in run 4 the **Bandai
+  Namco Privacy Policy (I Disagree / I Agree)**. Not accepted (an agreement is the user's call); run stopped there.
+- Also seen: instance 0 was found inside MISSION (story save slots) at 05:29 with its virtual pads never switched on
+  (real input, not the scripts); backed out with B, saves untouched.

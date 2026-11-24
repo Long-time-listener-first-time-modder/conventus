@@ -45,6 +45,9 @@ static GSlot g_gs[GS_N];
 
 static GGPOSession *g_gg;
 static GGPOPlayerHandle g_gg_local = -1, g_gg_remote = -1;
+static volatile LONG g_gg_wait = 30000;                 /* gwait=: ms to wait for the peer at connect / frame 0 */
+static FILE *g_gg_sumf;                                 /* gsums=1: per-frame checksum of final frames */
+static int g_gg_dump[4], g_gg_ndump;                    /* gdump=F1,F2..: write those frames' streams */
 static volatile LONG g_gg_port = 7500, g_gg_rport = 7501, g_gg_delay = 1, g_gg_pdelay = 0, g_gg_test, g_gg_sums;
 static char g_gg_host[32] = "127.0.0.1";
 static volatile LONG g_gg_open_req, g_gg_close_req;     /* set by the control thread, acted on by the game thread */
@@ -226,6 +229,7 @@ static bool __cdecl gg_cb_event(GGPOEvent *e) {
 }
 
 static void gg_close(void) {
+    if (g_gg_sumf) { fclose(g_gg_sumf); g_gg_sumf = NULL; }
     if (g_gg) { ggpo_close_session(g_gg); g_gg = NULL; hlog("ggpo: session closed at frame %d", g_gg_F); }
     g_gg_running = g_gg_started = g_gg_dead = g_gg_replaying = g_gg_fill = 0;
 }
@@ -237,6 +241,10 @@ static void gg_open(void) {
     g_gg_F = -1; g_gg_rf0 = 0; g_gg_r = g_gg_g = -1; g_gg_req = INT_MAX; g_gg_c_known = 0; g_gg_sleep_ms = 0;
     g_gg_rawlen = gg_rawlen();
     g_gg_il = g_inputlog;
+    if (g_gg_sums) {
+        wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_sums.txt", g_dir);
+        g_gg_sumf = _wfopen(p, L"w");
+    }
     g_gg_frames = g_gg_rollbacks = g_gg_rbframes = g_gg_maxdepth = g_gg_stalls = g_gg_stall_ms = g_gg_ts_ms = 0;
     g_gg_xround = g_gg_nobase = g_gg_fallback = g_gg_filled = g_gg_fillfail = g_gg_vok = g_gg_vbad = g_gg_recmiss = 0;
     g_gg_gtskip = g_gg_cdev = g_gg_savefail = g_gg_vbad_logged = 0;
@@ -316,6 +324,23 @@ static void gg_after_tick(int split_calls, double us) {
              g_gg_lb_ir, g_gg_lb_it, g_gg_lb_G, g_gg_rf0);
 }
 
+/* gsums=1: 12 frames after a frame was played it is final (confirmed, any rollback over it done and its slot
+ * re-filled): write "frame round gt state checksum" (state 1 = real snapshot; 2 = never re-filled). Two games of one
+ * GGPO match must write the same checksums. gdump=F: also write frame F's serialized stream. */
+static void gg_sums(void) {
+    int v = g_gg_F - 12;
+    if (!g_gg_sumf || v < 0) return;
+    GSlot *s = &g_gs[(unsigned)v % GS_N];
+    if (s->frame != v) { fprintf(g_gg_sumf, "%d - - 0 0\n", v); return; }
+    fprintf(g_gg_sumf, "%d %d %d %d %016llx\n", v, s->round, s->gt, s->state, (unsigned long long)s->sum);
+    for (int i = 0; i < g_gg_ndump; i++) if (g_gg_dump[i] == v && s->st) {
+        wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_ggpo_f%d.bin", g_dir, v);
+        FILE *f = _wfopen(p, L"wb");
+        if (f) { fwrite(s->st->buf, 1, (size_t)(s->st->wpos < STREAM_CAP ? s->st->wpos : STREAM_CAP), f); fclose(f); }
+    }
+    if ((v % 600) == 0) fflush(g_gg_sumf);
+}
+
 /* gtest: 12 frames after a frame was played it is long confirmed: its log records must hold the scripted inputs */
 static void gg_verify(void) {
     int v = g_gg_F - 12;
@@ -356,7 +381,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         if (r == 9) return;                               /* pre-fight intro: neutral, PCs arrive at different times */
         ULONGLONG t0 = GetTickCount64();
         while (!g_gg_running && !g_gg_dead) {             /* first fight frame: wait for the peer (loads may differ) */
-            if (GetTickCount64() - t0 > 30000) { hlog("ggpo: peer never connected (30 s) - session stopped"); g_gg_dead = 1; break; }
+            if ((LONG)(GetTickCount64() - t0) > g_gg_wait) { hlog("ggpo: peer never connected (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; break; }
             ggpo_idle(g_gg, 1); Sleep(1);
         }
         if (g_gg_dead) { g_out[g_side - 1] = local & 0xFFFF; return; }
@@ -371,7 +396,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
     }
     uint16_t li = g_gg_test ? gg_script((int)g_side, g_gg_F) : (uint16_t)(local & 0xFFFF);
     ULONGLONG t0 = GetTickCount64(); int stalled = 0;
-    LONG limit = g_gg_F < 300 ? 30000 : (g_timeout_ms > 0 ? g_timeout_ms : 5000);
+    LONG limit = g_gg_F < 300 ? g_gg_wait : (g_timeout_ms > 0 ? g_timeout_ms : 5000);
     for (;;) {
         GGPOErrorCode e = ggpo_add_local_input(g_gg, g_gg_local, &li, sizeof(li));
         if (GGPO_SUCCEEDED(e)) break;
@@ -387,7 +412,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
          * the PC that reached the fight first does not run ahead to the prediction limit (permanent 8-frame rollbacks) */
         ULONGLONG w0 = GetTickCount64(); int last = -1;
         while (GGPO_SUCCEEDED(ggpo_get_last_frame(g_gg, g_gg_remote, &last)) && last < 0) {
-            if (GetTickCount64() - w0 > 30000) { hlog("ggpo: peer never started (30 s) - session stopped"); g_gg_dead = 1; break; }
+            if ((LONG)(GetTickCount64() - w0) > g_gg_wait) { hlog("ggpo: peer never started (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; break; }
             ggpo_idle(g_gg, 1);
         }
         hlog("ggpo: start: waited %llu ms for the peer's first input", (unsigned long long)(GetTickCount64() - w0));
@@ -410,6 +435,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
     gg_commit();
     InterlockedIncrement64(&g_gg_frames);
     gg_verify();
+    gg_sums();
     if ((g_gg_F % 60) == 0) {
         GGPONetworkStats ns; memset(&ns, 0, sizeof(ns));
         if (GGPO_SUCCEEDED(ggpo_get_network_stats(g_gg, g_gg_remote, &ns))) {
