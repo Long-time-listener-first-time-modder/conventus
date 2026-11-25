@@ -7,6 +7,21 @@ let BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).g
 // Launcher mode: the page is served by the local bridge (GET /config.json answers), which also runs the game.
 let CONFIG = null;
 
+// ---------- screen scaling ----------
+// The layout is designed for a 1280 x 900 window. Bigger windows (full screen 1080p/1440p/4K, 16:9 or 21:9) zoom the
+// whole page so it fills the height; the width that is left over on wide screens goes to the background (content
+// widths are capped). Never below 1: small windows keep the normal layout and its breakpoints.
+const DESIGN_W = 1280, DESIGN_H = 900;
+function fitScreen() {
+  const z = Math.max(1, Math.min(innerHeight / DESIGN_H, innerWidth / DESIGN_W));
+  const root = document.documentElement;
+  root.style.zoom = z;
+  root.style.setProperty('--vh', `${innerHeight / z / 100}px`);
+  root.style.setProperty('--vw', `${innerWidth / z / 100}px`);
+}
+addEventListener('resize', fitScreen);
+fitScreen();
+
 const S = {
   ws: null, me: null, token: sessionStorage.getItem('sc6.token') ?? localStorage.getItem('sc6.token'), roster: [], lobby: null, lobbies: [],
   match: null, start: null, cursor: 0, locked: false, search: null, stats: null, screen: 'title', bridge: null,
@@ -51,7 +66,7 @@ const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
     S.me = m.player; S.token = m.token; sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
-    $('.topbar').hidden = false; renderMe();
+    $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
   },
