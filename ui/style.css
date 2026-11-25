@@ -297,7 +297,7 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 
 /* ---------- living background (transform / opacity only: no per-frame repaint) ---------- */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.aurora { position: absolute; width: calc(var(--vw) * 70); height: calc(var(--vw) * 70); border-radius: 50%; }
+.aurora { position: absolute; width: calc(var(--vw) * 70); height: calc(var(--vw) * 70); border-radius: 50%; will-change: transform; }
 .a1 { left: -15%; top: -35%; background: radial-gradient(circle, rgba(230,195,111,.20) 0%, rgba(230,195,111,0) 65%); }
 .a2 { right: -20%; bottom: -40%; background: radial-gradient(circle, rgba(200,50,59,.22) 0%, rgba(200,50,59,0) 65%); }
 .a3 { left: -25%; bottom: -45%; background: radial-gradient(circle, rgba(61,123,224,.20) 0%, rgba(61,123,224,0) 65%); }
@@ -313,8 +313,16 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 .wall.on { opacity: .13; }
 .wall img { width: 128px; height: 128px; border-radius: 50%; }
 @keyframes wall { from { transform: rotate(-10deg) translateX(0); } to { transform: rotate(-10deg) translateX(-50%); } }
-/* animated by app.js at 10 fps (bgFrame): CSS animations here made the full-screen window redraw at 60 fps,
-   a whole CPU core on this PC (2026-11-25) */
+/* 60 fps on the graphics card (compositor-only transform / opacity animations). If the launcher is drawn in software
+   (no GPU: e.g. a Windows policy turning Edge's hardware acceleration off, 2026-11-25), app.js sets body.lowfx: these
+   animations are off and bgFrame moves the small layers at 10 fps instead (60 fps cost a whole CPU core there). */
+body:not(.lowfx) .a1 { animation: drift1 48s ease-in-out infinite alternate; }
+body:not(.lowfx) .a2 { animation: drift2 62s ease-in-out infinite alternate; }
+body:not(.lowfx) .a3 { animation: drift3 55s ease-in-out infinite alternate; }
+body:not(.lowfx) .embers i { animation: rise var(--d) linear var(--delay) infinite; }
+body:not(.lowfx) .wall.on { animation: wall 160s linear infinite; }
+body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { body .aurora, body .embers i, body .wall.on, body .press-start { animation: none !important; } }
 
 /* ---------- game boot progress ---------- */
 .boot { position: relative; width: min(560px, calc(var(--vw) * 80)); margin-top: var(--s5); }

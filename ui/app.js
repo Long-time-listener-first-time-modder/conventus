@@ -730,7 +730,19 @@ let emberState = null;
 // Each frame costs a full-screen composite in Edge (about 2% of a core per frame per second here), so things move only
 // while there is something to wait for: 10 fps while the game loads, 5 fps on the title, still in the menus.
 let bgTick = 0, bgStill = false;
+// Drawn on the graphics card? (WebGL renderer). If not, the light 10 fps mode (body.lowfx) instead of 60 fps CSS.
+function softwareRendering() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    return /SwiftShader|Basic Render|llvmpipe|Software/i.test(r);
+  } catch { return true; }
+}
+if (softwareRendering()) document.body.classList.add('lowfx');
 function bgFrame() {
+  if (!document.body.classList.contains('lowfx')) return;      // GPU: CSS animations at 60 fps do the work
   if (document.hidden || reduceMotion) return;
   bgTick++;
   const booting = bootPhase && bootPhase !== 'done' && bootPhase !== 'off';

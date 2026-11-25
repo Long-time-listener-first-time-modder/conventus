@@ -1106,3 +1106,14 @@ The game renders and screenshots fine while hidden.
 Background: static coloured light, rising embers, and (with portraits) a slowly drifting wall of the fighters.
 CSS animations made the full-screen Edge window redraw at 60 fps (~1 core); now a 10 fps script moves only small layers
 and only while loading (5 fps on the title, still in menus): ~28% of a core while loading, 17% on the title, ~4% menus.
+
+## ✅ Launcher background at 60 fps on the GPU (2026-11-25)
+Why it was expensive: edge://gpu showed every feature "Software only" (Microsoft Basic Render Driver) although the RTX
+3080 works for D3D11 from the same session. Cause: a machine policy `HardwareAccelerationModeEnabled = 0` under
+HKLM\SOFTWARE\Policies\Microsoft\Edge (with StartupBoost/BackgroundMode = 0, likely a debloat tool; also set for
+Chrome). With the user's OK it was removed (needed admin; the user ran it); Edge's GPU preference was also set to the
+high-performance GPU (HKCU UserGpuPreferences). edge://gpu now: hardware accelerated on the RTX 3080.
+Background back to CSS animations at 60 fps (light drifting, embers, portrait wall, Press Start): measured 61 fps,
+10% of one core full screen (was 105% for the same scene in software). Fallback: if WebGL reports a software renderer
+(or none), body.lowfx turns the CSS animations off and the 10 fps script runs instead (checked with --disable-gpu).
+Installer TODO (user request): warn about virtual display adapters and these GPU policies.
