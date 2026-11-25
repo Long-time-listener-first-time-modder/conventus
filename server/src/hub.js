@@ -10,6 +10,8 @@ const LOBBY_NAME_MAX = 32;
 const SELECT_SECONDS = 45;
 const CONNECT_SECONDS = 30;
 const ROTATE_DELAY_MS = 6000; // let players see the result before the next lobby match
+const LOST_WAIT_MS = 20_000;   // one side lost the link: how long the other side has to answer before it forfeits
+const REPORT_WAIT_MS = 90_000; // one result in: how long the other side has to report before it's a no contest
 const CHAT_WINDOW_MS = 10_000, CHAT_MAX_IN_WINDOW = 8;
 
 const uid = (n = 6) => crypto.randomBytes(n).toString('base64url');
@@ -456,11 +458,30 @@ export class Hub {
     if (m.phase !== 'playing') throw new HubError('bad_phase', 'Match is not in progress.');
     if (!m.players.includes(msg.winner)) throw new HubError('bad_winner', 'Winner must be a player.');
     m.reports[c.playerId] = msg.winner;
+    // a match never hangs: once one result is in, the other side has REPORT_WAIT_MS, else no contest
+    if (!m.reportDeadline) m.reportDeadline = this.now() + REPORT_WAIT_MS;
     const reps = m.players.map(p => m.reports[p]);
     if (reps.every(Boolean)) {
       if (reps[0] === reps[1]) this._finishMatch(m, reps[0]);
       else this._finishMatch(m, null, 'disputed');
     }
+  }
+
+  // A player's launcher reports a disconnect while the match is in progress (its lobby connection is fine):
+  //   who 'self'     - its own game was lost (crashed / closed): ranked forfeit, casual no contest
+  //   who 'opponent' - the link to the opponent was lost. Both sides report -> no contest. Only one side reports and the
+  //                    other stays silent for LOST_WAIT_MS -> the silent side forfeits (ranked) / no contest (casual).
+  on_match_disconnect(c, msg) {
+    const m = this._myMatch(c, msg.matchId);
+    if (m.phase !== 'playing') throw new HubError('bad_phase', 'Match is not in progress.');
+    const other = m.players.find(p => p !== c.playerId);
+    if (msg.who === 'self') {
+      return m.mode === 'ranked' ? this._finishMatch(m, other, 'forfeit') : this._finishMatch(m, null, 'no_contest');
+    }
+    m.lost = m.lost ?? {};
+    m.lost[c.playerId] = this.now();
+    if (m.lost[other]) return this._finishMatch(m, null, 'no_contest');
+    if (!m.lostDeadline) m.lostDeadline = this.now() + LOST_WAIT_MS;
   }
 
   _finishMatch(m, winner, reason = 'reported') {
@@ -518,6 +539,11 @@ export class Hub {
         else this._pushSelect(m);
       } else if (m.phase === 'connecting' && now >= m.deadline) {
         this._abortMatch(m, 'connect_timeout');
+      } else if (m.phase === 'playing' && m.lostDeadline && now >= m.lostDeadline) {
+        const reporter = Object.keys(m.lost)[0];             // the one that still answers; the other went silent
+        if (m.mode === 'ranked') this._finishMatch(m, reporter, 'forfeit'); else this._finishMatch(m, null, 'no_contest');
+      } else if (m.phase === 'playing' && m.reportDeadline && now >= m.reportDeadline) {
+        this._finishMatch(m, null, 'no_contest');
       }
       if (m.phase === 'done' && now - m.deadline > 10 * 60_000) this.matches.delete(m.id);
     }

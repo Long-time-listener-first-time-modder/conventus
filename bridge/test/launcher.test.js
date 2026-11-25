@@ -347,3 +347,40 @@ test('portraits: captured silently while the game boots (consent given, none yet
     await s.ui.until(m => m.t === 'boot' && m.step === 'done');
   } finally { await s.done2(); }
 });
+
+// ---------- disconnects mid-match ----------
+test('link silent while linked -> link-lost (opponent)', async () => {
+  const s = await setup({ linkLostMs: 300 });
+  try {
+    s.ui.send(START);
+    await s.ui.until(m => m.t === 'status');
+    Object.assign(s.agent.match, { linked: true, peerAddr: { address: '127.0.0.1', port: 9 }, lastPeerSeen: Date.now() });
+    const m = await s.ui.until(x => x.t === 'link-lost', 3000);
+    assert.equal(m.who, 'opponent'); assert.equal(m.reason, 'link');
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  } finally { await s.done(); }
+});
+
+test('GGPO session lost in the game -> link-lost (opponent)', async () => {
+  const s = await setup();
+  try {
+    s.ui.send(START);
+    await s.ui.until(m => m.t === 'status');
+    fs.writeFileSync(path.join(s.dir, 'sc6hook_net.txt'), 'lost stalled frame=812\n');
+    const m = await s.ui.until(x => x.t === 'link-lost', 3000);
+    assert.equal(m.who, 'opponent'); assert.equal(m.reason, 'stalled');
+  } finally { await s.done(); }
+});
+
+test('own game gone mid-match -> link-lost (self)', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send(START);
+    await s.ui.until(m => m.t === 'status');
+    s.proc.value = null;                                   // the game crashed / was closed
+    const m = await s.ui.until(x => x.t === 'link-lost', 3000);
+    assert.equal(m.who, 'self'); assert.equal(m.reason, 'game');
+  } finally { await s.done(); }
+});
