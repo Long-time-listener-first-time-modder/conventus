@@ -31,7 +31,6 @@ export const ROSTER = [
   { id: 'cassandra',  name: 'Cassandra',   gameId: 29, dlc: true },
   { id: 'hilde',      name: 'Hilde',       gameId: 31, dlc: true },
   { id: 'haohmaru',   name: 'Haohmaru',    gameId: null, dlc: true },
-  { id: 'raksha',     name: 'Raksha',      gameId: 32, dlc: true },
   { id: 'setsuka',    name: 'Setsuka',     gameId: 33, dlc: true },
   { id: 'hwangseo',   name: 'Hwangseo',    gameId: 34, dlc: true },
 ];

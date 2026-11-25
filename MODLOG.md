@@ -1078,3 +1078,6 @@ Grid map (tile -> fighter) taken from the game itself: `tools/grid_map.py` moved
 the game's name banner (Creation = centre, Random = last; Raksha has no tile on this install).
 Real game (`tools/training_test.js --portraits`): Training open 8 s, 29 portraits saved, 0 rejected, 0 screenshots left.
 Test portraits and lab images deleted afterwards (the player's own launcher asks first).
+- Correction (2026-11-25): "Raksha" is not a playable SC6 fighter. It is an entry in the game's ELuxFightStyle enum
+  (32, between Hilde 31 and Setsuka 33) that the early roster copied; the game's own select grid has no tile for it.
+  Removed from server/src/roster.js (29 fighters, identical to the grid). Setsuka 33 / Hwangseo 34 are unchanged.
