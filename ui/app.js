@@ -547,7 +547,15 @@ function focusables() {
   return scr ? [...scr.querySelectorAll('button:not([disabled]), input, select, a[href]')].filter(el => el.offsetParent !== null) : [];
 }
 document.addEventListener('keydown', e => {
-  if ($('dialog[open]')) return;
+  const dlg = $('dialog[open]');
+  if (dlg) {   // arrows / d-pad move between the dialog's buttons (Enter = A clicks, Esc = B closes)
+    if (/^Arrow/.test(e.key)) {
+      const b = [...dlg.querySelectorAll('button')]; const i = b.indexOf(document.activeElement);
+      e.preventDefault(); b[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus();
+    }
+    if (e.key === 'Escape' && !e.isTrusted) dlg.close();
+    return;
+  }
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
@@ -596,12 +604,21 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); }
 
+// ---------- exit (launcher) ----------
+$('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('#exit-no').focus(); };
+$('#exit-no').onclick = () => $('#exit-dialog').close();
+$('#exit-yes').onclick = () => {
+  $('#exit-dialog').close();
+  document.body.innerHTML = '<p class="closing">Closing SC6 Netplay…</p>';
+  if (S.bridge?.live) S.bridge.send({ t: 'quit' }); else window.close();
+};
+
 // ---------- start-up ----------
 (async () => {
   try {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); openLauncherBridge(); }
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
   renderGame(); go('title'); connect();
 })();

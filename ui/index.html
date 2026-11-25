@@ -72,6 +72,7 @@
       <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
       <button class="menu-item is-soon" disabled aria-disabled="true"><b>Character creator</b><span>Coming soon: make a fighter and bring it online.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Server, game window, account.</span></button>
+      <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
     <aside class="frame profile" id="profile-card"></aside>
   </section>
@@ -203,6 +204,7 @@
     <button class="btn" id="cancel-search">Stop searching</button>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <dialog class="frame" id="exit-dialog"><p>Exit SC6 Netplay? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
 <script type="module" src="app.js"></script>

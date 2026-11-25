@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './agent.js';
 import { ROOT, spawnPractice } from './practice.js';
 import { FakeGame } from './fakegame.js';
@@ -56,7 +56,27 @@ const agent = new Agent({
   gameProcess: fake ? () => fake.process() : gameProcess,
   windowControl: !noGame && !fake,
   spawnPractice,
+  onQuit: () => quit(),
 });
+
+// Exit from the launcher menu: close the game if the launcher started it (a game that was already running is left
+// alone), close the launcher window, stop.
+const run = (cmd, args) => new Promise(res => execFile(cmd, args, { windowsHide: true }, () => res()));
+async function quit() {
+  agent.log('launcher: exit requested');
+  if (!fake && agent.lastRelaunch > 0) {
+    const proc = await gameProcess();
+    if (proc) {
+      await run('taskkill', ['/PID', String(proc.pid)]);
+      for (let i = 0; i < 20 && await gameProcess(); i++) await new Promise(r => setTimeout(r, 500));
+      if (await gameProcess()) await run('taskkill', ['/PID', String(proc.pid), '/F']);
+      agent.log('launcher: game closed');
+    }
+  }
+  await run('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ` +
+    `Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
+  shutdown();
+}
 
 try {
   await agent.listen();
