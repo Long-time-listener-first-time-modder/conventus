@@ -11,8 +11,10 @@
   --vellum-dim: #a99f88;
   --p1: #3d7be0;           /* player 1 azure */
   --p2: #c8323b;           /* player 2 crimson */
-  --display: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
-  --body: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  /* Gameness (Typodermic) is used only when it is installed on this PC: its Desktop EULA forbids bundling the font file
+     in an app or webfont (section 4.3), so it is never shipped or served - falls back to Cinzel / Alegreya Sans */
+  --display: 'Gameness', 'Gameness Light', 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
+  --body: 'Gameness', 'Gameness Light', 'Alegreya Sans', 'Segoe UI', sans-serif;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
 }
 

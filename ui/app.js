@@ -421,6 +421,8 @@ function renderMatchActions(phase) {
 function onBridge(m) {
   const start = S.start;
   if (m.t === 'game') { S.game = m.state; renderGame(); return; }
+  if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
+  if (m.t === 'error' && !S.start) { toast(m.text); return; }
   if (!start) return;
   if (m.t === 'linked') {
     if (start.mode !== 'practice') send({ t: 'match.ready', matchId: start.matchId });
@@ -479,7 +481,7 @@ function startBridge(start) {
 
 // ---------- game state (launcher) ----------
 const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…', ready: 'Game: ready', loading: 'Game: loading a battle', battle: 'Game: in battle',
-  busy: 'Game: in another mode' };
+  busy: 'Game: in another mode', training: 'Game: Training mode' };
 /** Launcher only: why a match can't be played right now (null = fine). */
 function gameProblem() {
   if (!CONFIG?.launcher) return null;
@@ -487,6 +489,7 @@ function gameProblem() {
   if (!S.bridge?.live) return 'The launcher bridge is not running. Restart the launcher.';
   if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
   if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
+  if (S.game === 'training') return "Training mode is open in the game. Go back to the game's main menu first.";
   return null;
 }
 function gameText() { return S.bridge?.live ? (GAME_TEXT[S.game] ?? 'Game: …') : 'Launcher bridge offline'; }
@@ -537,7 +540,16 @@ function openPractice() {
   S.locked = false; S.start = null;
   go('select'); buildGrid(); S.cursor = 0; renderPracticeSelect(); markCursor();
 }
-$('#practice-btn').onclick = openPractice;
+$('#test-opponent-btn').onclick = openPractice;
+// Practice = the game's own Training mode (the bridge opens it; the game window comes forward)
+function openTraining() {
+  if (!CONFIG?.launcher) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
+  const why = gameProblem(); if (why) { toast(why); return; }
+  if (S.game !== 'ready') { toast('SOULCALIBUR VI is still starting. Try again in a moment.'); return; }
+  S.bridge.send({ t: 'training' });
+  toast('Opening Training mode in the game…');
+}
+$('#practice-btn').onclick = openTraining;
 function renderPracticeSelect() {
   const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
   renderSelect({ mode: 'practice', phase: 'practice', players: [

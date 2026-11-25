@@ -83,7 +83,7 @@
     <nav class="menu" aria-label="Casual">
       <button class="menu-item" data-queue="casual"><b>Quick match</b><span>Fight anyone who is searching.</span></button>
       <button class="menu-item" data-go="browser"><b>Lobby browser</b><span>Find a room, chat, play winner-stays.</span></button>
-      <button class="menu-item" id="practice-btn"><b>Practice vs test opponent</b><span>A scripted opponent on this PC. No server needed.</span></button>
+      <button class="menu-item" id="practice-btn"><b>Practice</b><span>The game's Training mode. Back to the game's main menu returns here.</span></button>
     </nav>
   </section>
 
@@ -104,6 +104,8 @@
       <p class="hint">Both players must use the same server. Default: the address the launcher was started with.</p>
       <label class="check"><input type="checkbox" id="opt-show-game"> Show the game window while it loads (troubleshooting)</label>
       <p class="hint" id="opt-game"></p>
+      <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
+      <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       <div class="row end"><button class="btn" type="button" id="opt-logout">Log out</button><button class="btn btn-gilt" type="submit">Save</button></div>
     </form>
   </section>

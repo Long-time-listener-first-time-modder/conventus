@@ -100,6 +100,7 @@ export function stateForScene(scene) {
   if (/^MainMenuScene_C/.test(scene)) return 'ready';
   if (/^VersusBattleSetupScene_C/.test(scene)) return 'loading';
   if (/^VersusBattleScene_C/.test(scene)) return 'battle';
+  if (/^TrainingBattle(Setup)?Scene_C/.test(scene)) return 'training';   // the game's Training mode (launcher Practice)
   return 'busy';                       // another game mode (training, creation, ...): the player must return to the menu
 }
 
@@ -202,8 +203,19 @@ export class Agent {
     if (state !== this.game.state) {
       this.game.state = state; this.toUi({ t: 'game', state });
       if (this.windowControl && !m && state === 'busy') this.setWindow('show');     // let the player get back to the menu
-      if (this.windowControl && !m && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
+      if (this.windowControl && !m && !this.trainingMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
     }
+    const t = this.trainingMode;
+    if (t && state === 'training' && !t.open) {
+      t.open = true; clearTimeout(t.timer);
+      this.setWindow('show');
+      this.toUi({ t: 'training', state: 'open' });
+    } else if (t?.open && state === 'ready') {
+      this.trainingMode = null;
+      this.setWindow('hide');
+      this.toUi({ t: 'training', state: 'ended' });
+      this.log('bridge: Training mode closed - back to the launcher');
+    } else if (t?.open && state === 'missing') { this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
     if (this.windowControl && this.windowState) this.setWindow(this.windowState);     // heartbeat
     if (state === 'missing' && this.windowControl) await this.relaunchGame();
     if (m && scene) {
@@ -322,8 +334,28 @@ export class Agent {
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return this.end('ended by UI');
     if (msg.t === 'practice') return this.practice(msg);
+    if (msg.t === 'training') return this.openTraining();
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
+  }
+
+  /** Launcher Practice: the game's own Training mode. The mod goes main menu -> training (the game's training character
+   *  select); the game window comes forward there and the launcher comes back when the game returns to its main menu. */
+  async openTraining() {
+    const st = this.gameState();
+    if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
+      : 'SOULCALIBUR VI must be on its main menu first.');
+    this.end('training');
+    writeAtomic(path.join(this.modDir, 'sc6probe_training.txt'), 'training\n');
+    this.trainingMode = { since: Date.now(), open: false };
+    const t = this.trainingMode;
+    t.timer = setTimeout(() => {
+      if (this.trainingMode !== t || t.open) return;
+      this.trainingMode = null;
+      try { fs.rmSync(path.join(this.modDir, 'sc6probe_training.txt'), { force: true }); } catch {}
+      this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
+    }, this.startTimeoutMs);
+    this.log("bridge: opening the game's Training mode");
   }
 
   /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */
