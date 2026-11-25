@@ -7,14 +7,21 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './agent.js';
 import { ROOT, spawnPractice } from './practice.js';
+import { FakeGame } from './fakegame.js';
 
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
-const PROFILE = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'launcher');
+// SC6_PROFILE: the launcher window's browser profile (its login); a second launcher on one PC needs its own
+const PROFILE = process.env.SC6_PROFILE ?? path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'launcher');
 // SC6_NO_GAME=1: UI only (no game launch, no Edge window) - for working on the launcher screens
 // SC6_NO_EDGE=1: no Edge window (the UI is opened elsewhere, e.g. for automated tests)
 const noGame = process.env.SC6_NO_GAME === '1';
 const noEdge = noGame || process.env.SC6_NO_EDGE === '1';
 const port = Number(process.env.SC6_BRIDGE_PORT ?? 7462);
+// SC6_FAKE_GAME=1: a simulated opponent PC (tools/two_launchers.js): FakeGame in SC6_MOD_DIR instead of the real game,
+// scripted GGPO peer, result copied from SC6_FAKE_RESULT_FROM (the real game's result.txt)
+const fake = process.env.SC6_FAKE_GAME === '1'
+  ? new FakeGame({ modDir: process.env.SC6_MOD_DIR ?? path.join(ROOT, '_lab', 'fake-moddir'), resultFrom: process.env.SC6_FAKE_RESULT_FROM ?? null })
+  : null;
 
 function openWindow(url) {
   const edge = noEdge ? null : EDGE.find(p => fs.existsSync(p));
@@ -32,18 +39,20 @@ function launcherRunning() {
   });
 }
 
-const modDir = process.env.SC6_MOD_DIR ?? findModDir() ?? DEFAULT_MOD_DIR;
+const modDir = fake ? fake.modDir : process.env.SC6_MOD_DIR ?? findModDir() ?? DEFAULT_MOD_DIR;
+fake?.start();
 const agent = new Agent({
   modDir,
   wsPort: port,
   dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
+  ggpoPort: Number(process.env.SC6_GGPO_PORT ?? 7472),
   netcode: process.env.SC6_NETCODE === 'lockstep' ? 'lockstep' : 'ggpo',
   direct: true,
-  launch: noGame ? null : launchGame,
+  launch: noGame || fake ? null : launchGame,
   uiDir: path.join(ROOT, 'ui'),
   lobbyUrl: process.env.SC6_LOBBY ?? 'ws://localhost:7460/ws',
-  gameProcess,
-  windowControl: !noGame,
+  gameProcess: fake ? () => fake.process() : gameProcess,
+  windowControl: !noGame && !fake,
   spawnPractice,
 });
 
@@ -61,8 +70,8 @@ try {
 const url = `http://127.0.0.1:${agent.wsPort}/`;
 
 // preload: the mod parks the game on its main menu; the DLL keeps the window hidden until a battle starts
-if (noGame) {
-  agent.log('launcher: SC6_NO_GAME=1 - not starting the game');
+if (noGame || fake) {
+  agent.log(fake ? `launcher: simulated opponent PC (fake game in ${modDir})` : 'launcher: SC6_NO_GAME=1 - not starting the game');
 } else if (fs.existsSync(modDir)) {
   if (!(await gameProcess())) { agent.setWindow('hide'); await agent.relaunchGame(); }
   else agent.log('launcher: the game is already running - it is used as it is');
@@ -75,6 +84,6 @@ agent.log(`launcher: ${url}`);
 // on exit the window file goes away (close), so a game started later without the launcher is never hidden; the DLL
 // also ignores a stale one if this process dies without cleaning up
 let closing = false;
-const shutdown = () => { if (closing) return; closing = true; agent.close().finally(() => process.exit(0)); };
+const shutdown = () => { if (closing) return; closing = true; fake?.stop(); agent.close().finally(() => process.exit(0)); };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, shutdown);
-process.on('exit', () => { try { fs.rmSync(path.join(modDir, 'sc6hook_window.txt'), { force: true }); } catch {} });
+process.on('exit', () => { fake?.stop(); if (!fake) { try { fs.rmSync(path.join(modDir, 'sc6hook_window.txt'), { force: true }); } catch {} } });
