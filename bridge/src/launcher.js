@@ -27,7 +27,9 @@ function openWindow(url) {
   const edge = noEdge ? null : EDGE.find(p => fs.existsSync(p));
   if (!edge) { console.log(noEdge ? `launcher: no window - open ${url} in a browser` : `launcher: Microsoft Edge not found - open ${url} in a browser`); return; }
   fs.mkdirSync(PROFILE, { recursive: true });
-  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, '--window-size=1280,760', '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
+  // borderless full screen by default (F11 toggles, Alt+F4 closes); SC6_WINDOWED=1 for a normal 1280x760 window
+  const mode = process.env.SC6_WINDOWED === '1' ? ['--window-size=1280,760'] : ['--start-fullscreen'];
+  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, ...mode, '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
 }
 
 /** A launcher already serving on this port (e.g. its window was closed but it kept running)? */
@@ -79,6 +81,13 @@ if (noGame || fake) {
   agent.log(`launcher: mod folder not found (${modDir}) - set SC6_MOD_DIR; the launcher runs without the game`);
 }
 
+// UE4SS's debug consoles open their own windows on top of the launcher and keep the foreground: mouse and gamepad
+// input then goes to them, not the launcher (2026-11-25). Warn if they are on.
+try {
+  const ini = fs.readFileSync(path.join(modDir, '..', '..', 'UE4SS-settings.ini'), 'utf8');
+  const on = ['ConsoleEnabled', 'GuiConsoleEnabled', 'GuiConsoleVisible'].filter(k => new RegExp(`^${k}\\s*=\\s*1`, 'm').test(ini));
+  if (on.length) agent.log(`launcher: WARNING - UE4SS debug console is on (${on.join(', ')} = 1 in UE4SS-settings.ini): it steals focus from the launcher; set them to 0`);
+} catch {}
 openWindow(url);
 agent.log(`launcher: ${url}`);
 // on exit the window file goes away (close), so a game started later without the launcher is never hidden; the DLL

@@ -1035,3 +1035,15 @@ won; both bridges reported side 2, server accepted ("reported"); A's GGPO 8820 f
 because a leftover browser tab on 7462 kept taking over the bridge's single UI socket; the harness now reports that.
 Note: an old rehearsal bridge from 2026-11-23 (agent.js, ws 7463 + udp 7472) is still running on this PC; the harness
 avoids those ports. Manual mode (two Edge windows) not run yet.
+
+## ✅ Launcher lag / lost mouse + pad input fixed; borderless full screen (2026-11-25)
+Measured with `tools/focus_probe.py` (foreground window, game-window visibility, CPU, 50 ms samples):
+1. The foreground for the whole session was UE4SS's debug GUI console (`UE4SSMainGUIWindow`, owned by the hidden
+   game): UE4SS-settings.ini still had ConsoleEnabled/GuiConsoleEnabled/GuiConsoleVisible = 1 from early debugging.
+   Chromium only gives gamepad input to a focused page, so pad and mouse input went to that window. Set to 0 (backup
+   `UE4SS-settings.ini.bak-2026-11-25`); the launcher now warns if they are on.
+2. The launcher's Edge used ~110% of one core on the title screen; with the title animations off 5%. Cause: the large
+   slowly rotating background rings (title, login, character select) repainted the SVG every frame. Rings are static now.
+After: launcher foreground 100% of a 20 s sample, 0 focus changes, game window stays hidden; launcher Edge 12–16% of
+a core (blink + spinner remain). Launcher window: Edge `--start-fullscreen` (borderless, whole screen, F11 toggles,
+Alt+F4 closes); `SC6_WINDOWED=1` for a normal window.
