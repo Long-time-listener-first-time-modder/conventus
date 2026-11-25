@@ -56,6 +56,16 @@ it. Run the game in windowed or borderless mode; exclusive fullscreen does not h
 Environment: `SC6_LOBBY` (default `ws://localhost:7460/ws`), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
 `SC6_NO_GAME=1` (screens only), `SC6_NO_EDGE=1` (no window; open http://127.0.0.1:7462/ yourself).
 
+### Two launchers on one PC (match test)
+```
+node tools/two_launchers.js            # two launcher windows: A = your game, B = a simulated opponent PC
+node tools/two_launchers.js --auto     # plays both sides by itself and prints PASS/FAIL
+```
+Launcher B runs a fake game (`bridge/src/fakegame.js`): it walks the same scenes and runs the scripted GGPO opponent
+where its game would be. Everything between A and B is real: lobby server, matchmaking, character select, the UDP link
+between the two bridges, and GGPO across it. In manual mode, log in with a different account in each window and
+queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
+
 ## Run the server
 ```
 cd server

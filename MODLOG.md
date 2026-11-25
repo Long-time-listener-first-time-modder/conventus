@@ -1024,3 +1024,14 @@ Xianghua vs Tira through the rematch path (`_lab/launcher_practice.png`). Edge a
 Bridge tests 14/14 (launcher.test.js: UI/config, scene→state, stale scene, missing game, battle→show, end→hide,
 practice files/helpers, launch skipped when running). Not yet: a real two-player Casual/Ranked match through two
 launchers; Character creator (project 3); created characters online (project 4).
+
+## ✅ Two launchers on one PC: real game vs simulated opponent PC (2026-11-24 19:59)
+`tools/two_launchers.js` starts launcher A (real game) and launcher B (`SC6_FAKE_GAME=1`: `bridge/src/fakegame.js`
+answers the direct trigger with the setup/battle scene files, runs `test_ggpo.exe peer` on B's GGPO port when B's ctl
+says `mode=ggpo`, copies A's result.txt), on separate ports (A 7462/7471/GGPO 7477, B 7464/7475/7476) and Edge
+profiles (`SC6_PROFILE`). `--auto` plays both UIs over the lobby/bridge protocol. Run 19:56: casual match found,
+Mitsurugi vs Siegfried, both bridges linked (ping 0–1 ms, delay 1), battle on A 18 s after matchmaking, scripted side
+won; both bridges reported side 2, server accepted ("reported"); A's GGPO 8820 frames, 0 stalls. First run failed
+because a leftover browser tab on 7462 kept taking over the bridge's single UI socket; the harness now reports that.
+Note: an old rehearsal bridge from 2026-11-23 (agent.js, ws 7463 + udp 7472) is still running on this PC; the harness
+avoids those ports. Manual mode (two Edge windows) not run yet.
