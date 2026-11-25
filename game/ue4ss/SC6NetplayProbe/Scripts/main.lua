@@ -597,6 +597,9 @@ local flowLauncher, lastScene, sceneSince = nil, nil, 0
 local padHooksDone, directPads, directLoaded, directBattle
 local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks, directCodes
 local directLeave, directLeaveAsks
+-- sc6probe_training.txt (launcher "Practice"): open the game's own Training mode (mainmenu --"training"-->
+-- training_setup, the game's training character select); the player takes it from there with their controller
+local directTraining
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
 function directCallFile(tag)
   local la = flowLauncher
@@ -666,18 +669,21 @@ local function directMatch()
   -- a game that is already running: the bridge drops sc6probe_direct.txt for each match; pick it up whenever the game
   -- is idle on the title or main menu (checked once a second), reset the per-match state and run the match from there.
   -- Rematch: on a Versus battle / setup scene (after a match) it first leaves to the main menu (directLeave).
-  local onVersus = lname:find("versusbattle") ~= nil
+  local onVersus = lname:find("versusbattle") ~= nil or lname:find("trainingbattle") ~= nil
   if (directDone or directBattle) and (lname:find("title") or lname:find("mainmenu") or onVersus) and os.time() ~= directIdleCheck then
     directIdleCheck = os.time()
-    if readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
+    local wantTraining = readAll(MOD_DIR .. "sc6probe_training.txt") ~= nil
+    if wantTraining then os.remove(MOD_DIR .. "sc6probe_training.txt") end
+    if wantTraining or readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
       os.remove(MOD_DIR .. "sc6probe_direct.txt")
+      directTraining = wantTraining or nil
       directWanted, directDone = true, false
       directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses, directCodes, directLeaveAsks = nil, nil, nil, nil, nil, nil, nil, nil, nil
       sceneSince = os.time() - 2
       directLeave = onVersus or nil
       local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
       if reset then reset() end
-      log("direct: sc6probe_direct.txt appeared on " .. name .. " - starting a Versus match")
+      log("direct: " .. (wantTraining and "training" or "match") .. " request on " .. name .. (wantTraining and " - opening Training mode" or " - starting a Versus match"))
     end
   end
   if directDone then return end
@@ -733,11 +739,17 @@ local function directMatch()
     if directAsked > 40 then log("direct: scene change never allowed on the main menu (20 s)"); directDone = true; return end
     local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
     if f then f:write("seq=1800000099 off\n"); f:close() end          -- real controllers back
-    if directAsked == 1 then log("direct: main menu: ChangeScene(versus) when allowed") end
+    if directAsked == 1 then log("direct: main menu: ChangeScene(" .. (directTraining and "training" or "versus") .. ") when allowed") end
     -- native ChangeScene faulted with an unbound OnPreUIChangeScene callback (06:25, 06:26): the game executes it
     -- unchecked. Bind it to the flow manager's own no-op handler "Empty", as the game's Blueprints do.
     -- (a Lua ChangeScene call crashed inside UE4SS's struct marshalling, 06:29) -> the DLL builds the callback natively
-    if not directCall("sc6hook_direct_scene") then directDone = true end
+    if not directCall("sc6hook_direct_scene", directTraining and "training" or nil) then directDone = true end
+    return
+  end
+  if directTraining and name:find("^TrainingBattleSetupScene_C") then
+    -- the game's own training character select is up: the player's controller drives it from here
+    directTraining, directDone = nil, true
+    log("direct: Training mode open")
     return
   end
   if name:find("^VersusBattleSetupScene_C") and directStarted then

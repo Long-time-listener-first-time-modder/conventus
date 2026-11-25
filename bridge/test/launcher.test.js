@@ -242,3 +242,33 @@ test('quit from the launcher UI calls onQuit (only in launcher mode)', async () 
     assert.equal(quits, 1);
   } finally { await s.done(); }
 });
+
+test('practice = the game\'s Training mode: trigger, window shown in training, back to launcher at the main menu', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training' });
+    await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
+    s.scene('TrainingBattleSetupScene_C_0');
+    await s.ui.until(m => m.t === 'training' && m.state === 'open');
+    assert.equal(s.file('sc6hook_window.txt'), 'show');
+    s.scene('TrainingBattleScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'training');
+    s.scene('MainMenuScene_C_1');
+    await s.ui.until(m => m.t === 'training' && m.state === 'ended');
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  } finally { await s.done(); }
+});
+
+test('training needs the game on its main menu', async () => {
+  const s = await setup();
+  try {
+    s.proc.value = null;
+    await s.ui.until(m => m.t === 'game' && m.state === 'missing');
+    s.ui.send({ t: 'training' });
+    const e = await s.ui.until(m => m.t === 'error');
+    assert.match(e.text, /not running|main menu/);
+    assert.equal(s.file('sc6probe_training.txt'), null);
+  } finally { await s.done(); }
+});

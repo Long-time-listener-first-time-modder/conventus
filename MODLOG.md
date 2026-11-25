@@ -1047,3 +1047,18 @@ Measured with `tools/focus_probe.py` (foreground window, game-window visibility,
 After: launcher foreground 100% of a 20 s sample, 0 focus changes, game window stays hidden; launcher Edge 12–16% of
 a core (blink + spinner remain). Launcher window: Edge `--start-fullscreen` (borderless, whole screen, F11 toggles,
 Alt+F4 closes); `SC6_WINDOWED=1` for a normal window.
+
+## ✅ Launcher Practice = the game's own Training mode; launcher font (2026-11-25)
+Practice no longer starts a scripted GGPO match. It opens the game's Training mode: the bridge writes
+`sc6probe_training.txt`, and the mod (main menu, also from a parked game) calls native `ChangeScene("training")`
+(scene table: mainmenu --training--> training_setup = TrainingBattleSetupScene, the game's training character select).
+Game state `training` for TrainingBattle(Setup)Scene; the bridge shows the game window there, and when the game is back
+on its main menu it hides it and tells the launcher (`{t:'training', state:'ended'}`). `tools/training_test.js`
+(real game): Training open 7 s after the request, window visible (`_lab/launcher_training.png`); B on the virtual pad
+backs out to MainMenuScene_C_1, the launcher gets control back, game hidden. The scripted-opponent match moved to
+Options ("Test match vs scripted opponent").
+Font: the user's Gameness (Typodermic) is first in the launcher's font stack by name only. Its Desktop EULA allows
+installing it on the user's workstation but forbids bundling it in apps/webfonts (4.3) or distributing it (4.1), so the
+file is not in the repo or served by the bridge; it shows once installed in Windows, else Cinzel / Alegreya Sans.
+Portraits: the paks are v4 with an encrypted index (AES), so extracting the select-screen icons needs the game's key
+and a pak/texture reader.
