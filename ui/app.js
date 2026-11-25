@@ -1,4 +1,4 @@
-// SC6 Netplay UI. Talks to the lobby server over WebSocket and to the local game bridge
+// SOUL CALIBUR 6 Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -63,7 +63,7 @@ function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.pr
 
 // ---------- message handlers ----------
 const H = {
-  hello(m) { S.roster = m.roster; buildWall(); },
+  hello(m) { S.roster = m.roster; },
   welcome(m) {
     S.me = m.player; S.token = m.token; sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
@@ -422,9 +422,9 @@ function renderMatchActions(phase) {
 function onBridge(m) {
   const start = S.start;
   if (m.t === 'game') { S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
-  if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); if (m.step === 'done') buildWall(true); return; }
+  if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); return; }
   if (m.t === 'portraits') {
-    if (m.state === 'captured') { toast(`Fighter portraits saved from your game (${m.saved.length}).`); buildWall(true); }
+    if (m.state === 'captured') { toast(`Fighter portraits saved from your game (${m.saved.length}).`); }
     if (m.state === 'failed') toast('Could not capture the fighter portraits this time: ' + (m.text ?? '') + '. Names are shown instead.');
     return;
   }
@@ -473,7 +473,7 @@ function startBridge(start) {
   const fallback = () => {
     if (opened) return;
     S.bridge = { live: false };
-    setStatus('SOULCALIBUR VI with the SC6 Netplay mod is not running on this PC. You can still link up to test the lobby flow.');
+    setStatus('SOULCALIBUR VI with the Conventus mod is not running on this PC. You can still link up to test the lobby flow.');
     $('#match-actions').innerHTML = '<button class="btn btn-gilt" id="m-link">Link without game (test)</button>';
     $('#m-link').onclick = () => { send({ t: 'match.ready', matchId: start.matchId }); setStatus('Waiting for your opponent to link…'); $('#match-actions').innerHTML = ''; };
   };
@@ -496,7 +496,7 @@ const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…',
 /** Launcher only: why a match can't be played right now (null = fine). */
 function gameProblem() {
   if (!CONFIG?.launcher) return null;
-  if (!CONFIG.modDirOk) return `SC6 Netplay mod not found (${CONFIG.modDir}). See Options.`;
+  if (!CONFIG.modDirOk) return `Conventus mod not found (${CONFIG.modDir}). See Options.`;
   if (!S.bridge?.live) return 'The launcher bridge is not running. Restart the launcher.';
   if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
   if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
@@ -531,7 +531,7 @@ function renderOptions() {
   $('#opt-portraits').disabled = !CONFIG?.launcher; $('#opt-portraits').checked = portraitsPref() === 'yes';
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
-    : `SC6 Netplay mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
+    : `Conventus mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
 }
 $('#options-form').onsubmit = e => {
   e.preventDefault();
@@ -647,7 +647,6 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = f
 function portraitsPref() { return localStorage.getItem('sc6.portraits'); }          // 'yes' | 'no' | null (not asked yet)
 function setPortraits(yes) {
   localStorage.setItem('sc6.portraits', yes ? 'yes' : 'no');
-  setTimeout(() => buildWall(true), 300);
   S.bridge?.send?.({ t: 'portraits', allow: yes });
   if (S.screen === 'options') renderOptions();
 }
@@ -665,7 +664,7 @@ $('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('
 $('#exit-no').onclick = () => $('#exit-dialog').close();
 $('#exit-yes').onclick = () => {
   $('#exit-dialog').close();
-  document.body.innerHTML = '<p class="closing">Closing SC6 Netplay…</p>';
+  document.body.innerHTML = '<p class="closing">Closing SOUL CALIBUR 6 Conventus…</p>';
   if (S.bridge?.live) S.bridge.send({ t: 'quit' }); else window.close();
 };
 
@@ -712,78 +711,46 @@ function bootUpdate() {
   else if (!bootTimer) bootTimer = setInterval(bootUpdate, 250);
 }
 
-// ---------- living background ----------
-(function embers() {
-  const box = $('#bg-embers'); let html = '';
-  for (let i = 0; i < 18; i++) {
-    const left = Math.random() * 100, d = 10 + Math.random() * 10, delay = -Math.random() * 20, x = Math.round(Math.random() * 120 - 60);
-    html += `<i style="left:${left}%;--d:${d.toFixed(1)}s;--delay:${delay.toFixed(1)}s;--x:${x}px"></i>`;
-  }
-  box.innerHTML = html;
-})();
-// The background moves at 10 frames a second, driven from here: CSS animations made the full-screen launcher redraw at
-// 60 fps (about a whole CPU core on this PC, 2026-11-25). Paused when the window is hidden (game in front).
-const BG_AURORA_MOVES = false;      // the big light layers stay still: moving them made every frame cost a full-screen composite
-const BG_FPS = 10, reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const AURORA = [[48, 18, 14, .15], [62, -16, -12, .2], [55, 14, -10, .1]];      // period s, dx %, dy %, extra scale
-let emberState = null;
-// Each frame costs a full-screen composite in Edge (about 2% of a core per frame per second here), so things move only
-// while there is something to wait for: 10 fps while the game loads, 5 fps on the title, still in the menus.
-let bgTick = 0, bgStill = false;
-// Drawn on the graphics card? (WebGL renderer). If not, the light 10 fps mode (body.lowfx) instead of 60 fps CSS.
-function softwareRendering() {
+// ---------- background: moonlit valley ----------
+// Mountains and two rows of pines, drawn once as SVG (seeded, so the same every time); only the CSS fog moves.
+function softwareRendering() {           // drawn on the graphics card? (WebGL renderer) - if not, nothing moves (body.lowfx)
   try {
     const gl = document.createElement('canvas').getContext('webgl');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-    return /SwiftShader|Basic Render|llvmpipe|Software/i.test(r);
+    return /SwiftShader|Basic Render|llvmpipe|Software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
   } catch { return true; }
 }
 if (softwareRendering()) document.body.classList.add('lowfx');
-function bgFrame() {
-  if (!document.body.classList.contains('lowfx')) return;      // GPU: CSS animations at 60 fps do the work
-  if (document.hidden || reduceMotion) return;
-  bgTick++;
-  const booting = bootPhase && bootPhase !== 'done' && bootPhase !== 'off';
-  const moving = booting || S.screen === 'title';
-  if (!moving) {
-    if (!bgStill) { bgStill = true; document.querySelectorAll('#bg-embers i').forEach(el => { el.style.opacity = '0'; }); }
-    return;
-  }
-  bgStill = false;
-  if (!booting && bgTick % 2) return;                     // 5 fps on the title once the game is ready
-  const t = performance.now() / 1000;
-  if (BG_AURORA_MOVES) document.querySelectorAll('.aurora').forEach((el, i) => {
-    const [per, dx, dy, sc] = AURORA[i]; const k = (1 - Math.cos(2 * Math.PI * t / per)) / 2;
-    el.style.transform = `translate(${(dx * k).toFixed(2)}%, ${(dy * k).toFixed(2)}%) scale(${(1 + sc * k).toFixed(3)})`;
-  });
-  if (!emberState) emberState = [...document.querySelectorAll('#bg-embers i')].map(el => ({ el,
-    d: parseFloat(el.style.getPropertyValue('--d')), off: -parseFloat(el.style.getPropertyValue('--delay')), x: parseFloat(el.style.getPropertyValue('--x')) }));
-  const h = innerHeight / (parseFloat(document.documentElement.style.zoom) || 1);
-  for (const e of emberState) {
-    const p = ((t + e.off) % e.d) / e.d;
-    e.el.style.transform = `translate(${(e.x * p).toFixed(1)}px, ${(-p * h * 1.05).toFixed(1)}px)`;
-    e.el.style.opacity = (p < .12 ? p / .12 * .85 : p > .8 ? (1 - p) / .2 * .5 : .85 - (p - .12) / .68 * .35).toFixed(2);
-  }
-  const wall = document.getElementById('bg-wall');
-  if (wall.classList.contains('on')) wall.style.transform = `rotate(-10deg) translateX(${(-50 * ((t / 160) % 1)).toFixed(3)}%)`;
-  const ps = document.getElementById('press-start');
-  if (ps && S.screen === 'title') ps.style.opacity = (0.62 + 0.38 * Math.cos(2 * Math.PI * t / 1.6)).toFixed(2);
-}
-setInterval(bgFrame, 1000 / BG_FPS);
-
-// a slow wall of the fighters, only when the player has portraits from their own game
-async function buildWall(force = false) {
-  const wall = $('#bg-wall');
-  if (!CONFIG?.launcher || portraitsPref() !== 'yes') { wall.classList.remove('on'); wall.innerHTML = ''; return; }
-  if (wall.childElementCount && !force) return;
-  let ids = []; try { ids = await (await fetch('/portraits/index.json', { cache: 'no-store' })).json(); } catch {}
-  if (!ids.length) { wall.classList.remove('on'); wall.innerHTML = ''; return; }
-  const set = ids.map(id => `<img src="/portraits/${id}_icon.png" alt="" onerror="this.remove()">`).join('');
-  wall.innerHTML = set + set + set + set;                 // repeated so the drift loops without a gap
-  wall.classList.add('on');
-}
+(function buildScene() {
+  let seed = 1789;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const ridge = (base, amp, step, fill) => {
+    let d = `M0,1080 L0,${base}`, y = base;
+    for (let x = 0; x <= 1920 + step; x += step) { y = Math.max(base - amp, Math.min(base + amp * 0.3, y + (rnd() - 0.55) * amp * 0.6)); d += ` L${x},${y.toFixed(0)}`; }
+    return `<path d="${d} L1920,1080 Z" fill="${fill}"/>`;
+  };
+  const pine = (x, y, h, w) => {               // jagged conifer silhouette with a short trunk
+    const tiers = 5, left = [], right = [];
+    for (let i = 1; i <= tiers; i++) {
+      const yy = y - h + (h * 0.9) * i / tiers, ww = (w / 2) * (0.35 + 0.65 * i / tiers);
+      right.push(`${(x + ww).toFixed(1)},${yy.toFixed(1)}`, `${(x + ww * 0.42).toFixed(1)},${(yy - h * 0.04).toFixed(1)}`);
+      left.unshift(`${(x - ww * 0.42).toFixed(1)},${(yy - h * 0.04).toFixed(1)}`, `${(x - ww).toFixed(1)},${yy.toFixed(1)}`);
+    }
+    right.pop(); left.shift();
+    const tw = Math.max(2, w * 0.06);
+    return `<polygon points="${x},${(y - h).toFixed(1)} ${right.join(' ')} ${(x + tw).toFixed(1)},${(y - h * 0.1).toFixed(1)} ${(x + tw).toFixed(1)},${y} ` +
+      `${(x - tw).toFixed(1)},${y} ${(x - tw).toFixed(1)},${(y - h * 0.1).toFixed(1)} ${left.join(' ')}"/>`;
+  };
+  const forest = (y, hMin, hMax, gap, fill) => {
+    let g = `<g fill="${fill}">`;
+    for (let x = -40; x < 1960; x += gap * (0.6 + rnd() * 0.8)) { const h = hMin + rnd() * (hMax - hMin); g += pine(x, y + rnd() * 18, h, h * (0.34 + rnd() * 0.1)); }
+    return g + `<rect x="0" y="${y + 10}" width="1920" height="${1080 - y}"/></g>`;
+  };
+  document.getElementById('bg-back').innerHTML =
+    ridge(610, 230, 64, '#1c2544') + ridge(700, 170, 48, '#151d36') + forest(835, 70, 130, 26, '#0d1427');
+  document.getElementById('bg-front').innerHTML = forest(1000, 160, 300, 46, '#060912');
+})();
 
 // ---------- start-up ----------
 (async () => {
@@ -791,6 +758,6 @@ async function buildWall(force = false) {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); buildWall(); }
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
   renderGame(); go('title'); connect();
 })();

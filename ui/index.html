@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SC6 Netplay</title>
+<title>SOUL CALIBUR 6 Conventus</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -27,15 +27,19 @@
   </defs>
 </svg>
 
-<!-- living background: slow light, embers, and (with portraits) a drifting wall of the fighters; all compositor-only -->
+<!-- background: a moonlit valley - sky, moon, mountains and a pine forest (static), fog drifting between the trees
+     (the only moving part; compositor-only, 60 fps on the GPU). The land is drawn by app.js (buildScene). -->
 <div class="bg" aria-hidden="true">
-  <div class="aurora a1"></div><div class="aurora a2"></div><div class="aurora a3"></div>
-  <div class="wall" id="bg-wall"></div>
-  <div class="embers" id="bg-embers"></div>
+  <div class="sky"></div>
+  <div class="moon-halo"></div><div class="moon"></div>
+  <svg class="land" id="bg-back" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"></svg>
+  <div class="fog fog-mid"></div>
+  <svg class="land" id="bg-front" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"></svg>
+  <div class="fog fog-low"></div>
 </div>
 <div id="app">
   <header class="topbar" hidden>
-    <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SC6 Netplay</span></div>
+    <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SOUL CALIBUR 6 <small>Conventus</small></span></div>
     <div class="presence" id="presence"></div>
     <span class="game-chip" id="game-chip" hidden></span>
     <div class="boot-mini" id="boot-mini" hidden><i></i></div>
@@ -44,9 +48,8 @@
 
   <!-- TITLE -->
   <section class="screen title-screen" id="screen-title">
-    <svg class="title-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
-    <h1 class="title">SC6 Netplay</h1>
-    <p class="sub">Community netplay for SOULCALIBUR VI</p>
+    <h1 class="title">SOUL CALIBUR 6</h1>
+    <p class="title-sub">Conventus</p>
     <button class="press-start" id="press-start" type="button">Press Start</button>
     <div class="boot" id="boot" hidden>
       <div class="boot-bar"><i id="boot-fill"></i></div>
@@ -59,8 +62,8 @@
   <section class="screen" id="screen-login" hidden>
     <div class="login-hero">
       <svg class="login-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
-      <h1 class="title">SC6 Netplay</h1>
-      <p class="sub">Community lobbies and matchmaking for SOULCALIBUR VI.</p>
+      <h1 class="title">SOUL CALIBUR 6</h1>
+      <p class="title-sub">Conventus</p>
     </div>
     <form class="frame login-card" id="login-form" autocomplete="on">
       <div class="tabs" role="tablist">
@@ -227,7 +230,7 @@
       right away; only the portraits are kept, on this PC. Nothing is uploaded. You can change this in Options.</p>
     <div class="row end"><button class="btn" id="portraits-no">No, show names only</button><button class="btn btn-gilt" id="portraits-yes">Yes, use portraits</button></div>
   </dialog>
-  <dialog class="frame" id="exit-dialog"><p>Exit SC6 Netplay? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
+  <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR 6 Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
 <script type="module" src="app.js"></script>
