@@ -528,6 +528,8 @@ $('#press-start').onclick = leaveTitle;
 function renderOptions() {
   $('#opt-server').value = serverUrl();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
+  const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'campfire';
+  $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
   $('#opt-portraits').disabled = !CONFIG?.launcher; $('#opt-portraits').checked = portraitsPref() === 'yes';
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
@@ -540,6 +542,8 @@ $('#options-form').onsubmit = e => {
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); toast('Server saved. Reconnecting…'); }
   else toast('Saved.');
 };
+// background themes (scene.js): the choice is kept on this PC
+$('#opt-theme').onchange = e => { localStorage.setItem('sc6.theme', e.target.value); dispatchEvent(new CustomEvent('sc6-theme')); };
 $('#opt-show-game').onchange = e => S.bridge?.send?.({ t: 'window', state: e.target.checked ? 'show' : 'hide' });
 $('#opt-logout').onclick = () => logout();
 

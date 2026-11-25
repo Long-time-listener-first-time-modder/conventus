@@ -99,7 +99,8 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .login-ring { position: absolute; width: 520px; height: 520px; left: -120px; top: 50%; translate: 0 -50%; color: rgba(230,195,111,.12); }
 .title { position: relative; font-size: clamp(48px, calc(var(--vw) * 7), 92px); font-weight: 900; line-height: .95; color: var(--gilt);
   background: linear-gradient(180deg, #fff1c8 0%, #e6c36f 45%, #8a6a2f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)); }
+  /* gold lettering, a dark drop and a faint white outer glow (filters: the gradient-clipped text can't take text-shadow) */
+  filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)) drop-shadow(0 0 6px rgba(255,255,255,.28)) drop-shadow(0 0 18px rgba(255,255,255,.16)); }
 .sub { position: relative; font-size: 20px; color: var(--vellum-dim); max-width: 26em; }
 .login-card { max-width: 420px; }
 .tabs { display: flex; margin: calc(-1 * var(--s5)) calc(-1 * var(--s5)) var(--s5); border-bottom: 1px solid rgba(184,145,74,.35); }
@@ -293,6 +294,7 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
   .tile.mine .lbl, .tile:hover .lbl { color: var(--gilt); }
 }
 #portraits-dialog { max-width: 560px; }
+.options select { margin-top: var(--s1); }
 #portraits-dialog p { margin: 0 0 var(--s3); line-height: 1.45; }
 
 /* ---------- background: moonlit valley (static) + drifting fog (the only animation) ---------- */
@@ -339,7 +341,7 @@ body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 .title-sub { position: relative; margin: var(--s2) 0 var(--s7); font-family: var(--display); font-size: clamp(22px, 2.6vw, 34px);
   letter-spacing: .5em; text-transform: uppercase; color: var(--vellum); text-shadow: 0 2px 12px rgba(0,0,0,.7); padding-left: .5em; }
 .login-hero .title-sub { margin-bottom: 0; }
-.title-screen .title, .login-hero .title { text-shadow: 0 4px 24px rgba(0,0,0,.65); }
+
 .brand small { font-weight: 500; color: var(--vellum-dim); letter-spacing: .2em; margin-left: .4em; }
 
 /* ---------- game boot progress ---------- */

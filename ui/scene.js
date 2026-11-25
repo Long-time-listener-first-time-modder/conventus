@@ -301,14 +301,24 @@ function placeEmbers() {
   box.style.transformOrigin = '0 0';
 }
 
+// ---------- themes (Options > Background theme; kept in localStorage 'sc6.theme') ----------
+// Each theme paints the three layers (back / mid / front) and says whether the fire embers belong to it.
+export const THEMES = {
+  campfire: { name: 'Moonlit campfire', paint() { paintBack(document.getElementById('bg-back')); paintMid(document.getElementById('bg-mid'));
+    paintFront(document.getElementById('bg-front')); placeEmbers(); }, embers: true },
+};
+window.SC6_THEMES = THEMES;
+export function currentTheme() { const id = localStorage.getItem('sc6.theme'); return THEMES[id] ? id : 'campfire'; }
+
 export function paintScene() {
   const t0 = performance.now();
-  paintBack(document.getElementById('bg-back'));
-  paintMid(document.getElementById('bg-mid'));
-  paintFront(document.getElementById('bg-front'));
-  placeEmbers();
+  const id = currentTheme();
+  document.body.dataset.theme = id;
+  document.getElementById('fire-embers').hidden = !THEMES[id].embers;
+  THEMES[id].paint();
   return Math.round(performance.now() - t0);
 }
+addEventListener('sc6-theme', () => { window.__sceneMs = paintScene(); });
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(paintScene, 250); });
 // paint after the first frame so the title shows at once
