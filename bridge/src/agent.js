@@ -16,6 +16,7 @@ import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { GRID, DEFAULT_PORTRAITS_DIR, DEFAULT_SCREENSHOT_DIR, cropPortraits as realCrop } from './portraits.js';
 import { ROSTER } from '../../server/src/roster.js';
 
 const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map(c => [c.id, c.gameId]));
@@ -138,7 +139,8 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null } = {}) {
+                startTimeoutMs = 120000, onQuit = null, portraitsDir = DEFAULT_PORTRAITS_DIR,
+                screenshotDir = DEFAULT_SCREENSHOT_DIR, cropPortraits = realCrop, portraitDelayMs = 3000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -147,6 +149,8 @@ export class Agent {
     Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
+    // portraits from the player's own game: only after the player agreed in the launcher ({t:'portraits', allow})
+    Object.assign(this, { portraitsDir, screenshotDir, cropPortraits, portraitDelayMs, portraitsAllowed: false, portraitJob: null });
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -209,6 +213,7 @@ export class Agent {
     if (t && state === 'training' && !t.open) {
       t.open = true; clearTimeout(t.timer);
       this.setWindow('show');
+      this.capturePortraits();
       this.toUi({ t: 'training', state: 'open' });
     } else if (t?.open && state === 'ready') {
       this.trainingMode = null;
@@ -231,6 +236,14 @@ export class Agent {
 
   serveUi(req, res) {
     const url = new URL(req.url, 'http://x');
+    const pm = url.pathname.match(/^\/portraits\/([a-z0-9]+_icon\.png)$/);
+    if (pm) {
+      return fs.readFile(path.join(this.portraitsDir, pm[1]), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+    if (url.pathname.startsWith('/portraits/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ lobby: this.lobbyUrl, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
@@ -335,6 +348,7 @@ export class Agent {
     if (msg.t === 'end') return this.end('ended by UI');
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining();
+    if (msg.t === 'portraits') return this.setPortraitsAllowed(msg.allow === true);
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
   }
@@ -356,6 +370,56 @@ export class Agent {
       this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
     }, this.startTimeoutMs);
     this.log("bridge: opening the game's Training mode");
+  }
+
+  // ---------- fighter portraits from the player's own game ----------
+  havePortraits() {
+    return GRID.every(t => fs.existsSync(path.join(this.portraitsDir, `${t.id}_icon.png`)));
+  }
+
+  setPortraitsAllowed(allow) {
+    this.portraitsAllowed = allow;
+    if (allow) return;
+    // the player said no: remove portraits captured earlier
+    try { for (const f of fs.readdirSync(this.portraitsDir)) if (/^[a-z0-9]+_icon\.png$/.test(f)) fs.rmSync(path.join(this.portraitsDir, f), { force: true }); } catch {}
+  }
+
+  /** At the game's character select (Training): the game takes its own screenshot (mod: sc6probe_shot.txt -> UE4 "shot
+   *  showui"); the new file in its Screenshots folder is cropped into portraits and deleted. */
+  capturePortraits() {
+    if (this.portraitJob || !this.portraitsAllowed || this.havePortraits()) return;
+    const job = this.portraitJob = { timers: [] };
+    const finish = msg => { for (const t of job.timers) clearTimeout(t); this.portraitJob = null; if (msg) this.toUi(msg); };
+    job.timers.push(setTimeout(() => {
+      if (this.game.state !== 'training') return finish();
+      const since = Date.now() - 1000;
+      let before = new Set(); try { before = new Set(fs.readdirSync(this.screenshotDir)); } catch {}
+      writeAtomic(path.join(this.modDir, 'sc6probe_shot.txt'), 'shot\n');
+      const deadline = Date.now() + 20000;
+      const look = async () => {
+        let found = null;
+        try {
+          for (const f of fs.readdirSync(this.screenshotDir)) {
+            const full = path.join(this.screenshotDir, f);
+            if (/\.png$/i.test(f) && !before.has(f) && fs.statSync(full).mtimeMs >= since) found = full;
+          }
+        } catch {}
+        if (found) {
+          await new Promise(r => setTimeout(r, 500));              // let the game finish writing the file
+          try {
+            const r = await this.cropPortraits(found, this.portraitsDir);
+            this.log(`bridge: portraits captured from the game (${r.saved.length}, rejected ${r.rejected.length}); screenshot deleted`);
+            return finish({ t: 'portraits', state: 'captured', saved: r.saved, rejected: r.rejected });
+          } catch (e) {
+            try { fs.rmSync(found, { force: true }); } catch {}
+            return finish({ t: 'portraits', state: 'failed', text: e.message });
+          }
+        }
+        if (Date.now() > deadline) return finish({ t: 'portraits', state: 'failed', text: 'the game did not save a screenshot' });
+        job.timers.push(setTimeout(look, 250));
+      };
+      look();
+    }, this.portraitDelayMs));
   }
 
   /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */

@@ -272,3 +272,48 @@ test('training needs the game on its main menu', async () => {
     assert.equal(s.file('sc6probe_training.txt'), null);
   } finally { await s.done(); }
 });
+
+// ---------- portraits captured from the player's own game (only with consent) ----------
+async function portraitSetup() {
+  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6shots-'));
+  const pdir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6portraits-'));
+  const crops = [];
+  const s = await setup({ screenshotDir: shots, portraitsDir: pdir, portraitDelayMs: 50,
+    cropPortraits: async (src, out) => { crops.push(src); fs.writeFileSync(path.join(out, 'kilik_icon.png'), 'png'); fs.rmSync(src); return { saved: ['kilik'], rejected: [] }; } });
+  const openTraining = async () => {
+    s.scene('MainMenuScene_C_0'); await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training' }); await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
+    s.scene('TrainingBattleSetupScene_C_0'); await s.ui.until(m => m.t === 'training' && m.state === 'open');
+  };
+  return { ...s, shots, pdir, crops, openTraining, done2: async () => { await s.done(); fs.rmSync(shots, { recursive: true, force: true }); fs.rmSync(pdir, { recursive: true, force: true }); } };
+}
+
+test('portraits: with consent, the game screenshot at the training select is cropped and deleted', async () => {
+  const s = await portraitSetup();
+  try {
+    s.ui.send({ t: 'portraits', allow: true });
+    await s.openTraining();
+    await s.ui.until(() => s.file('sc6probe_shot.txt') !== null);
+    const shot = path.join(s.shots, 'ScreenShot00000.png'); fs.writeFileSync(shot, 'fake');      // what the game writes
+    const done = await s.ui.until(m => m.t === 'portraits' && m.state === 'captured', 5000);
+    assert.deepEqual(done.saved, ['kilik']);
+    assert.deepEqual(s.crops, [shot]);
+    assert.equal(fs.existsSync(shot), false, 'full screenshot deleted');
+    const img = await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/kilik_icon.png`);
+    assert.equal(img.status, 200);
+    assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/..%2Fconfig.json`)).status, 404);
+  } finally { await s.done2(); }
+});
+
+test('portraits: without consent nothing is captured; revoking deletes them', async () => {
+  const s = await portraitSetup();
+  try {
+    fs.writeFileSync(path.join(s.pdir, 'kilik_icon.png'), 'old');
+    await s.openTraining();
+    await sleep(300);
+    assert.equal(s.file('sc6probe_shot.txt'), null, 'no screenshot without consent');
+    s.ui.send({ t: 'portraits', allow: false });
+    await sleep(150);
+    assert.equal(fs.existsSync(path.join(s.pdir, 'kilik_icon.png')), false, 'portraits removed when the player says no');
+  } finally { await s.done2(); }
+});

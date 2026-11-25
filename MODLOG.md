@@ -1062,3 +1062,19 @@ installing it on the user's workstation but forbids bundling it in apps/webfonts
 file is not in the repo or served by the bridge; it shows once installed in Windows, else Cinzel / Alegreya Sans.
 Portraits: the paks are v4 with an encrypted index (AES), so extracting the select-screen icons needs the game's key
 and a pak/texture reader.
+
+## ✅ Readable character select + fighter portraits from the player's own game (opt-in) (2026-11-25)
+Select grid: 86 px tiles with the full fighter name under each, portrait when available, else the initial.
+Portraits are opt-in: after login the launcher asks once (Options can change it). Explanation shown: one screenshot of
+the game's own character select screen, taken the next time Practice opens it; only the game's picture; deleted at
+once; portraits kept on this PC; nothing uploaded. "No" or Esc = names only. Switching off deletes the portraits.
+Capture: when Training mode opens and the player agreed, the bridge writes `sc6probe_shot.txt`; the mod runs UE4's
+`shot showui` (KismetSystemLibrary.ExecuteConsoleCommand), so the image is the game's rendered frame only (no other
+windows, no Steam overlay - which my screen grabs did contain). The game saves it to
+`%LOCALAPPDATA%\SoulcaliburVI\Saved\Screenshots\WindowsNoEditor`; the bridge cuts 29 round icons
+(`bridge/src/crop-portraits.ps1`, Windows System.Drawing, radius 24 in a 1280x720 frame, 21:9 centred, green-background
+check) into `%LOCALAPPDATA%\SC6Netplay\portraits` and deletes the screenshot. Served locally as /portraits/<id>_icon.png.
+Grid map (tile -> fighter) taken from the game itself: `tools/grid_map.py` moved the cursor over every tile and read
+the game's name banner (Creation = centre, Random = last; Raksha has no tile on this install).
+Real game (`tools/training_test.js --portraits`): Training open 8 s, 29 portraits saved, 0 rejected, 0 screenshots left.
+Test portraits and lab images deleted afterwards (the player's own launcher asks first).

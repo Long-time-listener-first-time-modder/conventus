@@ -810,4 +810,19 @@ end
 if directWanted then log("direct: sc6probe_direct.txt present - will start a Versus match from the title scene") end
 gameLoop(500, function() local ok, err = pcall(directMatch); if not ok then directDone = true; log("direct/scene error: " .. tostring(err)) end end)
 
+-- sc6probe_shot.txt (launcher portrait capture, only after the player agreed): the game takes its own screenshot with
+-- UE4's "shot showui" console command. It contains only the game's rendered frame (UI included) - no other window,
+-- overlay or desktop - and goes to Saved/Screenshots, where the bridge cuts the portraits out and deletes it.
+gameLoop(500, function()
+  if not readAll(MOD_DIR .. "sc6probe_shot.txt") then return end
+  os.remove(MOD_DIR .. "sc6probe_shot.txt")
+  local ok, err = pcall(function()
+    local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    local pc = FindFirstOf("PlayerController")
+    if not valid(ksl) or not valid(pc) then error("no KismetSystemLibrary / PlayerController") end
+    ksl:ExecuteConsoleCommand(pc, "shot showui", pc)
+  end)
+  log("portraits: game screenshot " .. (ok and "requested (scene " .. tostring(lastScene) .. ")" or ("failed: " .. tostring(err))))
+end)
+
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))

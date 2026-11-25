@@ -104,6 +104,7 @@
       <p class="hint">Both players must use the same server. Default: the address the launcher was started with.</p>
       <label class="check"><input type="checkbox" id="opt-show-game"> Show the game window while it loads (troubleshooting)</label>
       <p class="hint" id="opt-game"></p>
+      <label class="check"><input type="checkbox" id="opt-portraits"> Fighter portraits from my game (captured from its character select screen; kept on this PC only)</label>
       <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
       <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       <div class="row end"><button class="btn" type="button" id="opt-logout">Log out</button><button class="btn btn-gilt" type="submit">Save</button></div>
@@ -206,6 +207,15 @@
     <button class="btn" id="cancel-search">Stop searching</button>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <dialog class="frame" id="portraits-dialog">
+    <h3>Fighter portraits</h3>
+    <p>The launcher can show each fighter's portrait on the character select. To do that, it has SOULCALIBUR VI take one
+      screenshot of its own character select screen (the grid of fighter faces) the next time you open Practice, and
+      cuts the portraits out of it.</p>
+    <p>Only the game's own picture is captured - no other windows, overlays or your desktop. The screenshot is deleted
+      right away; only the portraits are kept, on this PC. Nothing is uploaded. You can change this in Options.</p>
+    <div class="row end"><button class="btn" id="portraits-no">No, show names only</button><button class="btn btn-gilt" id="portraits-yes">Yes, use portraits</button></div>
+  </dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SC6 Netplay? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
