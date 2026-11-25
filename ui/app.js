@@ -120,7 +120,8 @@ const H = {
   'match.result'(m) {
     const won = m.winner === S.me.id;
     let txt = m.reason === 'disputed' ? 'Results did not agree. The match was not counted.'
-      : m.reason === 'forfeit' ? (won ? 'Your opponent left. You win by forfeit.' : 'You left a ranked match and lost by forfeit.')
+      : m.reason === 'forfeit' ? (won ? 'Your opponent left or lost their connection. You win by forfeit.' : 'You left the ranked match or lost your connection, and lost by forfeit.')
+      : m.reason === 'no_contest' ? 'No contest: the match could not be finished. Nothing was counted.'
       : won ? 'Victory.' : 'Defeat.';
     if (m.deltas) {
       const d = m.deltas[S.me.id];
@@ -443,6 +444,16 @@ function onBridge(m) {
     } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
   }
   if (m.t === 'status') setStatus(m.text);
+  if (m.t === 'link-lost') {
+    // the bridge lost the opponent (link / GGPO) or our own game: tell the lobby server, which decides the result
+    if (start.mode !== 'practice') send({ t: 'match.disconnect', matchId: start.matchId, who: m.who });
+    const why = m.who === 'self' ? 'SOULCALIBUR VI closed during the match.'
+      : start.mode === 'practice' ? 'The game lost the test opponent.'
+      : 'The connection to your opponent was lost.';
+    setStatus(start.mode === 'practice' ? why : `${why} Waiting for the server's decision…`);
+    renderMatchActions('failed');
+    return;
+  }
   if (m.t === 'error') {
     if (S.screen === 'match' && !S.matchDone) { setStatus(m.text); renderMatchActions('failed'); }
     else toast(m.text);

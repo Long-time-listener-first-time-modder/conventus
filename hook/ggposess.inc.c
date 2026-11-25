@@ -51,6 +51,12 @@ static int g_gg_dump[4], g_gg_ndump;                    /* gdump=F1,F2..: write 
 static volatile LONG g_gg_port = 7500, g_gg_rport = 7501, g_gg_delay = 1, g_gg_pdelay = 0, g_gg_test, g_gg_sums;
 static char g_gg_host[32] = "127.0.0.1";
 static volatile LONG g_gg_open_req, g_gg_close_req;     /* set by the control thread, acted on by the game thread */
+/* sc6hook_net.txt for the launcher (bridge): "open" when a session starts, "lost <why> frame=N" when it dies, so the
+ * launcher can tell the player and the lobby server instead of leaving them on a frozen / opponent-less battle */
+static void gg_net_state(const char *state, int frame) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_net.txt", g_dir);
+    FILE *f = _wfopen(p, L"w"); if (f) { fprintf(f, "%s frame=%d\n", state, frame); fclose(f); }
+}
 /* input log of the battle that was running when mode=ggpo was written: no session for it (a rematch link arrives while the
  * previous battle is still being torn down; a session there used up the new peer). gnow=1 in the control file: allow it. */
 static volatile LONG64 g_gg_stale_il;
@@ -217,7 +223,7 @@ static bool __cdecl gg_cb_event(GGPOEvent *e) {
     case GGPO_EVENTCODE_SYNCHRONIZING_WITH_PEER: if (e->u.synchronizing.count == 1) hlog("ggpo: synchronizing with peer (%d steps)", e->u.synchronizing.total); break;
     case GGPO_EVENTCODE_SYNCHRONIZED_WITH_PEER: hlog("ggpo: synchronized with peer"); break;
     case GGPO_EVENTCODE_RUNNING: g_gg_running = 1; hlog("ggpo: RUNNING"); break;
-    case GGPO_EVENTCODE_DISCONNECTED_FROM_PEER: hlog("ggpo: DISCONNECTED from peer at frame %d", g_gg_F); g_gg_dead = 1; break;
+    case GGPO_EVENTCODE_DISCONNECTED_FROM_PEER: hlog("ggpo: DISCONNECTED from peer at frame %d", g_gg_F); g_gg_dead = 1; gg_net_state("lost disconnected", g_gg_F); break;
     case GGPO_EVENTCODE_TIMESYNC: {
         int ms = e->u.timesync.frames_ahead * 1000 / 60;
         g_gg_sleep_ms += ms; if (g_gg_sleep_ms > 250) g_gg_sleep_ms = 250;
@@ -255,7 +261,7 @@ static void gg_open(void) {
     GGPOSessionCallbacks cb = { gg_cb_begin, gg_cb_save, gg_cb_load, gg_cb_logstate, gg_cb_free, gg_cb_advance, gg_cb_event };
     GGPOErrorCode e = ggpo_start_session(&g_gg, &cb, "sc6", 2, (int)sizeof(uint16_t), (unsigned short)g_gg_port);
     if (!GGPO_SUCCEEDED(e) || !g_gg) { hlog("ggpo: start_session failed %d (port %ld)", (int)e, g_gg_port); g_gg = NULL; return; }
-    ggpo_set_disconnect_timeout(g_gg, 5000);
+    ggpo_set_disconnect_timeout(g_gg, 5000); gg_net_state("open", 0);
     ggpo_set_disconnect_notify_start(g_gg, 1000);
     GGPOPlayer pl; memset(&pl, 0, sizeof(pl));
     pl.size = sizeof(pl); pl.type = GGPO_PLAYERTYPE_LOCAL; pl.player_num = (int)g_side;
@@ -290,7 +296,7 @@ static void gg_commit(void) {
     if (!b) { InterlockedIncrement64(&g_gg_nobase); hlog("ggpo: rollback to frame %d at %d: no usable snapshot", req, g_gg_F); return; }
     if (b->frame < lo) InterlockedIncrement64(&g_gg_fallback);
     double us = 0;
-    if (!gg_load(b, &us)) { hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; return; }
+    if (!gg_load(b, &us)) { hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; gg_net_state("lost desync", g_gg_F); return; }
     g_gg_load_us_sum += us; if (us > g_gg_load_us_max) g_gg_load_us_max = us;
     for (int f = b->frame + 1; f <= g_gg_F; f++) {
         GSlot *s = &g_gs[(unsigned)f % GS_N];
@@ -387,7 +393,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         if (r == 9) return;                               /* pre-fight intro: neutral, PCs arrive at different times */
         ULONGLONG t0 = GetTickCount64();
         while (!g_gg_running && !g_gg_dead) {             /* first fight frame: wait for the peer (loads may differ) */
-            if ((LONG)(GetTickCount64() - t0) > g_gg_wait) { hlog("ggpo: peer never connected (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; break; }
+            if ((LONG)(GetTickCount64() - t0) > g_gg_wait) { hlog("ggpo: peer never connected (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; gg_net_state("lost never-connected", g_gg_F); break; }
             ggpo_idle(g_gg, 1); Sleep(1);
         }
         if (g_gg_dead) { g_out[g_side - 1] = local & 0xFFFF; return; }
@@ -408,7 +414,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         if (GGPO_SUCCEEDED(e)) break;
         if (e != GGPO_ERRORCODE_PREDICTION_THRESHOLD && e != GGPO_ERRORCODE_NOT_SYNCHRONIZED) { hlog("ggpo: add_local_input error %d at frame %d", (int)e, g_gg_F); break; }
         if (!stalled) { stalled = 1; InterlockedIncrement64(&g_gg_stalls); }
-        if ((LONG)(GetTickCount64() - t0) > limit || g_gg_dead) { hlog("ggpo: stalled %ld ms at frame %d - session stopped", limit, g_gg_F); g_gg_dead = 1; break; }
+        if ((LONG)(GetTickCount64() - t0) > limit || g_gg_dead) { hlog("ggpo: stalled %ld ms at frame %d - session stopped", limit, g_gg_F); g_gg_dead = 1; gg_net_state("lost stalled", g_gg_F); break; }
         ggpo_idle(g_gg, 1);
         if (e == GGPO_ERRORCODE_NOT_SYNCHRONIZED) Sleep(1);
     }
@@ -418,7 +424,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
          * the PC that reached the fight first does not run ahead to the prediction limit (permanent 8-frame rollbacks) */
         ULONGLONG w0 = GetTickCount64(); int last = -1;
         while (GGPO_SUCCEEDED(ggpo_get_last_frame(g_gg, g_gg_remote, &last)) && last < 0) {
-            if ((LONG)(GetTickCount64() - w0) > g_gg_wait) { hlog("ggpo: peer never started (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; break; }
+            if ((LONG)(GetTickCount64() - w0) > g_gg_wait) { hlog("ggpo: peer never started (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; gg_net_state("lost never-started", g_gg_F); break; }
             ggpo_idle(g_gg, 1);
         }
         hlog("ggpo: start: waited %llu ms for the peer's first input", (unsigned long long)(GetTickCount64() - w0));

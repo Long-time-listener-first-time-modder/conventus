@@ -1131,3 +1131,14 @@ drifting light, embers and portrait wall are gone (portraits stay on the select 
   reaching to the fire and a standing swordsman; front: big out-of-focus framing trees + vignette). Depth of field by
   blur per layer (far soft, camp sharp, foreground strongly blurred). Fog drifts between the canvases; 24 live embers
   rise from the fire (CSS, GPU). Edge full screen: 61 fps, 19% of one core, paint 15 ms at 3228x1816.
+
+## Disconnect mid-match (2026-11-25)
+Server (`hub.js`): new `match.disconnect {matchId, who}`. who=self (our game closed) -> ranked forfeit to the other
+player / casual no contest. who=opponent -> waits 20 s for the other side; both report lost -> no contest; silence ->
+ranked forfeit win for the reporter, casual no contest. A match with only one result report ends no contest after 90 s.
+DLL: `sc6hook_net.txt` ("open" / "lost disconnected|desync|never-connected|stalled|never-started frame=N").
+Bridge (`agent.js`): watches every 0.5 s - peer keep-alive (1 s, lost after 6 s), the DLL net file, our own game
+process - and sends the UI `link-lost`; UI tells the lobby and shows the decision with a Back button.
+Real-game test `node tools/two_launchers.js --disconnect --mode ranked`: opponent PC killed 10 s into the battle,
+A noticed in 5.1 s (GGPO disconnected), server forfeit win for A after 25.8 s, A's game stayed off screen. PASS.
+Tests: server 14/14, bridge 35/35.

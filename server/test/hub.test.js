@@ -211,3 +211,63 @@ test('elo math and tiers', () => {
   assert.equal(tierFor(1500).name, 'Knight');
   assert.equal(tierFor(2200).name, 'Soul Sovereign');
 });
+
+// ---------- disconnects mid-match (launcher still online) ----------
+function playing(env, mode, names) {
+  const a = env.player(names[0]), b = env.player(names[1]);
+  a.send({ t: 'mm.queue', mode }); b.send({ t: 'mm.queue', mode });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'taki' }); b.send({ t: 'cs.lock', matchId, charId: 'voldo' });
+  a.send({ t: 'match.ready', matchId }); b.send({ t: 'match.ready', matchId });
+  assert.ok(a.last('match.playing'));
+  return { a, b, matchId };
+}
+
+test('own game lost mid-match: forfeit in ranked, no contest in casual', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['SelfA', 'SelfB']);
+  r.a.send({ t: 'match.disconnect', matchId: r.matchId, who: 'self' });
+  assert.equal(r.b.last('match.result').reason, 'forfeit');
+  assert.equal(r.b.last('match.result').winner, r.b.player.id);
+  const c = playing(env, 'casual', ['SelfC', 'SelfD']);
+  c.a.send({ t: 'match.disconnect', matchId: c.matchId, who: 'self' });
+  assert.equal(c.b.last('match.result').reason, 'no_contest');
+  assert.equal(c.b.last('match.result').winner, null);
+  assert.equal(env.hub.accounts.get(c.b.player.id).wins, 0);
+});
+
+test('both sides lose each other: no contest, ratings unchanged', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['LinkA', 'LinkB']);
+  r.a.send({ t: 'match.disconnect', matchId: r.matchId, who: 'opponent' });
+  assert.equal(r.a.last('match.result'), undefined, 'waits for the other side first');
+  r.b.send({ t: 'match.disconnect', matchId: r.matchId, who: 'opponent' });
+  assert.equal(r.a.last('match.result').reason, 'no_contest');
+  assert.equal(env.hub.accounts.get(r.a.player.id).rating, 1500);
+});
+
+test('one side loses the opponent, the other stays silent 20 s: silent side forfeits (ranked) / no contest (casual)', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['QuietA', 'QuietB']);
+  r.a.send({ t: 'match.disconnect', matchId: r.matchId, who: 'opponent' });
+  env.clock.advance(19_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result'), undefined);
+  env.clock.advance(2_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result').reason, 'forfeit');
+  assert.equal(r.a.last('match.result').winner, r.a.player.id);
+  const c = playing(env, 'casual', ['QuietC', 'QuietD']);
+  c.a.send({ t: 'match.disconnect', matchId: c.matchId, who: 'opponent' });
+  env.clock.advance(21_000); env.hub.tickMatchmaking();
+  assert.equal(c.a.last('match.result').reason, 'no_contest');
+});
+
+test('a match never hangs: one result in, the other silent 90 s -> no contest', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['HangA', 'HangB']);
+  r.a.send({ t: 'match.report', matchId: r.matchId, winner: r.a.player.id });
+  env.clock.advance(89_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result'), undefined);
+  env.clock.advance(2_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result').reason, 'no_contest');
+  assert.equal(env.hub.accounts.get(r.a.player.id).rating, 1500);
+});

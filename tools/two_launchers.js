@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -23,7 +23,8 @@ const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws')
 const OUT = path.join(ROOT, '_lab', 'two-launchers');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
-const AUTO = argv.includes('--auto');
+const AUTO = argv.includes('--auto') || argv.includes('--disconnect');
+const DISCONNECT = argv.includes('--disconnect');   // kill the opponent PC 10 s into the battle (its lobby login stays)
 const MODE = opt('--mode', 'casual');
 const SECONDS = Number(opt('--seconds', 300));
 const LOBBY = 'ws://127.0.0.1:7460/ws';
@@ -91,7 +92,7 @@ const modA = await (async () => {
   return null;
 })();
 if (!modA) { console.error('launcher A did not start - see _lab/two-launchers/a.log'); process.exit(1); }
-run('b', ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(B.port), SC6_DLL_PORT: String(B.dll),
+const procB = run('b', ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(B.port), SC6_DLL_PORT: String(B.dll),
   SC6_GGPO_PORT: String(B.ggpo), SC6_FAKE_GAME: '1', SC6_MOD_DIR: path.join(OUT, 'opponent-moddir'),
   SC6_FAKE_RESULT_FROM: path.join(modA, 'result.txt'),
   ...(AUTO ? { SC6_NO_EDGE: '1' } : { SC6_PROFILE: path.join(profiles, 'launcher-b') }) });
@@ -149,6 +150,22 @@ try {
   }
   await pa.bridge.wait('battle', 120000, 'battle on A');
   summary.push(`battle on A ${((Date.now() - t0) / 1000).toFixed(0)} s after matchmaking`);
+  if (DISCONNECT) {
+    log('battle started on A - in 10 s the opponent PC (launcher B + its game) dies; its lobby login stays online');
+    await sleep(10000);
+    procB.kill();
+    try { execFileSync('taskkill', ['/IM', 'test_ggpo.exe', '/F'], { stdio: 'ignore' }); } catch {}
+    const tk = Date.now();
+    const lost = await pa.bridge.wait('link-lost', 20000, 'link-lost on A');
+    summary.push(`A noticed after ${((Date.now() - tk) / 1000).toFixed(1)} s: ${lost.who} (${lost.reason})`);
+    pa.lobby.send({ t: 'match.disconnect', matchId: st.matchId, who: lost.who });      // what A's launcher screen sends
+    const res = await pa.lobby.wait('match.result', 40000, 'server decision');
+    summary.push(`server after ${((Date.now() - tk) / 1000).toFixed(1)} s: ${res.reason}, winner ${st.players.find(x => x.id === res.winner)?.username ?? 'none'}`);
+    const onscreen = execFileSync('python', ['-I', 'tools/game_onscreen.py'], { cwd: ROOT, encoding: 'utf8' }).trim();
+    summary.push(`A's game window on screen afterwards: ${onscreen}`);
+    rc = (MODE === 'ranked' ? res.reason === 'forfeit' && res.winner === pa.me.id : res.reason === 'no_contest') && onscreen === 'False' ? 0 : 1;
+    throw { done: true };
+  }
   log('battle started on A - waiting for the result (the scripted opponent fights; you can play side ' + starts[0].side + ')');
   const results = await Promise.all([pa, pb].map(p => p.bridge.wait('result', SECONDS * 1000, `result on ${p.cfg.name}`)));
   [pa, pb].forEach((p, i) => p.lobby.send({ t: 'match.report', matchId: st.matchId, winner: who(results[i].winnerSide).id }));
@@ -156,7 +173,7 @@ try {
   summary.push(`results: A says side ${results[0].winnerSide}, B says side ${results[1].winnerSide}; server: ${res.reason}, winner ${st.players.find(x => x.id === res.winner)?.username ?? res.winner}`);
   rc = res.reason === 'reported' && results[0].winnerSide === results[1].winnerSide ? 0 : 1;
 } catch (e) {
-  summary.push('FAILED: ' + e.message);
+  if (!e?.done) summary.push('FAILED: ' + e.message);
 } finally {
   try {   // the real game's GGPO stats (sc6hook.log next to the mod)
     const stats = fs.readFileSync(path.join(modA, 'sc6hook.log'), 'utf8').split(/\r?\n/).filter(l => l.includes('ggpo: frame='));

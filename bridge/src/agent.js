@@ -139,14 +139,14 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null, onBootCover = null, portraitsDir = DEFAULT_PORTRAITS_DIR,
+                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, portraitsDir = DEFAULT_PORTRAITS_DIR,
                 screenshotDir = DEFAULT_SCREENSHOT_DIR, cropPortraits = realCrop, portraitDelayMs = 3000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
     // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
     // game never reaches the Versus setup scene is ended with an error
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover });
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
     // portraits from the player's own game: only after the player agreed in the launcher ({t:'portraits', allow})
@@ -487,7 +487,10 @@ export class Agent {
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
     };
     const lr = text.trim().replace(/\n/g, ' ');
+    this.match.startedMs = Date.now();
+    this.match.sawGame = !!this.game.state && this.game.state !== 'missing';
     this.watchResult();
+    this.watchLink();
     this.setWindow('hide');
     if (this.gameProcessFn && this.direct) {
       // launcher: the game must reach the Versus setup scene in time, or the player is stuck on the VS screen
@@ -533,6 +536,36 @@ export class Agent {
     for (const c of this.wss?.clients ?? []) c.terminate();          // an open UI would keep the server from closing
     await new Promise(r => this.wss ? this.wss.close(r) : r());
     if (this.http) { this.http.closeAllConnections?.(); await new Promise(r => this.http.close(r)); }
+  }
+
+  // ---------- disconnects mid-match ----------
+  // Three signs, checked every 0.5 s: the opponent's bridge went silent while linked (keep-alive every second), the DLL's
+  // GGPO session died (sc6hook_net.txt), or our own game disappeared. The UI tells the lobby server, which decides.
+  watchLink() {
+    const m = this.match;
+    const t = setInterval(() => {
+      if (this.match !== m || m.lost) return;
+      if (m.linked && m.lastPeerSeen && Date.now() - m.lastPeerSeen > this.linkLostMs) return this.linkLost(m, 'opponent', 'link');
+      try {
+        const st = fs.statSync(path.join(this.modDir, 'sc6hook_net.txt'));
+        if (st.mtimeMs >= m.startedMs) {
+          const net = fs.readFileSync(path.join(this.modDir, 'sc6hook_net.txt'), 'utf8').match(/^lost (\S+)/);
+          if (net) return this.linkLost(m, 'opponent', net[1]);
+        }
+      } catch {}
+      if (this.gameProcessFn) {
+        if (this.game.state && this.game.state !== 'missing') m.sawGame = true;
+        else if (m.sawGame && this.game.state === 'missing') return this.linkLost(m, 'self', 'game');
+      }
+    }, 500);
+    m.timers.push(t);
+  }
+
+  linkLost(m, who, reason) {
+    m.lost = true;
+    this.log(`bridge: match ${m.id}: ${who === 'self' ? 'our game was lost' : 'lost the opponent'} (${reason})`);
+    this.toUi({ t: 'link-lost', who, reason, matchId: m.id });
+    this.end(`link lost (${who}: ${reason})`);
   }
 
   // ---------- result from the mod ----------
@@ -598,6 +631,7 @@ export class Agent {
 
   onUdp(m, buf, rinfo) {
     if (this.match !== m || buf.length > 2048) return;
+    if (m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port) m.lastPeerSeen = Date.now();
     if (buf.length >= 2 && buf[0] === 0x47 && buf[1] === 0x36) {
       // 'G6': the opponent's GGPO datagram; deliver it to our DLL's GGPO port from the DLL socket (its GGPO remote)
       if (this.netcode === 'ggpo' && m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port) {
@@ -617,11 +651,18 @@ export class Agent {
     let pkt; try { pkt = JSON.parse(buf.toString()); } catch { return; }
     if (pkt.t === 'match.peer' && pkt.matchId === m.id) return this.setPeer(pkt.peer, pkt.peerId);
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
+    if (pkt.t === 'ka') return;                              // keep-alive (lastPeerSeen already updated)
     if (pkt.t === 'punch') {
       m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
     } else if (pkt.t === 'punch-ack' && !m.linked) {
       m.linked = true;
       m.peerAddr = { address: rinfo.address, port: rinfo.port };
+      m.lastPeerSeen = Date.now();
+      const ka = setInterval(() => {
+        if (this.match !== m || !m.udp) return;
+        m.udp.send(Buffer.from(JSON.stringify({ t: 'ka', matchId: m.id, from: m.me })), m.peerAddr.port, m.peerAddr.address);
+      }, 1000);
+      m.timers.push(ka);
       const ping = Date.now() - pkt.ts;
       const side = m.side === 2 ? 2 : 1;
       const ggpo = this.netcode === 'ggpo';
