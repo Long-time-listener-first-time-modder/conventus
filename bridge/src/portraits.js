@@ -11,7 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // The game's character select grid (5-7-7-7-5 hexagons; centre = Creation, last = Random), tile centres in a 1280x720
 // frame, mapped by moving the cursor over every tile and reading the game's own name banner (tools/grid_map.py,
-// 2026-11-25). Raksha has no tile on that install.
+// 2026-11-25): all 29 playable fighters.
 const ROWS = [[92, [487, 565, 640, 715, 792]], [185, [410, 487, 562, 640, 715, 792, 867]], [280, [410, 487, 562, 640, 715, 792, 867]],
   [378, [410, 487, 562, 640, 715, 792, 867]], [470, [487, 565, 640, 715, 792]]];
 const ORDER = ['cassandra', 'siegfried', 'zasalamel', 'nightmare', 'amy', '2b', 'xianghua', 'maxi', 'sophitia', 'astaroth', 'ivy',
