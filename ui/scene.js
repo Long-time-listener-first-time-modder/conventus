@@ -1,0 +1,315 @@
+// Launcher background, painted once into three canvases (back / mid / front) at the screen's real resolution, so the
+// CSS fog layers can drift between them (the only moving part). Depth of field: far ridges softly blurred, the
+// campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
+const DESIGN_W = 1920, DESIGN_H = 1080;
+
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+
+function setup(canvas) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.min(3840, Math.round(window.innerWidth * dpr)), H = Math.min(2160, Math.round(window.innerHeight * dpr));
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  // "cover" the design space, anchored to the bottom centre (the ground and fire stay in view on 16:9 and 21:9)
+  const s = Math.max(W / DESIGN_W, H / DESIGN_H);
+  const ox = (W - DESIGN_W * s) / 2, oy = H - DESIGN_H * s;
+  return { ctx, W, H, s, ox, oy, map: (x, y) => [ox + x * s, oy + y * s] };
+}
+
+function ridgePoints(r, baseY, amp, rough, count) {
+  // midpoint displacement: natural, ragged mountain lines
+  let pts = [[-60, baseY + (r() - .5) * amp], [DESIGN_W + 60, baseY + (r() - .5) * amp]];
+  let disp = amp;
+  for (let k = 0; k < count; k++) {
+    const next = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+      next.push(pts[i], [(x1 + x2) / 2, (y1 + y2) / 2 + (r() - .5) * disp]);
+    }
+    next.push(pts[pts.length - 1]); pts = next; disp *= rough;
+  }
+  return pts;
+}
+
+function fillRidge(g, pts, top, bottom, rim) {
+  const { ctx, map } = g;
+  const path = new Path2D();
+  const [sx, sy] = map(pts[0][0], 1100); path.moveTo(sx, sy);
+  for (const [x, y] of pts) { const [px, py] = map(x, y); path.lineTo(px, py); }
+  const [ex, ey] = map(pts[pts.length - 1][0], 1100); path.lineTo(ex, ey); path.closePath();
+  const minY = Math.min(...pts.map(p => p[1]));
+  const [, gy0] = map(0, minY), [, gy1] = map(0, 1080);
+  if (rim) {   // moonlit edge: the ridge drawn light, then dark shifted down-left, leaving a thin bright rim (moon is right)
+    ctx.save(); ctx.fillStyle = rim; ctx.fill(path); ctx.restore();
+    ctx.save(); ctx.translate(-1.2 * g.s, 1.6 * g.s);
+  }
+  const grad = ctx.createLinearGradient(0, gy0, 0, gy1);
+  grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+  ctx.fillStyle = grad; ctx.fill(path);
+  if (rim) ctx.restore();
+}
+
+function pinePath(r, x, y, h, w) {
+  // a conifer with ragged branch tiers (many points), short trunk
+  const p = new Path2D();
+  const tiers = 6 + Math.floor(r() * 4);
+  const left = [], right = [];
+  for (let i = 1; i <= tiers; i++) {
+    const t = i / tiers, yy = y - h + h * 0.92 * t;
+    const ww = (w / 2) * (0.18 + 0.82 * Math.pow(t, 0.9)) * (0.85 + r() * 0.3);
+    const spikes = 3;
+    for (let k = 0; k < spikes; k++) {
+      const f = (k + 1) / spikes, jag = (r() - .5) * ww * 0.25;
+      right.push([x + ww * (0.45 + 0.55 * f) + jag, yy - h * 0.05 * (1 - f) + r() * h * 0.01]);
+    }
+    right.push([x + ww * 0.32, yy - h * 0.035]);
+    for (let k = 0; k < spikes; k++) {
+      const f = (k + 1) / spikes, jag = (r() - .5) * ww * 0.25;
+      left.push([x - ww * (0.45 + 0.55 * f) + jag, yy - h * 0.05 * (1 - f) + r() * h * 0.01]);
+    }
+    left.push([x - ww * 0.32, yy - h * 0.035]);
+  }
+  p.moveTo(x, y - h);
+  for (const [px, py] of right) p.lineTo(px, py);
+  const tw = Math.max(1.5, w * 0.05);
+  p.lineTo(x + tw, y - h * 0.08); p.lineTo(x + tw, y); p.lineTo(x - tw, y); p.lineTo(x - tw, y - h * 0.08);
+  for (let i = left.length - 1; i >= 0; i--) p.lineTo(left[i][0], left[i][1]);
+  p.closePath();
+  return p;
+}
+
+function forest(g, r, { y, yJitter, hMin, hMax, gap, color, rim, blur, skip }) {
+  const { ctx } = g;
+  ctx.save();
+  ctx.translate(g.ox, g.oy); ctx.scale(g.s, g.s);
+  if (blur) ctx.filter = `blur(${blur * g.s}px)`;
+  for (let x = -60; x < DESIGN_W + 60; x += gap * (0.55 + r() * 0.9)) {
+    if (skip && skip(x)) continue;
+    const h = hMin + r() * (hMax - hMin), w = h * (0.32 + r() * 0.12), yy = y + (r() - .5) * yJitter;
+    const p = pinePath(r, x, yy, h, w);
+    if (rim) { ctx.fillStyle = rim; ctx.fill(p); ctx.save(); ctx.translate(-1.4, 1.1); ctx.fillStyle = color; ctx.fill(p); ctx.restore(); }
+    else { ctx.fillStyle = color; ctx.fill(p); }
+  }
+  ctx.restore();
+}
+
+function noiseOverlay(g, alpha) {     // fine grain: hides gradient banding and the "flat vector" feel
+  const t = document.createElement('canvas'); t.width = t.height = 160;
+  const c = t.getContext('2d'), img = c.createImageData(160, 160);
+  for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = alpha; }
+  c.putImageData(img, 0, 0);
+  g.ctx.save(); g.ctx.globalCompositeOperation = 'overlay'; g.ctx.fillStyle = g.ctx.createPattern(t, 'repeat'); g.ctx.fillRect(0, 0, g.W, g.H); g.ctx.restore();
+}
+
+function paintBack(canvas) {
+  const g = setup(canvas), { ctx, W, H } = g, r = rng(4242);
+  // sky with colour variation
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#04050d'); sky.addColorStop(0.35, '#0a1030'); sky.addColorStop(0.62, '#18234d'); sky.addColorStop(0.8, '#2a3460'); sky.addColorStop(1, '#2c2f4f');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const blob = (x, y, rad, col) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); };
+  blob(W * 0.18, H * 0.18, W * 0.45, 'rgba(96,58,150,0.22)');      // violet
+  blob(W * 0.42, H * 0.42, W * 0.35, 'rgba(30,110,140,0.13)');      // teal
+  blob(W * 0.72, H * 0.62, W * 0.45, 'rgba(190,120,110,0.10)');     // warm low glow
+  const mx = W * 0.86, my = H * 0.17, mr = Math.min(W, H) * 0.075;
+  blob(mx, my, mr * 9, 'rgba(200,210,255,0.13)');                    // moonlight
+  // stars (fewer near the moon and the horizon)
+  for (let i = 0; i < 700; i++) {
+    const x = r() * W, y = Math.pow(r(), 1.6) * H * 0.75, d = Math.hypot(x - mx, y - my);
+    if (d < mr * 3.2 && r() < 0.85) continue;
+    const a = (0.25 + r() * 0.75) * Math.min(1, d / (mr * 6)) * (1 - y / (H * 0.8));
+    const sz = (r() < 0.06 ? 1.7 : 0.9) * (W / 1920);
+    ctx.fillStyle = `rgba(${220 + r() * 35},${225 + r() * 30},255,${a.toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(x, y, sz, 0, Math.PI * 2); ctx.fill();
+  }
+  // moon: disc, maria, limb darkening, halo
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,246,220,0.6)'; ctx.shadowBlur = mr * 0.9;
+  const disc = ctx.createRadialGradient(mx - mr * .25, my - mr * .25, mr * .1, mx, my, mr);
+  disc.addColorStop(0, '#fffdf4'); disc.addColorStop(0.6, '#efe7cf'); disc.addColorStop(1, '#cfc4a3');
+  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip(); ctx.filter = `blur(${mr * 0.06}px)`;
+  for (let i = 0; i < 14; i++) {
+    const a = r() * Math.PI * 2, d = r() * mr * 0.7, cr = mr * (0.08 + r() * 0.22);
+    ctx.fillStyle = `rgba(120,112,92,${(0.10 + r() * 0.18).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(mx + Math.cos(a) * d, my + Math.sin(a) * d, cr, cr * (0.7 + r() * 0.3), r() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // thin moonlit clouds
+  ctx.save(); ctx.filter = `blur(${W * 0.008}px)`;
+  for (let i = 0; i < 9; i++) {
+    const cx = W * (0.45 + r() * 0.55), cy = H * (0.1 + r() * 0.25);
+    ctx.fillStyle = `rgba(190,200,235,${(0.05 + r() * 0.07).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(cx, cy, W * (0.08 + r() * 0.12), H * (0.006 + r() * 0.012), (r() - .5) * 0.1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // mountains: far to near, bluer and softer with distance (atmospheric perspective + depth of field)
+  ctx.save(); ctx.filter = `blur(${2.2 * g.s}px)`;
+  fillRidge(g, ridgePoints(r, 430, 340, 0.54, 8), '#56628f', '#2a3359', 'rgba(185,198,240,0.6)');
+  ctx.restore();
+  ctx.save(); ctx.filter = `blur(${1.4 * g.s}px)`;
+  fillRidge(g, ridgePoints(r, 560, 280, 0.52, 8), '#38446f', '#1c2445', 'rgba(160,175,225,0.55)');
+  ctx.restore();
+  // haze in the valley
+  const haze = ctx.createLinearGradient(0, H * 0.55, 0, H * 0.85);
+  haze.addColorStop(0, 'rgba(120,135,185,0)'); haze.addColorStop(0.6, 'rgba(120,135,185,0.18)'); haze.addColorStop(1, 'rgba(120,135,185,0)');
+  ctx.fillStyle = haze; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.filter = `blur(${1 * g.s}px)`;
+  fillRidge(g, ridgePoints(r, 690, 190, 0.55, 8), '#252e53', '#121831', 'rgba(140,155,205,0.5)');
+  ctx.restore();
+  // far forest, softly out of focus
+  forest(g, r, { y: 820, yJitter: 30, hMin: 50, hMax: 110, gap: 13, color: '#141b36', rim: 'rgba(120,135,190,0.6)', blur: 1.3 });
+  noiseOverlay(g, 22);
+}
+
+function seated(ctx, x, y, h, facing, lit) {
+  // a seated figure (cloak, hood) facing the fire; rim light on the fire side
+  const body = new Path2D();
+  const f = facing;                       // +1 faces right, -1 faces left
+  body.moveTo(x - f * h * 0.32, y);                                        // back of the seat
+  body.bezierCurveTo(x - f * h * 0.36, y - h * 0.5, x - f * h * 0.2, y - h * 0.78, x, y - h * 0.8);   // back / shoulders
+  body.bezierCurveTo(x + f * h * 0.14, y - h * 0.8, x + f * h * 0.2, y - h * 0.6, x + f * h * 0.24, y - h * 0.42);   // chest
+  body.lineTo(x + f * h * 0.5, y - h * 0.34);                              // knees forward
+  body.lineTo(x + f * h * 0.52, y - h * 0.24); body.lineTo(x + f * h * 0.42, y); body.closePath();
+  body.moveTo(x + f * h * 0.03 + h * 0.13, y - h * 0.9);
+  body.arc(x + f * h * 0.03, y - h * 0.9, h * 0.13, 0, Math.PI * 2);     // head / hood
+  // arms reaching toward the fire, hands warmed over the knees
+  const arm = new Path2D();
+  arm.moveTo(x + f * h * 0.08, y - h * 0.66);
+  arm.quadraticCurveTo(x + f * h * 0.3, y - h * 0.6, x + f * h * 0.62, y - h * 0.5);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = lit; ctx.lineWidth = h * 0.1; ctx.stroke(arm);
+  ctx.fillStyle = lit; ctx.fill(body);
+  ctx.save(); ctx.translate(-f * h * 0.035, h * 0.01); ctx.fillStyle = '#05060b'; ctx.fill(body);
+  ctx.strokeStyle = '#05060b'; ctx.lineWidth = h * 0.085; ctx.stroke(arm); ctx.restore();
+  // a fold of the cloak catching the light
+  ctx.strokeStyle = 'rgba(255,140,60,0.25)'; ctx.lineWidth = h * 0.015;
+  ctx.beginPath(); ctx.moveTo(x + f * h * 0.1, y - h * 0.5); ctx.quadraticCurveTo(x + f * h * 0.05, y - h * 0.25, x + f * h * 0.15, y - h * 0.02); ctx.stroke();
+}
+
+function standing(ctx, x, y, h, lit) {
+  // a cloaked swordsman standing beside the fire, sword planted point-down
+  const p = new Path2D();
+  p.moveTo(x - h * 0.13, y); p.lineTo(x - h * 0.17, y - h * 0.55); p.quadraticCurveTo(x - h * 0.16, y - h * 0.78, x - h * 0.05, y - h * 0.84);
+  p.lineTo(x + h * 0.07, y - h * 0.84); p.quadraticCurveTo(x + h * 0.17, y - h * 0.76, x + h * 0.15, y - h * 0.5);
+  p.lineTo(x + h * 0.2, y); p.closePath();
+  p.moveTo(x + h * 0.085, y - h * 0.93); p.arc(x + h * 0.01, y - h * 0.93, h * 0.075, 0, Math.PI * 2);
+  ctx.fillStyle = lit; ctx.fill(p);
+  ctx.save(); ctx.translate(h * 0.02, h * 0.005); ctx.fillStyle = '#05060b'; ctx.fill(p); ctx.restore();
+  // sword: blade catching the firelight, crossguard, grip under the hand
+  const sx = x - h * 0.3;
+  const blade = ctx.createLinearGradient(sx, y - h * 0.7, sx, y);
+  blade.addColorStop(0, '#d9c9a8'); blade.addColorStop(1, '#6b5a48');
+  ctx.fillStyle = blade; ctx.fillRect(sx - h * 0.012, y - h * 0.62, h * 0.024, h * 0.62);
+  ctx.fillStyle = '#2a2018'; ctx.fillRect(sx - h * 0.07, y - h * 0.64, h * 0.14, h * 0.02); ctx.fillRect(sx - h * 0.012, y - h * 0.76, h * 0.024, h * 0.12);
+  ctx.fillStyle = '#05060b'; ctx.beginPath(); ctx.ellipse(sx + h * 0.02, y - h * 0.74, h * 0.05, h * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function paintMid(canvas) {
+  const g = setup(canvas), { ctx, map } = g, r = rng(777);
+  ctx.clearRect(0, 0, g.W, g.H);
+  // near forest rows with a clearing in the middle for the camp
+  forest(g, r, { y: 900, yJitter: 26, hMin: 120, hMax: 220, gap: 24, color: '#0b1022', rim: 'rgba(110,125,180,0.65)', blur: 0.5,
+    skip: x => x > 760 && x < 1160 && r() < 0.8 });
+  // the clearing: moonlit ground
+  ctx.save(); ctx.translate(g.ox, g.oy); ctx.scale(g.s, g.s);
+  const ground = new Path2D(); ground.moveTo(-60, 1100); ground.lineTo(-60, 945);
+  ground.bezierCurveTo(400, 900, 700, 905, 960, 910); ground.bezierCurveTo(1250, 905, 1550, 905, 1980, 945); ground.lineTo(1980, 1100); ground.closePath();
+  const gg = ctx.createLinearGradient(0, 900, 0, 1080); gg.addColorStop(0, '#1a2140'); gg.addColorStop(1, '#070912');
+  ctx.fillStyle = gg; ctx.fill(ground);
+  // grass tufts along the ground line
+  ctx.strokeStyle = 'rgba(70,82,120,0.55)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 520; i++) {
+    const x = r() * 1920, y = 912 + r() * 60 + Math.abs(x - 960) * 0.03;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (r() - .5) * 6, y - 4 - r() * 10); ctx.stroke();
+  }
+  // campfire light on the ground and on everything around it
+  const fx = 960, fy = 985;
+  ctx.globalCompositeOperation = 'lighter';
+  let gl = ctx.createRadialGradient(fx, fy, 0, fx, fy, 420);
+  gl.addColorStop(0, 'rgba(255,150,60,0.55)'); gl.addColorStop(0.35, 'rgba(230,100,40,0.22)'); gl.addColorStop(1, 'rgba(120,40,10,0)');
+  ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(fx, fy, 420, 150, 0, 0, Math.PI * 2); ctx.fill();
+  gl = ctx.createRadialGradient(fx, fy - 60, 0, fx, fy - 60, 360);
+  gl.addColorStop(0, 'rgba(255,170,90,0.28)'); gl.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = gl; ctx.fillRect(fx - 400, fy - 420, 800, 520);
+  ctx.globalCompositeOperation = 'source-over';
+  // stones ring and logs
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2, sx = fx + Math.cos(a) * 46, sy = fy + Math.sin(a) * 15;
+    ctx.fillStyle = Math.sin(a) < 0 ? '#2b2420' : '#4a3a2e'; ctx.beginPath(); ctx.ellipse(sx, sy, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save(); ctx.translate(fx, fy - 6);
+  for (const a of [-0.45, 0.4, 0.05]) { ctx.save(); ctx.rotate(a); ctx.fillStyle = '#2e1d12'; ctx.fillRect(-40, -5, 80, 10); ctx.fillStyle = 'rgba(255,120,40,0.55)'; ctx.fillRect(-12, -5, 24, 3); ctx.restore(); }
+  ctx.restore();
+  // flames: layered tongues, white-hot core
+  const tongue = (dx, h, w, col0, col1) => {
+    const fl = ctx.createLinearGradient(0, fy - h, 0, fy);
+    fl.addColorStop(0, col0); fl.addColorStop(1, col1);
+    ctx.fillStyle = fl; ctx.beginPath(); ctx.moveTo(fx + dx - w, fy - 6);
+    ctx.bezierCurveTo(fx + dx - w, fy - h * 0.5, fx + dx - w * 0.2, fy - h * 0.7, fx + dx + w * 0.1, fy - h);
+    ctx.bezierCurveTo(fx + dx + w * 0.4, fy - h * 0.65, fx + dx + w, fy - h * 0.45, fx + dx + w, fy - 6); ctx.closePath(); ctx.fill();
+  };
+  ctx.globalCompositeOperation = 'lighter';
+  tongue(-14, 70, 22, 'rgba(255,90,20,0)', 'rgba(255,90,20,0.8)');
+  tongue(16, 82, 24, 'rgba(255,110,30,0)', 'rgba(255,110,30,0.85)');
+  tongue(0, 110, 30, 'rgba(255,150,40,0)', 'rgba(255,150,40,0.9)');
+  tongue(2, 74, 16, 'rgba(255,220,120,0)', 'rgba(255,230,150,0.95)');
+  tongue(0, 40, 9, 'rgba(255,255,230,0.2)', 'rgba(255,255,235,1)');
+  ctx.globalCompositeOperation = 'source-over';
+  // people around the fire, rim-lit by it
+  const lit = 'rgba(255,140,60,0.85)';
+  seated(ctx, fx - 150, 1000, 105, +1, lit);
+  seated(ctx, fx + 150, 1004, 100, -1, lit);
+  seated(ctx, fx - 60, 950, 78, +1, 'rgba(255,150,70,0.6)');   // across the fire
+  standing(ctx, fx + 265, 1012, 170, lit);
+  ctx.restore();
+}
+
+function paintFront(canvas) {
+  const g = setup(canvas), { ctx, W, H } = g, r = rng(99);
+  ctx.clearRect(0, 0, W, H);
+  // big out-of-focus trees framing the edges (shallow depth of field)
+  ctx.save(); ctx.translate(g.ox, g.oy); ctx.scale(g.s, g.s); ctx.filter = `blur(${7 * g.s}px)`;
+  ctx.fillStyle = '#020309';
+  for (const [x, h, w] of [[40, 1150, 420], [210, 900, 300], [1780, 1200, 440], [1620, 860, 280]]) ctx.fill(pinePath(r, x, 1110, h, w));
+  ctx.restore();
+  // vignette
+  const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+// live embers rising from the fire (CSS, on the GPU): placed on the painted fire, sized to the scene scale
+function placeEmbers() {
+  const box = document.getElementById('fire-embers');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
+  const s = Math.max(W / DESIGN_W, H / DESIGN_H), ox = (W - DESIGN_W * s) / 2, oy = H - DESIGN_H * s;
+  const zoom = parseFloat(document.documentElement.style.zoom) || 1;
+  const k = s / dpr / zoom;                                  // design px -> CSS px of the (zoomed) page
+  box.style.left = `${((ox + 960 * s) / W * 100).toFixed(3)}%`;
+  box.style.top = `${((oy + 940 * s) / H * 100).toFixed(3)}%`;
+  if (!box.childElementCount) {
+    const r = rng(31337); let html = '';
+    for (let i = 0; i < 24; i++) {
+      const d = 2.4 + r() * 2.8;
+      html += `<i style="left:${((r() - .5) * 40).toFixed(1)}px;--d:${d.toFixed(2)}s;--delay:${(-r() * d).toFixed(2)}s;` +
+        `--x1:${((r() - .5) * 60).toFixed(1)}px;--x2:${((r() - .5) * 140).toFixed(1)}px;--h:${(170 + r() * 230).toFixed(0)}px"></i>`;
+    }
+    box.innerHTML = html;
+  }
+  box.style.transform = `scale(${k.toFixed(4)})`;
+  box.style.transformOrigin = '0 0';
+}
+
+export function paintScene() {
+  const t0 = performance.now();
+  paintBack(document.getElementById('bg-back'));
+  paintMid(document.getElementById('bg-mid'));
+  paintFront(document.getElementById('bg-front'));
+  placeEmbers();
+  return Math.round(performance.now() - t0);
+}
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(paintScene, 250); });
+// paint after the first frame so the title shows at once
+requestAnimationFrame(() => setTimeout(() => { window.__sceneMs = paintScene(); }, 0));

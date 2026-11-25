@@ -309,7 +309,17 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
               radial-gradient(circle at 70% 70%, rgba(140,130,105,.22) 0 5%, transparent 6%),
               radial-gradient(circle at 44% 28%, rgba(140,130,105,.18) 0 4%, transparent 5%),
               radial-gradient(circle at 76% 22%, rgba(255,255,255,.0) 0 40%, rgba(60,70,110,.18) 100%); }
-.land { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
+.land { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* embers from the campfire: positioned on the fire by scene.js, sizes in its --k (scene scale) */
+.fire-embers { position: absolute; width: 0; height: 0; }
+.fire-embers i { position: absolute; left: 0; top: 0; width: 3px; height: 3px; border-radius: 50%; background: #ffd08a;
+  box-shadow: 0 0 6px 2px rgba(255,140,40,.75); opacity: 0; will-change: transform, opacity; }
+body:not(.lowfx) .fire-embers i { animation: ember var(--d) cubic-bezier(.2,.6,.4,1) var(--delay) infinite; }
+@keyframes ember {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate(var(--x1), calc(var(--h) * -0.5)) scale(.85); opacity: .9; }
+  100% { transform: translate(var(--x2), calc(var(--h) * -1)) scale(.35); opacity: 0; } }
 .fog { position: absolute; left: 0; width: 200%; will-change: transform; background-repeat: repeat-x; background-size: 50% 100%; }
 .fog-mid { bottom: 10%; height: 30%; opacity: .55;
   background-image: radial-gradient(ellipse 24% 42% at 12% 62%, rgba(195,205,235,.42), rgba(195,205,235,0) 70%),
@@ -325,7 +335,7 @@ body:not(.lowfx) .fog-mid { animation: fogdrift 140s linear infinite; }
 body:not(.lowfx) .fog-low { animation: fogdrift 90s linear infinite reverse; }
 body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 @keyframes fogdrift { to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { body .fog, body .press-start { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { body .fog, body .press-start, body .fire-embers i { animation: none !important; } }
 .title-sub { position: relative; margin: var(--s2) 0 var(--s7); font-family: var(--display); font-size: clamp(22px, 2.6vw, 34px);
   letter-spacing: .5em; text-transform: uppercase; color: var(--vellum); text-shadow: 0 2px 12px rgba(0,0,0,.7); padding-left: .5em; }
 .login-hero .title-sub { margin-bottom: 0; }

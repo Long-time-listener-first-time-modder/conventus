@@ -1124,3 +1124,10 @@ static night sky, glowing moon (upper right), two mountain ridges and two rows o
 seeded so it is the same every time) - only the fog moves (two layers, CSS on the GPU, 140 s / 90 s loops). The
 drifting light, embers and portrait wall are gone (portraits stay on the select grid). Edge full screen: 61 fps,
 14% of one core. In software rendering (body.lowfx) the fog stays still.
+- 2026-11-25: background repainted for detail: `ui/scene.js` paints three canvases once at screen resolution (back:
+  sky with violet/teal/warm variation, 700 stars, textured moon + halo, thin moonlit clouds, three ragged ridges
+  (midpoint displacement, moonlit rims, atmospheric perspective) and a far forest; mid: rim-lit near forest with a
+  clearing, grass, a campfire (stone ring, logs, layered flames, firelight on the ground) with three seated figures
+  reaching to the fire and a standing swordsman; front: big out-of-focus framing trees + vignette). Depth of field by
+  blur per layer (far soft, camp sharp, foreground strongly blurred). Fog drifts between the canvases; 24 live embers
+  rise from the fire (CSS, GPU). Edge full screen: 61 fps, 19% of one core, paint 15 ms at 3228x1816.

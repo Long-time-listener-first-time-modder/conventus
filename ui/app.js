@@ -712,7 +712,7 @@ function bootUpdate() {
 }
 
 // ---------- background: moonlit valley ----------
-// Mountains and two rows of pines, drawn once as SVG (seeded, so the same every time); only the CSS fog moves.
+// The scene itself is painted by scene.js; this only decides whether anything may move (GPU or not).
 function softwareRendering() {           // drawn on the graphics card? (WebGL renderer) - if not, nothing moves (body.lowfx)
   try {
     const gl = document.createElement('canvas').getContext('webgl');
@@ -722,36 +722,6 @@ function softwareRendering() {           // drawn on the graphics card? (WebGL r
   } catch { return true; }
 }
 if (softwareRendering()) document.body.classList.add('lowfx');
-(function buildScene() {
-  let seed = 1789;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const ridge = (base, amp, step, fill) => {
-    let d = `M0,1080 L0,${base}`, y = base;
-    for (let x = 0; x <= 1920 + step; x += step) { y = Math.max(base - amp, Math.min(base + amp * 0.3, y + (rnd() - 0.55) * amp * 0.6)); d += ` L${x},${y.toFixed(0)}`; }
-    return `<path d="${d} L1920,1080 Z" fill="${fill}"/>`;
-  };
-  const pine = (x, y, h, w) => {               // jagged conifer silhouette with a short trunk
-    const tiers = 5, left = [], right = [];
-    for (let i = 1; i <= tiers; i++) {
-      const yy = y - h + (h * 0.9) * i / tiers, ww = (w / 2) * (0.35 + 0.65 * i / tiers);
-      right.push(`${(x + ww).toFixed(1)},${yy.toFixed(1)}`, `${(x + ww * 0.42).toFixed(1)},${(yy - h * 0.04).toFixed(1)}`);
-      left.unshift(`${(x - ww * 0.42).toFixed(1)},${(yy - h * 0.04).toFixed(1)}`, `${(x - ww).toFixed(1)},${yy.toFixed(1)}`);
-    }
-    right.pop(); left.shift();
-    const tw = Math.max(2, w * 0.06);
-    return `<polygon points="${x},${(y - h).toFixed(1)} ${right.join(' ')} ${(x + tw).toFixed(1)},${(y - h * 0.1).toFixed(1)} ${(x + tw).toFixed(1)},${y} ` +
-      `${(x - tw).toFixed(1)},${y} ${(x - tw).toFixed(1)},${(y - h * 0.1).toFixed(1)} ${left.join(' ')}"/>`;
-  };
-  const forest = (y, hMin, hMax, gap, fill) => {
-    let g = `<g fill="${fill}">`;
-    for (let x = -40; x < 1960; x += gap * (0.6 + rnd() * 0.8)) { const h = hMin + rnd() * (hMax - hMin); g += pine(x, y + rnd() * 18, h, h * (0.34 + rnd() * 0.1)); }
-    return g + `<rect x="0" y="${y + 10}" width="1920" height="${1080 - y}"/></g>`;
-  };
-  document.getElementById('bg-back').innerHTML =
-    ridge(610, 230, 64, '#1c2544') + ridge(700, 170, 48, '#151d36') + forest(835, 70, 130, 26, '#0d1427');
-  document.getElementById('bg-front').innerHTML = forest(1000, 160, 300, 46, '#060912');
-})();
-
 // ---------- start-up ----------
 (async () => {
   try {
