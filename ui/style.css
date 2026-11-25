@@ -1,4 +1,7 @@
 :root {
+  /* screen scaling (app.js fitScreen): the page is zoomed by --zoom; --vh / --vw are 1% of the zoomed viewport, used
+     instead of vh / vw (which Chromium's zoom would scale a second time) */
+  --vh: 1vh; --vw: 1vw;
   --lacquer: #0e1220;      /* night lacquer base */
   --lacquer-2: #161b2e;
   --lacquer-3: #20273f;
@@ -24,7 +27,7 @@ body {
   font: 17px/1.5 var(--body);
   -webkit-font-smoothing: antialiased;
 }
-#app { min-height: 100vh; display: flex; flex-direction: column; }
+#app { min-height: calc(var(--vh) * 100); display: flex; flex-direction: column; }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
@@ -92,7 +95,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 #screen-login { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s7); align-items: center; max-width: 1100px; }
 .login-hero { position: relative; padding: var(--s7) 0; }
 .login-ring { position: absolute; width: 520px; height: 520px; left: -120px; top: 50%; translate: 0 -50%; color: rgba(230,195,111,.12); }
-.title { position: relative; font-size: clamp(48px, 7vw, 92px); font-weight: 900; line-height: .95; color: var(--gilt);
+.title { position: relative; font-size: clamp(48px, calc(var(--vw) * 7), 92px); font-weight: 900; line-height: .95; color: var(--gilt);
   background: linear-gradient(180deg, #fff1c8 0%, #e6c36f 45%, #8a6a2f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)); }
 .sub { position: relative; font-size: 20px; color: var(--vellum-dim); max-width: 26em; }
@@ -131,12 +134,12 @@ table.lobbies { width: 100%; border-collapse: collapse; }
 .lock { color: var(--gilt); margin-left: var(--s2); font-size: 13px; }
 .empty { padding: var(--s6); text-align: center; color: var(--vellum-dim); margin: 0; }
 
-dialog.frame { color: var(--vellum); max-width: 460px; width: 92vw; }
+dialog.frame { color: var(--vellum); max-width: 460px; width: calc(var(--vw) * 92); }
 dialog::backdrop { background: rgba(4,5,12,.7); }
 dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
 /* ---------- lobby room ---------- */
-.lobby-grid { display: grid; grid-template-columns: 320px 1fr; gap: var(--s5); height: calc(100vh - 220px); min-height: 420px; }
+.lobby-grid { display: grid; grid-template-columns: 320px 1fr; gap: var(--s5); height: calc(calc(var(--vh) * 100) - 220px); min-height: 420px; }
 .members ul, .members ol { list-style: none; margin: 0; padding: 0; }
 .member { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid rgba(184,145,74,.12); }
 .member .nm { flex: 1; } .member .nm small { display: block; color: var(--vellum-dim); font-size: 13px; }
@@ -166,7 +169,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .cs-who, .cs-name, .cs-state { position: relative; }
 .cs-who { font-size: 16px; color: var(--vellum-dim); }
 .cs-who b { color: var(--vellum); font-family: var(--display); }
-.cs-name { font-family: var(--display); font-weight: 900; font-size: clamp(36px, 4.4vw, 68px); line-height: 1; letter-spacing: .02em; color: #fff;
+.cs-name { font-family: var(--display); font-weight: 900; font-size: clamp(36px, calc(var(--vw) * 4.4), 68px); line-height: 1; letter-spacing: .02em; color: #fff;
   text-shadow: 0 0 24px rgba(0,0,0,.8), 0 3px 0 rgba(0,0,0,.6); min-height: 1em; }
 .p1 .cs-name { text-shadow: 0 0 30px rgba(61,123,224,.7), 0 3px 0 rgba(0,0,0,.6); }
 .p2 .cs-name { text-shadow: 0 0 30px rgba(200,50,59,.7), 0 3px 0 rgba(0,0,0,.6); }
@@ -203,12 +206,12 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s6); width: 100%; }
 .vs-side { display: flex; flex-direction: column; }
 .vs-side.p2 { text-align: right; }
-.vs-char { font-family: var(--display); font-weight: 900; font-size: clamp(40px, 6vw, 84px); line-height: 1; }
+.vs-char { font-family: var(--display); font-weight: 900; font-size: clamp(40px, calc(var(--vw) * 6), 84px); line-height: 1; }
 .vs-side.p1 .vs-char { color: #b9d1ff; text-shadow: 0 0 30px var(--p1); }
 .vs-side.p2 .vs-char { color: #ffc0c0; text-shadow: 0 0 30px var(--p2); }
 .vs-player { color: var(--vellum-dim); font-size: 18px; }
 .vs-mid { font-family: var(--display); font-weight: 900; font-size: 64px; color: var(--gilt); }
-.match-panel { min-width: min(560px, 92vw); text-align: center; }
+.match-panel { min-width: min(560px, calc(var(--vw) * 92)); text-align: center; }
 #match-actions { display: flex; gap: var(--s3); justify-content: center; flex-wrap: wrap; margin-top: var(--s4); }
 .delta-up { color: #8be08b; } .delta-down { color: #ff8a80; }
 
@@ -231,14 +234,14 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
   .tile .ini { font-size: 18px; }
   .tile .lbl { font-size: 8px; }
   .cs-side { padding: var(--s3); }
-  .cs-name { font-size: clamp(26px, 3.4vw, 44px); overflow-wrap: anywhere; }
+  .cs-name { font-size: clamp(26px, calc(var(--vw) * 3.4), 44px); overflow-wrap: anywhere; }
 }
 
 @media (max-width: 900px) {
   #screen-login, #screen-home { grid-template-columns: 1fr; }
   .login-ring { width: 340px; height: 340px; left: -60px; }
   .lobby-grid { grid-template-columns: 1fr; height: auto; }
-  .chat { height: 60vh; }
+  .chat { height: calc(var(--vh) * 60); }
   .cs { grid-template-columns: 1fr 1fr; }
   .cs-center { grid-column: 1 / -1; order: -1; }
   .cs-side { min-height: 200px; }
@@ -249,9 +252,9 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 }
 
 /* ---------- launcher: title, game chip, submenus, options, VS ---------- */
-.title-screen { min-height: 78vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; }
-.title-ring { position: absolute; width: min(80vh, 90vw); height: min(80vh, 90vw); color: var(--gilt); opacity: .12; }
-.title-screen .title { font-size: clamp(56px, 9vw, 120px); }
+.title-screen { min-height: calc(var(--vh) * 78); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; }
+.title-ring { position: absolute; width: min(calc(var(--vh) * 80), calc(var(--vw) * 90)); height: min(calc(var(--vh) * 80), calc(var(--vw) * 90)); color: var(--gilt); opacity: .12; }
+.title-screen .title { font-size: clamp(56px, calc(var(--vw) * 9), 120px); }
 .title-screen .sub { position: relative; color: var(--vellum-dim); margin: var(--s3) 0 var(--s7); letter-spacing: .08em; }
 .press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; animation: blink 1.6s ease-in-out infinite; }
 .press-start:focus-visible { outline: none; text-shadow: 0 0 18px rgba(230,195,111,.7); }
@@ -270,5 +273,9 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .options { max-width: 640px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .options .check { display: flex; align-items: center; gap: var(--s2); }
 .vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
-body.launcher #screen-match .vs-char { font-size: clamp(40px, 6vw, 76px); }
-.closing { display: grid; place-items: center; height: 100vh; margin: 0; font-family: var(--display); color: var(--gilt); font-size: 28px; letter-spacing: .1em; }
+body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6), 76px); }
+.closing { display: grid; place-items: center; height: calc(var(--vh) * 100); margin: 0; font-family: var(--display); color: var(--gilt); font-size: 28px; letter-spacing: .1em; }
+
+/* ---------- wide screens (21:9): content stays centred, the background fills the sides ---------- */
+.cs { max-width: 1760px; margin: 0 auto; }
+.topbar { max-width: 1760px; width: 100%; margin: 0 auto; }
