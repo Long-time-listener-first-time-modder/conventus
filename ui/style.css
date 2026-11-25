@@ -295,34 +295,42 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 #portraits-dialog { max-width: 560px; }
 #portraits-dialog p { margin: 0 0 var(--s3); line-height: 1.45; }
 
-/* ---------- living background (transform / opacity only: no per-frame repaint) ---------- */
+/* ---------- background: moonlit valley (static) + drifting fog (the only animation) ---------- */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.aurora { position: absolute; width: calc(var(--vw) * 70); height: calc(var(--vw) * 70); border-radius: 50%; will-change: transform; }
-.a1 { left: -15%; top: -35%; background: radial-gradient(circle, rgba(230,195,111,.20) 0%, rgba(230,195,111,0) 65%); }
-.a2 { right: -20%; bottom: -40%; background: radial-gradient(circle, rgba(200,50,59,.22) 0%, rgba(200,50,59,0) 65%); }
-.a3 { left: -25%; bottom: -45%; background: radial-gradient(circle, rgba(61,123,224,.20) 0%, rgba(61,123,224,0) 65%); }
-@keyframes drift1 { to { transform: translate(18%, 14%) scale(1.15); } }
-@keyframes drift2 { to { transform: translate(-16%, -12%) scale(1.2); } }
-@keyframes drift3 { to { transform: translate(14%, -10%) scale(1.1); } }
-.embers i { position: absolute; bottom: -12px; width: 3px; height: 3px; border-radius: 50%; background: #ffd28a;
-  box-shadow: 0 0 6px 2px rgba(255,160,70,.55); opacity: 0; will-change: transform, opacity; }
-@keyframes rise { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: .85; } 80% { opacity: .5; }
-  100% { transform: translate(var(--x), calc(var(--vh) * -105)); opacity: 0; } }
-.wall { position: absolute; left: -10%; top: -20%; width: 240%; display: flex; flex-wrap: wrap; gap: 22px; opacity: 0;
-  transform: rotate(-10deg); transition: opacity 2s; will-change: transform; }
-.wall.on { opacity: .13; }
-.wall img { width: 128px; height: 128px; border-radius: 50%; }
-@keyframes wall { from { transform: rotate(-10deg) translateX(0); } to { transform: rotate(-10deg) translateX(-50%); } }
-/* 60 fps on the graphics card (compositor-only transform / opacity animations). If the launcher is drawn in software
-   (no GPU: e.g. a Windows policy turning Edge's hardware acceleration off, 2026-11-25), app.js sets body.lowfx: these
-   animations are off and bgFrame moves the small layers at 10 fps instead (60 fps cost a whole CPU core there). */
-body:not(.lowfx) .a1 { animation: drift1 48s ease-in-out infinite alternate; }
-body:not(.lowfx) .a2 { animation: drift2 62s ease-in-out infinite alternate; }
-body:not(.lowfx) .a3 { animation: drift3 55s ease-in-out infinite alternate; }
-body:not(.lowfx) .embers i { animation: rise var(--d) linear var(--delay) infinite; }
-body:not(.lowfx) .wall.on { animation: wall 160s linear infinite; }
+.sky { position: absolute; inset: 0; background: linear-gradient(180deg, #060915 0%, #0c1330 45%, #18213f 70%, #222b48 100%); }
+.moon-halo { position: absolute; top: calc(8% - 260px); right: calc(10% - 260px); width: 690px; height: 690px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(225,230,255,.16) 0%, rgba(200,210,255,.06) 35%, rgba(200,210,255,0) 65%); }
+.moon { position: absolute; top: 8%; right: 10%; width: 170px; height: 170px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #fffdf3 0%, #f2ebd4 42%, #ddd3b4 72%, #c7bc9b 100%);
+  box-shadow: 0 0 40px 8px rgba(255,246,214,.35), 0 0 140px 50px rgba(190,205,255,.12); }
+.moon::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 62% 40%, rgba(140,130,105,.30) 0 9%, transparent 10%),
+              radial-gradient(circle at 34% 66%, rgba(140,130,105,.26) 0 7%, transparent 8%),
+              radial-gradient(circle at 70% 70%, rgba(140,130,105,.22) 0 5%, transparent 6%),
+              radial-gradient(circle at 44% 28%, rgba(140,130,105,.18) 0 4%, transparent 5%),
+              radial-gradient(circle at 76% 22%, rgba(255,255,255,.0) 0 40%, rgba(60,70,110,.18) 100%); }
+.land { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
+.fog { position: absolute; left: 0; width: 200%; will-change: transform; background-repeat: repeat-x; background-size: 50% 100%; }
+.fog-mid { bottom: 10%; height: 30%; opacity: .55;
+  background-image: radial-gradient(ellipse 24% 42% at 12% 62%, rgba(195,205,235,.42), rgba(195,205,235,0) 70%),
+                    radial-gradient(ellipse 30% 38% at 46% 56%, rgba(195,205,235,.32), rgba(195,205,235,0) 70%),
+                    radial-gradient(ellipse 22% 48% at 80% 64%, rgba(195,205,235,.38), rgba(195,205,235,0) 70%); }
+.fog-low { bottom: -6%; height: 32%; opacity: .7;
+  background-image: radial-gradient(ellipse 26% 50% at 20% 58%, rgba(205,212,238,.45), rgba(205,212,238,0) 70%),
+                    radial-gradient(ellipse 32% 44% at 58% 52%, rgba(205,212,238,.38), rgba(205,212,238,0) 70%),
+                    radial-gradient(ellipse 20% 46% at 90% 60%, rgba(205,212,238,.42), rgba(205,212,238,0) 70%); }
+/* fog drifts on the graphics card at 60 fps; when the launcher is drawn in software (body.lowfx) it stays still
+   (moving large layers there cost a whole CPU core, 2026-11-25) */
+body:not(.lowfx) .fog-mid { animation: fogdrift 140s linear infinite; }
+body:not(.lowfx) .fog-low { animation: fogdrift 90s linear infinite reverse; }
 body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { body .aurora, body .embers i, body .wall.on, body .press-start { animation: none !important; } }
+@keyframes fogdrift { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { body .fog, body .press-start { animation: none !important; } }
+.title-sub { position: relative; margin: var(--s2) 0 var(--s7); font-family: var(--display); font-size: clamp(22px, 2.6vw, 34px);
+  letter-spacing: .5em; text-transform: uppercase; color: var(--vellum); text-shadow: 0 2px 12px rgba(0,0,0,.7); padding-left: .5em; }
+.login-hero .title-sub { margin-bottom: 0; }
+.title-screen .title, .login-hero .title { text-shadow: 0 4px 24px rgba(0,0,0,.65); }
+.brand small { font-weight: 500; color: var(--vellum-dim); letter-spacing: .2em; margin-left: .4em; }
 
 /* ---------- game boot progress ---------- */
 .boot { position: relative; width: min(560px, calc(var(--vw) * 80)); margin-top: var(--s5); }

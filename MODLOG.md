@@ -1117,3 +1117,10 @@ Background back to CSS animations at 60 fps (light drifting, embers, portrait wa
 10% of one core full screen (was 105% for the same scene in software). Fallback: if WebGL reports a software renderer
 (or none), body.lowfx turns the CSS animations off and the 10 fps script runs instead (checked with --disable-gpu).
 Installer TODO (user request): warn about virtual display adapters and these GPU policies.
+
+## Launcher look: "SOUL CALIBUR 6 / Conventus", moonlit valley with drifting fog (2026-11-25)
+Title, login, top bar, window title and messages renamed to SOUL CALIBUR 6 with "Conventus" beneath. Background:
+static night sky, glowing moon (upper right), two mountain ridges and two rows of pines (SVG built once by app.js,
+seeded so it is the same every time) - only the fog moves (two layers, CSS on the GPU, 140 s / 90 s loops). The
+drifting light, embers and portrait wall are gone (portraits stay on the select grid). Edge full screen: 61 fps,
+14% of one core. In software rendering (body.lowfx) the fog stays still.
