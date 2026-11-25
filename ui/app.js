@@ -152,6 +152,7 @@ function go(name) {
   if (name === 'leaderboard') send({ t: 'leaderboard' });
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') renderOptions();
+  if (name === 'home') setTimeout(askPortraits, 400);
   if (name === 'title') renderTitle();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
   setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
@@ -302,7 +303,7 @@ function buildGrid() {
   $('#cs-grid').innerHTML = items.map((c, i) => `
     <button class="tile${c.id === 'random' ? ' random' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}">
       <span class="ini">${esc(initials(c.name))}</span>
-      ${c.id !== 'random' ? `<img src="/portraits/${c.id}_icon.png" alt="" onerror="this.remove()">` : ''}
+      ${c.id !== 'random' && (!CONFIG?.launcher || portraitsPref() === 'yes') ? `<img src="/portraits/${c.id}_icon.png" alt="" onerror="this.remove()">` : ''}
       <span class="lbl">${esc(c.name)}</span>
     </button>`).join('');
   $('#screen-select').classList.toggle('spectating', !S.match);
@@ -421,6 +422,11 @@ function renderMatchActions(phase) {
 function onBridge(m) {
   const start = S.start;
   if (m.t === 'game') { S.game = m.state; renderGame(); return; }
+  if (m.t === 'portraits') {
+    if (m.state === 'captured') toast(`Fighter portraits saved from your game (${m.saved.length}).`);
+    if (m.state === 'failed') toast('Could not capture the fighter portraits this time: ' + (m.text ?? '') + '. Names are shown instead.');
+    return;
+  }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'error' && !S.start) { toast(m.text); return; }
   if (!start) return;
@@ -445,7 +451,11 @@ function onBridge(m) {
 // Launcher: one bridge connection for the whole session (game state + matches).
 function openLauncherBridge() {
   const ws = new WebSocket(BRIDGE_URL);
-  ws.onopen = () => { S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) }; renderGame(); };
+  ws.onopen = () => {
+    S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
+    S.bridge.send({ t: 'portraits', allow: portraitsPref() === 'yes' });
+    renderGame();
+  };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
   ws.onclose = () => { S.bridge = { live: false }; S.game = null; renderGame(); setTimeout(openLauncherBridge, 2000); };
 }
@@ -517,6 +527,7 @@ $('#press-start').onclick = leaveTitle;
 function renderOptions() {
   $('#opt-server').value = serverUrl();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
+  $('#opt-portraits').disabled = !CONFIG?.launcher; $('#opt-portraits').checked = portraitsPref() === 'yes';
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
     : `SC6 Netplay mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
@@ -630,6 +641,22 @@ requestAnimationFrame(pollPads);
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); }
+
+// ---------- fighter portraits (launcher; only with the player's consent) ----------
+function portraitsPref() { return localStorage.getItem('sc6.portraits'); }          // 'yes' | 'no' | null (not asked yet)
+function setPortraits(yes) {
+  localStorage.setItem('sc6.portraits', yes ? 'yes' : 'no');
+  S.bridge?.send?.({ t: 'portraits', allow: yes });
+  if (S.screen === 'options') renderOptions();
+}
+function askPortraits() {
+  if (!CONFIG?.launcher || portraitsPref() || $('dialog[open]')) return;
+  const d = $('#portraits-dialog'); d.showModal(); $('#portraits-no').focus();
+}
+$('#portraits-yes').onclick = () => { $('#portraits-dialog').close(); setPortraits(true); toast('Portraits will be taken from your game the next time you open Practice.'); };
+$('#portraits-no').onclick = () => { $('#portraits-dialog').close(); setPortraits(false); };
+$('#portraits-dialog').addEventListener('cancel', () => setPortraits(false));      // Esc / B = no
+$('#opt-portraits').onchange = e => { setPortraits(e.target.checked); if (e.target.checked) toast('Portraits will be taken from your game the next time you open Practice.'); else toast('Portraits removed; names are shown.'); };
 
 // ---------- exit (launcher) ----------
 $('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('#exit-no').focus(); };

@@ -281,3 +281,16 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 /* ---------- wide screens (21:9): content stays centred, the background fills the sides ---------- */
 .cs { max-width: 1760px; margin: 0 auto; }
 .topbar { max-width: 1760px; width: 100%; margin: 0 auto; }
+
+/* ---------- readable character select: bigger tiles, full names, portraits when the player has them ---------- */
+@media (min-width: 1151px) {
+  .cs-grid { grid-template-columns: repeat(8, 86px); gap: 8px; }
+  .tile { width: 86px; height: 118px; }
+  .tile img { inset: 2px 2px auto 2px; width: 82px; height: 82px; border-radius: 50%; }
+  .tile .ini { inset: 0 0 32px 0; font-size: 30px; }
+  .tile .lbl { height: 32px; display: flex; align-items: center; justify-content: center; padding: 0 2px; white-space: normal;
+    font-family: var(--display); font-weight: 700; font-size: 12px; line-height: 1.05; letter-spacing: .02em; color: var(--vellum); background: rgba(4,5,12,.88); }
+  .tile.mine .lbl, .tile:hover .lbl { color: var(--gilt); }
+}
+#portraits-dialog { max-width: 560px; }
+#portraits-dialog p { margin: 0 0 var(--s3); line-height: 1.45; }
