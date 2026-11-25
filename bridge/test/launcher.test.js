@@ -299,6 +299,7 @@ test('portraits: with consent, the game screenshot at the training select is cro
     assert.deepEqual(done.saved, ['kilik']);
     assert.deepEqual(s.crops, [shot]);
     assert.equal(fs.existsSync(shot), false, 'full screenshot deleted');
+    assert.deepEqual(JSON.parse((await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/index.json`)).body), ['kilik']);
     const img = await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/kilik_icon.png`);
     assert.equal(img.status, 200);
     assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/..%2Fconfig.json`)).status, 404);
@@ -315,5 +316,34 @@ test('portraits: without consent nothing is captured; revoking deletes them', as
     s.ui.send({ t: 'portraits', allow: false });
     await sleep(150);
     assert.equal(fs.existsSync(path.join(s.pdir, 'kilik_icon.png')), false, 'portraits removed when the player says no');
+  } finally { await s.done2(); }
+});
+
+test('boot progress: scene changes are reported to the launcher', async () => {
+  const s = await setup();
+  try {
+    s.scene('AdvertiseScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.scene === 'AdvertiseScene_C_0');
+    s.scene('TitleScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.scene === 'TitleScene_C_0' && m.state === 'starting');
+  } finally { await s.done(); }
+});
+
+test('portraits: captured silently while the game boots (consent given, none yet), window never shown', async () => {
+  const s = await portraitSetup();
+  try {
+    s.ui.send({ t: 'portraits', allow: true });
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'boot' && m.step === 'portraits');
+    await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
+    s.scene('TrainingBattleSetupScene_C_0');
+    await s.ui.until(() => s.file('sc6probe_shot.txt') !== null);
+    fs.writeFileSync(path.join(s.shots, 'ScreenShot00001.png'), 'fake');
+    await s.ui.until(m => m.t === 'portraits' && m.state === 'captured', 5000);
+    await s.ui.until(() => s.file('sc6probe_menu.txt') !== null);
+    assert.notEqual(s.file('sc6hook_window.txt'), 'show', 'the game stays hidden');
+    assert.equal(s.ui.inbox.some(m => m.t === 'training'), false, 'not shown as Practice');
+    s.scene('MainMenuScene_C_1');
+    await s.ui.until(m => m.t === 'boot' && m.step === 'done');
   } finally { await s.done2(); }
 });

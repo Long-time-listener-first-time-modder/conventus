@@ -1081,3 +1081,28 @@ Test portraits and lab images deleted afterwards (the player's own launcher asks
 - Correction (2026-11-25): "Raksha" is not a playable SC6 fighter. It is an entry in the game's ELuxFightStyle enum
   (32, between Hilde 31 and Setsuka 33) that the early roster copied; the game's own select grid has no tile for it.
   Removed from server/src/roster.js (29 fighters, identical to the grid). Setsuka 33 / Hwangseo 34 are unchanged.
+
+## ✅ Boot straight to the menu in the background: faster, invisible, muted, with progress (2026-11-25)
+Boot timeline (UE4SS start -> parked main menu): before 39 s; now ~31 s.
+- Logos: the mod takes advertise --"title"--> title natively as soon as the gate opens: 12.6 s -> ~4 s.
+- Title: START every second (was every 4 s after a 2 s wait). The title still needs ~15 s: that is the game loading.
+  Asking advertise --"mainmenu"--> lands on the title anyway, which moves on by itself after the same ~15 s
+  (no presses needed) - the floor. Engine start ~8 s, Init ~2 s.
+- 240 fps would not help: the waits are load time and timers, not frames (and SC6 runs at 60).
+Hidden: sc6hook.dll now cloaks the window (DWM, instant from any thread) and then hides it; plain ShowWindow waited
+~1.3 s for the busy game thread. While a hide is pending and the window does not exist yet it polls every 30 ms.
+The game creates its window a moment before its mod loads, so the launcher window is always-on-top while the game
+starts (released when it parks, so other apps are never covered). Probe (tools/cover_probe.py): 442 samples over the
+whole boot, game on top 0 times.
+Muted: the DLL mutes this process's own audio sessions (WASAPI session manager, per process) while the launcher keeps
+it hidden, sound back when shown or when the launcher is gone (stale hide file).
+Progress: the bridge sends the scene with every game-state message; the launcher shows a bar (title screen + top bar)
+with steps Starting / Loading the engine / Loading the game / Skipping the intro / Loading save data and menus /
+Taking fighter portraits, eased by the measured step times.
+Silent portraits: with consent and no portraits yet, as soon as the game parks the bridge opens Training hidden,
+the game takes its own screenshot, 29 portraits are cut, and sc6probe_menu.txt sends it back to the main menu
+(tools/boot_test.js: ready 33.5 s, portraits + back on the menu at 48.6 s, never on screen, no screenshot left).
+The game renders and screenshots fine while hidden.
+Background: static coloured light, rising embers, and (with portraits) a slowly drifting wall of the fighters.
+CSS animations made the full-screen Edge window redraw at 60 fps (~1 core); now a 10 fps script moves only small layers
+and only while loading (5 fps on the title, still in menus): ~28% of a core while loading, 17% on the title, ~4% menus.

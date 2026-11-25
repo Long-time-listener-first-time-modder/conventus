@@ -258,7 +258,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .title-ring { position: absolute; width: min(calc(var(--vh) * 80), calc(var(--vw) * 90)); height: min(calc(var(--vh) * 80), calc(var(--vw) * 90)); color: var(--gilt); opacity: .12; }
 .title-screen .title { font-size: clamp(56px, calc(var(--vw) * 9), 120px); }
 .title-screen .sub { position: relative; color: var(--vellum-dim); margin: var(--s3) 0 var(--s7); letter-spacing: .08em; }
-.press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; animation: blink 1.6s ease-in-out infinite; }
+.press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; }
 .press-start:focus-visible { outline: none; text-shadow: 0 0 18px rgba(230,195,111,.7); }
 .title-game { position: relative; margin-top: var(--s6); color: var(--vellum-dim); font-size: 14px; min-height: 1.4em; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
@@ -294,3 +294,34 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 }
 #portraits-dialog { max-width: 560px; }
 #portraits-dialog p { margin: 0 0 var(--s3); line-height: 1.45; }
+
+/* ---------- living background (transform / opacity only: no per-frame repaint) ---------- */
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.aurora { position: absolute; width: calc(var(--vw) * 70); height: calc(var(--vw) * 70); border-radius: 50%; }
+.a1 { left: -15%; top: -35%; background: radial-gradient(circle, rgba(230,195,111,.20) 0%, rgba(230,195,111,0) 65%); }
+.a2 { right: -20%; bottom: -40%; background: radial-gradient(circle, rgba(200,50,59,.22) 0%, rgba(200,50,59,0) 65%); }
+.a3 { left: -25%; bottom: -45%; background: radial-gradient(circle, rgba(61,123,224,.20) 0%, rgba(61,123,224,0) 65%); }
+@keyframes drift1 { to { transform: translate(18%, 14%) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(-16%, -12%) scale(1.2); } }
+@keyframes drift3 { to { transform: translate(14%, -10%) scale(1.1); } }
+.embers i { position: absolute; bottom: -12px; width: 3px; height: 3px; border-radius: 50%; background: #ffd28a;
+  box-shadow: 0 0 6px 2px rgba(255,160,70,.55); opacity: 0; will-change: transform, opacity; }
+@keyframes rise { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: .85; } 80% { opacity: .5; }
+  100% { transform: translate(var(--x), calc(var(--vh) * -105)); opacity: 0; } }
+.wall { position: absolute; left: -10%; top: -20%; width: 240%; display: flex; flex-wrap: wrap; gap: 22px; opacity: 0;
+  transform: rotate(-10deg); transition: opacity 2s; will-change: transform; }
+.wall.on { opacity: .13; }
+.wall img { width: 128px; height: 128px; border-radius: 50%; }
+@keyframes wall { from { transform: rotate(-10deg) translateX(0); } to { transform: rotate(-10deg) translateX(-50%); } }
+/* animated by app.js at 10 fps (bgFrame): CSS animations here made the full-screen window redraw at 60 fps,
+   a whole CPU core on this PC (2026-11-25) */
+
+/* ---------- game boot progress ---------- */
+.boot { position: relative; width: min(560px, calc(var(--vw) * 80)); margin-top: var(--s5); }
+.boot-bar { height: 6px; background: rgba(236,227,204,.10); overflow: hidden; border: 1px solid rgba(184,145,74,.35); }
+.boot-bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .25s linear;
+  background: linear-gradient(90deg, #b8914a, #f0d48a); box-shadow: 0 0 12px rgba(230,195,111,.6); }
+.boot-text { display: flex; justify-content: space-between; margin-top: var(--s2); font-size: 14px; color: var(--vellum-dim); letter-spacing: .04em; }
+.boot.done .boot-bar i { background: linear-gradient(90deg, #6fbf73, #b6e3a0); }
+.boot-mini { width: 120px; height: 3px; background: rgba(236,227,204,.10); overflow: hidden; }
+.boot-mini i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .25s linear; background: var(--gilt); }

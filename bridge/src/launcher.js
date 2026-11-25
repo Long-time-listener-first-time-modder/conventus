@@ -57,7 +57,21 @@ const agent = new Agent({
   windowControl: !noGame && !fake,
   spawnPractice,
   onQuit: () => quit(),
+  onBootCover: on => launcherTopmost(on),
 });
+
+// While the game starts, the launcher window is always-on-top: the game creates its window a moment before its mod can
+// hide it (2026-11-25), and this keeps even that moment behind the launcher. Released once the game is parked, so the
+// launcher never covers other apps the rest of the time.
+let topmostWanted = false;
+function launcherTopmost(on) {
+  topmostWanted = on;
+  if (noEdge) return;
+  const ps = `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);'; ` +
+    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.U]::SetWindowPos($h, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x13) | Out-Null } }`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
+}
 
 // Exit from the launcher menu: close the game if the launcher started it (a game that was already running is left
 // alone), close the launcher window, stop.
@@ -95,7 +109,7 @@ const url = `http://127.0.0.1:${agent.wsPort}/`;
 if (noGame || fake) {
   agent.log(fake ? `launcher: simulated opponent PC (fake game in ${modDir})` : 'launcher: SC6_NO_GAME=1 - not starting the game');
 } else if (fs.existsSync(modDir)) {
-  if (!(await gameProcess())) { agent.setWindow('hide'); await agent.relaunchGame(); }
+  if (!(await gameProcess())) { agent.setWindow('hide'); launcherTopmost(true); await agent.relaunchGame(); }
   else agent.log('launcher: the game is already running - it is used as it is');
 } else {
   agent.log(`launcher: mod folder not found (${modDir}) - set SC6_MOD_DIR; the launcher runs without the game`);
@@ -110,6 +124,8 @@ try {
 } catch {}
 openWindow(url);
 agent.log(`launcher: ${url}`);
+// the window takes a moment to appear: apply on-top once it exists (and again shortly after, to be sure)
+for (const ms of [1500, 4000]) setTimeout(() => { if (topmostWanted) launcherTopmost(true); }, ms);
 // on exit the window file goes away (close), so a game started later without the launcher is never hidden; the DLL
 // also ignores a stale one if this process dies without cleaning up
 let closing = false;

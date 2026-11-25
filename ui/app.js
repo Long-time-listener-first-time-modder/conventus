@@ -63,7 +63,7 @@ function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.pr
 
 // ---------- message handlers ----------
 const H = {
-  hello(m) { S.roster = m.roster; },
+  hello(m) { S.roster = m.roster; buildWall(); },
   welcome(m) {
     S.me = m.player; S.token = m.token; sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
@@ -421,9 +421,10 @@ function renderMatchActions(phase) {
 // Messages from the bridge: status, linked, battle, result, game (launcher: the preloaded game's state).
 function onBridge(m) {
   const start = S.start;
-  if (m.t === 'game') { S.game = m.state; renderGame(); return; }
+  if (m.t === 'game') { S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
+  if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); if (m.step === 'done') buildWall(true); return; }
   if (m.t === 'portraits') {
-    if (m.state === 'captured') toast(`Fighter portraits saved from your game (${m.saved.length}).`);
+    if (m.state === 'captured') { toast(`Fighter portraits saved from your game (${m.saved.length}).`); buildWall(true); }
     if (m.state === 'failed') toast('Could not capture the fighter portraits this time: ' + (m.text ?? '') + '. Names are shown instead.');
     return;
   }
@@ -502,7 +503,7 @@ function gameProblem() {
   if (S.game === 'training') return "Training mode is open in the game. Go back to the game's main menu first.";
   return null;
 }
-function gameText() { return S.bridge?.live ? (GAME_TEXT[S.game] ?? 'Game: …') : 'Launcher bridge offline'; }
+function gameText() { return !S.bridge?.live ? 'Launcher bridge offline' : S.bootPortraits ? 'Game: preparing…' : (GAME_TEXT[S.game] ?? 'Game: …'); }
 function renderGame() {
   const chip = $('#game-chip');
   chip.hidden = !CONFIG?.launcher;
@@ -646,6 +647,7 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = f
 function portraitsPref() { return localStorage.getItem('sc6.portraits'); }          // 'yes' | 'no' | null (not asked yet)
 function setPortraits(yes) {
   localStorage.setItem('sc6.portraits', yes ? 'yes' : 'no');
+  setTimeout(() => buildWall(true), 300);
   S.bridge?.send?.({ t: 'portraits', allow: yes });
   if (S.screen === 'options') renderOptions();
 }
@@ -667,12 +669,116 @@ $('#exit-yes').onclick = () => {
   if (S.bridge?.live) S.bridge.send({ t: 'quit' }); else window.close();
 };
 
+// ---------- game boot progress (launcher) ----------
+// Follows the game's real boot steps (scene names from the mod); inside a step the bar eases forward using the times
+// measured on 2026-11-25 (engine ~8 s, logos skipped in ~4 s, title loading ~15 s, portraits ~14 s once).
+const BOOT = {
+  launch:    { from: 0,  to: 8,  secs: 4,  text: 'Starting SOULCALIBUR VI' },
+  engine:    { from: 8,  to: 30, secs: 8,  text: 'Loading the game engine' },
+  load:      { from: 30, to: 44, secs: 3,  text: 'Loading the game' },
+  logos:     { from: 44, to: 52, secs: 4,  text: 'Skipping the intro' },
+  title:     { from: 52, to: 92, secs: 15, text: 'Loading save data and menus' },
+  portraits: { from: 92, to: 99, secs: 14, text: 'Taking fighter portraits from your game' },
+};
+let bootPhase = null, bootSince = 0, bootTimer = null;
+function bootPhaseNow() {
+  if (!CONFIG?.launcher || !S.bridge?.live) return 'off';
+  if (S.bootPortraits) return 'portraits';
+  if (S.game === 'missing') return S.launching ? 'launch' : 'off';
+  if (S.game !== 'starting') return 'done';
+  const sc = S.scene ?? '';
+  if (!sc) return 'engine';
+  if (/^Title/.test(sc)) return 'title';
+  if (/^Advertise/.test(sc)) return 'logos';
+  return 'load';                                            // none, InitScene
+}
+function bootUpdate() {
+  const ph = bootPhaseNow();
+  if (ph !== bootPhase) { bootPhase = ph; bootSince = Date.now(); }
+  const box = $('#boot'), mini = $('#boot-mini');
+  if (ph === 'off') { box.hidden = true; mini.hidden = true; clearInterval(bootTimer); bootTimer = null; return; }
+  let pct, text;
+  if (ph === 'done') { pct = 100; text = 'Game ready'; }
+  else {
+    const b = BOOT[ph], t = (Date.now() - bootSince) / 1000;
+    pct = b.from + (b.to - b.from) * (1 - Math.exp(-2.2 * t / b.secs));
+    text = b.text + '…';
+  }
+  box.hidden = false; box.classList.toggle('done', ph === 'done');
+  $('#boot-fill').style.transform = `scaleX(${pct / 100})`;
+  $('#boot-text').textContent = text; $('#boot-pct').textContent = `${Math.floor(pct)}%`;
+  mini.hidden = ph === 'done'; mini.querySelector('i').style.transform = `scaleX(${pct / 100})`; mini.title = text;
+  if (ph === 'done') { clearInterval(bootTimer); bootTimer = null; }
+  else if (!bootTimer) bootTimer = setInterval(bootUpdate, 250);
+}
+
+// ---------- living background ----------
+(function embers() {
+  const box = $('#bg-embers'); let html = '';
+  for (let i = 0; i < 18; i++) {
+    const left = Math.random() * 100, d = 10 + Math.random() * 10, delay = -Math.random() * 20, x = Math.round(Math.random() * 120 - 60);
+    html += `<i style="left:${left}%;--d:${d.toFixed(1)}s;--delay:${delay.toFixed(1)}s;--x:${x}px"></i>`;
+  }
+  box.innerHTML = html;
+})();
+// The background moves at 10 frames a second, driven from here: CSS animations made the full-screen launcher redraw at
+// 60 fps (about a whole CPU core on this PC, 2026-11-25). Paused when the window is hidden (game in front).
+const BG_AURORA_MOVES = false;      // the big light layers stay still: moving them made every frame cost a full-screen composite
+const BG_FPS = 10, reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const AURORA = [[48, 18, 14, .15], [62, -16, -12, .2], [55, 14, -10, .1]];      // period s, dx %, dy %, extra scale
+let emberState = null;
+// Each frame costs a full-screen composite in Edge (about 2% of a core per frame per second here), so things move only
+// while there is something to wait for: 10 fps while the game loads, 5 fps on the title, still in the menus.
+let bgTick = 0, bgStill = false;
+function bgFrame() {
+  if (document.hidden || reduceMotion) return;
+  bgTick++;
+  const booting = bootPhase && bootPhase !== 'done' && bootPhase !== 'off';
+  const moving = booting || S.screen === 'title';
+  if (!moving) {
+    if (!bgStill) { bgStill = true; document.querySelectorAll('#bg-embers i').forEach(el => { el.style.opacity = '0'; }); }
+    return;
+  }
+  bgStill = false;
+  if (!booting && bgTick % 2) return;                     // 5 fps on the title once the game is ready
+  const t = performance.now() / 1000;
+  if (BG_AURORA_MOVES) document.querySelectorAll('.aurora').forEach((el, i) => {
+    const [per, dx, dy, sc] = AURORA[i]; const k = (1 - Math.cos(2 * Math.PI * t / per)) / 2;
+    el.style.transform = `translate(${(dx * k).toFixed(2)}%, ${(dy * k).toFixed(2)}%) scale(${(1 + sc * k).toFixed(3)})`;
+  });
+  if (!emberState) emberState = [...document.querySelectorAll('#bg-embers i')].map(el => ({ el,
+    d: parseFloat(el.style.getPropertyValue('--d')), off: -parseFloat(el.style.getPropertyValue('--delay')), x: parseFloat(el.style.getPropertyValue('--x')) }));
+  const h = innerHeight / (parseFloat(document.documentElement.style.zoom) || 1);
+  for (const e of emberState) {
+    const p = ((t + e.off) % e.d) / e.d;
+    e.el.style.transform = `translate(${(e.x * p).toFixed(1)}px, ${(-p * h * 1.05).toFixed(1)}px)`;
+    e.el.style.opacity = (p < .12 ? p / .12 * .85 : p > .8 ? (1 - p) / .2 * .5 : .85 - (p - .12) / .68 * .35).toFixed(2);
+  }
+  const wall = document.getElementById('bg-wall');
+  if (wall.classList.contains('on')) wall.style.transform = `rotate(-10deg) translateX(${(-50 * ((t / 160) % 1)).toFixed(3)}%)`;
+  const ps = document.getElementById('press-start');
+  if (ps && S.screen === 'title') ps.style.opacity = (0.62 + 0.38 * Math.cos(2 * Math.PI * t / 1.6)).toFixed(2);
+}
+setInterval(bgFrame, 1000 / BG_FPS);
+
+// a slow wall of the fighters, only when the player has portraits from their own game
+async function buildWall(force = false) {
+  const wall = $('#bg-wall');
+  if (!CONFIG?.launcher || portraitsPref() !== 'yes') { wall.classList.remove('on'); wall.innerHTML = ''; return; }
+  if (wall.childElementCount && !force) return;
+  let ids = []; try { ids = await (await fetch('/portraits/index.json', { cache: 'no-store' })).json(); } catch {}
+  if (!ids.length) { wall.classList.remove('on'); wall.innerHTML = ''; return; }
+  const set = ids.map(id => `<img src="/portraits/${id}_icon.png" alt="" onerror="this.remove()">`).join('');
+  wall.innerHTML = set + set + set + set;                 // repeated so the drift loops without a gap
+  wall.classList.add('on');
+}
+
 // ---------- start-up ----------
 (async () => {
   try {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); buildWall(); }
   renderGame(); go('title'); connect();
 })();

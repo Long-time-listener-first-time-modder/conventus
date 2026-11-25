@@ -490,32 +490,104 @@ static BOOL CALLBACK window_enum(HWND h, LPARAM lp) {
     *(HWND *)lp = h;
     return FALSE;
 }
+/* Mute / unmute this process's own audio sessions (Windows per-app volume; nothing else on the PC is touched).
+ * Returns the number of sessions changed. Sessions appear while the game boots, so the caller re-applies. */
+#include <mmdeviceapi.h>
+#include <audiopolicy.h>
+#pragma comment(lib, "ole32.lib")
+static const GUID SC6_CLSID_MMDeviceEnumerator = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
+static const GUID SC6_IID_IMMDeviceEnumerator = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } };
+static const GUID SC6_IID_IAudioSessionManager2 = { 0x77AA99A0, 0x1BD6, 0x484F, { 0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F } };
+static const GUID SC6_IID_IAudioSessionControl2 = { 0xBFB7FF88, 0x7239, 0x4FC9, { 0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D } };
+static const GUID SC6_IID_ISimpleAudioVolume = { 0x87CE5498, 0x68D6, 0x44E5, { 0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8 } };
+static int audio_mute(BOOL mute) {
+    static int com;
+    if (!com) { CoInitializeEx(NULL, COINIT_MULTITHREADED); com = 1; }
+    IMMDeviceEnumerator *en = NULL; IMMDevice *dev = NULL; IAudioSessionManager2 *mgr = NULL; IAudioSessionEnumerator *se = NULL;
+    int n = 0, hit = 0;
+    if (FAILED(CoCreateInstance(&SC6_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &SC6_IID_IMMDeviceEnumerator, (void **)&en))) return 0;
+    if (SUCCEEDED(en->lpVtbl->GetDefaultAudioEndpoint(en, eRender, eMultimedia, &dev)) &&
+        SUCCEEDED(dev->lpVtbl->Activate(dev, &SC6_IID_IAudioSessionManager2, CLSCTX_ALL, NULL, (void **)&mgr)) &&
+        SUCCEEDED(mgr->lpVtbl->GetSessionEnumerator(mgr, &se)) && SUCCEEDED(se->lpVtbl->GetCount(se, &n))) {
+        for (int i = 0; i < n; i++) {
+            IAudioSessionControl *c = NULL; IAudioSessionControl2 *c2 = NULL; ISimpleAudioVolume *v = NULL; DWORD pid = 0;
+            if (FAILED(se->lpVtbl->GetSession(se, i, &c))) continue;
+            if (SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_IAudioSessionControl2, (void **)&c2)) &&
+                SUCCEEDED(c2->lpVtbl->GetProcessId(c2, &pid)) && pid == GetCurrentProcessId() &&
+                SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_ISimpleAudioVolume, (void **)&v))) {
+                BOOL was = FALSE; v->lpVtbl->GetMute(v, &was);
+                if (was != mute) { v->lpVtbl->SetMute(v, mute, NULL); hit++; }
+            }
+            if (v) v->lpVtbl->Release(v);
+            if (c2) c2->lpVtbl->Release(c2);
+            c->lpVtbl->Release(c);
+        }
+    }
+    if (se) se->lpVtbl->Release(se);
+    if (mgr) mgr->lpVtbl->Release(mgr);
+    if (dev) dev->lpVtbl->Release(dev);
+    en->lpVtbl->Release(en);
+    return hit;
+}
+/* hidden by the launcher -> muted; shown (battle, Training) or launcher gone -> sound back. Re-applied every ~2 s. */
+static void audio_poll(int want_mute) {
+    static int muted = -1; static ULONGLONG last;
+    if (!want_mute && muted != 1) { muted = 0; return; }        /* never muted by us: leave the game's audio alone */
+    ULONGLONG now = GetTickCount64();
+    if (want_mute == muted && now - last < 2000) return;
+    last = now;
+    int changed = audio_mute(want_mute ? TRUE : FALSE);
+    if (want_mute != muted || changed) hlog("audio: game %s (%d session(s) changed)", want_mute ? "muted (window hidden by the launcher)" : "sound on", changed);
+    muted = want_mute;
+}
+
+/* DWM cloak: hides / shows the window at the compositor right away, from any thread. ShowWindow has to wait for the
+ * game's window thread, which is busy loading during boot (the window stayed visible ~1.3 s, 2026-11-25). The system
+ * dwmapi.dll is loaded by full path (the one next to the game is UE4SS's proxy). */
+static void window_cloak(HWND h, BOOL cloak) {
+    typedef HRESULT (WINAPI *SetAttrFn)(HWND, DWORD, LPCVOID, DWORD);
+    static SetAttrFn set;
+    if (!set) {
+        wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH); wcscat(sys, L"\\dwmapi.dll");
+        HMODULE m = LoadLibraryW(sys);
+        if (m) set = (SetAttrFn)GetProcAddress(m, "DwmSetWindowAttribute");
+        if (!set) return;
+    }
+    set(h, 13 /* DWMWA_CLOAK */, &cloak, sizeof(cloak));
+}
+
+static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */
 static void window_poll(void) {
     static char applied[8]; static HWND applied_h;
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_window.txt", g_dir);
     char s[16] = ""; FILE *f = _wfopen(p, L"r");
-    if (!f) return;
+    if (!f) { audio_poll(0); return; }
     fgets(s, sizeof(s), f); fclose(f);
     for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
     int hide = !strcmp(s, "hide");
-    if (!hide && strcmp(s, "show")) return;
-    HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
-    if (!h) return;
+    if (!hide && strcmp(s, "show")) { audio_poll(0); return; }
+    int stale = 0;
     if (hide) {   /* the launcher rewrites the file every second: an old "hide" is left over (launcher gone) -> show */
         WIN32_FILE_ATTRIBUTE_DATA fa; FILETIME now; GetSystemTimeAsFileTime(&now);
         if (GetFileAttributesExW(p, GetFileExInfoStandard, &fa)) {
             ULONGLONG t = ((ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
             ULONGLONG n = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
-            if (n > t && n - t > 8ull * 10000000ull) {
-                if (strcmp(applied, "stale")) { ShowWindow(h, SW_SHOW); hlog("window: stale hide file (launcher gone) - window shown"); strcpy(applied, "stale"); applied_h = h; }
-                return;
-            }
+            stale = n > t && n - t > 8ull * 10000000ull;
         }
+    }
+    audio_poll(hide && !stale);        /* muted while the launcher keeps the game hidden (also before its window exists) */
+    HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
+    g_window_waiting = !h && hide && !stale;
+    if (!h) return;
+    if (stale) {
+        if (strcmp(applied, "stale")) { window_cloak(h, FALSE); ShowWindow(h, SW_SHOW); hlog("window: stale hide file (launcher gone) - window shown"); strcpy(applied, "stale"); applied_h = h; }
+        return;
     }
     int changed = strcmp(s, applied) || h != applied_h;
     if (hide) {
-        if (changed || IsWindowVisible(h)) { ShowWindow(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); }
+        if (changed || IsWindowVisible(h)) { static int rehides; window_cloak(h, TRUE); ShowWindowAsync(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); else if (rehides++ < 20) hlog("window: the game showed its window again - hidden (%d)", rehides); }
     } else if (changed) {
+        window_cloak(h, FALSE);
         ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
         if (!SetForegroundWindow(h)) {            /* foreground lock: an Alt tap lets this process take the foreground */
             keybd_event(VK_MENU, 0, 0, 0); keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
@@ -678,7 +750,7 @@ static DWORD WINAPI worker(LPVOID arg) {
             if (g_mode == MODE_GGPO) gg_report();
             last_calls0 = c0; last_calls1 = c1; last_inj = inj; last_report = now;
         }
-        Sleep(250);
+        Sleep(g_window_waiting ? 30 : 250);
     }
     return 0;
 }

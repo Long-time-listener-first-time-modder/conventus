@@ -109,7 +109,7 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
         hlog("direct: launcher ready after %d wait(s) (flags %08x, load manager %p)", waits, flags, lm);
     }
     __try {
-        uint8_t *parse = pb, *setup = pb + 512, *small = pb + 1024;
+        uint8_t *parse = pb, *setup = pb + 512, *smallp = pb + 1024;
         *(wchar_t **)(parse + os) = wjs; *(int32_t *)(parse + os + 8) = wn; *(int32_t *)(parse + os + 12) = wn;   /* FString */
         pe((void *)(uintptr_t)g_dlib, (void *)(uintptr_t)fp->addr, parse);
         hlog("direct: Parse done (data object %016llx %016llx)", *(unsigned long long *)(parse + orr), *(unsigned long long *)(parse + orr + 8));
@@ -121,9 +121,9 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
         for (int i = 0; i < 4; i++) {
             DirectFn *d = dfn(sets[i].key); int sz = 0, o = dprop(d, sets[i].param, &sz);
             if (!d || o < 0) { hlog("direct: %s skipped (no %s)", sets[i].key, sets[i].param); continue; }
-            memset(small, 0, 64);
-            if (sz == 1) small[o] = (uint8_t)sets[i].value; else *(int32_t *)(small + o) = sets[i].value;
-            pe((void *)(uintptr_t)g_dla, (void *)(uintptr_t)d->addr, small);
+            memset(smallp, 0, 64);
+            if (sz == 1) smallp[o] = (uint8_t)sets[i].value; else *(int32_t *)(smallp + o) = sets[i].value;
+            pe((void *)(uintptr_t)g_dla, (void *)(uintptr_t)d->addr, smallp);
         }
         hlog("direct: settings done");
         /* Start(FUIBattleLauncherStartParam{OnUIBattleLauncherStartCompleted = CurrentScene.LoadedBattleResource}): the
