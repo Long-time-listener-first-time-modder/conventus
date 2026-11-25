@@ -271,3 +271,4 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .options .check { display: flex; align-items: center; gap: var(--s2); }
 .vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
 body.launcher #screen-match .vs-char { font-size: clamp(40px, 6vw, 76px); }
+.closing { display: grid; place-items: center; height: 100vh; margin: 0; font-family: var(--display); color: var(--gilt); font-size: 28px; letter-spacing: .1em; }

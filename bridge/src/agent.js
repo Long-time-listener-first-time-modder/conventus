@@ -137,13 +137,13 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000 } = {}) {
+                startTimeoutMs = 120000, onQuit = null } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
     // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
     // game never reaches the Versus setup scene is ended with an error
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs });
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
@@ -322,6 +322,7 @@ export class Agent {
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return this.end('ended by UI');
     if (msg.t === 'practice') return this.practice(msg);
+    if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
   }
 

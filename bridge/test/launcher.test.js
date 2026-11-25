@@ -232,3 +232,13 @@ test('foreign origins are refused; malformed paths do not crash (I8)', async () 
     assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/config.json`)).status, 200);
   } finally { await s.done(); }
 });
+
+test('quit from the launcher UI calls onQuit (only in launcher mode)', async () => {
+  let quits = 0;
+  const s = await setup({ onQuit: () => { quits++; } });
+  try {
+    s.ui.send({ t: 'quit' });
+    await sleep(100);
+    assert.equal(quits, 1);
+  } finally { await s.done(); }
+});
