@@ -27,15 +27,15 @@
   </defs>
 </svg>
 
-<!-- background: a moonlit valley - sky, moon, mountains and a pine forest (static), fog drifting between the trees
-     (the only moving part; compositor-only, 60 fps on the GPU). The land is drawn by app.js (buildScene). -->
+<!-- background: a moonlit valley with a campfire, painted once by scene.js into three canvases at screen resolution;
+     fog drifts between them and embers rise from the fire (the only moving parts, on the GPU) -->
 <div class="bg" aria-hidden="true">
-  <div class="sky"></div>
-  <div class="moon-halo"></div><div class="moon"></div>
-  <svg class="land" id="bg-back" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"></svg>
+  <canvas class="land" id="bg-back"></canvas>
   <div class="fog fog-mid"></div>
-  <svg class="land" id="bg-front" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice"></svg>
+  <canvas class="land" id="bg-mid"></canvas>
+  <div class="fire-embers" id="fire-embers"></div>
   <div class="fog fog-low"></div>
+  <canvas class="land" id="bg-front"></canvas>
 </div>
 <div id="app">
   <header class="topbar" hidden>
@@ -234,5 +234,6 @@
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
 <script type="module" src="app.js"></script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>
