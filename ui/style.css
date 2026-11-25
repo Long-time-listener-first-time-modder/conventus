@@ -91,7 +91,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 /* ---------- login ---------- */
 #screen-login { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s7); align-items: center; max-width: 1100px; }
 .login-hero { position: relative; padding: var(--s7) 0; }
-.login-ring { position: absolute; width: 520px; height: 520px; left: -120px; top: 50%; translate: 0 -50%; color: rgba(230,195,111,.12); animation: turn 120s linear infinite; }
+.login-ring { position: absolute; width: 520px; height: 520px; left: -120px; top: 50%; translate: 0 -50%; color: rgba(230,195,111,.12); }
 .title { position: relative; font-size: clamp(48px, 7vw, 92px); font-weight: 900; line-height: .95; color: var(--gilt);
   background: linear-gradient(180deg, #fff1c8 0%, #e6c36f 45%, #8a6a2f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)); }
@@ -178,7 +178,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .cs-timer { font-size: 44px; font-weight: 900; color: var(--gilt); width: 2.2ch; text-align: center; }
 .cs-timer.low { color: #ff6b6b; }
 .cs-grid-wrap { position: relative; padding: var(--s4); }
-.cs-ring { position: absolute; width: 760px; height: 760px; left: 50%; top: 50%; translate: -50% -50%; color: rgba(230,195,111,.13); animation: turn 90s linear infinite; pointer-events: none; }
+.cs-ring { position: absolute; width: 760px; height: 760px; left: 50%; top: 50%; translate: -50% -50%; color: rgba(230,195,111,.13); pointer-events: none; }
 .cs-grid { position: relative; display: grid; grid-template-columns: repeat(8, 64px); gap: 6px; }
 .tile {
   position: relative; width: 64px; height: 76px; padding: 0; cursor: pointer; overflow: hidden;
@@ -221,7 +221,8 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .toast { position: fixed; left: 50%; top: var(--s5); translate: -50% 0; background: var(--lacquer-2); border: 1px solid var(--bronze); padding: var(--s2) var(--s5); z-index: 10; }
 
 @keyframes turn { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .login-ring, .cs-ring, .spin { animation: none; } }
+/* the large background rings are static: slowly rotating them repainted ~760 px of SVG every frame (a full CPU core in the launcher, 2026-11-25) */
+@media (prefers-reduced-motion: reduce) { .spin, .press-start { animation: none; } }
 
 @media (max-width: 1150px) and (min-width: 901px) {
   .cs { grid-template-columns: minmax(140px, 1fr) auto minmax(140px, 1fr); gap: var(--s3); padding: var(--s4) var(--s3); }
@@ -249,14 +250,14 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
 /* ---------- launcher: title, game chip, submenus, options, VS ---------- */
 .title-screen { min-height: 78vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; }
-.title-ring { position: absolute; width: min(80vh, 90vw); height: min(80vh, 90vw); color: var(--gilt); opacity: .12; animation: spin 120s linear infinite; }
+.title-ring { position: absolute; width: min(80vh, 90vw); height: min(80vh, 90vw); color: var(--gilt); opacity: .12; }
 .title-screen .title { font-size: clamp(56px, 9vw, 120px); }
 .title-screen .sub { position: relative; color: var(--vellum-dim); margin: var(--s3) 0 var(--s7); letter-spacing: .08em; }
 .press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; animation: blink 1.6s ease-in-out infinite; }
 .press-start:focus-visible { outline: none; text-shadow: 0 0 18px rgba(230,195,111,.7); }
 .title-game { position: relative; margin-top: var(--s6); color: var(--vellum-dim); font-size: 14px; min-height: 1.4em; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-@keyframes spin { to { transform: rotate(360deg); } }
+
 .game-chip { font-size: 13px; padding: 4px 10px; border: 1px solid rgba(230,195,111,.35); color: var(--vellum-dim); white-space: nowrap; }
 .game-chip[data-state="ready"] { color: var(--gilt); border-color: var(--gilt); }
 .game-chip[data-state="missing"] { color: #d9826f; border-color: #d9826f; }
