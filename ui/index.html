@@ -27,11 +27,18 @@
   </defs>
 </svg>
 
+<!-- living background: slow light, embers, and (with portraits) a drifting wall of the fighters; all compositor-only -->
+<div class="bg" aria-hidden="true">
+  <div class="aurora a1"></div><div class="aurora a2"></div><div class="aurora a3"></div>
+  <div class="wall" id="bg-wall"></div>
+  <div class="embers" id="bg-embers"></div>
+</div>
 <div id="app">
   <header class="topbar" hidden>
     <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SC6 Netplay</span></div>
     <div class="presence" id="presence"></div>
     <span class="game-chip" id="game-chip" hidden></span>
+    <div class="boot-mini" id="boot-mini" hidden><i></i></div>
     <button class="plate" id="me-plate" type="button"></button>
   </header>
 
@@ -41,6 +48,10 @@
     <h1 class="title">SC6 Netplay</h1>
     <p class="sub">Community netplay for SOULCALIBUR VI</p>
     <button class="press-start" id="press-start" type="button">Press Start</button>
+    <div class="boot" id="boot" hidden>
+      <div class="boot-bar"><i id="boot-fill"></i></div>
+      <div class="boot-text"><span id="boot-text"></span><span id="boot-pct"></span></div>
+    </div>
     <p class="title-game" id="title-game"></p>
   </section>
 

@@ -600,6 +600,8 @@ local directLeave, directLeaveAsks
 -- sc6probe_training.txt (launcher "Practice"): open the game's own Training mode (mainmenu --"training"-->
 -- training_setup, the game's training character select); the player takes it from there with their controller
 local directTraining
+-- boot speed: the mod polls every 0.5 s; title presses are paced in polls (os.time() has 1 s resolution)
+local directTick, directPressTick, directLogoSkip = 0, -99, nil
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
 function directCallFile(tag)
   local la = flowLauncher
@@ -672,6 +674,15 @@ local function directMatch()
   local onVersus = lname:find("versusbattle") ~= nil or lname:find("trainingbattle") ~= nil
   if (directDone or directBattle) and (lname:find("title") or lname:find("mainmenu") or onVersus) and os.time() ~= directIdleCheck then
     directIdleCheck = os.time()
+    -- sc6probe_menu.txt (launcher, after a silent portrait capture): back to the main menu and park there
+    if onVersus and readAll(MOD_DIR .. "sc6probe_menu.txt") ~= nil then
+      os.remove(MOD_DIR .. "sc6probe_menu.txt")
+      directPark, directLeave, directDone, directLeaveAsks = true, true, false, nil
+      sceneSince = os.time() - 2
+      local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
+      if reset then reset() end
+      log("direct: back to the main menu requested on " .. name)
+    end
     local wantTraining = readAll(MOD_DIR .. "sc6probe_training.txt") ~= nil
     if wantTraining then os.remove(MOD_DIR .. "sc6probe_training.txt") end
     if wantTraining or readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
@@ -690,12 +701,15 @@ local function directMatch()
   -- The launcher can't run before the main menu: calling it at the boot logos (05:48) or on the title scene (05:51)
   -- crashed the game (the title press loads save data / game content). So: press START at the title through
   -- sc6hook's virtual pad (sc6hook_pad.txt), then start the launcher from the main menu.
+  directTick = directTick + 1
   if lname:find("title") then
-    if os.time() - sceneSince >= 2 and os.time() - (directPress or 0) >= 4 and (directPresses or 0) < 6 then
-      directPress, directPresses = os.time(), (directPresses or 0) + 1
+    -- START as soon as the title takes it: a press every second (was every 4 s after a 2 s wait, 2026-11-25: the title
+    -- took 14 s); only the first one waits for the virtual pad to be seen as connected
+    if directTick - directPressTick >= 2 and (directPresses or 0) < 40 then
+      directPressTick, directPresses = directTick, (directPresses or 0) + 1
       local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
-      if f then f:write(string.format("seq=%d on\nwait 1200\n0 START 150\n", 1800000000 + directPresses)); f:close() end
-      log("direct: START at the title (try " .. directPresses .. ")")
+      if f then f:write(string.format("seq=%d on\nwait %d\n0 START 120\n", 1800000000 + directPresses, directPresses == 1 and 600 or 50)); f:close() end
+      if directPresses <= 3 or directPresses % 10 == 0 then log("direct: START at the title (try " .. directPresses .. ")") end
     end
     return
   end
@@ -710,6 +724,14 @@ local function directMatch()
     if not call then log("direct: loadlib " .. export .. " failed: " .. tostring(err)); return false end
     call()
     return true
+  end
+  if lname:find("advertise") then
+    -- boot logos / notices (12.6 s): the scene table's advertise --"title"--> title transition, natively, when allowed
+    if not directLogoSkip then directLogoSkip = true; log("direct: skipping the boot logos - ChangeScene(title) when allowed") end
+    -- (asking for "mainmenu" here lands on the title anyway, which moves on by itself after its ~15 s of loading,
+    -- 2026-11-25: the title wait is the game's load time, not ours)
+    directCall("sc6hook_direct_scene", "title")
+    return
   end
   if directLeave then
     -- versus_battle / versus_setup --"mainmenu"--> mainmenu (scene table), natively, retried until the gate opens;

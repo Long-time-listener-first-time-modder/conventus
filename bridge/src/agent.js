@@ -139,14 +139,14 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null, portraitsDir = DEFAULT_PORTRAITS_DIR,
+                startTimeoutMs = 120000, onQuit = null, onBootCover = null, portraitsDir = DEFAULT_PORTRAITS_DIR,
                 screenshotDir = DEFAULT_SCREENSHOT_DIR, cropPortraits = realCrop, portraitDelayMs = 3000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
     // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
     // game never reaches the Versus setup scene is ended with an error
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit });
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
     // portraits from the player's own game: only after the player agreed in the launcher ({t:'portraits', allow})
@@ -204,13 +204,27 @@ export class Agent {
     const state = proc ? stateForScene(scene) : 'missing';
     this.game.scene = scene;
     const m = this.match;
-    if (state !== this.game.state) {
-      this.game.state = state; this.toUi({ t: 'game', state });
+    const stateChanged = state !== this.game.state, sceneChanged = scene !== this.game.lastScene;
+    this.game.lastScene = scene;
+    // the launcher's boot progress follows the scenes (launching -> engine -> logos -> title -> main menu)
+    if (stateChanged || sceneChanged) this.toUi(this.gameMessage(state, scene));
+    if (stateChanged) {
+      this.game.state = state;
+      // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
+      try { this.onBootCover?.(state === 'starting' || (state === 'missing' && Date.now() - this.lastRelaunch < 90000)); } catch {}
       if (this.windowControl && !m && state === 'busy') this.setWindow('show');     // let the player get back to the menu
       if (this.windowControl && !m && !this.trainingMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
+      if (state === 'ready') this.silentPortraits();
     }
     const t = this.trainingMode;
-    if (t && state === 'training' && !t.open) {
+    if (t?.silent && state === 'training' && !t.open) {
+      // silent portrait capture during boot: the game stays hidden and muted, then goes back to its main menu
+      t.open = true; clearTimeout(t.timer);
+      this.capturePortraits(() => { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} });
+    } else if (t?.silent && t.open && state === 'ready') {
+      this.trainingMode = null;
+      this.toUi({ t: 'boot', step: 'done' });
+    } else if (t && state === 'training' && !t.open) {
       t.open = true; clearTimeout(t.timer);
       this.setWindow('show');
       this.capturePortraits();
@@ -236,6 +250,10 @@ export class Agent {
 
   serveUi(req, res) {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/portraits/index.json') {      // which portraits this PC has (for the launcher's background)
+      let ids = []; try { ids = fs.readdirSync(this.portraitsDir).map(f => f.match(/^([a-z0-9]+)_icon\.png$/)?.[1]).filter(Boolean); } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(ids));
+    }
     const pm = url.pathname.match(/^\/portraits\/([a-z0-9]+_icon\.png)$/);
     if (pm) {
       return fs.readFile(path.join(this.portraitsDir, pm[1]), (err, data) => {
@@ -326,7 +344,7 @@ export class Agent {
     this.wss.on('connection', ws => {
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
       this.ui = ws;
-      if (this.game.state) ws.send(JSON.stringify({ t: 'game', state: this.game.state }));
+      if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
@@ -377,19 +395,41 @@ export class Agent {
     return GRID.every(t => fs.existsSync(path.join(this.portraitsDir, `${t.id}_icon.png`)));
   }
 
+  gameMessage(state = this.gameState(), scene = this.game.lastScene ?? null) {
+    return { t: 'game', state, scene, launching: state === 'missing' && Date.now() - this.lastRelaunch < 90000,
+             portraits: this.trainingMode?.silent ? 'capturing' : undefined };
+  }
+
+  /** First boot after the player agreed to portraits and none exist yet: take them while the game is still hidden. */
+  silentPortraits() {
+    if (!this.portraitsAllowed || this.silentTried || this.match || this.trainingMode || this.portraitJob) return;
+    if (this.game.state !== 'ready' || this.havePortraits()) return;
+    this.silentTried = true;
+    writeAtomic(path.join(this.modDir, 'sc6probe_training.txt'), 'training\n');
+    const t = this.trainingMode = { since: Date.now(), open: false, silent: true };
+    t.timer = setTimeout(() => {
+      if (this.trainingMode !== t || t.open) return;
+      this.trainingMode = null;
+      try { fs.rmSync(path.join(this.modDir, 'sc6probe_training.txt'), { force: true }); } catch {}
+      this.toUi({ t: 'boot', step: 'done' });
+    }, this.startTimeoutMs);
+    this.log('bridge: taking fighter portraits from the game (hidden)');
+    this.toUi({ t: 'boot', step: 'portraits' });
+  }
+
   setPortraitsAllowed(allow) {
     this.portraitsAllowed = allow;
-    if (allow) return;
+    if (allow) { this.silentPortraits(); return; }
     // the player said no: remove portraits captured earlier
     try { for (const f of fs.readdirSync(this.portraitsDir)) if (/^[a-z0-9]+_icon\.png$/.test(f)) fs.rmSync(path.join(this.portraitsDir, f), { force: true }); } catch {}
   }
 
   /** At the game's character select (Training): the game takes its own screenshot (mod: sc6probe_shot.txt -> UE4 "shot
    *  showui"); the new file in its Screenshots folder is cropped into portraits and deleted. */
-  capturePortraits() {
-    if (this.portraitJob || !this.portraitsAllowed || this.havePortraits()) return;
+  capturePortraits(onDone = null) {
+    if (this.portraitJob || !this.portraitsAllowed || this.havePortraits()) { onDone?.(); return; }
     const job = this.portraitJob = { timers: [] };
-    const finish = msg => { for (const t of job.timers) clearTimeout(t); this.portraitJob = null; if (msg) this.toUi(msg); };
+    const finish = msg => { for (const t of job.timers) clearTimeout(t); this.portraitJob = null; if (msg) this.toUi(msg); onDone?.(); };
     job.timers.push(setTimeout(() => {
       if (this.game.state !== 'training') return finish();
       const since = Date.now() - 1000;
