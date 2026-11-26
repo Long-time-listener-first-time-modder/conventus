@@ -53,3 +53,7 @@ test('normalizeFilters snaps bad input', () => {
 test('pingLowerBound is the hub RTT difference', () => {
   assert.equal(pingLowerBound(P(1, { hubRtt: 20 }), P(1, { hubRtt: 150 })), 130);
 });
+
+test('every Max ping choice the launcher offers survives normalizeFilters', () => {
+  for (const v of [60, 80, 100, 120, 150, 200, 250, 300]) assert.equal(normalizeFilters({ maxPing: v }).maxPing, v);
+});

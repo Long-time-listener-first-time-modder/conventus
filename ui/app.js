@@ -424,10 +424,11 @@ function renderOffer() {
     + `${o.ping} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
   $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
 }
-function answerOffer(accept) {
+function answerOffer(accept, fromGame = false) {
   const o = S.offer; if (!o || o.answered) return;
   o.answered = true;
   send({ t: 'mm.answer', offerId: o.offerId, accept });
+  if (!fromGame) S.bridge?.send?.({ t: 'offer-answered', offerId: o.offerId, accept });   // the in-game overlay shows the same answer
   renderOffer();
 }
 $('#offer-yes').onclick = () => answerOffer(true);
@@ -604,7 +605,7 @@ function renderMatchActions(phase) {
 function onBridge(m) {
   const start = S.start;
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
-  if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept); return; }
+  if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
   if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
   if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); return; }
   if (m.t === 'portraits') {

@@ -13,14 +13,14 @@ const play = (w, l, o = {}) => applyRankedResult(w, l, { forfeit: false, now: 0,
 test('old account record without new fields gets defaults', () => {
   const r = withRankedDefaults({ id: 'X', rating: 1500, rankedGames: 30 });
   assert.deepEqual(r.recent, []);
-  assert.equal(r.placementLeft, 5);
+  assert.equal(r.placementLeft, 0, 'already played 30 ranked games');
   assert.equal(r.cooldownUntil, 0);
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sc6acc-')), 'a.json');
   fs.writeFileSync(file, JSON.stringify({ players: [{ id: 'SC6-AAAA-BBBB', username: 'old', rating: 1600, wins: 1, losses: 0, rankedGames: 9 }] }));
   const store = new AccountStore(file);
   const pub = store.publicProfile('SC6-AAAA-BBBB');
   assert.equal(pub.reliability, null);
-  assert.equal(pub.rank, 'Unranked (placement)');
+  assert.equal(pub.rank, 'Champion III', '9 ranked games: placement already done');
 });
 
 test('placement: unranked for the first 5 games, then a rank name', () => {
@@ -111,4 +111,9 @@ test('milestones unlock at the exact count', () => {
 test('reliability: 19 clean + 1 dc -> 95', () => {
   assert.equal(reliability(rec('A')), null);
   assert.equal(reliability(rec('A', { recent: [...Array(19).fill('clean'), 'dc'] })), 95);
+});
+
+test('veteran accounts skip placement when the new fields are filled in', () => {
+  assert.equal(withRankedDefaults({ id: 'V', rating: 1700, rankedGames: 300 }).placementLeft, 0);
+  assert.equal(withRankedDefaults({ id: 'N', rating: 1500, rankedGames: 2 }).placementLeft, 3);
 });

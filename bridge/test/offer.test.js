@@ -59,3 +59,15 @@ test('Agent: offer shows the overlay, A sends the answer to the UI, offer-end hi
   assert.equal(views.at(-1), null);
   assert.equal(fake.offer, null);
 });
+
+test('an answer given in the launcher locks the in-game overlay (no second, different answer)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const views = [], ui = [];
+  const fake = Object.assign(Object.create(Agent.prototype), { match: null, offer: null, log() {}, sendView: v => views.push(v), toUi: o => ui.push(o) });
+  fake.showOffer({ offerId: 'O2', opponent, ping: 48, bars: 3, ctypes: { me: 'wired', opp: 'wifi' }, ms: 15000 });
+  await fake.onUi({ t: 'offer-answered', offerId: 'O2', accept: true });
+  fake.overlayPad('down'); fake.overlayPad('a');
+  assert.deepEqual(ui, [], 'no answer from the overlay after the launcher answered');
+  assert.ok(views.at(-1).lines.includes('Waiting for opponent...'));
+  fake.hideOffer();
+});
