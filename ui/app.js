@@ -65,7 +65,7 @@ function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.pr
 const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
-    S.me = m.player; S.token = m.token; sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
+    S.me = m.player; S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
@@ -73,6 +73,7 @@ const H = {
     if (S.series?.picked && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch', matchId: S.start.matchId, ...S.series.picked });
   },
   error(m) {
+    if (m.code === 'cooldown') { const t = new Date(m.until); toast(`Ranked search is locked until ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} after repeated disconnects.`); return; }
     if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
     if (S.series?.picked && S.start && S.series.done === S.start.matchId && (m.code === 'no_match' || m.code === 'bad_phase')) {
@@ -106,6 +107,8 @@ const H = {
   'lobby.declined'(m) { toast(`${m.by.username} declined.`); },
   'mm.status'(m) {
     S.search = m.searching ? { mode: m.mode, since: Date.now() } : null;
+    if (!m.searching) { S.offer = null; renderOffer(); }
+    if (m.reason === 'timeout') toast('Search stopped: the match offer timed out.');
     renderSearch();
   },
   'mm.found'(m) {
@@ -186,7 +189,7 @@ const H = {
     S.bridge?.send?.({ t: 'end' });
   },
   leaderboard(m) {
-    $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${p.rank}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.tier)}</td><td>${p.rating}</td><td>${p.wins}–${p.losses}</td></tr>`).join('');
+    $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${p.rank}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${p.rating}</td><td>${p.wins}–${p.losses}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
   },
   logged_out() {},
@@ -204,6 +207,7 @@ function go(name) {
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
   if (name === 'leaderboard') send({ t: 'leaderboard' });
+  if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') renderOptions();
   if (name === 'home') setTimeout(askPortraits, 400);
@@ -216,7 +220,8 @@ function go(name) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   const q = e.target.closest('[data-queue]');
-  if (q) { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode: q.dataset.queue }); }
+  if (q?.dataset.queue === 'ranked') rankedSearch();
+  else if (q) { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode: q.dataset.queue }); }
 });
 
 // ---------- login ----------
@@ -246,20 +251,34 @@ function logout(tell = true) {
 
 function renderMe() {
   const p = S.me; if (!p) return;
-  $('#me-plate').innerHTML = `<b>${esc(p.username)}</b><small>${esc(p.id)} · ${esc(p.tier)} ${p.rating}</small>`;
+  $('#me-plate').innerHTML = `<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${p.rating}</small>`;
+  const titles = p.titles ?? [], badges = p.badges ?? [];
   $('#profile-card').innerHTML = `
     <div class="pid" title="Your permanent player ID">${esc(p.id)}</div>
-    <div class="pname">${esc(p.username)}</div>
+    <div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
     <dl>
-      <dt>Tier</dt><dd class="tier">${esc(p.tier)}</dd>
+      <dt>Rank</dt><dd class="tier">${esc(p.rank ?? p.tier)}</dd>
+      <dt>Highest rank</dt><dd>${esc(p.peakRankName ?? '')}</dd>
+      <dt>Badges</dt><dd>${badgeHtml(p.shownBadges) || '<small>none</small>'}</dd>
+      <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games yet</small>' : `${p.reliability}%`}</dd>
       <dt>Rating</dt><dd>${p.rating}${p.rankedGames < 20 ? ' <small>(provisional)</small>' : ''}</dd>
       <dt>Wins / losses</dt><dd>${p.wins} / ${p.losses}</dd>
       <dt>Ranked games</dt><dd>${p.rankedGames}</dd>
       <dt>Casual games</dt><dd>${p.casualGames}</dd>
     </dl>
+    ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
+    <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
+      : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
     <p class="hint" style="margin-top:16px">Share your ID so friends can find you.</p>
     <button class="btn" id="logout">Log out</button>`;
   $('#logout').onclick = () => logout();
+  const pt = $('#pick-title');
+  if (pt) pt.onchange = () => send({ t: 'profile.set', shownTitle: pt.value || null });
+  for (const cb of document.querySelectorAll('.pick-badges input')) cb.onchange = () => {
+    const on = [...document.querySelectorAll('.pick-badges input:checked')].map(x => x.value);
+    if (on.length > 3) { cb.checked = false; toast('Up to 3 badges.'); return; }
+    send({ t: 'profile.set', shownBadges: on });
+  };
 }
 $('#me-plate').onclick = () => go('home');
 
@@ -336,7 +355,7 @@ function addChat(m) {
 // ---------- searching ----------
 function renderSearch() {
   $('#searching').hidden = !S.search;
-  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? 'Searching for a ranked match' : 'Searching for a casual match';
+  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? (S.game === 'training' ? 'Searching for a ranked match (in Training)' : 'Searching for a ranked match') : 'Searching for a casual match';
 }
 setInterval(() => {
   if (!S.search) return;
@@ -344,6 +363,86 @@ setInterval(() => {
   $('#search-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${S.stats?.queued?.[S.search.mode] ?? 1} searching`;
 }, 500);
 $('#cancel-search').onclick = () => send({ t: 'mm.cancel' });
+
+// ---------- ranked: search filters, test link + match offer relays (ranked mode design 2026-11-26) ----------
+const FILTER_CHOICES = {
+  minBars: [[0, 'Any'], [1, '1 bar and up'], [2, '2 bars and up'], [3, '3 bars and up'], [4, '4 bars only']],
+  ctype: [['any', 'Any'], ['wired', 'Wired only'], ['wifi', 'Wi-Fi only']],
+  maxPing: [[0, 'Any'], ...[60, 80, 100, 120, 150, 200, 250, 300].map(v => [v, `${v} ms`])],
+  rankUp: [[0, 'My rank and below'], ...[1, 2, 3, 4, 5].map(v => [v, `Up to ${v} rank${v > 1 ? 's' : ''} above mine`])],
+};
+const DEFAULT_FILTERS = { minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 };
+const BADGE_LABELS = { wins100: '100 Wins', streak10: '10-win streak', clean50: '50 clean matches', top10: 'Top 10' };
+const badgeName = id => (id?.startsWith('tier:') ? id.slice(5) : BADGE_LABELS[id] ?? id);
+const badgeHtml = ids => (ids ?? []).map(b => `<span class="badge ${b.startsWith('tier:') ? 'tier' : 'ms'}" title="${esc(badgeName(b))}">${esc(badgeName(b).slice(0, 2))}</span>`).join('');
+function renderFilters() {
+  const f = { ...DEFAULT_FILTERS, ...(S.filters ?? {}) };
+  for (const b of document.querySelectorAll('[data-filter]')) {
+    const k = b.dataset.filter;
+    b.querySelector('span').textContent = (FILTER_CHOICES[k].find(([v]) => v === f[k]) ?? FILTER_CHOICES[k][0])[1];
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-filter]'); if (!b) return;
+  const k = b.dataset.filter, list = FILTER_CHOICES[k];
+  const f = S.filters = { ...DEFAULT_FILTERS, ...(S.filters ?? {}) };
+  const i = list.findIndex(([v]) => v === f[k]);
+  f[k] = list[(i + 1) % list.length][0];
+  renderFilters();
+});
+/** Round trip to the lobby server (median of 3), for the hub's quick "too far apart" check before a test link. */
+function measureHubRtt() {
+  return new Promise(res => {
+    const got = [];
+    const done = () => { S.onPong = null; got.sort((a, b) => a - b); res(got.length ? got[got.length >> 1] : 0); };
+    const timer = setTimeout(done, 1500);
+    S.onPong = ms => { got.push(ms); if (got.length === 3) { clearTimeout(timer); done(); } };
+    for (let i = 0; i < 3; i++) setTimeout(() => send({ t: 'ping', ts: performance.now() }), i * 120);
+  });
+}
+async function rankedSearch() {
+  const why = gameProblem();
+  if (why && S.game !== 'training') { toast(why); return; }   // already in Training is fine: the search waits there
+  const hubRtt = Math.round(await measureHubRtt());
+  send({ t: 'mm.queue', mode: 'ranked', filters: { ...DEFAULT_FILTERS, ...(S.filters ?? {}) }, ctype: S.ctype ?? null, hubRtt });
+  S.bridge?.send?.({ t: 'ranked-search' });
+}
+function renderOffer() {
+  const o = S.offer;
+  $('#offer').hidden = !o;
+  if (!o) return;
+  const p = o.opponent ?? {};
+  const bars = '▮'.repeat(o.bars) + '▯'.repeat(4 - o.bars);
+  const ct = { wired: 'Wired', wifi: 'Wi-Fi' };
+  $('#offer-text').innerHTML = `${esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${p.reliability}%`}<br>`
+    + `${o.ping} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
+  $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
+}
+function answerOffer(accept) {
+  const o = S.offer; if (!o || o.answered) return;
+  o.answered = true;
+  send({ t: 'mm.answer', offerId: o.offerId, accept });
+  renderOffer();
+}
+$('#offer-yes').onclick = () => answerOffer(true);
+$('#offer-no').onclick = () => answerOffer(false);
+const srvRendezvous = () => ({ host: new URL(serverUrl().replace(/^ws/, 'http')).hostname, port: 7461 });
+Object.assign(H, {
+  pong(m) { S.onPong?.(performance.now() - m.ts); },
+  'mm.probe'(m) {
+    if (S.bridge?.live) S.bridge.send({ ...m, t: 'probe', me: S.me.id, rendezvous: srvRendezvous() });
+    else send({ t: 'mm.probe_result', probeId: m.probeId, failed: true });   // no game / bridge here: can't measure
+  },
+  'probe.peer'(m) { S.bridge?.send?.({ t: 'probe-peer', peer: m.peer }); },
+  'mm.probe_end'() { S.bridge?.send?.({ t: 'probe-end' }); },
+  'mm.offer'(m) { S.offer = { ...m }; renderOffer(); S.bridge?.send?.({ ...m, t: 'offer' }); },
+  'mm.offer_end'(m) {
+    if (S.offer?.offerId === m.offerId) { S.offer = null; renderOffer(); }
+    S.bridge?.send?.({ t: 'offer-end', offerId: m.offerId });
+    if (m.result === 'declined') toast('The match was declined. Searching again…');
+    if (m.result === 'gone') toast('Your opponent left. Searching again…');
+  },
+});
 
 // ---------- character select ----------
 const gridCols = () => getComputedStyle($('#cs-grid')).gridTemplateColumns.split(' ').length || 8;
@@ -498,7 +597,9 @@ function renderMatchActions(phase) {
 // Messages from the bridge: status, linked, battle, result, game (launcher: the preloaded game's state).
 function onBridge(m) {
   const start = S.start;
-  if (m.t === 'game') { S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
+  if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
+  if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept); return; }
+  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
   if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); return; }
   if (m.t === 'portraits') {
     if (m.state === 'captured') { toast(`Fighter portraits saved from your game (${m.saved.length}).`); }

@@ -459,7 +459,7 @@ export class Agent {
 
   gameMessage(state = this.gameState(), scene = this.game.lastScene ?? null) {
     return { t: 'game', state, scene, launching: state === 'missing' && Date.now() - this.lastRelaunch < 90000,
-             portraits: this.trainingMode?.silent ? 'capturing' : undefined };
+             portraits: this.trainingMode?.silent ? 'capturing' : undefined, ctype: this.ctype ?? null };   // ctype: ranked search
   }
 
   /** First boot after the player agreed to portraits and none exist yet: take them while the game is still hidden. */
