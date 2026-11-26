@@ -31,7 +31,9 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').
 
 export class Hub {
   /** @param {import('./accounts.js').AccountStore} accounts */
-  constructor(accounts, { now = () => Date.now(), random = Math.random } = {}) {
+  constructor(accounts, { now = () => Date.now(), random = Math.random, minVersion = null, downloadUrl = null } = {}) {
+    this.minVersion = minVersion;     // pre-alpha: older launchers are turned away with downloadUrl
+    this.downloadUrl = downloadUrl;
     this.accounts = accounts;
     this.now = now;
     this.random = random;
@@ -94,9 +96,16 @@ export class Hub {
 
   // ---------- auth ----------
   on_ping(c, m) { c.send({ t: 'pong', ts: m.ts }); }
-  on_register(c, m) { this._authed(c, this.accounts.register(m.username, m.password)); }
-  on_login(c, m) { this._authed(c, this.accounts.login(m.username, m.password)); }
-  on_resume(c, m) { this._authed(c, this.accounts.resume(m.token)); }
+  on_register(c, m) { if (this._versionOk(c, m)) this._authed(c, this.accounts.register(m.username, m.password)); }
+  on_login(c, m) { if (this._versionOk(c, m)) this._authed(c, this.accounts.login(m.username, m.password)); }
+  on_resume(c, m) { if (this._versionOk(c, m)) this._authed(c, this.accounts.resume(m.token)); }
+
+  _versionOk(c, m) {
+    if (!this.minVersion) return true;
+    if (typeof m.version === 'string' && compareVersions(m.version, this.minVersion) >= 0) return true;
+    c.send({ t: 'error', code: 'outdated', url: this.downloadUrl, re: m.t, message: 'A newer pre-alpha build is out. Please install it.' });
+    return false;
+  }
   on_logout(c) { this._goOffline(c); c.send({ t: 'logged_out' }); }
 
   _authed(c, { player, token }) {
@@ -805,6 +814,14 @@ export class Hub {
       }
     }
   }
+}
+
+/** Numeric x.y.z comparison; a suffix such as -prealpha is ignored. */
+export function compareVersions(a, b) {
+  const n = v => String(v).split('-')[0].split('.').map(x => parseInt(x, 10) || 0);
+  const x = n(a), y = n(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
 }
 
 export class HubError extends Error {

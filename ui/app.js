@@ -73,6 +73,12 @@ const H = {
     if (S.series?.picked && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch', matchId: S.start.matchId, ...S.series.picked });
   },
   error(m) {
+    if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
+      const msg = m.url ? `${esc(m.message)} <a href="${esc(m.url)}" target="_blank" rel="noopener">Download it here.</a>` : esc(m.message);
+      if ($('#login-err')) $('#login-err').innerHTML = msg;
+      toast(m.message);
+      return;
+    }
     if (m.code === 'cooldown') { const t = new Date(m.until); toast(`Ranked search is locked until ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} after repeated disconnects.`); return; }
     if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
