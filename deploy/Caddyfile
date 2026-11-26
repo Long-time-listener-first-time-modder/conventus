@@ -1,0 +1,6 @@
+# HTTPS + WSS in front of the lobby server; Caddy gets and renews the certificate by itself.
+# Replace sc6.example.org with your domain (its DNS A record must point at this server).
+sc6.example.org {
+	encode gzip
+	reverse_proxy 127.0.0.1:7460
+}

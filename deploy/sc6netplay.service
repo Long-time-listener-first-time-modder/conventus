@@ -1,0 +1,28 @@
+# SC6 Netplay lobby server (systemd). Install: see docs/server-setup.md
+[Unit]
+Description=SC6 Netplay lobby server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sc6
+WorkingDirectory=/opt/sc6netplay/server
+ExecStart=/usr/bin/node src/index.js
+Environment=NODE_ENV=production
+Environment=SC6_PORT=7460
+Environment=SC6_UDP_PORT=7461
+Environment=SC6_DATA=/var/lib/sc6netplay/accounts.json
+Environment=SC6_REPORTS=/var/lib/sc6netplay/reports
+# pre-alpha: launchers older than this are turned away with the download link (leave empty to allow any)
+Environment=SC6_MIN_VERSION=0.1.0
+Environment=SC6_DOWNLOAD_URL=
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sc6netplay
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
