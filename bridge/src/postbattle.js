@@ -1,3 +1,4 @@
+import { badgeLabel } from './offer.js';
 // PostBattle: the launcher's after-battle overlay for one player (replaces the game's own result menu).
 // Pure state machine: the bridge feeds it controller buttons, peer messages and the clock, and gets back what to send to
 // the peer, the view the DLL draws verbatim, and once the outcome. Both PCs run one; they agree through the peer
@@ -157,6 +158,19 @@ export class PostBattle {
 
   _out(out) { return { toPeer: out.toPeer, view: this.view(), done: this.done }; }
 
+  /** Ranked result from the server (match.result rankChange): promotion / demotion / new titles on the overlay. */
+  setRankChange(rc) { this.rankChange = rc ?? null; }
+
+  rankLines() {
+    const rc = this.rankChange;
+    if (!rc) return [];
+    const out = [];
+    if (rc.promoted) out.push(`Promoted to ${rc.to.name}`);
+    else if (rc.demoted) out.push(`Down to ${rc.to.name}`);
+    if (rc.unlocked?.length) out.push(`New title: ${rc.unlocked.map(badgeLabel).join(", ")}`);
+    return out;
+  }
+
   view() {
     const secs = Math.max(0, Math.ceil((this.deadline - this.now) / 1000));
     const title = this.won ? 'YOU WIN' : 'YOU LOSE';
@@ -165,6 +179,7 @@ export class PostBattle {
     const k = this.key();
     const tag = r => (r === k ? '  (Ready)' : '');
     const lines = [`Stage: ${stageName}`, `You: ${name(this.cur.me)}${tag(this.ready.me)}    Opponent: ${name(this.cur.opp)}${tag(this.ready.opp)}`];
+    lines.push(...this.rankLines());
     if (this.done) {
       const msg = { rematch: 'Rematch!', change: 'Loading next fight...', search: 'Returning to search...' }[this.done.result];
       return { title, timer: secs, timerHot: false, items: [], lines: [...lines, msg] };

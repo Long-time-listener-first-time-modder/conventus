@@ -420,6 +420,12 @@ export class Agent {
       if (m?.phase === 'picked') this.rematchGo(m, msg.matchId);
       return;
     }
+    if (msg.t === 'rank-change') {                                // ranked result: promotion banner on the overlay
+      const m = this.match; if (!m) return;
+      m.rankChange = msg.rankChange ?? null;
+      if (m.pb) { m.pb.setRankChange(m.rankChange); if (m.phase === 'menu' || m.phase === 'picked') this.sendView(m.pb.view()); }
+      return;
+    }
     if (msg.t === 'offer') return this.showOffer(msg);
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
     if (msg.t === 'ranked-search') return this.gameState() === 'ready' && !this.match ? this.openTraining() : undefined;   // wait in Training
@@ -689,6 +695,7 @@ export class Agent {
     const stages = this.stagesList().filter(st => !m.peerStages || m.peerStages.includes(st.code));
     m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages,
       fighters, won, rated: m.rated });
+    if (m.rankChange) m.pb.setRankChange(m.rankChange);
     this.log(`bridge: match ${m.id}: after-battle overlay open (rematch ${m.round + 1} possible), netplay paused`);
     this.toUi({ t: 'pb-open', round: m.round });
     this.pbOut(m, { toPeer: [], view: m.pb.view(), done: null });
