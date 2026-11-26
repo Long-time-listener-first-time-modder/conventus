@@ -67,3 +67,25 @@ test('400 on garbage', async () => {
   assert.equal((await s.post(s.gz({ meta: {} }))).status, 400, 'files missing');
   s.close();
 });
+
+test('a disk error answers 500 and does not crash the server', async () => {
+  const s = await setup();
+  const blocked = path.join(s.dir, 'not-a-dir');
+  fs.writeFileSync(blocked, 'x');
+  const srv = http.createServer((req, res) => handleReport(req, res, { accounts: s.accounts, dir: path.join(blocked, 'sub') }));
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const tok = s.accounts.register('disky', 'hunter22').token;
+  const r = await fetch(`http://127.0.0.1:${srv.address().port}/report`, { method: 'POST', headers: { Authorization: `Bearer ${tok}` }, body: s.gz(s.report) });
+  assert.equal(r.status, 500);
+  srv.close(); s.close();
+});
+
+test('a global daily byte cap stops report floods from many accounts', async () => {
+  const s = await setup();
+  const srv = http.createServer((req, res) => handleReport(req, res, { accounts: s.accounts, dir: s.dir, maxDayBytes: 1 }));
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const post = tok => fetch(`http://127.0.0.1:${srv.address().port}/report`, { method: 'POST', headers: { Authorization: `Bearer ${tok}` }, body: s.gz(s.report) });
+  assert.equal((await post(s.accounts.register('flood1', 'hunter22').token)).status, 201);
+  assert.equal((await post(s.accounts.register('flood2', 'hunter22').token)).status, 429);
+  srv.close(); s.close();
+});

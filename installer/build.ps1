@@ -47,7 +47,8 @@ Copy-Item (Join-Path $root 'bridge\node_modules\ws') (Join-Path $app 'bridge\nod
 Copy-Item (Join-Path $root 'ui') (Join-Path $app 'ui') -Recurse
 Copy-Item (Join-Path $root 'server\src\roster.js') (Join-Path $app 'server\src')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
-@{ lobby = $Lobby } | ConvertTo-Json | Set-Content (Join-Path $app 'config.json') -Encoding utf8
+$utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM (Windows PowerShell 5.1 would write one)
+[IO.File]::WriteAllText((Join-Path $app 'config.json'), (@{ lobby = $Lobby } | ConvertTo-Json), $utf8)
 Set-Content (Join-Path $app 'version.txt') $version -Encoding ascii
 
 # ---- game folder: UE4SS (this PC's working build, player settings) + the mod ----
@@ -57,7 +58,7 @@ New-Item -ItemType Directory -Force $gue | Out-Null
 foreach ($f in 'UE4SS.dll', 'UE4SS-settings.ini', 'LICENSE') { Copy-Item (Join-Path $ue $f) $gue }
 if (Test-Path (Join-Path $ue 'UE4SS_SDK_Backends')) { Copy-Item (Join-Path $ue 'UE4SS_SDK_Backends') $gue -Recurse }
 $ini = Join-Path $gue 'UE4SS-settings.ini'
-(Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible)\s*=.*$', '$1 = 0' | Set-Content $ini -Encoding utf8
+[IO.File]::WriteAllLines($ini, [string[]]((Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible)\s*=.*$', '$1 = 0'), $utf8)
 $mods = Join-Path $gue 'Mods'
 New-Item -ItemType Directory -Force $mods | Out-Null
 Get-ChildItem (Join-Path $ue 'Mods') -Directory | Where-Object Name -ne 'SC6NetplayProbe' | ForEach-Object { Copy-Item $_.FullName $mods -Recurse }

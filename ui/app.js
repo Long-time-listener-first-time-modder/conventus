@@ -74,7 +74,7 @@ const H = {
   },
   error(m) {
     if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
-      const msg = m.url ? `${esc(m.message)} <a href="${esc(m.url)}" target="_blank" rel="noopener">Download it here.</a>` : esc(m.message);
+      const msg = m.url && /^https?:\/\//i.test(m.url) ?`${esc(m.message)} <a href="${esc(m.url)}" target="_blank" rel="noopener">Download it here.</a>` : esc(m.message);
       if ($('#login-err')) $('#login-err').innerHTML = msg;
       toast(m.message);
       return;
@@ -390,7 +390,7 @@ $('#report-btn').onclick = openReport;
 $('#report-cancel').onclick = () => $('#report-dialog').close();
 $('#report-send').onclick = () => {
   $('#report-send').disabled = true; $('#report-status').textContent = 'Sending...';
-  S.bridge?.send?.({ t: 'report', note: $('#report-note').value, playerId: S.me?.id ?? '', token: S.token });
+  S.bridge?.send?.({ t: 'report', note: $('#report-note').value, playerId: S.me?.id ?? '', token: S.token, lobby: serverUrl() });
 };
 /** After a match that went wrong: offer the report once (never sent by itself). */
 function offerReport() {

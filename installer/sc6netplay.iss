@@ -51,6 +51,9 @@ var
   Warnings: String;
   UninstGameDir: String;
 
+const
+  DISPLAY = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';
+
 function SizeOf64(f: String): Int64;
 var h: Int64;
 begin
@@ -58,14 +61,20 @@ begin
   Result := h;
 end;
 
+function BackupDir(): String;
+begin
+  Result := ExpandConstant('{localappdata}\SC6Netplay\backup');
+end;
+
 function SteamGameDir(): String;
-var steam, vdf, lib, cand: String; raw: AnsiString; p, q: Integer;
+var steam, vdf, lib, cand: String; lines: TArrayOfString; i, p, q: Integer;
 begin
   Result := '';
   if not RegQueryStringValue(HKCU, 'Software\Valve\Steam', 'SteamPath', steam) then exit;
   StringChangeEx(steam, '/', '\', True);
-  if LoadStringFromFile(steam + '\steamapps\libraryfolders.vdf', raw) then vdf := String(raw) else vdf := '';
-  vdf := '"path" "' + steam + '"' + #10 + vdf;
+  vdf := '"path" "' + steam + '"' + #10;
+  if LoadStringsFromFile(steam + '\steamapps\libraryfolders.vdf', lines) then
+    for i := 0 to GetArrayLength(lines) - 1 do vdf := vdf + lines[i] + #10;
   p := Pos('"path"', vdf);
   while p > 0 do begin
     vdf := Copy(vdf, p + 6, Length(vdf));
@@ -80,29 +89,38 @@ begin
   end;
 end;
 
+{ the game folder: from the wizard page while installing, from gamedir.txt (UTF-8) when uninstalling }
 function GameDir(Param: String): String;
-var raw: AnsiString;
+var lines: TArrayOfString;
 begin
+  Result := '';
   if GamePage <> nil then Result := GamePage.Values[0]
-  else if LoadStringFromFile(ExpandConstant('{app}\gamedir.txt'), raw) then Result := String(raw)
-  else Result := '';
+  else if LoadStringsFromFile(ExpandConstant('{app}\gamedir.txt'), lines) and (GetArrayLength(lines) > 0) then Result := lines[0];
   Result := Trim(Result);
 end;
 
-function GameRunning(): Boolean;
+function ProcessRunning(wql: String): Boolean;
 var loc, svc, res: Variant;
 begin
   Result := False;
   try
     loc := CreateOleObject('WbemScripting.SWbemLocator');
     svc := loc.ConnectServer('.', 'root\CIMV2');
-    res := svc.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''SoulcaliburVI.exe''');
+    res := svc.ExecQuery(wql);
     Result := res.Count > 0;
   except
   end;
 end;
 
-const DISPLAY = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';
+function GameRunning(): Boolean;
+begin
+  Result := ProcessRunning('SELECT ProcessId FROM Win32_Process WHERE Name = ''SoulcaliburVI.exe''');
+end;
+
+function LauncherRunning(): Boolean;
+begin
+  Result := ProcessRunning('SELECT ProcessId FROM Win32_Process WHERE Name = ''node.exe'' AND ExecutablePath LIKE ''%SC6Netplay%app%node%''');
+end;
 
 procedure CheckSystem();
 var keys: TArrayOfString; i: Integer; desc: String; v: Cardinal;
@@ -135,62 +153,82 @@ begin
   if CurPageID = GamePage.ID then begin
     dir := GamePage.Values[0];
     if not FileExists(dir + '\SoulcaliburVI.exe') then begin
-      MsgBox('SoulcaliburVI.exe is not in this folder. Pick ...\SoulcaliburVI\SoulcaliburVI\Binaries\Win64.', mbError, MB_OK);
+      SuppressibleMsgBox('SoulcaliburVI.exe is not in this folder. Pick ...\SoulcaliburVI\SoulcaliburVI\Binaries\Win64.', mbError, MB_OK, IDOK);
       Result := False; exit;
     end;
     if not SaveStringToFile(dir + '\sc6netplay_write_test.tmp', 'x', False) then begin
-      MsgBox('Setup cannot write to the game folder. Close setup, then run it again with "Run as administrator".', mbError, MB_OK);
+      SuppressibleMsgBox('Setup cannot write to the game folder. Close setup, then run it again with "Run as administrator".', mbError, MB_OK, IDOK);
       Result := False; exit;
     end;
     DeleteFile(dir + '\sc6netplay_write_test.tmp');
-    if GameRunning() then
-      if MsgBox('SOULCALIBUR VI is running. Close the game first, then press OK.', mbInformation, MB_OKCANCEL) = IDCANCEL then begin Result := False; exit; end;
-    if FileExists(dir + '\dwmapi.dll') and (SizeOf64(dir + '\dwmapi.dll') <> {#DwmapiSize}) then
-      if MsgBox('Another mod loader (dwmapi.dll) is installed in the game folder. Replace it? A backup is kept and put back when you uninstall SC6 Netplay.',
-                mbConfirmation, MB_YESNO) = IDNO then begin Result := False; exit; end;
+    while GameRunning() do
+      if SuppressibleMsgBox('SOULCALIBUR VI is running. Close the game, then press OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then begin Result := False; exit; end;
+    { an existing mod loader that is not an earlier SC6 Netplay install: ask before replacing it }
+    { /REPLACEUE4SS=1 answers yes without asking (unattended tests); a silent install otherwise answers no }
+    if not DirExists(BackupDir() + '\game') and (ExpandConstant('{param:REPLACEUE4SS|0}') <> '1') then
+      if FileExists(dir + '\ue4ss\UE4SS.dll') or (FileExists(dir + '\dwmapi.dll') and (SizeOf64(dir + '\dwmapi.dll') <> {#DwmapiSize})) then
+        if SuppressibleMsgBox('A mod loader (UE4SS / dwmapi.dll) is already installed in the game folder, maybe with other mods.' + #13#10#13#10 +
+                  'Setup replaces the loader, its settings and its mod list, and adds SC6 Netplay. Your other UE4SS mods stay switched off while SC6 Netplay is installed.' + #13#10#13#10 +
+                  'All your files are backed up and put back when you uninstall SC6 Netplay. Continue?', mbConfirmation, MB_YESNO, IDNO) = IDNO then begin Result := False; exit; end;
     if Warnings <> '' then
-      MsgBox('Setup will continue, but please note:' + #13#10#13#10 + Warnings, mbInformation, MB_OK);
+      SuppressibleMsgBox('Setup will continue, but please note:' + #13#10#13#10 + Warnings, mbInformation, MB_OK, IDOK);
   end;
 end;
 
-procedure Backup(dir: String);
-var rc: Integer; bk: String;
+{ before any file is copied: remember the game folder (UTF-8) and back up what we will replace; a failed backup stops setup }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var dir, bk: String; rc: Integer; lines: TArrayOfString;
 begin
-  bk := ExpandConstant('{app}\backup\game');
-  if DirExists(bk) then exit;   // an upgrade over an earlier install: keep the original (pre-SC6 Netplay) backup
+  Result := '';
+  dir := GameDir('');
+  ForceDirectories(ExpandConstant('{app}'));
+  SetArrayLength(lines, 1); lines[0] := dir;
+  if not SaveStringsToUTF8File(ExpandConstant('{app}\gamedir.txt'), lines, False) then begin Result := 'Could not write ' + ExpandConstant('{app}\gamedir.txt'); exit; end;
+  bk := BackupDir() + '\game';
+  if DirExists(bk) then exit;   { an upgrade: keep the original (pre-SC6 Netplay) backup }
   ForceDirectories(bk);
-  if FileExists(dir + '\dwmapi.dll') then FileCopy(dir + '\dwmapi.dll', bk + '\dwmapi.dll', False);
-  if DirExists(dir + '\ue4ss') then
-    Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + dir + '\ue4ss" "' + bk + '\ue4ss" /E /NFL /NDL /NJH /NJS /NP', '', SW_HIDE, ewWaitUntilTerminated, rc);
-  SaveStringToFile(ExpandConstant('{app}\backup\manifest.txt'), 'game folder: ' + dir + #13#10, False);
+  if FileExists(dir + '\dwmapi.dll') then
+    if not FileCopy(dir + '\dwmapi.dll', bk + '\dwmapi.dll', False) then begin Result := 'Could not back up dwmapi.dll'; DelTree(bk, True, True, True); exit; end;
+  if DirExists(dir + '\ue4ss') then begin
+    if not Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + dir + '\ue4ss" "' + bk + '\ue4ss" /E /NFL /NDL /NJH /NJS /NP', '', SW_HIDE, ewWaitUntilTerminated, rc) or (rc >= 8) then begin
+      Result := 'Could not back up the game''s ue4ss folder (robocopy ' + IntToStr(rc) + ')'; DelTree(bk, True, True, True); exit;
+    end;
+  end;
+  SaveStringToFile(BackupDir() + '\manifest.txt', 'game folder: ' + dir + #13#10, False);
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function InitializeUninstall(): Boolean;
 begin
-  if CurStep = ssInstall then begin
-    ForceDirectories(ExpandConstant('{app}'));
-    SaveStringToFile(ExpandConstant('{app}\gamedir.txt'), GameDir(''), False);
-    Backup(GameDir(''));
-  end;
+  Result := True;
+  while GameRunning() or LauncherRunning() do
+    if SuppressibleMsgBox('Close SOULCALIBUR VI and the SC6 Netplay launcher first, then press OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then begin
+      Result := False; exit;
+    end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var dir, bk: String; rc: Integer;
+var dir, bk: String; rc: Integer; ok: Boolean;
 begin
-  // usUninstall: remember the game folder (gamedir.txt goes with the app files);
-  // usPostUninstall: Inno has removed what it installed - clear the rest of ours, then put the originals back
+  { usUninstall: remember the game folder (gamedir.txt goes with the app files).
+    usPostUninstall: Inno has removed exactly the files it installed (files the player added since stay). Our mod's
+    runtime files go, then the originals come back. The backup is deleted only after a restore that worked. }
   if CurUninstallStep = usUninstall then UninstGameDir := GameDir('');
   if CurUninstallStep = usPostUninstall then begin
     dir := UninstGameDir;
-    bk := ExpandConstant('{app}\backup\game');
-    if (dir <> '') and FileExists(dir + '\SoulcaliburVI.exe') then begin
-      if DirExists(dir + '\ue4ss') then DelTree(dir + '\ue4ss', True, True, True);
-      if FileExists(dir + '\dwmapi.dll') then DeleteFile(dir + '\dwmapi.dll');
-      if FileExists(bk + '\dwmapi.dll') then FileCopy(bk + '\dwmapi.dll', dir + '\dwmapi.dll', False);
-      if DirExists(bk + '\ue4ss') then
-        Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + bk + '\ue4ss" "' + dir + '\ue4ss" /E /NFL /NDL /NJH /NJS /NP', '', SW_HIDE, ewWaitUntilTerminated, rc);
+    bk := BackupDir() + '\game';
+    ok := (dir <> '') and FileExists(dir + '\SoulcaliburVI.exe');
+    if ok then begin
+      DelTree(dir + '\ue4ss\Mods\SC6NetplayProbe', True, True, True);
+      DeleteFile(dir + '\ue4ss\UE4SS.log');
+      if FileExists(bk + '\dwmapi.dll') then ok := FileCopy(bk + '\dwmapi.dll', dir + '\dwmapi.dll', False);
+      if ok and DirExists(bk + '\ue4ss') then
+        ok := Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + bk + '\ue4ss" "' + dir + '\ue4ss" /E /NFL /NDL /NJH /NJS /NP', '', SW_HIDE, ewWaitUntilTerminated, rc) and (rc < 8);
     end;
-    DelTree(ExpandConstant('{app}\backup'), True, True, True);
-    RemoveDir(ExpandConstant('{app}'));
+    if ok or not DirExists(bk) then begin
+      DelTree(BackupDir(), True, True, True);
+      RemoveDir(ExpandConstant('{app}'));
+    end else
+      SuppressibleMsgBox('SC6 Netplay could not put your original game files back automatically.' + #13#10#13#10 +
+        'They are kept in:' + #13#10 + bk + #13#10#13#10 + 'Copy dwmapi.dll and the ue4ss folder from there into the game''s Binaries\Win64 folder.', mbError, MB_OK, IDOK);
   end;
 end;

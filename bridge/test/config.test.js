@@ -26,3 +26,9 @@ test('missing or broken config.json -> defaults', () => {
   assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
   assert.equal(VERSION, '0.1.0-prealpha');
 });
+
+test('a config.json with a UTF-8 BOM (Windows PowerShell 5.1) still loads', () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'config.json'), '\uFEFF' + JSON.stringify({ lobby: 'wss://bom.example.org/ws' }));
+  assert.equal(loadConfig(d, {}).lobby, 'wss://bom.example.org/ws');
+});

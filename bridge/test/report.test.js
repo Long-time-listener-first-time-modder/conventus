@@ -117,3 +117,19 @@ test('the note is redacted too', () => {
   const r = collectReport({ logsDir: path.join(tmp(), 'none'), modDir: path.join(tmp(), 'none'), ue4ssLogPath: path.join(tmp(), 'none.log'), versions: {}, sys: {}, note: 'see C:\\Users\\Bob\\Desktop', playerId: 'P', userName: 'bob' });
   assert.equal(r.meta.note, 'see C:\\Users\\%USERNAME%\\Desktop');
 });
+
+test('redacts the profile folder name too when it differs from the login name', () => {
+  const r = redact('C:/Users/John.DESKTOP-AB1/AppData', 'john', ['John.DESKTOP-AB1']);
+  assert.equal(r, 'C:/Users/%USERNAME%/AppData');
+});
+
+test('agent sends the report to the server the launcher is logged into', async () => {
+  let hit = false;
+  const other = http.createServer((req, res) => { hit = true; req.resume(); res.writeHead(201).end('{"id":"zz9"}'); });
+  await new Promise(r => other.listen(0, '127.0.0.1', r));
+  const s = await agentWithServer((req, res) => { req.resume(); res.writeHead(500).end('{}'); });
+  await s.agent.sendReport({ note: '', playerId: 'P', token: 'tok', lobby: `ws://127.0.0.1:${other.address().port}/ws` });
+  s.close(); other.close();
+  assert.ok(hit);
+  assert.deepEqual(s.ui.at(-1), { t: 'report', ok: true, id: 'zz9' });
+});
