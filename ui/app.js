@@ -135,8 +135,14 @@ const H = {
       : won ? 'Victory.' : 'Defeat.';
     if (m.deltas) {
       const d = m.deltas[S.me.id];
-      txt += ` <span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${m.player.rating} (${esc(m.player.tier)})`;
+      txt += ` <span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${m.player.rating} (${esc(m.player.rank ?? m.player.tier)})`;
     }
+    const rc = m.rankChange;
+    if (rc?.promoted) txt += ` · <b>Promoted to ${esc(rc.to.name)}</b>`;
+    else if (rc?.demoted) txt += ` · Down to ${esc(rc.to.name)}`;
+    if (rc?.unlocked?.length) txt += ` · New: ${rc.unlocked.map(x => esc(badgeName(x))).join(', ')}`;
+    if (rc?.cooldownUntil) txt += ` · Ranked search locked until ${new Date(rc.cooldownUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (disconnects)`;
+    if (rc) S.bridge?.send?.({ t: 'rank-change', rankChange: rc });
     S.me = m.player; renderMe();
     if (m.friendly) txt += ' <span class="hint">(friendly: ranked series rate their first 3 matches)</span>';
     if (S.leftSeries === m.matchId) { S.leftSeries = null; toast(txt.replace(/<[^>]+>/g, '')); return; }   // left before the result came

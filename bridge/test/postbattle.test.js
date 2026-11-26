@@ -134,3 +134,17 @@ test('tie: both PCs decide at the same instant on different setups -> both end o
   assert.deepEqual(a.done, { result: 'rematch' });
   assert.deepEqual(b.done, { result: 'rematch' });
 });
+
+test('rank change line: promotion, demotion, new title', () => {
+  const { a } = pair();
+  a.setRankChange({ promoted: true, demoted: false, to: { name: 'Knight I' }, unlocked: [] });
+  assert.ok(a.view().lines.includes('Promoted to Knight I'));
+  a.setRankChange({ promoted: false, demoted: true, to: { name: 'Knight III' }, unlocked: [] });
+  assert.ok(a.view().lines.includes('Down to Knight III'));
+  a.setRankChange({ promoted: true, demoted: false, to: { name: 'Champion III' }, unlocked: ['tier:Champion', 'wins100'] });
+  const lines = a.view().lines;
+  assert.ok(lines.includes('Promoted to Champion III'));
+  assert.ok(lines.includes('New title: Champion, 100 Wins'));
+  a.setRankChange(null);
+  assert.ok(!a.view().lines.some(l => /Promoted|Down to|New title/.test(l)));
+});
