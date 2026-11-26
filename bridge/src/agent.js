@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import dgram from 'node:dgram';
 import { runProbe } from './probe.js';
+import { Offer } from './offer.js';
 import http from 'node:http';
 import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
@@ -419,6 +420,9 @@ export class Agent {
       if (m?.phase === 'picked') this.rematchGo(m, msg.matchId);
       return;
     }
+    if (msg.t === 'offer') return this.showOffer(msg);
+    if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
+    if (msg.t === 'ranked-search') return this.gameState() === 'ready' && !this.match ? this.openTraining() : undefined;   // wait in Training
     if (msg.t === 'probe') return this.probe(msg);                   // ranked test link (hub mm.probe, relayed by the UI)
     if (msg.t === 'probe-peer') return this.probeCtl?.peer?.(msg.peer);
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
@@ -537,6 +541,10 @@ export class Agent {
   async start(msg) {
     if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players)) throw new Error('bad start message');
     this.end('new match');
+    this.hideOffer();
+    // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
+    // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
+    if (this.trainingMode && !this.trainingMode.silent) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
     if (!fs.existsSync(this.modDir)) throw new Error(`SC6 Netplay mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);
     writeAtomic(this.overridePath, text);
@@ -727,6 +735,15 @@ export class Agent {
   }
 
   overlayPad(btn) {
+    if (this.offer && !this.match) {           // ranked match offer over Training
+      const o = this.offer;
+      const r = o.ov.input(btn);
+      if (r.answer !== undefined) {
+        this.log(`bridge: match offer ${o.id}: ${r.answer ? 'accepted' : 'declined'}`);
+        this.toUi({ t: 'offer-answer', offerId: o.id, accept: r.answer });
+      }
+      return this.sendView(o.ov.view());
+    }
     const m = this.match;
     if (!btn || !m?.pb || m.phase !== 'menu') return;
     const r = m.pb.input(btn);
@@ -801,6 +818,33 @@ export class Agent {
     const scene = this.game.lastScene ?? '';
     if (this.direct && /^VersusBattle/.test(scene)) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
     this.end('rematch series over');
+  }
+
+  /** Ranked match offer (hub mm.offer, relayed by the UI): our overlay in the game, over Training. The countdown runs
+   *  on our own clock from the offer's length (the hub's clock may differ); the view is re-sent every 250 ms (UDP). */
+  showOffer(msg) {
+    this.hideOffer();
+    const now = Date.now();
+    const o = this.offer = { id: msg.offerId, ov: new Offer({ now, deadline: now + (msg.ms ?? 15000), opponent: msg.opponent, ping: msg.ping, bars: msg.bars, ctypes: msg.ctypes }) };
+    o.timer = setInterval(() => {
+      if (this.offer !== o) return clearInterval(o.timer);
+      o.ov.tick(Date.now());
+      const v = o.ov.view();
+      this.sendView(v);
+      if (v.timer === 0) setTimeout(() => this.hideOffer(o.id), 1500);   // the hub's offer_end follows; never linger
+    }, 250);
+    o.timer.unref?.();
+    if (this.windowControl) this.setWindow('show');
+    this.sendView(o.ov.view());
+    this.log(`bridge: match offer ${o.id} from ${msg.opponent?.username ?? '?'} (ping ${msg.ping} ms, ${msg.bars} bars)`);
+  }
+
+  hideOffer(id) {
+    const o = this.offer;
+    if (!o || (id && o.id !== id)) return;
+    clearInterval(o.timer);
+    this.offer = null;
+    if (!this.match?.pb) this.sendView(null);
   }
 
   /** Ranked test link: link up with the candidate through the lobby rendezvous and ping it (probe.js). Never

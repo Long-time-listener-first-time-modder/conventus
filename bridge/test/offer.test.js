@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Offer } from '../src/offer.js';
+
+const opponent = { username: 'Kilik_Main', rank: 'Knight II', shownBadges: ['tier:Knight', 'wins100'], reliability: 98 };
+const mk = (o = {}) => new Offer({ now: 1000, deadline: 16000, opponent, ping: 48, bars: 3, ctypes: { me: 'wired', opp: 'wifi' }, ...o });
+
+test('view at start: title, 15 s timer, cursor on Accept', () => {
+  const v = mk().view();
+  assert.equal(v.title, 'MATCH FOUND');
+  assert.equal(v.timer, 15);
+  assert.deepEqual(v.items.map(i => [i.label, i.sel]), [['Accept', true], ['Decline', false]]);
+});
+
+test('connection line: ping, bars as |, both connection types', () => {
+  const v = mk().view();
+  assert.equal(v.lines[0], 'Kilik_Main   Knight II   [Knight] [100 Wins]');
+  assert.equal(v.lines[1], 'Reliability 98%');
+  assert.equal(v.lines[2], 'Ping 48 ms   |||   You: Wired   Them: Wi-Fi');
+});
+
+test('A on Accept answers yes; down then A answers no', () => {
+  assert.deepEqual(mk().input('a'), { answer: true });
+  const o = mk();
+  assert.deepEqual(o.input('down'), {});
+  assert.deepEqual(o.input('a'), { answer: false });
+});
+
+test('after an answer input does nothing and the view says so', () => {
+  const o = mk();
+  o.input('a');
+  assert.deepEqual(o.input('down'), {});
+  assert.deepEqual(o.input('a'), {});
+  assert.ok(o.view().lines.includes('Waiting for opponent...'));
+  assert.equal(o.view().items.length, 0);
+});
+
+test('timer counts down with tick and stops at 0; no reliability yet -> "New player"', () => {
+  const o = mk({ opponent: { ...opponent, reliability: null, shownBadges: [] } });
+  o.tick(11_500);
+  assert.equal(o.view().timer, 5);
+  assert.equal(o.view().timerHot, true);
+  o.tick(99_000);
+  assert.equal(o.view().timer, 0);
+  assert.equal(o.view().lines[1], 'Reliability: new player');
+  assert.equal(o.view().lines[0], 'Kilik_Main   Knight II');
+});
+
+test('Agent: offer shows the overlay, A sends the answer to the UI, offer-end hides it', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const views = [], ui = [];
+  const fake = Object.assign(Object.create(Agent.prototype), { match: null, offer: null, log() {}, sendView: v => views.push(v), toUi: o => ui.push(o) });
+  fake.showOffer({ offerId: 'O1', opponent, ping: 48, bars: 3, ctypes: { me: 'wired', opp: 'wifi' }, ms: 15000 });
+  assert.equal(views.at(-1).title, 'MATCH FOUND');
+  fake.overlayPad('a');
+  assert.deepEqual(ui, [{ t: 'offer-answer', offerId: 'O1', accept: true }]);
+  assert.ok(views.at(-1).lines.includes('Waiting for opponent...'));
+  fake.hideOffer('O1');
+  assert.equal(views.at(-1), null);
+  assert.equal(fake.offer, null);
+});
