@@ -1,0 +1,77 @@
+# Builds the pre-alpha tester package (pre-alpha installer design 2026-11-26).
+#   .\installer\build.ps1 -Lobby wss://sc6.example.org/ws [-NodeExe C:\path\node.exe] [-GameDir <...\Binaries\Win64>] [-NoSetup]
+# Stages installer\out\stage\{app,game} and, unless -NoSetup, compiles installer\out\SC6Netplay-Setup-<version>.exe
+# with Inno Setup (ISCC.exe). UE4SS and the mod's DLL are taken from this PC's working game install.
+param(
+  [Parameter(Mandatory)] [string] $Lobby,
+  [string] $NodeExe = (Get-Command node -ErrorAction Stop).Source,
+  [string] $GameDir = '',
+  [switch] $NoSetup
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$out = Join-Path $PSScriptRoot 'out'
+$stage = Join-Path $out 'stage'
+$app = Join-Path $stage 'app'
+$game = Join-Path $stage 'game'
+$version = ([regex]::Match((Get-Content (Join-Path $root 'bridge\src\config.js') -Raw), "VERSION = '([^']+)'")).Groups[1].Value
+if (-not $version) { throw 'VERSION not found in bridge\src\config.js' }
+
+if (-not $GameDir) {
+  $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -Name SteamPath).SteamPath
+  $vdf = Get-Content (Join-Path $steam 'steamapps\libraryfolders.vdf') -Raw
+  $libs = [regex]::Matches($vdf, '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' }
+  $lib = $libs | Where-Object { Test-Path (Join-Path $_ 'steamapps\appmanifest_544750.acf') } | Select-Object -First 1
+  if (-not $lib) { throw 'SOULCALIBUR VI not found in any Steam library; pass -GameDir' }
+  $GameDir = Join-Path $lib 'steamapps\common\SoulcaliburVI\SoulcaliburVI\Binaries\Win64'
+}
+$ue = Join-Path $GameDir 'ue4ss'
+if (-not (Test-Path (Join-Path $GameDir 'dwmapi.dll')) -or -not (Test-Path (Join-Path $ue 'UE4SS.dll'))) { throw "No working UE4SS in $GameDir" }
+
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $app, $game | Out-Null
+
+# ---- starter exe (no console window) ----
+$vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
+$exe = Join-Path $app 'SC6Netplay.exe'
+cmd /c "`"$vcvars`" >nul && cl /nologo /W4 /O2 /MT /DUNICODE /D_UNICODE `"$PSScriptRoot\starter.c`" /Fe:`"$exe`" /Fo:`"$out\\`" /link /NOLOGO /SUBSYSTEM:WINDOWS user32.lib"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw 'starter build failed' }
+
+# ---- app: node runtime + launcher ----
+New-Item -ItemType Directory -Force (Join-Path $app 'node') | Out-Null
+Copy-Item $NodeExe (Join-Path $app 'node\node.exe')
+New-Item -ItemType Directory -Force (Join-Path $app 'bridge\node_modules'), (Join-Path $app 'server\src'), (Join-Path $app 'game\ue4ss\SC6NetplayProbe') | Out-Null
+Copy-Item (Join-Path $root 'bridge\src') (Join-Path $app 'bridge\src') -Recurse
+Copy-Item (Join-Path $root 'bridge\package.json') (Join-Path $app 'bridge')
+Copy-Item (Join-Path $root 'bridge\node_modules\ws') (Join-Path $app 'bridge\node_modules\ws') -Recurse
+Copy-Item (Join-Path $root 'ui') (Join-Path $app 'ui') -Recurse
+Copy-Item (Join-Path $root 'server\src\roster.js') (Join-Path $app 'server\src')
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
+@{ lobby = $Lobby } | ConvertTo-Json | Set-Content (Join-Path $app 'config.json') -Encoding utf8
+Set-Content (Join-Path $app 'version.txt') $version -Encoding ascii
+
+# ---- game folder: UE4SS (this PC's working build, player settings) + the mod ----
+Copy-Item (Join-Path $GameDir 'dwmapi.dll') $game
+$gue = Join-Path $game 'ue4ss'
+New-Item -ItemType Directory -Force $gue | Out-Null
+foreach ($f in 'UE4SS.dll', 'UE4SS-settings.ini', 'LICENSE') { Copy-Item (Join-Path $ue $f) $gue }
+if (Test-Path (Join-Path $ue 'UE4SS_SDK_Backends')) { Copy-Item (Join-Path $ue 'UE4SS_SDK_Backends') $gue -Recurse }
+$ini = Join-Path $gue 'UE4SS-settings.ini'
+(Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible)\s*=.*$', '$1 = 0' | Set-Content $ini -Encoding utf8
+$mods = Join-Path $gue 'Mods'
+New-Item -ItemType Directory -Force $mods | Out-Null
+Get-ChildItem (Join-Path $ue 'Mods') -Directory | Where-Object Name -ne 'SC6NetplayProbe' | ForEach-Object { Copy-Item $_.FullName $mods -Recurse }
+Copy-Item (Join-Path $ue 'Mods\mods.txt') $mods
+$probe = Join-Path $mods 'SC6NetplayProbe'
+New-Item -ItemType Directory -Force (Join-Path $probe 'Scripts') | Out-Null
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-Path $probe 'Scripts')
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') $probe
+Copy-Item (Join-Path $root 'hook\out\sc6hook.dll') $probe
+Get-ChildItem $game -Recurse -Include *.log, *.bak*, imgui.ini | Remove-Item -Force
+
+Write-Host "staged $version in $stage"
+if ($NoSetup) { return }
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found; install it or use -NoSetup' }
+& $iscc "/DAppVersion=$version" "/DStage=$stage" "/O$out" (Join-Path $PSScriptRoot 'sc6netplay.iss')
+if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
