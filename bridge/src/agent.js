@@ -218,6 +218,7 @@ export class Agent {
 
   /** Start the game (parked on its main menu) through `launch`; at most once per relaunchDebounceMs. */
   async relaunchGame() {
+    if (this.quitting) return false;                       // launcher Exit: the game was just closed on purpose
     if (!this.launch || Date.now() - this.lastRelaunch < this.relaunchDebounceMs) return false;
     this.lastRelaunch = Date.now();
     if (!fs.existsSync(this.modDir)) return false;
