@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AccountStore } from '../src/accounts.js';
-import { Hub } from '../src/hub.js';
+import { Hub, compareVersions } from '../src/hub.js';
 import { rateMatch, tierFor } from '../src/rating.js';
 
 function setup() {
@@ -735,4 +735,44 @@ test('welcome carries the saved filters; mm.queue saves new ones', () => {
   assert.deepEqual(a.last('welcome').filters, { minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 });
   rq(a, { filters: { maxPing: 120, minBars: 3 } });
   assert.deepEqual(hub.accounts.players.get(a.player.id).filters, { minBars: 3, ctype: 'any', maxPing: 120, rankUp: 5 });
+});
+
+// ---------- client version gate (pre-alpha installer design 2026-11-26) ----------
+
+function gated(opts) {
+  const hub = new Hub(new AccountStore(null), { now: () => 1_000_000, random: () => 0.9, ...opts });
+  let n = 0;
+  return () => { const id = ++n, inbox = []; hub.connect(id, m => inbox.push(m)); return { send: m => hub.handle(id, m), last: t => [...inbox].reverse().find(m => m.t === t) }; };
+}
+
+test('version gate off: any client logs in', () => {
+  const c = gated({})();
+  c.send({ t: 'register', username: 'NoGate', password: 'hunter22' });
+  assert.ok(c.last('welcome'));
+});
+
+test('version gate on: 0.0.9 and a missing version are turned away with the download link', () => {
+  const mk = gated({ minVersion: '0.1.0', downloadUrl: 'https://example.org/sc6' });
+  const a = mk();
+  a.send({ t: 'register', username: 'OldOne', password: 'hunter22', version: '0.0.9-prealpha' });
+  assert.equal(a.last('welcome'), undefined);
+  assert.equal(a.last('error').code, 'outdated');
+  assert.equal(a.last('error').url, 'https://example.org/sc6');
+  const b = mk();
+  b.send({ t: 'login', username: 'OldOne', password: 'hunter22' });
+  assert.equal(b.last('error').code, 'outdated');
+  b.send({ t: 'resume', token: 'whatever' });
+  assert.equal(b.last('error').code, 'outdated');
+});
+
+test('version gate on: 0.1.0-prealpha is let in', () => {
+  const c = gated({ minVersion: '0.1.0' })();
+  c.send({ t: 'register', username: 'NewOne', password: 'hunter22', version: '0.1.0-prealpha' });
+  assert.ok(c.last('welcome'));
+});
+
+test('compareVersions compares numbers, ignores the suffix', () => {
+  assert.equal(compareVersions('0.10.0', '0.9.9'), 1);
+  assert.equal(compareVersions('0.1.0-prealpha', '0.1.0'), 0);
+  assert.equal(compareVersions('0.1', '0.1.1'), -1);
 });

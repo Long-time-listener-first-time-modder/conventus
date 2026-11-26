@@ -32,7 +32,7 @@ function serveFile(root, rel, res) {
 }
 
 const accounts = new AccountStore(DATA);
-const hub = new Hub(accounts);
+const hub = new Hub(accounts, { minVersion: process.env.SC6_MIN_VERSION || null, downloadUrl: process.env.SC6_DOWNLOAD_URL || null });
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
