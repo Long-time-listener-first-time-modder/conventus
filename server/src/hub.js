@@ -11,7 +11,12 @@ const SELECT_SECONDS = 45;
 const CONNECT_SECONDS = 30;
 const ROTATE_DELAY_MS = 6000; // let players see the result before the next lobby match
 const LOST_WAIT_MS = 20_000;   // one side lost the link: how long the other side has to answer before it forfeits
-const REPORT_WAIT_MS = 90_000; // one result in: how long the other side has to report before it's a no contest
+const REPORT_WAIT_MS = 90_000;
+const REMATCH_WAIT_MS = 170_000; // in-game rematch: how long the first player's pick waits for the other player's
+                                  // (longer than the DLL's 150 s wait at frame 0, so a fight the games play is recorded)
+const REMATCH_VOID_MS = 20_000;   // a rematch cancelled this soon after it started (opponent left while loading): void
+const MATCH_MAX_MS = 30 * 60_000; // no match stays 'playing' longer than this (no contest)
+const RANKED_RATED_ROUNDS = 3;    // a ranked series rates its first 3 matches; later in-game rematches are friendly // one result in: how long the other side has to report before it's a no contest
 const CHAT_WINDOW_MS = 10_000, CHAT_MAX_IN_WINDOW = 8;
 
 const uid = (n = 6) => crypto.randomBytes(n).toString('base64url');
@@ -50,6 +55,7 @@ export class Hub {
     if (c.lobbyId) this._leaveLobby(c);
     for (const m of this.matches.values()) {
       if (m.players.includes(pid) && m.phase !== 'done') this._abortMatch(m, 'opponent_left', pid);
+      else if (m.players.includes(pid) && m.rematchDeadline && !m.next && !m.rematchOff) this._rematchOff(m, 'left', pid);
     }
     if (this.online.get(pid) === c.id) this.online.delete(pid);
     c.playerId = null;
@@ -448,6 +454,7 @@ export class Hub {
     m.ready[c.playerId] = true;
     if (m.players.every(p => m.ready[p])) {
       m.phase = 'playing';
+      m.playDeadline = this.now() + MATCH_MAX_MS;
       for (const pid of m.players) this._toPlayer(pid, { t: 'match.playing', matchId: m.id });
     }
   }
@@ -486,10 +493,14 @@ export class Hub {
 
   _finishMatch(m, winner, reason = 'reported') {
     m.phase = 'done';
+    m.finishedAt = this.now();
+    // the in-game rematch offer starts at the result (an idle after-battle menu ends after REMATCH_WAIT_MS)
+    if (reason === 'reported' && !m.lobbyId && (m.mode === 'casual' || m.mode === 'ranked')) m.rematchDeadline = m.finishedAt + REMATCH_WAIT_MS;
     const [a, b] = m.players;
     const pa = this.accounts.get(a), pb = this.accounts.get(b);
     let deltas = null;
-    if (winner && pa && pb) {
+    const friendly = m.mode === 'ranked' && (m.round ?? 0) >= RANKED_RATED_ROUNDS;
+    if (winner && pa && pb && !friendly) {
       const aWon = winner === a;
       if (m.mode === 'ranked') {
         const r = rateMatch(pa.rating, pb.rating, aWon, pa.rankedGames, pb.rankedGames);
@@ -500,9 +511,74 @@ export class Hub {
       (aWon ? pb : pa).losses++;
       this.accounts.saveSoon();
     }
-    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, player: this._profile(pid) });
+    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, friendly, player: this._profile(pid) });
     this._releaseLobby(m, winner);
     this._broadcastStats();
+  }
+
+  // ---------- in-game rematch (the game's own after-battle menu) ----------
+  // Each player's launcher sends match.rematch once its player picks Rematch in the game. When both have, a new match
+  // with the same players, sides and characters starts in phase 'playing' (the games restart the battle themselves;
+  // the bridges agree on seed and stage between them). Not for lobby matches (their queue picks the next pair).
+  // A player who leaves from the game's menu sends match.rematch_cancel; no answer in REMATCH_WAIT_MS ends it too.
+  on_match_rematch(c, msg) {
+    const m = this._myMatch(c, msg.matchId);
+    if (m.phase !== 'done' || m.lobbyId || m.rematchOff || !m.finishedAt) throw new HubError('bad_phase', 'This match cannot be rematched.');
+    if (m.next) return this._toPlayer(c.playerId, this._rematchedMsg(this.matches.get(m.next), m, c.playerId));
+    // kind 'change' (the overlay's OK after a stage/character change): both must send the same setup
+    const kind = msg.kind === 'change' ? 'change' : 'same';
+    let setup = null;
+    if (kind === 'change') {
+      const st = msg.setup?.stage, pk = msg.setup?.picks;
+      if (typeof st !== 'string' || !/^STG\d{3}(_[A-Z])*$/.test(st) || !pk || !m.players.every(p => ROSTER_IDS.has(pk[p])))
+        throw new HubError('bad_setup', 'Unknown stage or character.');
+      setup = { stage: st, picks: Object.fromEntries(m.players.map(p => [p, pk[p]])) };
+    }
+    m.rematch = m.rematch ?? {};
+    m.rematch[c.playerId] = { kind, setup };
+    if (!m.rematchDeadline) throw new HubError('bad_phase', 'This match cannot be rematched.');   // only a reported casual / ranked result opens the window
+    if (!m.players.every(p => m.rematch[p])) return;
+    const [ra, rb] = m.players.map(p => m.rematch[p]);
+    if (ra.kind !== rb.kind || JSON.stringify(ra.setup) !== JSON.stringify(rb.setup)) return this._rematchOff(m, 'mismatch');
+    // both picked: only if both are still online and free (not queued, not in another match)
+    const busy = m.players.some(p => !this.online.has(p) || this._inActiveMatch(p) || Object.values(this.queues).some(q => q.some(e => e.playerId === p)));
+    if (busy) return this._rematchOff(m, 'busy');
+    for (const p of m.players) this._leaveQueue(p);
+    const n = {
+      id: uid(8), mode: m.mode, lobbyId: null, players: m.players.slice(), round: (m.round ?? 0) + 1, from: m.id,
+      phase: 'playing', deadline: this.now(), playDeadline: this.now() + MATCH_MAX_MS, hover: {}, picks: { ...(ra.setup?.picks ?? m.picks) }, keys: { ...m.keys }, endpoints: {}, reports: {}, ready: {},
+      seed: crypto.randomBytes(4).readUInt32LE(0), stage: ra.setup?.stage ?? m.stage, kind: ra.kind,
+    };
+    this.matches.set(n.id, n);
+    m.next = n.id; m.rematchDeadline = 0;
+    for (const pid of n.players) this._toPlayer(pid, this._rematchedMsg(n, m, pid));
+    this._broadcastStats();
+  }
+
+  // everything a launcher needs to start its bridge for the new match (same fields as match.start)
+  _rematchedMsg(n, m, pid) {
+    return { t: 'match.rematched', matchId: n.id, from: m.id, round: n.round, mode: n.mode, kind: n.kind ?? 'same',
+      rated: n.mode !== 'ranked' || n.round < RANKED_RATED_ROUNDS,
+      side: n.players.indexOf(pid) + 1, seed: n.seed, stage: n.stage, key: n.keys[pid], udp: true,
+      players: n.players.map((p, j) => ({ ...this._memberView(p), side: j + 1, char: n.picks[p] })) };
+  }
+
+  on_match_rematch_cancel(c, msg) {
+    const m = this._myMatch(c, msg.matchId);
+    if (m.phase !== 'done' || m.rematchOff) return;
+    if (m.next) {
+      // both had picked, then one left before the new battle got going (its launcher had not heard of the new match
+      // yet): the new match is void. Later than that a cancel changes nothing (leaving a fight is a disconnect).
+      const n = this.matches.get(m.next);
+      if (n && n.phase === 'playing' && !Object.keys(n.reports).length && this.now() - n.deadline < REMATCH_VOID_MS) this._finishMatch(n, null, 'no_contest');
+      return;
+    }
+    this._rematchOff(m, 'left', c.playerId);
+  }
+
+  _rematchOff(m, reason, by = null) {
+    m.rematchOff = reason; m.rematchDeadline = 0;
+    for (const pid of m.players) if (pid !== by) this._toPlayer(pid, { t: 'match.rematch_off', matchId: m.id, reason });
   }
 
   _abortMatch(m, reason, leaver = null) {
@@ -544,8 +620,14 @@ export class Hub {
         if (m.mode === 'ranked') this._finishMatch(m, reporter, 'forfeit'); else this._finishMatch(m, null, 'no_contest');
       } else if (m.phase === 'playing' && m.reportDeadline && now >= m.reportDeadline) {
         this._finishMatch(m, null, 'no_contest');
+      } else if (m.phase === 'playing' && m.playDeadline && now >= m.playDeadline) {
+        this._finishMatch(m, null, 'no_contest');
       }
-      if (m.phase === 'done' && now - m.deadline > 10 * 60_000) this.matches.delete(m.id);
+      if (m.phase === 'done' && m.rematchDeadline && now >= m.rematchDeadline) this._rematchOff(m, 'timeout');
+      if (m.phase === 'done' && now - Math.max(m.deadline, m.finishedAt ?? 0) > 10 * 60_000) {
+        if (m.rematchDeadline && !m.next && !m.rematchOff) this._rematchOff(m, 'timeout');
+        this.matches.delete(m.id);
+      }
     }
   }
 }

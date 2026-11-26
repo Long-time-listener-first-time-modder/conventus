@@ -393,6 +393,8 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         if (r == 9) return;                               /* pre-fight intro: neutral, PCs arrive at different times */
         ULONGLONG t0 = GetTickCount64();
         while (!g_gg_running && !g_gg_dead) {             /* first fight frame: wait for the peer (loads may differ) */
+            /* the launcher turned netplay off meanwhile (the rematch series ended): stop waiting, the game runs on */
+            if (g_gg_close_req) { hlog("ggpo: netplay off while waiting for the peer - session stopped"); g_gg_dead = 1; break; }
             if ((LONG)(GetTickCount64() - t0) > g_gg_wait) { hlog("ggpo: peer never connected (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; gg_net_state("lost never-connected", g_gg_F); break; }
             ggpo_idle(g_gg, 1); Sleep(1);
         }
@@ -424,6 +426,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
          * the PC that reached the fight first does not run ahead to the prediction limit (permanent 8-frame rollbacks) */
         ULONGLONG w0 = GetTickCount64(); int last = -1;
         while (GGPO_SUCCEEDED(ggpo_get_last_frame(g_gg, g_gg_remote, &last)) && last < 0) {
+            if (g_gg_close_req) { hlog("ggpo: netplay off while waiting for the peer's first input - session stopped"); g_gg_dead = 1; break; }
             if ((LONG)(GetTickCount64() - w0) > g_gg_wait) { hlog("ggpo: peer never started (%ld ms) - session stopped", g_gg_wait); g_gg_dead = 1; gg_net_state("lost never-started", g_gg_F); break; }
             ggpo_idle(g_gg, 1);
         }

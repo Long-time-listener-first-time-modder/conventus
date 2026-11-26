@@ -1142,3 +1142,20 @@ process - and sends the UI `link-lost`; UI tells the lobby and shows the decisio
 Real-game test `node tools/two_launchers.js --disconnect --mode ranked`: opponent PC killed 10 s into the battle,
 A noticed in 5.1 s (GGPO disconnected), server forfeit win for A after 25.8 s, A's game stayed off screen. PASS.
 Tests: server 14/14, bridge 35/35.
+
+## ✅ After-battle overlay + connection HUD (2026-11-26)
+The game's own after-battle menu could not be intercepted and three of its options left broken stage state, so the
+launcher now draws its own overlay over the game (spec `docs/superpowers/specs/2026-11-26-post-battle-overlay-design.md`).
+- Spike: calling `VersusBattleScene_C:RequestRestartBattle()` from the mod restarts the fight in place (~2.75 s, 9/9,
+  GGPO clean). Setting StageIndex before it does nothing; swapping loaded fighters works, unloaded fighters spawn
+  invisible (models not loaded) -> stage/character changes reload through the direct start instead.
+- Overlay: Rematch / Stage Select / Character Select / Return to Search / OK, 30 s countdown. Logic in the bridge
+  (`bridge/src/postbattle.js`, pure, both PCs agree via peer `pb` messages); the DLL (`hook/overlay.inc.c`) draws the
+  bridge's view in a click-through layered window over the game and blanks pads 0/1 for the game while it is up (the
+  game's result menu never opens). Buttons held when it opens count only after a release.
+- HUD bottom centre during GGPO fights: bars, ping, Wired/Wi-Fi of both PCs, average rollback depth.
+- Server: `match.rematch kind:'change'` with an agreed setup -> new series match; `match.rematched` carries the start fields.
+- Live (`node tools/two_launchers.js --overlay --mode ranked`, scripted attacker walks forward + horizontals, A holds
+  toward it): 4 rematches (both pick orders) in-place, no lockup, rounds 3-4 friendly; stage change and character
+  change reload with correct fighters/names; countdown sends both to search. PASS. Final review (fresh reviewer) found 11 issues, all fixed with tests (reliable ordered overlay messages, commit handshake, keyboard capture, ...); live run PASS again. Tests: server 28/28, bridge 62/62.
+- Open: stage list shows codes (STG018), not names.

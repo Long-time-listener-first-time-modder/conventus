@@ -11,6 +11,7 @@
 // Uses the lobby server on 7460/7461 if one runs (the UI's rendezvous port is fixed at 7461), else starts one with
 // its own accounts file. Logs: _lab/two-launchers/{server,a,b}.log; test accounts: _lab/two-launchers/accounts.json.
 import fs from 'node:fs';
+import dgram from 'node:dgram';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -23,8 +24,10 @@ const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws')
 const OUT = path.join(ROOT, '_lab', 'two-launchers');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
-const AUTO = argv.includes('--auto') || argv.includes('--disconnect');
-const DISCONNECT = argv.includes('--disconnect');   // kill the opponent PC 10 s into the battle (its lobby login stays)
+const AUTO = argv.includes('--auto') || argv.includes('--disconnect') || argv.includes('--overlay');
+const DISCONNECT = argv.includes('--disconnect');
+// --overlay: after match 1, the after-battle overlay rounds (overlayRounds below), fully automatic
+const OVERLAY = argv.includes('--overlay');
 const MODE = opt('--mode', 'casual');
 const SECONDS = Number(opt('--seconds', 300));
 const LOBBY = 'ws://127.0.0.1:7460/ws';
@@ -43,6 +46,109 @@ function run(name, args, env) {
 }
 function cleanup() { for (const p of procs) { try { p.kill(); } catch {} } }
 process.on('exit', cleanup);
+
+// --overlay: after match 1 the launcher's own overlay replaces the game's after-battle menu. The harness plays both
+// players' controllers - A through the DLL's virtual pad (sc6hook_pad.txt; the overlay reads it while it captures the
+// pad), B through PAD packets to B's bridge - and both launcher UIs (lobby messages). Rounds: Rematch A first, B first,
+// A first (ranked: the 4th match is friendly), B first; a stage change (B picks); a character change (A picks); then
+// nobody chooses and the 30 s countdown sends both to search. Screen grabs (overlay included): _lab/shots/ovl_*.png.
+async function overlayRounds(pa, pb, st, who) {
+  const ue4ssLog = () => { try { return fs.readFileSync(path.join(modA, '..', '..', 'UE4SS.log'), 'utf8'); } catch { return ''; } };
+  const BTN = { up: 1, down: 2, left: 3, right: 4, a: 5, b: 6 };
+  const PADNAME = { up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT', a: 'A', b: 'B' };
+  const udp = dgram.createSocket('udp4');
+  await new Promise(r => udp.bind(0, '127.0.0.1', r));
+  let seq = 1900000000;
+  const pressA = async (...btns) => {
+    fs.writeFileSync(path.join(modA, 'sc6hook_pad.txt'), `seq=${++seq} on\nwait 100\n` + btns.map(b => `0 ${PADNAME[b]} 120\nwait 150\n`).join(''));
+    await sleep(400 + 300 * btns.length);
+  };
+  const holdToward = side => fs.writeFileSync(path.join(modA, 'sc6hook_pad.txt'), `seq=${++seq} on
+wait 100
+0 ${side === 2 ? 'LEFT' : 'RIGHT'} 600000
+`);
+  const pressB = async (...btns) => { for (const b of btns) { udp.send(Buffer.from([0x53, 0x36, 1, 3, BTN[b]]), B.dll, '127.0.0.1'); await sleep(80); } };
+  const grab = name => { try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('${name}')`], { cwd: ROOT, stdio: 'ignore' }); return `_lab/shots/${name}.png`; } catch { return 'none'; } };
+  let matchId = st.matchId, start = st, ok = true;
+  const startsFor = { a: null, b: null };
+  // what the launcher UI does: pb-done -> match.rematch (after the result is in), then match.rematched -> rematch-go / start
+  const agree = async (expect) => {
+    const [da, db] = await Promise.all([pa, pb].map(p => p.bridge.wait('pb-done', 60000, `pb-done on ${p.cfg.name}`)));
+    if (da.result !== expect || db.result !== expect) throw new Error(`overlay outcome ${da.result}/${db.result}, expected ${expect}`);
+    const sendReq = (p, d) => {
+      const me = start.players.find(x => x.id === p.me.id), opp = start.players.find(x => x.id !== p.me.id);
+      p.lobby.send(d.result === 'change'
+        ? { t: 'match.rematch', matchId, kind: 'change', setup: { stage: d.setup.stage, picks: { [me.id]: d.setup.me, [opp.id]: d.setup.opp } } }
+        : { t: 'match.rematch', matchId, kind: 'same' });
+    };
+    sendReq(pa, da); sendReq(pb, db);
+    const [ra, rb] = [await pa.lobby.wait('match.rematched', 15000, 'match.rematched A'), await pb.lobby.wait('match.rematched', 5000, 'match.rematched B')];
+    matchId = ra.matchId;
+    if (expect === 'rematch') { for (const p of [pa, pb]) p.bridge.send({ t: 'rematch-go', matchId }); holdToward(ra.side); return ra; }
+    for (const [p, r] of [[pa, ra], [pb, rb]]) {
+      startsFor[p.side] = { ...r, t: 'start', me: p.me.id, seriesId: st.matchId, rendezvous: { host: '127.0.0.1', port: 7461 } };
+      p.bridge.send(startsFor[p.side]);
+    }
+    start = { ...ra, players: ra.players };
+    for (const p of [pa, pb]) { const peer = await p.lobby.wait('match.peer', 30000, 'match.peer'); p.bridge.send({ ...peer, t: 'peer' }); }
+    for (const p of [pa, pb]) await p.bridge.wait('linked', 30000, `linked ${p.cfg.name}`);
+    await pa.bridge.wait('battle', 120000, 'battle on A after the reload');
+    holdToward(ra.side);
+    return ra;
+  };
+  const fight = async (label) => {
+    const results = await Promise.all([pa, pb].map(p => p.bridge.wait('result', SECONDS * 1000, `result on ${p.cfg.name} (${label})`)));
+    fs.writeFileSync(path.join(modA, 'sc6hook_pad.txt'), `seq=${++seq} on
+wait 50
+`);   // A lets go of forward
+    [pa, pb].forEach((p, i) => p.lobby.send({ t: 'match.report', matchId, winner: start.players.find(x => x.side === results[i].winnerSide).id }));
+    const res = await pa.lobby.wait('match.result', 15000, 'match.result');
+    await Promise.all([pa, pb].map(p => p.bridge.wait('pb-open', 15000, `overlay open on ${p.cfg.name}`)));
+    await sleep(1500);
+    return res;
+  };
+  // match 1's result is in: both overlays are open
+  await Promise.all([pa, pb].map(p => p.bridge.wait('pb-open', 15000, `overlay open on ${p.cfg.name}`)));
+  await sleep(1500);
+  summary.push(`overlay after match 1: ${grab('ovl_open')}`);
+  for (const [n, bFirst] of [[1, false], [2, true], [3, false], [4, true]]) {
+    const logStart = ue4ssLog().length;
+    if (bFirst) { await pressB('a'); await sleep(1500); await pressA('a'); } else { await pressA('a'); await sleep(1500); await pressB('a'); }
+    const re = await agree('rematch');
+    await sleep(15000);
+    const pic = grab(`ovl_rematch${n}`);
+    const res = await fight(`rematch ${n}`);
+    const ul = ue4ssLog().slice(logStart);
+    const restarted = /restart: OnRestart/.test(ul);
+    const friendlyOk = MODE !== 'ranked' || (n >= 3 ? res.friendly === true && re.rated === false : !res.friendly && re.rated === true);
+    summary.push(`rematch ${n} (${bFirst ? 'B' : 'A'} first, ${res.friendly ? 'friendly' : 'rated'}${friendlyOk ? '' : ' - WRONG'}): in-place restart ${restarted}; server ${res.reason}; screen ${pic}`);
+    if (!restarted || !friendlyOk || res.reason !== 'reported') ok = false;
+  }
+  // stage change: B opens Stage Select, picks the next stage, then OK; A presses OK (up from Rematch wraps to OK)
+  await pressB('down', 'a', 'down', 'a', 'down', 'down', 'down', 'a');
+  await sleep(500);
+  summary.push(`stage picked by B: ${grab('ovl_stage_pick')}`);
+  await pressA('up', 'a');
+  const rs = await agree('change');
+  await sleep(15000);
+  summary.push(`stage change -> ${rs.stage}: battle loaded; screen ${grab('ovl_stage_fight')}`);
+  await fight('stage change');
+  // character change: A opens Character Select, picks the next fighter, then OK; B presses OK
+  await pressA('down', 'down', 'a', 'down', 'a', 'down', 'down', 'a');
+  await pressB('up', 'a');
+  const rc2 = await agree('change');
+  await sleep(15000);
+  summary.push(`character change -> ${rc2.players.map(p => p.char).join(' vs ')}: battle loaded; screen ${grab('ovl_chars_fight')}`);
+  await fight('character change');
+  // nobody chooses: the countdown ends the series on both
+  const ea = await pa.bridge.wait('series-end', 40000, 'countdown on A'), eb = await pb.bridge.wait('series-end', 5000, 'countdown on B');
+  summary.push(`countdown: A ${ea.who}/${ea.reason}, B ${eb.who}/${eb.reason}`);
+  if (ea.reason !== 'timeout' || eb.reason !== 'timeout') ok = false;
+  fs.writeFileSync(path.join(modA, 'sc6hook_pad.txt'), `seq=${++seq} off\n`);
+  udp.close();
+  return ok ? 0 : 1;
+}
+
 process.on('SIGINT', () => { log('stopping'); process.exit(0); });
 
 const health = () => new Promise(res => http.get('http://127.0.0.1:7460/health', { timeout: 1500 }, r => res(r.statusCode === 200))
@@ -94,7 +200,7 @@ const modA = await (async () => {
 if (!modA) { console.error('launcher A did not start - see _lab/two-launchers/a.log'); process.exit(1); }
 const procB = run('b', ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(B.port), SC6_DLL_PORT: String(B.dll),
   SC6_GGPO_PORT: String(B.ggpo), SC6_FAKE_GAME: '1', SC6_MOD_DIR: path.join(OUT, 'opponent-moddir'),
-  SC6_FAKE_RESULT_FROM: path.join(modA, 'result.txt'),
+  SC6_FAKE_RESULT_FROM: path.join(modA, 'result.txt'), SC6_PEER_CHASE: '1',
   ...(AUTO ? { SC6_NO_EDGE: '1' } : { SC6_PROFILE: path.join(profiles, 'launcher-b') }) });
 await sleep(1500);
 log(`launcher A (your game): http://127.0.0.1:${A.port}/   mod folder ${modA}`);
@@ -166,12 +272,17 @@ try {
     rc = (MODE === 'ranked' ? res.reason === 'forfeit' && res.winner === pa.me.id : res.reason === 'no_contest') && onscreen === 'False' ? 0 : 1;
     throw { done: true };
   }
+  if (OVERLAY) fs.writeFileSync(path.join(modA, 'sc6hook_pad.txt'), `seq=1899999999 on
+wait 100
+0 ${starts[0].side === 2 ? 'LEFT' : 'RIGHT'} 600000
+`);
   log('battle started on A - waiting for the result (the scripted opponent fights; you can play side ' + starts[0].side + ')');
   const results = await Promise.all([pa, pb].map(p => p.bridge.wait('result', SECONDS * 1000, `result on ${p.cfg.name}`)));
   [pa, pb].forEach((p, i) => p.lobby.send({ t: 'match.report', matchId: st.matchId, winner: who(results[i].winnerSide).id }));
   const res = await pa.lobby.wait('match.result', 15000);
   summary.push(`results: A says side ${results[0].winnerSide}, B says side ${results[1].winnerSide}; server: ${res.reason}, winner ${st.players.find(x => x.id === res.winner)?.username ?? res.winner}`);
   rc = res.reason === 'reported' && results[0].winnerSide === results[1].winnerSide ? 0 : 1;
+  if (OVERLAY && rc === 0) { rc = 1; rc = await overlayRounds(pa, pb, st, who); }
 } catch (e) {
   if (!e?.done) summary.push('FAILED: ' + e.message);
 } finally {

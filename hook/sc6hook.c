@@ -236,6 +236,37 @@ trace:
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
 
+/* the overlay (overlay.inc.c): what it needs from the rest of the DLL */
+static BOOL CALLBACK window_enum(HWND h, LPARAM lp);
+static HWND ov_find_game(void) { HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h); return h; }
+/* the overlay reads every connected controller (one player per PC; the pad may sit at any XInput index) */
+static DWORD ov_read_pad(XState *st) {
+    DWORD r = ERROR_DEVICE_NOT_CONNECTED; XState one;
+    memset(st, 0, sizeof(*st));
+    for (DWORD i = 0; i < 4; i++) {
+        if (xget_read(i, &one) != ERROR_SUCCESS) continue;
+        r = ERROR_SUCCESS;
+        st->Gamepad.wButtons |= one.Gamepad.wButtons;
+        if (abs(one.Gamepad.sThumbLX) > abs(st->Gamepad.sThumbLX)) st->Gamepad.sThumbLX = one.Gamepad.sThumbLX;
+        if (abs(one.Gamepad.sThumbLY) > abs(st->Gamepad.sThumbLY)) st->Gamepad.sThumbLY = one.Gamepad.sThumbLY;
+    }
+    return r;
+}
+static int ov_bridge_port(void) { return (int)g_bridge_port; }
+static int ov_game_focused(HWND g) { return GetForegroundWindow() == g; }
+static int ov_hello_ok(void) { return g_mode != MODE_NETPLAY; }   /* lockstep netplay owns the DLL address at the bridge */
+static int ov_settings_path(wchar_t *p, size_t cap) {
+    wchar_t la[MAX_PATH]; DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+    if (!n || n >= MAX_PATH) return 0;
+    swprintf(p, cap, L"%ls\\SoulcaliburVI\\Saved\\Config\\WindowsNoEditor\\GameUserSettings.ini", la);
+    return 1;
+}
+#include "overlay.inc.c"
+static void ov_stats(OvStats *o) {
+    o->running = g_mode == MODE_GGPO && g_gg && g_gg_running && !g_gg_dead;
+    o->ping = g_gg_ping; o->rollbacks = g_gg_rollbacks; o->rbframes = g_gg_rbframes; o->stalls = g_gg_stalls;
+}
+
 static volatile LONG g_rb_reset_req;
 static uint32_t g_last_pad1;
 static int g_rb_scripted;
@@ -703,6 +734,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     rb_init(cbuf);
     if (!install()) return 0;
     pad_init();
+    ov_init();
     tick_init();
     ev_init();
     scene_hook_init();

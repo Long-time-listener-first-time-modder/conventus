@@ -25,7 +25,15 @@ static volatile LONG g_pad_on;
 static volatile LONG g_pad_btn[2], g_pad_trig[2];   /* trig: bit0 LT, bit1 RT */
 static volatile LONG g_pad_packet;
 
+static volatile LONG g_ov_capture;     /* overlay.inc.c: the launcher's overlay is up - the game gets idle pads */
+static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
+    DWORD r = xget_read(idx, st);
+    if (r == ERROR_SUCCESS && g_ov_capture && idx < 4 && st) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
+    return r;
+}
+/* pad state before the overlay's capture: the virtual pad while the autopilot runs, else the real XInputGetState */
+static DWORD xget_read(DWORD idx, XState *st) {
     if (g_pad_on && idx < 2 && st) {
         memset(st, 0, sizeof(*st));
         st->dwPacketNumber = (DWORD)g_pad_packet;
@@ -95,6 +103,18 @@ static void pad_ack(long seq, const char *what) {
     FILE *f = _wfopen(p, L"w"); if (f) { fprintf(f, "seq=%ld %s\n", seq, what); fclose(f); }
 }
 
+/* a hold that a newer script (another seq in sc6hook_pad.txt) cuts short; 1 if it was cut */
+static int pad_hold(DWORD ms, long seq) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_pad.txt", g_dir);
+    for (ULONGLONG end = GetTickCount64() + ms; GetTickCount64() < end; ) {
+        Sleep(50);
+        FILE *f = _wfopen(p, L"r"); long cur = -1; char line[64];
+        if (f) { if (fgets(line, sizeof(line), f)) sscanf(line, "seq=%ld", &cur); fclose(f); }
+        if (cur != -1 && cur != seq) return 1;
+    }
+    return 0;
+}
+
 static DWORD WINAPI pad_thread(LPVOID arg) {
     (void)arg;
     long last_seq = -1;
@@ -130,8 +150,9 @@ static DWORD WINAPI pad_thread(LPVOID arg) {
             WORD btn; LONG trig;
             if (which < 0 || which > 2 || !pad_parse_buttons(b, &btn, &trig)) { bad++; continue; }
             pad_set(which, btn, trig);
-            Sleep((DWORD)(ms > 0 ? ms : 100));
+            int cut = pad_hold((DWORD)(ms > 0 ? ms : 100), seq);
             pad_set(which, 0, 0);
+            if (cut) { hlog("autopad: seq %ld cut short by a newer script", seq); break; }
             Sleep(120);
             n++;
         }

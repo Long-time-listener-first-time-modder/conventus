@@ -9,6 +9,7 @@
 //               end
 // agent -> UI:  status {text}, linked {ping}, result {winnerSide}, error {text}
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import dgram from 'node:dgram';
 import http from 'node:http';
@@ -18,6 +19,23 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { GRID, DEFAULT_PORTRAITS_DIR, DEFAULT_SCREENSHOT_DIR, cropPortraits as realCrop } from './portraits.js';
 import { ROSTER } from '../../server/src/roster.js';
+import { PostBattle } from './postbattle.js';
+
+// the overlay's stage list: the 24 regular stages the game reports (ULuxUIGameContent.GetStageCodes, 2026-11-25)
+export const OVERLAY_STAGES = ['STG001', 'STG002', 'STG003', 'STG004', 'STG005', 'STG006', 'STG008', 'STG009', 'STG010',
+  'STG011', 'STG012', 'STG013', 'STG014', 'STG011_R', 'STG006_R', 'STG015', 'STG015_R', 'STG016', 'STG017', 'STG018',
+  'STG001_V', 'STG011_R_V', 'STG006_V', 'STG017_V'].map(code => ({ code, name: code }));
+const PAD_BTNS = { 1: 'up', 2: 'down', 3: 'left', 4: 'right', 5: 'a', 6: 'b' };
+
+/** The local network type for the HUD: 'Wired' | 'Wi-Fi' | '?' (the first physical adapter that is up). */
+export function connectionType() {
+  return new Promise(res => execFile('powershell', ['-NoProfile', '-Command',
+    "(Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Select-Object -First 1).PhysicalMediaType"],
+    { windowsHide: true, timeout: 8000 }, (err, out) => {
+      const t = String(out ?? '').trim();
+      res(err || !t ? '?' : /802\.11|wireless|wi-?fi/i.test(t) ? 'Wi-Fi' : 'Wired');
+    }));
+}
 
 const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map(c => [c.id, c.gameId]));
 
@@ -37,6 +55,16 @@ export function overrideText(start) {
   const right = start.players.find(p => p.side === 2);
   if (!left || !right) throw new Error('start needs players on side 1 and 2');
   return `left=${styleFor(left.char)}\nright=${styleFor(right.char)}\nseed=${toInt32(start.seed)}\n`;
+}
+
+/** In-game rematch N of a series: the same seed on both PCs, derived from the first match's id (int32). */
+export function rematchSeed(seriesId, round) {
+  return crypto.createHash('sha256').update(`${seriesId}:${round}`).digest().readInt32LE(0);
+}
+
+/** rematch.txt for the mod: the agreed seed of the next rematch. */
+export function rematchText({ round, seed }) {
+  return `round=${round}\nseed=${seed}\n`;
 }
 
 export function parseResult(text) {
@@ -67,7 +95,7 @@ export const SC6_STEAM_URL = 'steam://rungameid/544750';
 /** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
 export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
   const o = JSON.parse(template);
-  if (typeof start.stage === 'string' && /^STG\d{3}$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
+  if (typeof start.stage === 'string' && /^STG\d{3}(_[A-Z])*$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
   return JSON.stringify(o, null, 1);
 }
 
@@ -139,14 +167,14 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, portraitsDir = DEFAULT_PORTRAITS_DIR,
+                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000, portraitsDir = DEFAULT_PORTRAITS_DIR,
                 screenshotDir = DEFAULT_SCREENSHOT_DIR, cropPortraits = realCrop, portraitDelayMs = 3000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
     // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
     // game never reaches the Versus setup scene is ended with an error
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs });
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs, restartGame, ctype, pbConfirmMs, leaveWaitMs });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
     // portraits from the player's own game: only after the player agreed in the launcher ({t:'portraits', allow})
@@ -164,6 +192,10 @@ export class Agent {
 
   get overridePath() { return path.join(this.modDir, 'override.txt'); }
   get resultPath() { return path.join(this.modDir, 'result.txt'); }
+  get rematchPath() { return path.join(this.modDir, 'rematch.txt'); }
+  get restartPath() { return path.join(this.modDir, 'sc6probe_restart.txt'); }
+  get restartFailedPath() { return path.join(this.modDir, 'sc6probe_restart_failed.txt'); }
+  get dirtyPath() { return path.join(this.modDir, 'sc6probe_stage_dirty.txt'); }
   get ctlPath() { return path.join(this.modDir, 'sc6hook_ctl.txt'); }
   get directPath() { return path.join(this.modDir, 'sc6probe_direct.txt'); }
   get directSettingPath() { return path.join(this.modDir, 'direct_versus.json'); }
@@ -237,6 +269,18 @@ export class Agent {
     } else if (t?.open && state === 'missing') { this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
     if (this.windowControl && this.windowState) this.setWindow(this.windowState);     // heartbeat
     if (state === 'missing' && this.windowControl) await this.relaunchGame();
+    // leaving from the game's own menu (Main Menu / Character Selection / Select Stage): the battle scene is gone
+    // our game left the battle for its main menu: from the after-battle menu that ends the series; mid-fight (pause menu ->
+    // Main Menu) it is a disconnect, which the lobby server decides (ranked: a forfeit for the one who left)
+    // (a flag older than this game process was cleared by its restart)
+    let dirty = false; try { dirty = !!proc && fs.statSync(this.dirtyPath).mtimeMs >= proc.startMs - 1000; } catch {}
+    if (!m && !this.trainingMode && state === 'ready' && this.restartGame && !this.restarting && dirty) {
+      try { fs.rmSync(this.dirtyPath, { force: true }); } catch {}
+      this.restarting = true;
+      this.log('bridge: the game ran its own setup scene (stage state) - restarting it before the next match');
+      Promise.resolve(this.restartGame()).catch(e => this.log('bridge: game restart failed: ' + e.message)).finally(() => { this.restarting = false; });
+    }
+    if (m && m.series && m.battle && state === 'ready') return (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : this.linkLost(m, 'self', 'left');
     if (m && scene) {
       if (/^VersusBattleSetupScene_C/.test(scene)) m.sawSetup = true;
       if (m.sawSetup && !m.battle && /^VersusBattleScene_C/.test(scene)) {
@@ -311,6 +355,8 @@ export class Agent {
       if (buf.length < 4 || buf[0] !== 0x53 || buf[1] !== 0x36 || buf[2] !== 1) return;   // 'S6' v1
       if (!this.dll || this.dll.port !== rinfo.port) this.log(`bridge: game DLL connected (127.0.0.1:${rinfo.port})`);
       this.dll = { address: rinfo.address, port: rinfo.port };
+      if (buf[3] === 3 && buf.length >= 5) return this.overlayPad(PAD_BTNS[buf[4]]);   // PAD (overlay controller)
+      if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
@@ -324,6 +370,8 @@ export class Agent {
   }
 
   async listen() {
+    // the HUD's connection type (Wired / Wi-Fi), looked up once in the background; launcher only (tests set it)
+    if (this.gameProcessFn && this.ctype === undefined) connectionType().then(t => { this.ctype = t; this.log(`bridge: connection ${t}`); });
     if (this.uiDir) {
       // launcher: the UI and the WebSocket share one port
       this.http = http.createServer((req, res) => this.serveUi(req, res));
@@ -364,6 +412,12 @@ export class Agent {
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return this.end('ended by UI');
+    if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
+    if (msg.t === 'rematch-go') {                                   // the server confirmed the rematch (match.rematched)
+      const m = this.match;
+      if (m?.phase === 'picked') this.rematchGo(m, msg.matchId);
+      return;
+    }
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining();
     if (msg.t === 'portraits') return this.setPortraitsAllowed(msg.allow === true);
@@ -485,7 +539,15 @@ export class Agent {
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
+      // in-game rematch (the game's after-battle menu) for matchmade casual / ranked matches
+      mode: msg.mode, series: (msg.mode === 'casual' || msg.mode === 'ranked') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
+      round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
+      // what the overlay starts from: the stage the game loads (the template's when the server left it random)
+      stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
+      chars: { me: msg.players.find(p => p.side === msg.side)?.char, opp: msg.players.find(p => p.side !== msg.side)?.char },
     };
+    try { for (const f of [this.rematchPath, this.restartPath, this.restartFailedPath, path.join(this.modDir, 'sc6probe_menu.txt')]) fs.rmSync(f, { force: true }); } catch {}
+    if (this.match.series) this.toUi({ t: 'series' });
     const lr = text.trim().replace(/\n/g, ' ');
     this.match.startedMs = Date.now();
     this.match.sawGame = !!this.game.state && this.game.state !== 'missing';
@@ -521,7 +583,9 @@ export class Agent {
     try { m.udp?.close(); } catch {}
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
     try { fs.rmSync(this.directPath, { force: true }); } catch {}     // a match the game never picked up
+    try { for (const f of [this.rematchPath, this.restartPath]) fs.rmSync(f, { force: true }); } catch {}
     if (m.netplay) this.writeCtl('mode=off\n');
+    if (m.pb) this.sendView(null);
     try { m.practice?.kill(); } catch {}
     this.setWindow('hide');
     this.match = null;
@@ -546,6 +610,16 @@ export class Agent {
     const t = setInterval(() => {
       if (this.match !== m || m.lost) return;
       if (m.linked && m.lastPeerSeen && Date.now() - m.lastPeerSeen > this.linkLostMs) return this.linkLost(m, 'opponent', 'link');
+      if (this.gameProcessFn && m.phase === 'menu') {
+        if (this.game.state && this.game.state !== 'missing') m.sawGame = true;
+        else if (m.sawGame && this.game.state === 'missing') return this.seriesEnd(m, 'self', 'game');
+      }
+      if (m.phase === 'battle' && m.round > 0 && fs.existsSync(this.restartFailedPath)) {
+        // the mod could not restart the battle in place: nobody would come to the new fight (the DLL waits 150 s)
+        try { fs.rmSync(this.restartFailedPath, { force: true }); } catch {}
+        return this.seriesEnd(m, 'self', 'restart');
+      }
+      if (m.phase === 'menu') return;                // after a result only the peer link counts
       try {
         const st = fs.statSync(path.join(this.modDir, 'sc6hook_net.txt'));
         if (st.mtimeMs >= m.startedMs) {
@@ -562,6 +636,7 @@ export class Agent {
   }
 
   linkLost(m, who, reason) {
+    if ((m.phase === 'menu' || m.phase === 'picked')) return this.seriesEnd(m, who, who === 'self' ? 'game' : 'link');
     m.lost = true;
     this.log(`bridge: match ${m.id}: ${who === 'self' ? 'our game was lost' : 'lost the opponent'} (${reason})`);
     this.toUi({ t: 'link-lost', who, reason, matchId: m.id });
@@ -578,12 +653,139 @@ export class Agent {
       // only results written after this match started; WinnerIndex 0 = left = side 1
       if (!(r.time >= m.startedSec) || !(r.winnerIndex >= 0)) return;
       m.reported = true;
+      if (m.phase === 'picked') return this.seriesEnd(m, 'self', 'unconfirmed');     // a fight the server never recorded
       const winnerSide = r.winnerIndex + 1;
-      this.log(`bridge: result for match ${m.id}: side ${winnerSide} won`);
+      this.log(`bridge: result for match ${m.id}${m.round ? ` (rematch ${m.round})` : ''}: side ${winnerSide} won`);
       this.toUi({ t: 'result', winnerSide });
+      if (m.series && m.linked && m.netplay?.netcode === 'ggpo') return this.toMenu(m, winnerSide === (m.side === 2 ? 2 : 1));
       this.end('result reported');
     }, this.pollMs);
     m.timers.push(t);
+  }
+
+  // ---------- after-battle overlay (replaces the game's own result menu) ----------
+  // After a result both bridges open a PostBattle (postbattle.js) and the DLL draws its view over the game while it
+  // keeps the controller from the game, so the game's own menu never opens. Outcomes:
+  //   rematch - the UI asks the server (match.rematch same); on its confirmation (rematch-go) netplay is armed for the
+  //             new battle and the mod restarts the battle in place (sc6probe_restart.txt, about 3 s) with the agreed seed
+  //   change  - the UI asks the server (match.rematch change); on match.rematched it starts us like a new match (reload)
+  //   search  - the series ends for both players (Return to Search, opponent left, or the 30 s countdown)
+  toMenu(m, won) {
+    m.phase = 'menu';
+    this.writeCtl('mode=off\n');
+    const fighters = ROSTER.filter(r => r.gameId !== null && (!m.peerFighters || m.peerFighters.includes(r.id))).map(r => ({ id: r.id, name: r.name }));
+    m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages: OVERLAY_STAGES,
+      fighters, won, rated: m.rated });
+    this.log(`bridge: match ${m.id}: after-battle overlay open (rematch ${m.round + 1} possible), netplay paused`);
+    this.toUi({ t: 'pb-open', round: m.round });
+    this.pbOut(m, { toPeer: [], view: m.pb.view(), done: null });
+    for (const pkt of m.pbEarly ?? []) this.pbOut(m, m.pb.peer(pkt));     // the opponent was quicker than our result
+    m.pbEarly = null;
+    clearInterval(m.pbTimer);
+    m.pbTimer = setInterval(() => {
+      if (this.match !== m) return clearInterval(m.pbTimer);
+      if (m.pb) this.pbOut(m, m.pb.tick(Date.now()));
+      for (const q of m.pbQ ?? []) if (q.seq > (m.pbAcked ?? 0)) this.sendPeer(m, q);   // UDP: until acknowledged
+    }, 250);
+    m.timers.push(m.pbTimer);
+  }
+
+  /** An overlay message to the opponent: numbered per overlay round, re-sent every 250 ms until acknowledged. */
+  sendPb(m, msg) {
+    m.pbQ ??= [];
+    const pkt = { ...msg, r: m.round, seq: (m.pbSeq = (m.pbSeq ?? 0) + 1) };
+    m.pbQ.push(pkt);
+    this.sendPeer(m, pkt);
+  }
+
+  /** The opponent's overlay messages: acknowledged, applied once and in order (held back while one is missing). */
+  recvPb(m, pkt) {
+    if (pkt.r !== m.round || !Number.isInteger(pkt.seq)) return;
+    m.pbIn ??= 0; m.pbHold ??= new Map();
+    if (pkt.seq > m.pbIn) m.pbHold.set(pkt.seq, pkt);
+    while (m.pbHold.has(m.pbIn + 1)) {
+      const next = m.pbHold.get(m.pbIn + 1); m.pbHold.delete(++m.pbIn);
+      if (m.pb) this.pbOut(m, m.pb.peer(next));
+      else if (m.phase === 'battle') (m.pbEarly ??= []).push(next);   // our result is not in yet
+    }
+    this.sendPeer(m, { t: 'pb-ack', r: m.round, seq: m.pbIn });
+  }
+
+  overlayPad(btn) {
+    const m = this.match;
+    if (!btn || !m?.pb || m.phase !== 'menu') return;
+    const r = m.pb.input(btn);
+    this.log(`bridge: overlay ${btn} -> ${m.pb.mode} cursor ${m.pb.cursor}`);
+    this.pbOut(m, r);
+  }
+
+  /** Send a PostBattle step's output: peer messages, the view (re-sent every tick: UDP), the outcome once. */
+  pbOut(m, r) {
+    for (const msg of r.toPeer) this.sendPb(m, msg);
+    if (m.phase === 'menu' || m.phase === 'picked') this.sendView(r.view);
+    if (!r.done || m.pbDone) return;
+    m.pbDone = r.done;
+    if (r.done.result !== 'search') {
+      // decided: the server answers within seconds; without it (lobby connection gone) the game must not keep the overlay
+      const done = r.done;
+      m.timers.push(setTimeout(() => {
+        if (this.match === m && m.pbDone === done && (m.phase === 'menu' || m.phase === 'picked')) this.seriesEnd(m, 'self', 'unconfirmed');
+      }, this.pbConfirmMs));
+    }
+    this.log(`bridge: match ${m.id}: overlay outcome ${r.done.result}${r.done.reason ? ` (${r.done.reason})` : ''}`);
+    if (r.done.result === 'search') return this.seriesEnd(m, r.done.reason === 'opponent' ? 'opponent' : 'self', r.done.reason === 'timeout' ? 'timeout' : 'left');
+    if (r.done.result === 'rematch') m.phase = 'picked';             // until the server confirms (rematch-go)
+    this.toUi({ t: 'pb-done', result: r.done.result, setup: r.done.setup });
+  }
+
+  /** The server confirmed the rematch: netplay on for the new battle, the battle restarts in place with the agreed seed. */
+  rematchGo(m, newMatchId) {
+    try { fs.rmSync(this.resultPath, { force: true }); } catch {}   // the finished battle's result
+    m.round++;
+    m.phase = 'battle'; m.reported = false; m.lost = false; m.pb = null; m.pbDone = null;
+    clearInterval(m.pbTimer); m.pbQ = []; m.pbSeq = 0; m.pbAcked = 0; m.pbIn = 0; m.pbHold = null; m.pbEarly = null;
+    m.startedSec = Math.floor(Date.now() / 1000); m.startedMs = Date.now();
+    const side = m.side === 2 ? 2 : 1, d = m.netplay.delay;
+    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} timeout=5000 gwait=150000\n`);
+    writeAtomic(this.restartPath, `seed=${rematchSeed(m.seriesId, m.round)}\n`);
+    for (const ms of [0, 100, 300]) setTimeout(() => { if (this.match === m && m.phase === 'battle') this.sendView(null); }, ms);
+    this.log(`bridge: match ${m.id}: rematch ${m.round} confirmed by the server (${newMatchId}) - netplay on, battle restarting`);
+    this.toUi({ t: 'rematch', round: m.round, kind: 'same' });
+  }
+
+  /** The overlay view to the DLL ('S6' 1 type 4, JSON; empty = hide). */
+  sendView(view) {
+    if (!this.dll || !this.dllSock) return;
+    const body = view ? Buffer.from(JSON.stringify(view)) : Buffer.alloc(0);
+    try { this.dllSock.send(Buffer.concat([Buffer.from([0x53, 0x36, 1, 4]), body]), this.dll.port, this.dll.address); } catch {}
+  }
+
+  /** The HUD's connection types to the DLL ('S6' 1 type 5, JSON {me, opp}). */
+  sendHud(m) {
+    if (!this.dll || !this.dllSock) return;
+    const body = Buffer.from(JSON.stringify({ me: this.ctype ?? '?', opp: m.peerCtype ?? '?' }));
+    try { this.dllSock.send(Buffer.concat([Buffer.from([0x53, 0x36, 1, 5]), body]), this.dll.port, this.dll.address); } catch {}
+  }
+
+  sendPeer(m, obj) {
+    if (!m.udp || !m.peerAddr) return;
+    try { m.udp.send(Buffer.from(JSON.stringify({ ...obj, matchId: m.id, from: m.me })), m.peerAddr.port, m.peerAddr.address); } catch {}
+  }
+
+  /** The series ends: someone left the after-battle menu (or Leave in the launcher), or picked Random Stage. */
+  seriesEnd(m, who, reason = 'left') {
+    if (this.match !== m) return;
+    if (who === 'self' && m.udp) {
+      // tell the opponent (three times: UDP may drop one), and close our socket only after the sends went out
+      for (let i = 0; i < 3; i++) this.sendPeer(m, { t: 'leave', reason });
+      const udp = m.udp; m.udp = null;
+      setTimeout(() => { try { udp.close(); } catch {} }, 300);
+    }
+    this.log(`bridge: match ${m.id}: ${who === 'self' ? 'we' : 'the opponent'} ended the rematch series (${reason})`);
+    this.toUi({ t: 'series-end', who, reason });
+    const scene = this.game.lastScene ?? '';
+    if (this.direct && /^VersusBattle/.test(scene)) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
+    this.end('rematch series over');
   }
 
   // ---------- UDP rendezvous + hole punch ----------
@@ -651,7 +853,24 @@ export class Agent {
     let pkt; try { pkt = JSON.parse(buf.toString()); } catch { return; }
     if (pkt.t === 'match.peer' && pkt.matchId === m.id) return this.setPeer(pkt.peer, pkt.peerId);
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
-    if (pkt.t === 'ka') return;                              // keep-alive (lastPeerSeen already updated)
+    if (pkt.t === 'ka') {                                    // keep-alive (lastPeerSeen already updated)
+      if (typeof pkt.ct === 'string') m.peerCtype = pkt.ct.slice(0, 8);
+      if (Array.isArray(pkt.fi)) m.peerFighters = pkt.fi.filter(x => typeof x === 'string');
+      return;
+    }
+    if (pkt.t === 'pb') return this.recvPb(m, pkt);
+    if (pkt.t === 'pb-ack') { if (pkt.r === m.round && pkt.seq > (m.pbAcked ?? 0)) m.pbAcked = pkt.seq; return; }
+    if (pkt.t === 'leave') {
+      if (!m.series) return;
+      if (m.phase === 'battle' && m.pbEarly?.length) {
+        // their overlay was already open: the fight is over on their side and our result is on its way. The overlay
+        // messages they sent (Return to Search) end the series once it is in; a disconnect only if it never comes.
+        if (!m.leaveWait) m.timers.push(m.leaveWait = setTimeout(() => { if (this.match === m && m.phase === 'battle') this.linkLost(m, 'opponent', 'left'); }, this.leaveWaitMs));
+        return;
+      }
+      if (!(m.phase === 'menu' || m.phase === 'picked')) return this.linkLost(m, 'opponent', 'left');   // they quit a confirmed fight
+      return this.seriesEnd(m, 'opponent', pkt.reason === 'timeout' ? 'timeout' : 'left');
+    }
     if (pkt.t === 'punch') {
       m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
     } else if (pkt.t === 'punch-ack' && !m.linked) {
@@ -660,8 +879,11 @@ export class Agent {
       m.lastPeerSeen = Date.now();
       const ka = setInterval(() => {
         if (this.match !== m || !m.udp) return;
-        m.udp.send(Buffer.from(JSON.stringify({ t: 'ka', matchId: m.id, from: m.me })), m.peerAddr.port, m.peerAddr.address);
+        m.udp.send(Buffer.from(JSON.stringify({ t: 'ka', matchId: m.id, from: m.me, ct: this.ctype ?? '?',
+          fi: ROSTER.filter(r => r.gameId !== null).map(r => r.id) })), m.peerAddr.port, m.peerAddr.address);
+        if (++m.kaCount % 2 === 0) this.sendHud(m);
       }, 1000);
+      m.kaCount = 0;
       m.timers.push(ka);
       const ping = Date.now() - pkt.ts;
       const side = m.side === 2 ? 2 : 1;

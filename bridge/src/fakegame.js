@@ -55,7 +55,7 @@ export class FakeGame {
       const m = ctl.match(/^mode=ggpo side=(\d) gport=(\d+) gremote=(\d+) gdelay=(\d+)/);
       this.peer?.kill(); this.peer = null;
       if (m) {
-        this.peer = this.spawnPeer(['peer', m[1], m[2], m[3], String(this.peerSeconds), m[4]]);
+        this.peer = this.spawnPeer(['peer', m[1], m[2], m[3], String(this.peerSeconds), m[4], ...(process.env.SC6_PEER_CHASE === '1' ? ['chase'] : [])]);
         this.log(`fakegame: scripted GGPO peer as side ${m[1]} on UDP ${m[2]} -> ${m[3]}`);
       }
     }
