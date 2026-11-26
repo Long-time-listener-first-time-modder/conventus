@@ -14,6 +14,7 @@ import path from 'node:path';
 import dgram from 'node:dgram';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
+import { VERSION } from './config.js';
 import http from 'node:http';
 import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
@@ -310,7 +311,7 @@ export class Agent {
     if (url.pathname.startsWith('/portraits/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ lobby: this.lobbyUrl, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
     }
     const root = path.resolve(this.uiDir);
     let rel; try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { res.writeHead(400); return res.end(); }

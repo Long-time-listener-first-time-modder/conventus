@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig, VERSION } from '../src/config.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6cfg-'));
+
+test('config.json lobby is used', () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ lobby: 'wss://sc6.example.org/ws' }));
+  assert.deepEqual(loadConfig(d, {}), { lobby: 'wss://sc6.example.org/ws', version: VERSION });
+});
+
+test('SC6_LOBBY overrides config.json', () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ lobby: 'wss://sc6.example.org/ws' }));
+  assert.equal(loadConfig(d, { SC6_LOBBY: 'ws://10.0.0.2:7460/ws' }).lobby, 'ws://10.0.0.2:7460/ws');
+});
+
+test('missing or broken config.json -> defaults', () => {
+  const d = tmp();
+  assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
+  fs.writeFileSync(path.join(d, 'config.json'), '{not json');
+  assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
+  assert.equal(VERSION, '0.1.0-prealpha');
+});
