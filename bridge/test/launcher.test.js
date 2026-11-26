@@ -465,6 +465,7 @@ test('overlay: both pick Rematch -> pb-done; the server confirmation arms netpla
     await sleep(50);
     assert.deepEqual(s.fromPeer.filter(p => p.t === 'pb').map(p => [p.a, p.v]), [['ready', KEY]]);
     s.pb({ a: 'ready', v: KEY });
+    await sleep(50); s.pb({ a: 'commit-ok', v: KEY });         // the opponent confirms our proposal
     const d = await s.ui.until(x => x.t === 'pb-done');
     assert.equal(d.result, 'rematch');
     assert.equal(s.m.phase, 'picked');
@@ -489,6 +490,7 @@ test('overlay: the opponent was quicker than our result - their Rematch is kept'
     s.result(1);
     await s.ui.until(x => x.t === 'pb-open');
     await dll.press('a');
+    await sleep(50); s.pb({ a: 'commit-ok', v: KEY });
     const d = await s.ui.until(x => x.t === 'pb-done');
     assert.equal(d.result, 'rematch');
   } finally { dll.close(); await s.done(); }
@@ -503,6 +505,7 @@ test('overlay: a character change + both OK -> pb-done change with the new setup
     await s.dll.press('down', 'a', 'down', 'down', 'a');         // next fighter; back on Character Select -> OK
     await sleep(50);
     s.pb({ a: 'ready', v: `STG001|${want}|voldo` });
+    await sleep(50); s.pb({ a: 'commit-ok', v: `STG001|${want}|voldo` });
     const d = await s.ui.until(x => x.t === 'pb-done');
     assert.deepEqual(d, { t: 'pb-done', result: 'change', setup: { stage: 'STG001', me: want, opp: 'voldo' } });
   } finally { await s.done(); }
@@ -576,6 +579,7 @@ test('review #2: overlay messages are resent until acknowledged, and applied onc
     assert.equal(s.m.pb.ready.opp, null, 'not applied before seq 1');
     s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 1, a: 'unready' });
     s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 1, a: 'unready' });
+    await sleep(50); s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 3, a: 'commit-ok', v: KEY });
     const d = await s.ui.until(x => x.t === 'pb-done');
     assert.equal(d.result, 'rematch');
     assert.ok(s.fromPeer.some(p => p.t === 'pb-ack' && p.seq === 2));
@@ -602,6 +606,7 @@ test('review #5: decided but the server never answers - the overlay gives up (un
   try {
     await s.dll.press('a');
     s.pb({ a: 'ready', v: KEY });
+    await sleep(50); s.pb({ a: 'commit-ok', v: KEY });
     await s.ui.until(x => x.t === 'pb-done');
     const e = await s.ui.until(x => x.t === 'series-end', 3000);
     assert.deepEqual([e.who, e.reason], ['self', 'unconfirmed']);
@@ -613,6 +618,7 @@ test('review #10: the in-place restart failed in the game - the series ends at o
   try {
     await s.dll.press('a');
     s.pb({ a: 'ready', v: KEY });
+    await sleep(50); s.pb({ a: 'commit-ok', v: KEY });
     await s.ui.until(x => x.t === 'pb-done');
     s.ui.send({ t: 'rematch-go', matchId: 'm1-r1' });
     await s.ui.until(x => x.t === 'rematch');
@@ -621,6 +627,21 @@ test('review #10: the in-place restart failed in the game - the series ends at o
     assert.deepEqual([e.who, e.reason], ['self', 'restart']);
     assert.match(s.file('sc6hook_ctl.txt'), /^mode=off/, 'the DLL stops waiting for the new battle');
   } finally { await s.done(); }
+});
+
+test('stage list: the game\'s stage names (sc6probe_stages.txt); only stages both PCs have', async () => {
+  const s = await seriesSetup();
+  const dll = await fakeDll(s.agent);
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_stages.txt'), 'STG001\tShrine of Eurydice: Cloud Sanctuary\nSTG002\tOstrheinsburg Castle: Hall of the Chosen\nSTG003\tWindswept Plains\n');
+    s.fromPeerPkt({ t: 'ka', sl: ['STG001', 'STG003', 'STG099'] });
+    s.m.stage = 'STG001';
+    s.result(1);
+    await s.ui.until(x => x.t === 'pb-open');
+    assert.deepEqual(s.m.pb.stages, [{ code: 'STG001', name: 'Shrine of Eurydice: Cloud Sanctuary' }, { code: 'STG003', name: 'Windswept Plains' }]);
+    await sleep(100);
+    assert.match(dll.views.at(-1).lines[0], /Stage: Shrine of Eurydice: Cloud Sanctuary/);
+  } finally { dll.close(); await s.done(); }
 });
 
 test('HUD: the keep-alive carries our connection type; the DLL gets both', async () => {

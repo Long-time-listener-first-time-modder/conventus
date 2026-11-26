@@ -111,6 +111,19 @@ wait 50
   await Promise.all([pa, pb].map(p => p.bridge.wait('pb-open', 15000, `overlay open on ${p.cfg.name}`)));
   await sleep(1500);
   summary.push(`overlay after match 1: ${grab('ovl_open')}`);
+  // the keyboard drives the overlay, not the game: Down, Enter (Stage Select list), Esc (back), Up (back on Rematch)
+  const aLog = () => { try { return fs.readFileSync(path.join(OUT, 'a.log'), 'utf8'); } catch { return ''; } };
+  const kStart = aLog().length;
+  let kOut = '';
+  try { kOut = execFileSync('python', ['-I', 'tools/keys.py', 'DOWN', 'RETURN'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { kOut = 'keys.py failed: ' + (e.stdout ?? e.message); }
+  await sleep(500);
+  const kPic = grab('ovl_keys_stagelist');
+  try { execFileSync('python', ['-I', 'tools/keys.py', 'ESCAPE', 'UP'], { cwd: ROOT, encoding: 'utf8' }); } catch {}
+  await sleep(500);
+  const kl = aLog().slice(kStart);
+  const keysOk = /overlay down -> main cursor 1/.test(kl) && /overlay a -> stage/.test(kl) && /overlay b -> main/.test(kl) && /overlay up -> main cursor 0/.test(kl);
+  summary.push(`keyboard (Down, Enter, Esc, Up) drives the overlay: ${keysOk} (${kOut}); stage list ${kPic}`);
+  if (!keysOk) ok = false;
   for (const [n, bFirst] of [[1, false], [2, true], [3, false], [4, true]]) {
     const logStart = ue4ssLog().length;
     if (bFirst) { await pressB('a'); await sleep(1500); await pressA('a'); } else { await pressA('a'); await sleep(1500); await pressB('a'); }
@@ -241,7 +254,7 @@ try {
   const pick = () => real[crypto.randomInt(real.length)];
   for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE });
   const t0 = Date.now();
-  const found = await pa.lobby.wait('mm.found', 20000); await pb.lobby.wait('mm.found', 20000);
+  const found = await pa.lobby.wait('mm.found', 120000, 'mm.found (ranked widens its rating window over time)'); await pb.lobby.wait('mm.found', 20000);
   for (const p of [pa, pb]) p.lobby.send({ t: 'cs.lock', matchId: found.matchId, charId: pick() });
   const starts = await Promise.all([pa, pb].map(p => p.lobby.wait('match.start', 30000)));
   const st = starts[0];
