@@ -94,8 +94,23 @@ test(`full flow (${netcode}): matchmaking -> override files -> UDP link -> mod r
     const a = await mk('BridgeA', 'nightmare');
     const b = await mk('BridgeB', 'astaroth');
 
-    a.lobby.send({ t: 'mm.queue', mode: 'ranked' });
-    b.lobby.send({ t: 'mm.queue', mode: 'ranked' });
+    a.lobby.send({ t: 'mm.queue', mode: 'ranked', ctype: 'wired', hubRtt: 1 });
+    b.lobby.send({ t: 'mm.queue', mode: 'ranked', ctype: 'wired', hubRtt: 1 });
+    // ranked: what the UI does with the hub's test link and match offer - real probe between the two bridges
+    for (const p of [a, b]) {
+      const pr = await p.lobby.wait('mm.probe');
+      p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: udpPort } });
+    }
+    for (const p of [a, b]) {
+      const r = await p.bridge.wait('probe_result');
+      assert.ok(!r.failed && r.ping < 50, `test link ${JSON.stringify(r)}`);
+      p.lobby.send({ ...r, t: 'mm.probe_result' });
+    }
+    for (const p of [a, b]) {
+      const o = await p.lobby.wait('mm.offer');
+      assert.equal(o.bars, 4);
+      p.lobby.send({ t: 'mm.answer', offerId: o.offerId, accept: true });
+    }
     const fa = await a.lobby.wait('mm.found'), fb = await b.lobby.wait('mm.found');
     assert.equal(fa.matchId, fb.matchId);
     for (const p of [a, b]) p.lobby.send({ t: 'cs.lock', matchId: fa.matchId, charId: p.pick });
