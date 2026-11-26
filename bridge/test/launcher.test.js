@@ -706,3 +706,12 @@ test('stage state dirty (the game ran its own setup scene): restarted at its mai
     assert.equal(s.file('sc6probe_stage_dirty.txt'), null);
   } finally { await s.done(); }
 });
+
+test('an exiting launcher never starts the game again', async () => {
+  const { Agent } = await import('../src/agent.js');
+  let launched = 0;
+  const a = Object.assign(Object.create(Agent.prototype), { launch: async () => { launched++; }, lastRelaunch: 0, relaunchDebounceMs: 60000, modDir: '.', log() {} });
+  a.quitting = true;
+  assert.equal(await a.relaunchGame(), false);
+  assert.equal(launched, 0);
+});

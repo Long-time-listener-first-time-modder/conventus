@@ -100,6 +100,7 @@ async function restartGame() {
 }
 async function quit() {
   agent.log('launcher: exit requested');
+  agent.quitting = true;   // no watchdog restart of the game while (and after) it is closed
   if (!fake && agent.lastRelaunch > 0) {
     await closeGame();
   }
