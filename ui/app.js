@@ -473,7 +473,9 @@ Object.assign(H, {
   'mm.probe_end'() { S.bridge?.send?.({ t: 'probe-end' }); },
   'mm.offer'(m) { S.offer = { ...m }; renderOffer(); S.bridge?.send?.({ ...m, t: 'offer' }); },
   'mm.offer_end'(m) {
+    const answered = S.offer?.offerId === m.offerId && S.offer.answered;
     if (S.offer?.offerId === m.offerId) { S.offer = null; renderOffer(); }
+    if (m.result === 'timeout' && answered) toast("Your opponent didn't answer in time. Searching again…");
     S.bridge?.send?.({ t: 'offer-end', offerId: m.offerId });
     if (m.result === 'declined') toast('The match was declined. Searching again…');
     if (m.result === 'gone') toast('Your opponent left. Searching again…');

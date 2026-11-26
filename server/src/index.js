@@ -32,7 +32,8 @@ function serveFile(root, rel, res) {
 }
 
 const accounts = new AccountStore(DATA);
-const hub = new Hub(accounts, { minVersion: process.env.SC6_MIN_VERSION || null, downloadUrl: process.env.SC6_DOWNLOAD_URL || null });
+const hub = new Hub(accounts, { minVersion: process.env.SC6_MIN_VERSION || null, downloadUrl: process.env.SC6_DOWNLOAD_URL || null,
+  offerMs: Number(process.env.SC6_OFFER_MS) || undefined, log: line => console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`) });
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
