@@ -252,8 +252,27 @@ try {
   await pb.bridge.wait(m => m.t === 'game' && m.state === 'ready', 10000, 'game B ready');
   const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc).map(c => c.id);
   const pick = () => real[crypto.randomInt(real.length)];
-  for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE });
+  for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE, ctype: 'wired', hubRtt: 1 });
   const t0 = Date.now();
+  if (MODE === 'ranked') {
+    // what the launcher UI does in ranked: wait in Training (A: the real game), relay the test link, accept the offer
+    pa.bridge.send({ t: 'ranked-search' });
+    for (const p of [pa, pb]) {
+      const pr = await p.lobby.wait('mm.probe', 30000, 'mm.probe');
+      p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: 7461 } });
+    }
+    for (const p of [pa, pb]) {
+      const r = await p.bridge.wait('probe_result', 15000, 'probe_result');
+      log(`${p.side}: test link ${r.failed ? 'FAILED' : `${r.ping} ms, lost ${r.lost}`}`);
+      p.lobby.send({ ...r, t: 'mm.probe_result' });
+    }
+    for (const p of [pa, pb]) {
+      const o = await p.lobby.wait('mm.offer', 15000, 'mm.offer');
+      if (p === pa) { pa.bridge.send({ ...o, t: 'offer' }); await sleep(2500); pa.bridge.send({ t: 'offer-answered', offerId: o.offerId, accept: true }); }
+      p.lobby.send({ t: 'mm.answer', offerId: o.offerId, accept: true });
+    }
+    log(`ranked: both accepted (${Math.round((Date.now() - t0) / 1000)} s after queueing); A waited in Training`);
+  }
   const found = await pa.lobby.wait('mm.found', 120000, 'mm.found (ranked widens its rating window over time)'); await pb.lobby.wait('mm.found', 20000);
   for (const p of [pa, pb]) p.lobby.send({ t: 'cs.lock', matchId: found.matchId, charId: pick() });
   const starts = await Promise.all([pa, pb].map(p => p.lobby.wait('match.start', 30000)));

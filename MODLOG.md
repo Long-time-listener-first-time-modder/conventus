@@ -1191,3 +1191,7 @@ server did not count hard-cut to the launcher - now shown in game for 8 s; Wired
 Not solved: the fight DESYNCED - side 1 PC recorded "side 1 won", side 2 PC "side 2 won" -> disputed, not rated.
 Side 1's battle start check: seed=-1402954510 (want 1637091693): the shared seed is not applied in the direct start.
 Side 1 (Wi-Fi) had a GGPO "connection interrupted" ~3.5 min in, then ~7-frame rollbacks; side 2 a 1 s resim stall.
+Simulation on one PC (tools/two_launchers.js --auto --mode ranked, A = real game, B = simulated PC): PASS. Search ->
+A waited in Training -> test link -> offer -> both accepted in 6 s -> battle 28 s later (Training -> match) -> both
+reported the same winner -> rated: 1500 -> 1520 / 1480 (K 40, placement 4 left), recent = clean. A's battle start
+check again: seed=-980850625 (want 1953439892) - the shared seed is not applied on this PC either (desync lead).
