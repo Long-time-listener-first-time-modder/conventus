@@ -353,3 +353,20 @@ body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 .boot.done .boot-bar i { background: linear-gradient(90deg, #6fbf73, #b6e3a0); }
 .boot-mini { width: 120px; height: 3px; background: rgba(236,227,204,.10); overflow: hidden; }
 .boot-mini i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .25s linear; background: var(--gilt); }
+
+/* ---------- ranked: filters, offer, badges ---------- */
+.filters { margin-top: var(--s5); padding: var(--s4) var(--s5); max-width: 720px; }
+.filters h3 { margin: 0 0 var(--s1); font-family: var(--display); color: var(--gilt); }
+.filters .menu-item.filter { padding-block: var(--s2); }
+.filters .menu-item.filter b { font-size: 20px; }
+.filters .menu-item.filter span { color: var(--gilt); }
+.searching .offer { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s2) var(--s3); align-items: center;
+  border-left: 1px solid var(--bronze); padding-left: var(--s4); }
+.searching .offer[hidden] { display: none; }
+.searching .offer span { grid-column: 1; grid-row: 2; }
+.searching .offer .bars { color: var(--gilt); letter-spacing: 1px; }
+.badge { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-inline: 1px; vertical-align: middle;
+  font: 700 11px/1 var(--display); color: #1a1208; background: var(--gilt); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.badge.ms { background: var(--vellum-dim); border-radius: 50%; clip-path: none; }
+.pname .title { font-size: 14px; color: var(--gilt); font-style: italic; }
+.pick-badges { border: 1px solid var(--bronze); margin-top: var(--s3); }

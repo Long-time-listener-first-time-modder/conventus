@@ -105,9 +105,17 @@
   <section class="screen" id="screen-ranked" hidden>
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Ranked</h2></div>
     <nav class="menu" aria-label="Ranked">
-      <button class="menu-item" data-queue="ranked"><b>Find ranked match</b><span>Rated games against players near your rating.</span></button>
+      <button class="menu-item" data-queue="ranked"><b>Find ranked match</b><span>You wait in the game's Training mode until an opponent fits your filters.</span></button>
       <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top ranked fighters.</span></button>
     </nav>
+    <div class="frame filters" aria-label="Search filters">
+      <h3>Search filters</h3>
+      <p class="hint">Only opponents who pass your filters, and whose filters you pass, are offered. Press to change.</p>
+      <button class="menu-item filter" data-filter="minBars"><b>Connection quality</b><span></span></button>
+      <button class="menu-item filter" data-filter="ctype"><b>Opponent connection</b><span></span></button>
+      <button class="menu-item filter" data-filter="maxPing"><b>Max ping</b><span></span></button>
+      <button class="menu-item filter" data-filter="rankUp"><b>Opponent rank</b><span></span></button>
+    </div>
   </section>
 
   <!-- OPTIONS -->
@@ -220,6 +228,10 @@
     <svg class="spin"><use href="#astrolabe"/></svg>
     <div><b id="search-mode"></b><span id="search-time"></span></div>
     <button class="btn" id="cancel-search">Stop searching</button>
+    <div class="offer" id="offer" hidden>
+      <b>Match found</b><span id="offer-text"></span>
+      <button class="btn btn-gilt" id="offer-yes">Accept</button><button class="btn" id="offer-no">Decline</button>
+    </div>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
   <dialog class="frame" id="portraits-dialog">
