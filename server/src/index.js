@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { AccountStore } from './accounts.js';
 import { Hub } from './hub.js';
+import { handleReport } from './reports.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SC6_PORT ?? 7460);
 const UDP_PORT = Number(process.env.SC6_UDP_PORT ?? 7461);
 const DATA = process.env.SC6_DATA ?? path.join(here, '..', 'data', 'accounts.json');
+const REPORTS = process.env.SC6_REPORTS ?? path.join(path.dirname(DATA), 'reports');   // tester reports (POST /report)
 const UI_DIR = path.resolve(process.env.SC6_UI ?? path.join(here, '..', '..', 'ui'));
 // Optional: folder of portraits the user extracted from their own install (never shipped).
 const PORTRAITS = process.env.SC6_PORTRAITS ? path.resolve(process.env.SC6_PORTRAITS) : null;
@@ -35,6 +37,7 @@ const hub = new Hub(accounts);
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, online: hub.online.size })); return; }
+  if (url.pathname === '/report' && req.method === 'POST') return handleReport(req, res, { accounts, dir: REPORTS });
   if (url.pathname.startsWith('/portraits/')) {
     if (!PORTRAITS) { res.writeHead(404).end(); return; }
     return serveFile(PORTRAITS, url.pathname.slice('/portraits'.length), res);

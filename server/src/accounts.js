@@ -121,6 +121,12 @@ export class AccountStore {
 
   logout(token) { this.sessions.delete(token); this.saveSoon(); }
 
+  /** The player a live session token belongs to, else null (HTTP endpoints such as POST /report). */
+  playerForToken(token) {
+    const s = typeof token === 'string' && this.sessions.get(token);
+    return s && s.expires >= Date.now() ? s.playerId : null;
+  }
+
   _newSession(playerId) {
     const token = crypto.randomBytes(24).toString('base64url');
     this.sessions.set(token, { playerId, expires: Date.now() + SESSION_TTL_MS });
