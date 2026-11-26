@@ -93,6 +93,18 @@ test('password lobby and chat rate limit', () => {
   assert.equal(b.last('error').code, 'slow_down');
 });
 
+// Ranked goes through a test link and a match offer: answer both for the two players.
+function autoMatch(a, b, { ping = 40, lost = 0, jitter = 2 } = {}) {
+  const pa = a.last('mm.probe'), pb = b.last('mm.probe');
+  assert.ok(pa && pb && pa.probeId === pb.probeId, 'both got the same probe');
+  a.send({ t: 'mm.probe_result', probeId: pa.probeId, ping, lost, jitter });
+  b.send({ t: 'mm.probe_result', probeId: pa.probeId, ping, lost, jitter });
+  const o = a.last('mm.offer');
+  assert.ok(o, 'offer after a passing test link');
+  a.send({ t: 'mm.answer', offerId: o.offerId, accept: true });
+  b.send({ t: 'mm.answer', offerId: o.offerId, accept: true });
+}
+
 function playThrough(hub, a, b, udpOut, winner) {
   const found = a.last('mm.found');
   const matchId = found.matchId;
@@ -129,6 +141,7 @@ test('ranked matchmaking: pair, select, rendezvous, report, rating update', () =
   a.send({ t: 'mm.queue', mode: 'ranked' });
   assert.equal(a.last('mm.status').searching, true);
   b.send({ t: 'mm.queue', mode: 'ranked' });
+  autoMatch(a, b);
   assert.ok(a.last('mm.found') && b.last('mm.found'));
   assert.equal(a.last('mm.found').mode, 'ranked');
   const res = playThrough(hub, a, b, udpOut, a);
@@ -138,16 +151,16 @@ test('ranked matchmaking: pair, select, rendezvous, report, rating update', () =
   assert.equal(hub.accounts.get(b.player.id).losses, 1);
 });
 
-test('ranked does not pair far-apart ratings until the window widens', () => {
+test('ranked never pairs players more than 5 ranks apart, however long they wait', () => {
   const { hub, clock, player } = setup();
   const a = player('Low'), b = player('High');
-  hub.accounts.get(b.player.id).rating = 1800;
+  hub.accounts.get(b.player.id).rating = 1800;   // Paladin II: 6 ranks above Knight II
   a.send({ t: 'mm.queue', mode: 'ranked' });
   b.send({ t: 'mm.queue', mode: 'ranked' });
-  assert.equal(a.last('mm.found'), undefined);
-  clock.advance(60_000); // window = 100 + 25*12 = 400 > 300
+  clock.advance(600_000);
   hub.tickMatchmaking();
-  assert.ok(a.last('mm.found'));
+  assert.equal(a.last('mm.probe'), undefined);
+  assert.equal(a.last('mm.found'), undefined);
 });
 
 test('casual: disputed result changes nothing; leaving ranked mid-match forfeits', () => {
@@ -166,6 +179,7 @@ test('casual: disputed result changes nothing; leaving ranked mid-match forfeits
 
   const c = player('RkC'), d = player('RkD');
   c.send({ t: 'mm.queue', mode: 'ranked' }); d.send({ t: 'mm.queue', mode: 'ranked' });
+  autoMatch(c, d);
   const m2 = c.last('mm.found').matchId;
   c.send({ t: 'cs.lock', matchId: m2, charId: 'ivy' }); d.send({ t: 'cs.lock', matchId: m2, charId: 'maxi' });
   c.send({ t: 'match.ready', matchId: m2 }); d.send({ t: 'match.ready', matchId: m2 });
@@ -216,6 +230,7 @@ test('elo math and tiers', () => {
 function playing(env, mode, names) {
   const a = env.player(names[0]), b = env.player(names[1]);
   a.send({ t: 'mm.queue', mode }); b.send({ t: 'mm.queue', mode });
+  if (mode === 'ranked') autoMatch(a, b);
   const matchId = a.last('mm.found').matchId;
   a.send({ t: 'cs.lock', matchId, charId: 'taki' }); b.send({ t: 'cs.lock', matchId, charId: 'voldo' });
   a.send({ t: 'match.ready', matchId }); b.send({ t: 'match.ready', matchId });
@@ -467,4 +482,257 @@ test('review #9: a disputed match (or forfeit / no contest) cannot be rematched,
   r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
   assert.equal(r.a.last('match.rematched'), undefined);
   assert.equal(r.a.last('error')?.code, 'bad_phase');
+});
+
+// ---------- ranked: filters, test link, match offer (ranked mode design 2026-11-26) ----------
+const rq = (c, o = {}) => c.send({ t: 'mm.queue', mode: 'ranked', ctype: 'wired', hubRtt: 40, ...o });
+const probeResult = (c, probeId, ping = 40, o = {}) => c.send({ t: 'mm.probe_result', probeId, ping, lost: 0, jitter: 2, ...o });
+
+test('ranked queue sends a probe to the closest candidate first', () => {
+  const { hub, player } = setup();
+  const a = player('PrA'), b = player('PrB'), c = player('PrC');
+  rq(a, { hubRtt: 40 });
+  // b and c join while a is busy in nothing yet: queue them without a tick in between by pushing straight in
+  hub.queues.ranked.push({ playerId: b.player.id, since: hub.now(), ctype: 'wired', hubRtt: 200, filters: { minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 }, busy: null });
+  hub.queues.ranked.push({ playerId: c.player.id, since: hub.now(), ctype: 'wired', hubRtt: 50, filters: { minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 }, busy: null });
+  hub.tickMatchmaking();
+  const pa = a.last('mm.probe');
+  assert.ok(pa, 'a gets a probe');
+  assert.equal(pa.peerId, c.player.id, 'closest (rtt 50) first');
+});
+
+test('lower bound skips the probe', () => {
+  const { player } = setup();
+  const a = player('LbA'), b = player('LbB');
+  rq(a, { hubRtt: 20, filters: { maxPing: 60 } });
+  rq(b, { hubRtt: 150 });
+  assert.equal(a.last('mm.probe'), undefined);
+  assert.equal(b.last('mm.probe'), undefined);
+});
+
+test('static filters are mutual: type and rank', () => {
+  const { hub, player } = setup();
+  const a = player('StA'), b = player('StB');
+  rq(a, { filters: { ctype: 'wired' } });
+  rq(b, { ctype: 'wifi' });
+  assert.equal(a.last('mm.probe'), undefined);
+  b.send({ t: 'mm.cancel' }); a.send({ t: 'mm.cancel' });
+  const c = player('StC'), d = player('StD');
+  hub.accounts.get(d.player.id).rating = 1600;   // Champion III, 1 rank above c
+  rq(c, { filters: { rankUp: 0 } });
+  rq(d);
+  assert.equal(c.last('mm.probe'), undefined);
+});
+
+test('probe result over maxPing: no offer, the pair is not probed again', () => {
+  const { hub, clock, player } = setup();
+  const a = player('MpA'), b = player('MpB');
+  rq(a, { filters: { maxPing: 100 } });
+  rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId, 120); probeResult(b, p.probeId, 120);
+  assert.equal(a.last('mm.offer'), undefined);
+  clock.advance(5000); hub.tickMatchmaking();
+  assert.equal(a.all('mm.probe').length, 1, 'cached result is reused');
+});
+
+test('a stale cached result (older than 10 min) probes again', () => {
+  const { hub, clock, player } = setup();
+  const a = player('CaA'), b = player('CaB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId); probeResult(b, p.probeId);
+  const o = a.last('mm.offer');
+  assert.equal(o.ping, 40);
+  assert.equal(o.bars, 4);
+  a.send({ t: 'mm.answer', offerId: o.offerId, accept: false });
+  // the decline blocks the pair for 10 min; after that the 10 min cache is stale as well
+  clock.advance(600_001); hub.tickMatchmaking();
+  assert.equal(a.all('mm.probe').length, 2, 'stale cache -> new probe');
+});
+
+test('cached result within 10 min: offer without a new probe', () => {
+  const { player } = setup();
+  const a = player('CfA'), b = player('CfB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId); probeResult(b, p.probeId);
+  const o = a.last('mm.offer');
+  b.send({ t: 'mm.cancel' });            // offer gone, a back to searching
+  assert.equal(a.last('mm.offer_end').result, 'gone');
+  rq(b);
+  assert.equal(a.all('mm.probe').length, 1);
+  assert.notEqual(a.last('mm.offer').offerId, o.offerId, 'new offer from the cache');
+});
+
+test('probe timeout blocks the pair for 10 min', () => {
+  const { hub, clock, player } = setup();
+  const a = player('PtA'), b = player('PtB');
+  rq(a); rq(b);
+  assert.ok(a.last('mm.probe'));
+  clock.advance(8_001); hub.tickMatchmaking();
+  assert.ok(a.last('mm.probe_end'));
+  clock.advance(60_000); hub.tickMatchmaking();
+  assert.equal(a.all('mm.probe').length, 1);
+  clock.advance(600_000); hub.tickMatchmaking();
+  assert.equal(a.all('mm.probe').length, 2);
+});
+
+test('a failed test link blocks the pair', () => {
+  const { hub, clock, player } = setup();
+  const a = player('FlA'), b = player('FlB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  a.send({ t: 'mm.probe_result', probeId: p.probeId, failed: true });
+  assert.equal(b.last('mm.probe_end').probeId, p.probeId);
+  clock.advance(1000); hub.tickMatchmaking();
+  assert.equal(a.all('mm.probe').length, 1);
+});
+
+test('stalls in the test link cost one bar', () => {
+  const { player } = setup();
+  const a = player('SlA'), b = player('SlB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId, 40, { lost: 1 }); probeResult(b, p.probeId, 40);
+  assert.equal(a.last('mm.offer').bars, 3);
+});
+
+test('cooldown rejects mm.queue with until', () => {
+  const { hub, clock, player } = setup();
+  const a = player('CdA');
+  hub.accounts.get(a.player.id).cooldownUntil = clock.now() + 60_000;
+  rq(a);
+  assert.equal(a.last('error').code, 'cooldown');
+  assert.equal(a.last('error').until, clock.now() + 60_000);
+  assert.equal(hub.queues.ranked.length, 0);
+});
+
+test('both accept starts the ranked match', () => {
+  const { player } = setup();
+  const a = player('AcA'), b = player('AcB');
+  rq(a); rq(b);
+  autoMatch(a, b);
+  assert.equal(a.last('mm.offer_end').result, 'accepted');
+  assert.equal(a.last('mm.found').mode, 'ranked');
+});
+
+test('offer shows opponent, ping, bars and both connection types', () => {
+  const { player } = setup();
+  const a = player('OsA'), b = player('OsB');
+  rq(a, { ctype: 'wired' }); rq(b, { ctype: 'wifi' });
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId, 80); probeResult(b, p.probeId, 90);
+  const o = a.last('mm.offer');
+  assert.equal(o.opponent.id, b.player.id);
+  assert.equal(o.ping, 90, 'the worse of the two medians');
+  assert.equal(o.bars, 3);
+  assert.deepEqual(o.ctypes, { me: 'wired', opp: 'wifi' });
+  assert.deepEqual(b.last('mm.offer').ctypes, { me: 'wifi', opp: 'wired' });
+});
+
+test('decline returns both to search and blocks the pair', () => {
+  const { hub, clock, player } = setup();
+  const a = player('DeA'), b = player('DeB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId); probeResult(b, p.probeId);
+  b.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: false });
+  assert.equal(a.last('mm.offer_end').result, 'declined');
+  assert.equal(hub.queues.ranked.length, 2);
+  clock.advance(60_000); hub.tickMatchmaking();
+  assert.equal(a.all('mm.offer').length, 1, 'blocked');
+});
+
+test('timeout drops the silent player, keeps the accepter queued with its since', () => {
+  const { hub, clock, player } = setup();
+  const a = player('ToA'), b = player('ToB');
+  rq(a);
+  const since = hub.queues.ranked[0].since;
+  clock.advance(1000);
+  rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId); probeResult(b, p.probeId);
+  a.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: true });
+  clock.advance(15_001); hub.tickMatchmaking();
+  assert.equal(a.last('mm.offer_end').result, 'timeout');
+  assert.equal(b.last('mm.status').searching, false);
+  assert.equal(b.last('mm.status').reason, 'timeout');
+  assert.deepEqual(hub.queues.ranked.map(e => [e.playerId, e.since]), [[a.player.id, since]]);
+});
+
+test('opponent disconnects during the offer: the other gets offer_end gone and is still searching', () => {
+  const { hub, player } = setup();
+  const a = player('GoA'), b = player('GoB');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  probeResult(a, p.probeId); probeResult(b, p.probeId);
+  a.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: true });
+  b.close();
+  assert.equal(a.last('mm.offer_end').result, 'gone');
+  assert.deepEqual(hub.queues.ranked.map(e => [e.playerId, e.busy]), [[a.player.id, null]]);
+});
+
+test('mm.cancel during a probe: the other is free for a new probe', () => {
+  const { player } = setup();
+  const a = player('CpA'), b = player('CpB'), c = player('CpC');
+  rq(a); rq(b);
+  const p = a.last('mm.probe');
+  b.send({ t: 'mm.cancel' });
+  assert.equal(a.last('mm.probe_end').probeId, p.probeId);
+  rq(c);
+  assert.equal(a.last('mm.probe').peerId, c.player.id);
+});
+
+test('probe rendezvous: UDP packets with the probe key get the peer endpoint', () => {
+  const { player, hub, udpOut } = setup();
+  const a = player('RvA'), b = player('RvB');
+  rq(a); rq(b);
+  const pa = a.last('mm.probe'), pb = b.last('mm.probe');
+  hub.onUdp({ matchId: pa.probeId, playerId: a.player.id, key: pa.key }, { address: '1.1.1.1', port: 1000 });
+  hub.onUdp({ matchId: pb.probeId, playerId: b.player.id, key: pb.key }, { address: '2.2.2.2', port: 2000 });
+  assert.equal(a.last('probe.peer').peer.address, '2.2.2.2');
+  assert.ok(udpOut.some(u => u.obj.t === 'probe.peer' && u.ep.port === 1000));
+});
+
+test('ranked forfeit records dc; second dc in 20 gives a cooldown in match.result rankChange', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['DcA', 'DcB']);
+  r.a.send({ t: 'match.disconnect', matchId: r.matchId, who: 'self' });
+  const res1 = r.a.last('match.result');
+  assert.equal(res1.reason, 'forfeit');
+  assert.deepEqual(env.hub.accounts.players.get(r.a.player.id).recent, ['dc']);
+  assert.equal(res1.rankChange.cooldownUntil, undefined);
+  rq(r.a); rq(r.b);
+  autoMatch(r.a, r.b);
+  const m2 = r.a.last('mm.found').matchId;
+  r.a.send({ t: 'cs.lock', matchId: m2, charId: 'taki' }); r.b.send({ t: 'cs.lock', matchId: m2, charId: 'voldo' });
+  r.a.send({ t: 'match.ready', matchId: m2 }); r.b.send({ t: 'match.ready', matchId: m2 });
+  r.a.send({ t: 'match.disconnect', matchId: m2, who: 'self' });
+  const res2 = r.a.last('match.result');
+  assert.ok(res2.rankChange.cooldownUntil > env.clock.now());
+  rq(r.a);
+  assert.equal(r.a.last('error').code, 'cooldown');
+});
+
+test('profile.set: only unlocked titles, at most 3 badges', () => {
+  const { hub, player } = setup();
+  const a = player('PsA');
+  a.send({ t: 'profile.set', shownTitle: 'tier:Knight' });
+  assert.equal(a.last('error').code, 'locked');
+  const rec = hub.accounts.players.get(a.player.id);
+  rec.titles = ['tier:Knight', 'wins100', 'streak10', 'clean50']; rec.badges = rec.titles.slice();
+  a.send({ t: 'profile.set', shownTitle: 'tier:Knight', shownBadges: ['tier:Knight', 'wins100', 'streak10', 'clean50'] });
+  assert.equal(a.all('error').length, 1);
+  assert.equal(rec.shownTitle, 'tier:Knight');
+  assert.deepEqual(rec.shownBadges, ['tier:Knight', 'wins100', 'streak10']);
+  assert.equal(a.last('profile').player.shownTitle, 'tier:Knight');
+});
+
+test('welcome carries the saved filters; mm.queue saves new ones', () => {
+  const { hub, player } = setup();
+  const a = player('FiA');
+  assert.deepEqual(a.last('welcome').filters, { minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 });
+  rq(a, { filters: { maxPing: 120, minBars: 3 } });
+  assert.deepEqual(hub.accounts.players.get(a.player.id).filters, { minBars: 3, ctype: 'any', maxPing: 120, rankUp: 5 });
 });

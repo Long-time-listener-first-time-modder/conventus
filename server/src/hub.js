@@ -2,7 +2,9 @@
 // Transport-agnostic: index.js feeds it messages from WebSockets and UDP; tests feed it directly.
 import crypto from 'node:crypto';
 import { AccountError } from './accounts.js';
-import { rateMatch, tierFor } from './rating.js';
+import { tierFor, rankFor } from './rating.js';
+import { applyRankedResult } from './ranked.js';
+import { normalizeFilters, barsFor, staticPass, linkPass, pingLowerBound } from './filters.js';
 import { ROSTER, ROSTER_IDS } from './roster.js';
 
 const CHAT_MAX = 240;
@@ -18,6 +20,11 @@ const REMATCH_VOID_MS = 20_000;   // a rematch cancelled this soon after it star
 const MATCH_MAX_MS = 30 * 60_000; // no match stays 'playing' longer than this (no contest)
 const RANKED_RATED_ROUNDS = 3;    // a ranked series rates its first 3 matches; later in-game rematches are friendly // one result in: how long the other side has to report before it's a no contest
 const CHAT_WINDOW_MS = 10_000, CHAT_MAX_IN_WINDOW = 8;
+// ranked search (ranked mode design 2026-11-26): pair -> test link (probe) -> match offer -> match
+const OFFER_MS = 15_000;
+const PROBE_MS = 2_000, PROBE_LINK_MS = 5_000, PROBE_SLACK_MS = 1_000;   // a probe result is due within 8 s
+const PAIR_CACHE_MS = 600_000, DECLINE_BLOCK_MS = 600_000;
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 const uid = (n = 6) => crypto.randomBytes(n).toString('base64url');
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
@@ -31,7 +38,11 @@ export class Hub {
     this.conns = new Map();      // connId -> conn
     this.online = new Map();     // playerId -> connId
     this.lobbies = new Map();    // lobbyId -> lobby
-    this.queues = { casual: [], ranked: [] }; // { playerId, since }
+    this.queues = { casual: [], ranked: [] }; // { playerId, since } (+ ranked: ctype, hubRtt, filters, busy)
+    this.probes = new Map();     // probeId -> { id, players, keys, endpoints, results, deadline }
+    this.offers = new Map();     // offerId -> { id, players, link, answers, deadline }
+    this.pairInfo = new Map();   // pairKey -> { ping, bars, at }   measured test links
+    this.blocks = new Map();     // pairKey -> until               declined / failed pairs
     this.matches = new Map();    // matchId -> match
     this.udpSend = null;         // set by index.js: (endpoint, obj) => void
   }
@@ -98,7 +109,7 @@ export class Hub {
     }
     c.playerId = player.id;
     this.online.set(player.id, c.id);
-    c.send({ t: 'welcome', token, player: this._profile(player.id) });
+    c.send({ t: 'welcome', token, player: this._profile(player.id), filters: this.accounts.players.get(player.id)?.filters });
     this._broadcastStats();
   }
 
@@ -115,11 +126,30 @@ export class Hub {
     c.send({ t: 'profile', player: p, online: this.online.has(pid) });
   }
 
+  _top10() {
+    return [...this.accounts.players.values()].filter(p => p.rankedGames > 0 && !(p.placementLeft > 0))
+      .sort((a, b) => b.rating - a.rating).slice(0, 10).map(p => p.id);
+  }
+
+  /** Shown title / badges: only ones the player unlocked; at most 3 badges. */
+  on_profile_set(c, m) {
+    const rec = this.accounts.players.get(c.playerId);
+    if (!rec) return;
+    if (m.shownTitle !== undefined) {
+      if (m.shownTitle !== null && !rec.titles?.includes(m.shownTitle)) throw new HubError('locked', 'You have not unlocked that title yet.');
+      rec.shownTitle = m.shownTitle;
+    }
+    if (Array.isArray(m.shownBadges)) rec.shownBadges = [...new Set(m.shownBadges)].filter(b => rec.badges?.includes(b)).slice(0, 3);
+    this.accounts.saveSoon();
+    c.send({ t: 'profile', player: this._profile(c.playerId), online: true });
+  }
+
   on_leaderboard(c) {
     const top = [...this.accounts.players.values()]
       .filter(p => p.rankedGames > 0)
       .sort((a, b) => b.rating - a.rating).slice(0, 50)
-      .map((p, i) => ({ rank: i + 1, id: p.id, username: p.username, rating: p.rating, tier: tierFor(p.rating).name, wins: p.wins, losses: p.losses }));
+      .map((p, i) => ({ rank: i + 1, id: p.id, username: p.username, rating: p.rating, tier: tierFor(p.rating).name, wins: p.wins, losses: p.losses,
+        rankName: this.accounts.publicProfile(p.id).rank, shownTitle: p.shownTitle ?? null, shownBadges: p.shownBadges ?? [] }));
     c.send({ t: 'leaderboard', top });
   }
 
@@ -291,9 +321,23 @@ export class Hub {
   on_mm_queue(c, m) {
     const mode = m.mode === 'ranked' ? 'ranked' : 'casual';
     if (this._inActiveMatch(c.playerId)) throw new HubError('busy', 'Finish your current match first.');
+    const rec = this.accounts.players.get(c.playerId);
+    if (mode === 'ranked' && rec?.cooldownUntil > this.now()) {
+      return c.send({ t: 'error', code: 'cooldown', until: rec.cooldownUntil, re: m.t,
+        message: 'Ranked search is locked for a while after repeated disconnects.' });
+    }
     if (c.lobbyId) this._leaveLobby(c);
     this._leaveQueue(c.playerId);
-    this.queues[mode].push({ playerId: c.playerId, since: this.now() });
+    const entry = { playerId: c.playerId, since: this.now() };
+    if (mode === 'ranked') {
+      const filters = normalizeFilters(m.filters ?? rec?.filters);
+      if (rec) { rec.filters = filters; this.accounts.saveSoon(); }
+      Object.assign(entry, {
+        ctype: m.ctype === 'wired' || m.ctype === 'wifi' ? m.ctype : 'unknown',
+        hubRtt: Number.isFinite(m.hubRtt) && m.hubRtt >= 0 ? m.hubRtt : 0, filters, busy: null,
+      });
+    }
+    this.queues[mode].push(entry);
     c.send({ t: 'mm.status', mode, searching: true, since: this.now() });
     this._broadcastStats();
     this.tickMatchmaking();
@@ -306,7 +350,12 @@ export class Hub {
   }
 
   _leaveQueue(pid) {
-    for (const k of Object.keys(this.queues)) this.queues[k] = this.queues[k].filter(e => e.playerId !== pid);
+    const e = this.queues.ranked.find(x => x.playerId === pid);
+    if (e?.busy) {
+      if (this.probes.has(e.busy)) this._endProbe(this.probes.get(e.busy), false);
+      else if (this.offers.has(e.busy)) this._endOffer(this.offers.get(e.busy), 'gone');
+    }
+    for (const k of Object.keys(this.queues)) this.queues[k] = this.queues[k].filter(x => x.playerId !== pid);
   }
 
   _inActiveMatch(pid) {
@@ -314,7 +363,7 @@ export class Hub {
     return null;
   }
 
-  /** Called every second by index.js. Ranked window widens the longer people wait. */
+  /** Called every second by index.js. */
   tickMatchmaking() {
     const now = this.now();
     // casual: FIFO pairs
@@ -322,24 +371,130 @@ export class Hub {
       const [a, b] = this.queues.casual.splice(0, 2);
       this._startMatch([a.playerId, b.playerId], 'casual');
     }
-    // ranked: closest rating within window
-    const q = this.queues.ranked;
-    const used = new Set();
-    const window = e => 100 + 25 * Math.floor((now - e.since) / 5000);
-    const rating = e => this.accounts.get(e.playerId)?.rating ?? 1500;
-    const sorted = q.slice().sort((x, y) => x.since - y.since);
-    for (const e of sorted) {
-      if (used.has(e.playerId)) continue;
-      let best = null, bestDiff = Infinity;
-      for (const o of sorted) {
-        if (o === e || used.has(o.playerId)) continue;
-        const diff = Math.abs(rating(e) - rating(o));
-        if (diff <= Math.min(window(e), window(o)) && diff < bestDiff) { best = o; bestDiff = diff; }
-      }
-      if (best) { used.add(e.playerId); used.add(best.playerId); this._startMatch([e.playerId, best.playerId], 'ranked'); }
-    }
-    if (used.size) this.queues.ranked = q.filter(e => !used.has(e.playerId));
+    for (const p of [...this.probes.values()]) if (now > p.deadline) this._endProbe(p, true);
+    for (const o of [...this.offers.values()]) if (now > o.deadline) this._offerTimeout(o);
+    this._pairRanked(now);
     this._tickMatches(now);
+  }
+
+  // ---------- ranked: filters -> test link -> offer ----------
+  _rankedView(e) {
+    const rating = this.accounts.get(e.playerId)?.rating ?? 1500;
+    return { ...e, rating, rankIndex: rankFor(rating).index };
+  }
+
+  _freshPair(key, now) {
+    const info = this.pairInfo.get(key);
+    return info && now - info.at < PAIR_CACHE_MS ? info : null;
+  }
+
+  /** Oldest free searcher first; its candidates pass both players' filters, closest ping first, then rating. */
+  _pairRanked(now) {
+    const sorted = this.queues.ranked.slice().sort((x, y) => x.since - y.since);
+    for (const e of sorted) {
+      if (e.busy || !this.queues.ranked.includes(e)) continue;
+      const A = this._rankedView(e);
+      const cands = [];
+      for (const o of sorted) {
+        if (o === e || o.busy) continue;
+        const B = this._rankedView(o);
+        const key = pairKey(e.playerId, o.playerId);
+        if ((this.blocks.get(key) ?? 0) > now || !staticPass(A, B)) continue;
+        const limits = [A.filters.maxPing, B.filters.maxPing].filter(x => x > 0);
+        const lb = pingLowerBound(A, B);
+        if (limits.length && lb > Math.min(...limits)) continue;
+        const cached = this._freshPair(key, now);
+        if (cached && !linkPass(A, B, cached)) continue;
+        cands.push({ o, cached, order: cached ? cached.ping : lb, diff: Math.abs(A.rating - B.rating) });
+      }
+      if (!cands.length) continue;
+      cands.sort((x, y) => x.order - y.order || x.diff - y.diff);
+      const best = cands[0];
+      if (best.cached) this._offer(e, best.o, best.cached);
+      else this._probe(e, best.o, now);
+    }
+  }
+
+  _probe(ea, eb, now) {
+    const p = { id: uid(8), players: [ea.playerId, eb.playerId], keys: {}, endpoints: {}, results: {},
+      deadline: now + PROBE_LINK_MS + PROBE_MS + PROBE_SLACK_MS };
+    for (const pid of p.players) p.keys[pid] = uid(12);
+    ea.busy = eb.busy = p.id;
+    this.probes.set(p.id, p);
+    for (const pid of p.players) {
+      this._toPlayer(pid, { t: 'mm.probe', probeId: p.id, peerId: p.players.find(x => x !== pid), key: p.keys[pid], ms: PROBE_MS });
+    }
+  }
+
+  /** Ends a probe; failed = no usable result (timeout / no link): the pair is blocked for a while. */
+  _endProbe(p, failed) {
+    this.probes.delete(p.id);
+    for (const pid of p.players) {
+      const e = this.queues.ranked.find(x => x.playerId === pid);
+      if (e?.busy === p.id) e.busy = null;
+      this._toPlayer(pid, { t: 'mm.probe_end', probeId: p.id });
+    }
+    if (failed) this.blocks.set(pairKey(...p.players), this.now() + DECLINE_BLOCK_MS);
+  }
+
+  on_mm_probe_result(c, m) {
+    const p = this.probes.get(m.probeId);
+    if (!p || !p.players.includes(c.playerId)) return;
+    if (m.failed || !Number.isFinite(m.ping)) return this._endProbe(p, true);
+    p.results[c.playerId] = { ping: m.ping, lost: Number(m.lost) || 0, jitter: Number(m.jitter) || 0 };
+    if (!p.players.every(x => p.results[x])) return;
+    const rs = p.players.map(x => p.results[x]);
+    const ping = Math.round(Math.max(...rs.map(r => r.ping)));     // the worse of the two sides
+    const stalls = rs.some(r => r.lost > 0 || r.jitter > 30);
+    const link = { ping, bars: barsFor(ping, stalls), at: this.now() };
+    this.pairInfo.set(pairKey(...p.players), link);
+    this._endProbe(p, false);
+    const [ea, eb] = p.players.map(x => this.queues.ranked.find(e => e.playerId === x));
+    if (ea && eb && linkPass(this._rankedView(ea), this._rankedView(eb), link)) this._offer(ea, eb, link);
+  }
+
+  _offer(ea, eb, link) {
+    const o = { id: uid(8), players: [ea.playerId, eb.playerId], link, answers: {}, deadline: this.now() + OFFER_MS,
+      ctype: { [ea.playerId]: ea.ctype, [eb.playerId]: eb.ctype } };
+    ea.busy = eb.busy = o.id;
+    this.offers.set(o.id, o);
+    for (const pid of o.players) {
+      const opp = o.players.find(x => x !== pid);
+      this._toPlayer(pid, { t: 'mm.offer', offerId: o.id, opponent: this._profile(opp), ping: link.ping, bars: link.bars,
+        ctypes: { me: o.ctype[pid], opp: o.ctype[opp] }, deadline: o.deadline, ms: OFFER_MS });
+    }
+  }
+
+  /** result: 'accepted' | 'declined' | 'timeout' | 'gone'. Players still queued go back to searching. */
+  _endOffer(o, result) {
+    this.offers.delete(o.id);
+    for (const pid of o.players) {
+      const e = this.queues.ranked.find(x => x.playerId === pid);
+      if (e?.busy === o.id) e.busy = null;
+      this._toPlayer(pid, { t: 'mm.offer_end', offerId: o.id, result });
+    }
+    if (result === 'declined' || result === 'timeout') this.blocks.set(pairKey(...o.players), this.now() + DECLINE_BLOCK_MS);
+  }
+
+  on_mm_answer(c, m) {
+    const o = this.offers.get(m.offerId);
+    if (!o || !o.players.includes(c.playerId) || o.answers[c.playerId] !== undefined) return;
+    o.answers[c.playerId] = m.accept === true;
+    if (m.accept !== true) return this._endOffer(o, 'declined');
+    if (o.players.every(p => o.answers[p])) {
+      this._endOffer(o, 'accepted');
+      this._startMatch(o.players.slice(), 'ranked');
+    }
+  }
+
+  _offerTimeout(o) {
+    this._endOffer(o, 'timeout');
+    for (const pid of o.players) {
+      if (o.answers[pid]) continue;   // the accepter keeps searching, with its place in the queue
+      this.queues.ranked = this.queues.ranked.filter(x => x.playerId !== pid);
+      this._toPlayer(pid, { t: 'mm.status', mode: 'ranked', searching: false, reason: 'timeout' });
+    }
+    this._broadcastStats();
   }
 
   // ---------- matches: character select -> connect -> play -> report ----------
@@ -431,6 +586,8 @@ export class Hub {
 
   /** UDP rendezvous packet: {matchId, playerId, key, local?:{ip,port}} from endpoint {address, port}. */
   onUdp(packet, endpoint) {
+    const probe = this.probes.get(packet?.matchId);
+    if (probe) return this._probeUdp(probe, packet, endpoint);
     const m = this.matches.get(packet?.matchId);
     if (!m || !m.players.includes(packet.playerId) || m.keys[packet.playerId] !== packet.key) return;
     if (m.phase !== 'connecting' && m.phase !== 'playing') return;
@@ -444,6 +601,20 @@ export class Hub {
         const ep = m.endpoints[pid];
         this.udpSend?.({ address: ep.address, port: ep.port }, peer);
       }
+    }
+  }
+
+  /** Probe rendezvous: like a match's, the peer endpoint goes out as 'probe.peer' (WebSocket + UDP). */
+  _probeUdp(p, packet, endpoint) {
+    if (!p.players.includes(packet.playerId) || p.keys[packet.playerId] !== packet.key) return;
+    p.endpoints[packet.playerId] = { address: endpoint.address, port: endpoint.port, local: packet.local ?? null };
+    this.udpSend?.(endpoint, { t: 'rv.ack', matchId: p.id });
+    if (!p.players.every(x => p.endpoints[x])) return;
+    for (const pid of p.players) {
+      const other = p.players.find(x => x !== pid);
+      const peer = { t: 'probe.peer', probeId: p.id, matchId: p.id, peer: p.endpoints[other], peerId: other };
+      this._toPlayer(pid, peer);
+      this.udpSend?.({ address: p.endpoints[pid].address, port: p.endpoints[pid].port }, peer);
     }
   }
 
@@ -498,20 +669,24 @@ export class Hub {
     if (reason === 'reported' && !m.lobbyId && (m.mode === 'casual' || m.mode === 'ranked')) m.rematchDeadline = m.finishedAt + REMATCH_WAIT_MS;
     const [a, b] = m.players;
     const pa = this.accounts.get(a), pb = this.accounts.get(b);
-    let deltas = null;
+    let deltas = null, rankChanges = null;
     const friendly = m.mode === 'ranked' && (m.round ?? 0) >= RANKED_RATED_ROUNDS;
     if (winner && pa && pb && !friendly) {
       const aWon = winner === a;
       if (m.mode === 'ranked') {
-        const r = rateMatch(pa.rating, pb.rating, aWon, pa.rankedGames, pb.rankedGames);
-        pa.rating = r.a; pb.rating = r.b; pa.rankedGames++; pb.rankedGames++;
-        deltas = { [a]: r.deltaA, [b]: r.deltaB };
-      } else { pa.casualGames++; pb.casualGames++; }
-      (aWon ? pa : pb).wins++;
-      (aWon ? pb : pa).losses++;
+        // the loser of a forfeit is the player who left / lost the link (penalties, ranked.js)
+        const [w, l] = aWon ? [pa, pb] : [pb, pa];
+        const r = applyRankedResult(w, l, { forfeit: reason === 'forfeit', now: this.now(), top10: id => this._top10().includes(id) });
+        deltas = { [w.id]: r.deltaWin, [l.id]: r.deltaLose };
+        rankChanges = r.changes;
+      } else {
+        pa.casualGames++; pb.casualGames++;
+        (aWon ? pa : pb).wins++;
+        (aWon ? pb : pa).losses++;
+      }
       this.accounts.saveSoon();
     }
-    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, friendly, player: this._profile(pid) });
+    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, friendly, rankChange: rankChanges?.[pid] ?? null, player: this._profile(pid) });
     this._releaseLobby(m, winner);
     this._broadcastStats();
   }
