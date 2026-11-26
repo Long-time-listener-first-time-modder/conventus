@@ -48,7 +48,7 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token }); };
+  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
@@ -246,7 +246,7 @@ $('#login-form').onsubmit = e => {
   if (srv && !validServer(srv)) { $('#login-err').textContent = 'The server address must look like ws://host:7460/ws.'; return; }
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); setTimeout(() => $('#login-form').requestSubmit(), 600); return; }
   $('#login-err').textContent = '';
-  send({ t: loginMode, username: f.get('username'), password: f.get('password') });
+  send({ t: loginMode, username: f.get('username'), password: f.get('password'), version: CONFIG?.version });
 };
 
 function logout(tell = true) {
