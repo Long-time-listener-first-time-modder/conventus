@@ -1,6 +1,6 @@
 // Ranked search filters (ranked mode design, 2026-11-26). Filters are hard rules and mutual.
 
-/** minBars 0 = any (else 1-4); ctype = the opponent's ('any'|'wired'|'wifi'); maxPing 0 = any (else 40-300, step 20);
+/** minBars 0 = any (else 1-4); ctype = the opponent's ('any'|'wired'|'wifi'); maxPing 0 = any (else 40-300, 10 ms grid);
  *  rankUp 0-5 ranks above mine (0 = my rank and below). */
 export const DEFAULT_FILTERS = Object.freeze({ minBars: 0, ctype: 'any', maxPing: 0, rankUp: 5 });
 
@@ -13,7 +13,7 @@ export function normalizeFilters(raw) {
   const minBars = Math.min(4, Math.max(0, int(f.minBars, 0)));
   const ctype = CTYPES.includes(f.ctype) ? f.ctype : 'any';
   let maxPing = int(f.maxPing, 0);
-  maxPing = maxPing <= 0 ? 0 : Math.min(300, 40 + 20 * Math.round((Math.max(40, maxPing) - 40) / 20));
+  maxPing = maxPing <= 0 ? 0 : Math.min(300, 10 * Math.round(Math.max(40, maxPing) / 10));   // 10 ms grid, 40-300
   const rankUp = Math.min(5, Math.max(0, int(f.rankUp, DEFAULT_FILTERS.rankUp)));
   return { minBars, ctype, maxPing, rankUp };
 }

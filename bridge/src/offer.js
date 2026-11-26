@@ -15,6 +15,9 @@ export class Offer {
 
   tick(now) { this.now = now; }
 
+  /** The player answered elsewhere (the launcher window): lock the overlay to that answer. */
+  setAnswer(accept) { if (this.answer === null) this.answer = accept === true; }
+
   /** btn: 'up' | 'down' | 'a' | 'b' ... -> { answer: boolean } once, else {}. */
   input(btn) {
     if (this.answer !== null) return {};

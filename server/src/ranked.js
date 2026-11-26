@@ -15,7 +15,7 @@ const MILESTONES = [
 /** Fills in the ranked fields an older account record lacks (mutates and returns it). */
 export function withRankedDefaults(rec) {
   const d = {
-    placementLeft: PLACEMENT_GAMES, protectLeft: 0, protectFloor: 0, peakRank: rankFor(rec.rating ?? 1500).index,
+    placementLeft: Math.max(0, PLACEMENT_GAMES - (rec.rankedGames ?? 0)), protectLeft: 0, protectFloor: 0, peakRank: rankFor(rec.rating ?? 1500).index,
     titles: [], badges: [], shownTitle: null, shownBadges: [], recent: [], cooldownUntil: 0, cooldownStep: 0,
     cleanSinceCooldown: 0, cleanStreak: 0, winStreak: 0, filters: { ...DEFAULT_FILTERS },
   };
