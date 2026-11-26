@@ -8,6 +8,8 @@ import { execFile, spawn } from 'node:child_process';
 import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './agent.js';
 import { ROOT, spawnPractice } from './practice.js';
 import { FakeGame } from './fakegame.js';
+import { loadConfig } from './config.js';
+import { openSessionLog } from './logfile.js';
 
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
 // SC6_PROFILE: the launcher window's browser profile (its login); a second launcher on one PC needs its own
@@ -43,7 +45,10 @@ function launcherRunning() {
 
 const modDir = fake ? fake.modDir : process.env.SC6_MOD_DIR ?? findModDir() ?? DEFAULT_MOD_DIR;
 fake?.start();
+// this session's log file (Send report reads it); SC6_LOGS overrides the folder
+const sessionLog = openSessionLog(process.env.SC6_LOGS ?? path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'logs'));
 const agent = new Agent({
+  log: line => { console.log(line); sessionLog.write(line); },
   modDir,
   wsPort: port,
   dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
@@ -52,7 +57,7 @@ const agent = new Agent({
   direct: true,
   launch: noGame || fake ? null : launchGame,
   uiDir: path.join(ROOT, 'ui'),
-  lobbyUrl: process.env.SC6_LOBBY ?? 'ws://localhost:7460/ws',
+  lobbyUrl: loadConfig(ROOT).lobby,               // installed builds: app/config.json; SC6_LOBBY wins
   gameProcess: fake ? () => fake.process() : gameProcess,
   windowControl: !noGame && !fake,
   spawnPractice,
