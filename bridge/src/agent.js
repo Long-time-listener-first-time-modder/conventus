@@ -873,11 +873,11 @@ export class Agent {
   }
 
   /** Collects, gzips and uploads the report to the lobby server's POST /report with the player's session token. */
-  async sendReport({ note = '', playerId = '', token = '' } = {}) {
+  async sendReport({ note = '', playerId = '', token = '', lobby = null } = {}) {   // lobby: the server the UI is logged into
     try {
       const sys = await (this.sysInfo ?? systemInfo)();
       const r = collectReport({ ...this.reportSources(), versions: { launcher: VERSION, ctype: this.ctype ?? null }, sys, note, playerId });
-      const origin = new URL(this.lobbyUrl.replace(/^ws/, 'http')).origin;
+      const origin = new URL((lobby || this.lobbyUrl).replace(/^ws/, 'http')).origin;
       const res = await fetch(origin + '/report', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/gzip' },
         body: zlib.gzipSync(Buffer.from(JSON.stringify(r))), signal: AbortSignal.timeout(20000) });
       const body = await res.json().catch(() => ({}));
