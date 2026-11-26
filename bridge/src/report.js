@@ -43,7 +43,7 @@ export function collectReport({ logsDir, modDir, ue4ssLogPath, versions, sys, no
   add('sc6hook.log', readTail(path.join(modDir, 'sc6hook.log'), 512 * KB));
   const ue = readTail(ue4ssLogPath, 16 * 1024 * KB);
   if (ue != null) add('UE4SS-filtered.log', tail(ue4ssLines(ue), 512 * KB));
-  return { files, meta: { versions, sys, note: String(note ?? '').slice(0, 2000), playerId, created: new Date().toISOString() } };
+  return { files, meta: { versions, sys, note: redact(String(note ?? '').slice(0, 2000), userName), playerId, created: new Date().toISOString() } };
 }
 
 /** Windows version + GPU names (crash context for the report). */

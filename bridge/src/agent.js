@@ -23,6 +23,8 @@ import { WebSocketServer } from 'ws';
 import { GRID, DEFAULT_PORTRAITS_DIR, DEFAULT_SCREENSHOT_DIR, cropPortraits as realCrop } from './portraits.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { PostBattle } from './postbattle.js';
+import { collectReport, systemInfo } from './report.js';
+import zlib from 'node:zlib';
 
 // the overlay's stage list: the 24 regular stages the game reports (ULuxUIGameContent.GetStageCodes, 2026-11-25)
 export const OVERLAY_STAGES = ['STG001', 'STG002', 'STG003', 'STG004', 'STG005', 'STG006', 'STG008', 'STG009', 'STG010',
@@ -431,6 +433,8 @@ export class Agent {
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
     if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); this.sendView(o.ov.view()); } return; }
     if (msg.t === 'ranked-search') return this.gameState() === 'ready' && !this.match ? this.openTraining() : undefined;   // wait in Training
+    if (msg.t === 'report-preview') return this.reportPreview();
+    if (msg.t === 'report') return this.sendReport(msg);
     if (msg.t === 'probe') return this.probe(msg);                   // ranked test link (hub mm.probe, relayed by the UI)
     if (msg.t === 'probe-peer') return this.probeCtl?.peer?.(msg.peer);
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
@@ -854,6 +858,36 @@ export class Agent {
     clearInterval(o.timer);
     this.offer = null;
     if (!this.match?.pb) this.sendView(null);
+  }
+
+  // ---------- Send report (pre-alpha): only the mod's own logs, only on the player's click ----------
+  reportSources() {
+    const logsDir = this.logsDir ?? path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'logs');
+    return { logsDir, modDir: this.modDir, ue4ssLogPath: path.join(this.modDir, '..', '..', 'UE4SS.log') };
+  }
+
+  /** What Send report would send: file names and sizes (the launcher shows this before the player confirms). */
+  async reportPreview() {
+    const r = collectReport({ ...this.reportSources(), versions: {}, sys: {}, note: '', playerId: '' });
+    this.toUi({ t: 'report-preview', files: r.files.map(f => ({ name: f.name, size: f.text.length })) });
+  }
+
+  /** Collects, gzips and uploads the report to the lobby server's POST /report with the player's session token. */
+  async sendReport({ note = '', playerId = '', token = '' } = {}) {
+    try {
+      const sys = await (this.sysInfo ?? systemInfo)();
+      const r = collectReport({ ...this.reportSources(), versions: { launcher: VERSION, ctype: this.ctype ?? null }, sys, note, playerId });
+      const origin = new URL(this.lobbyUrl.replace(/^ws/, 'http')).origin;
+      const res = await fetch(origin + '/report', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/gzip' },
+        body: zlib.gzipSync(Buffer.from(JSON.stringify(r))), signal: AbortSignal.timeout(20000) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? 'The server answered ' + res.status + '.');
+      this.log('bridge: report ' + body.id + ' sent (' + r.files.length + ' files)');
+      this.toUi({ t: 'report', ok: true, id: body.id });
+    } catch (e) {
+      this.log('bridge: report failed: ' + e.message);
+      this.toUi({ t: 'report', ok: false, error: e.message });
+    }
   }
 
   /** Ranked test link: link up with the candidate through the lobby rendezvous and ping it (probe.js). Never
