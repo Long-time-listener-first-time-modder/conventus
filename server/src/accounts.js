@@ -2,6 +2,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { withRankedDefaults, reliability } from './ranked.js';
+import { rankFor, RANKS } from './rating.js';
 
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -44,7 +46,7 @@ export class AccountStore {
   _load() {
     const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
     for (const p of data.players ?? []) {
-      this.players.set(p.id, p);
+      this.players.set(p.id, withRankedDefaults(p));
       this.byName.set(p.username.toLowerCase(), p.id);
     }
     const now = Date.now();
@@ -92,6 +94,7 @@ export class AccountStore {
       rating: 1500, wins: 0, losses: 0, rankedGames: 0, casualGames: 0,
       title: 'Wandering Soul',
     };
+    withRankedDefaults(rec);
     this.players.set(id, rec);
     this.byName.set(username.toLowerCase(), id);
     const token = this._newSession(id);
@@ -129,7 +132,9 @@ export class AccountStore {
   publicProfile(id) {
     const p = this.players.get(id);
     if (!p) return null;
-    const { pw, ...pub } = p;
-    return pub;
+    const { pw, recent, filters, ...pub } = p;
+    const rank = rankFor(p.rating);
+    return { ...pub, rank: p.placementLeft > 0 ? 'Unranked (placement)' : rank.name, rankIndex: rank.index,
+      peakRankName: RANKS[p.peakRank]?.name ?? rank.name, reliability: reliability(p) };
   }
 }
