@@ -1164,3 +1164,11 @@ launcher now draws its own overlay over the game (spec `docs/superpowers/specs/2
   only stages both PCs have). Decisions are proposed (`commit`) and final on `commit-ok`; crossing proposals -> side 1's
   wins on both PCs. Keyboard capture checked in the real game (`tools/keys_check.py`: Down/Enter/Esc/Up reach the
   overlay, Enter does not reach the game). Live `--overlay --mode ranked` PASS incl. the keyboard check. Bridge 64/64.
+
+## 2026-11-26 - Ranked spike: start a match straight from Training (tools/training_to_match_test.js)
+Real game, launcher without window: Training opened in 8 s; a Practice start (the same direct-start path a ranked match
+uses) sent while Training was up went Training setup -> ChangeScene(mainmenu) -> versus setup -> battle with no change
+to the mod: battle scene 22.6 s after the request, stage intro + HUD correct (`_lab/shots/ttm_1_battle.png`). The
+mod's existing "match request on a battle scene" handling (`directLeave`, onVersus also matches trainingbattle)
+covers it. Only 1 run counted: the test harness could not bring the practice battle back to the main menu without
+the scripted opponent (sc6probe_menu.txt ignored while the GGPO practice battle waits); repeats go to the final check.
