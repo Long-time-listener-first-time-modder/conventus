@@ -790,3 +790,11 @@ test('offer time is a server option (solo two-PC tests use a longer one)', () =>
   assert.equal(o.ms, 60_000);
   assert.equal(o.deadline, 1_000_000 + 60_000);
 });
+
+test('connection type from the launcher is read case- and dash-insensitively (Wired, Wi-Fi)', () => {
+  const { hub, player } = setup();
+  const a = player('CtA'), b = player('CtB');
+  a.send({ t: 'mm.queue', mode: 'ranked', ctype: 'Wired', hubRtt: 5 });
+  b.send({ t: 'mm.queue', mode: 'ranked', ctype: 'Wi-Fi', hubRtt: 5 });
+  assert.deepEqual(hub.queues.ranked.map(e => e.ctype), ['wired', 'wifi']);
+});

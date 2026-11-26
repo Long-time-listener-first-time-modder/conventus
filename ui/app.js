@@ -119,6 +119,9 @@ const H = {
   },
   'mm.found'(m) {
     S.search = null; renderSearch();
+    // ranked waits in the game's Training mode: hide the game so character select (in this window) is in front;
+    // the game comes back by itself when the battle starts
+    if (CONFIG?.launcher && S.game === 'training') S.bridge?.send?.({ t: 'window', state: 'hide' });
     S.match = { id: m.matchId, mode: m.mode, side: m.side, opponent: m.opponent };
     S.locked = false; S.start = null;
     S.cursor = 0;
@@ -167,7 +170,8 @@ const H = {
     }                                     // ends the match below; the opponent's bridge sees the link go and ends too)
     setStatus(txt, true);
     renderMatchActions('done');
-    S.bridge?.send?.({ t: 'end' });
+    // a result that was not counted: the game shows why for a moment instead of a hard cut to the launcher
+    S.bridge?.send?.(m.reason === 'reported' ? { t: 'end' } : { t: 'end', shown: txt.replace(/<[^>]+>/g, '') });
   },
   'match.rematched'(m) {
     if (!S.start || !S.series) return;

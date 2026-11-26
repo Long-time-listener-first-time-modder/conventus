@@ -345,7 +345,7 @@ export class Hub {
       const filters = normalizeFilters(m.filters ?? rec?.filters);
       if (rec) { rec.filters = filters; this.accounts.saveSoon(); }
       Object.assign(entry, {
-        ctype: m.ctype === 'wired' || m.ctype === 'wifi' ? m.ctype : 'unknown',
+        ctype: ({ wired: 'wired', wifi: 'wifi' })[String(m.ctype ?? '').toLowerCase().replace(/[^a-z]/g, '')] ?? 'unknown',   // the launcher says Wired / Wi-Fi
         hubRtt: Number.isFinite(m.hubRtt) && m.hubRtt >= 0 ? m.hubRtt : 0, filters, busy: null,
       });
     }
@@ -655,6 +655,7 @@ export class Hub {
     if (m.phase !== 'playing') throw new HubError('bad_phase', 'Match is not in progress.');
     if (!m.players.includes(msg.winner)) throw new HubError('bad_winner', 'Winner must be a player.');
     m.reports[c.playerId] = msg.winner;
+    this.log(`match ${m.id} (${m.mode}): ${this._name(c.playerId)} reports ${this._name(msg.winner)} won`);
     // a match never hangs: once one result is in, the other side has REPORT_WAIT_MS, else no contest
     if (!m.reportDeadline) m.reportDeadline = this.now() + REPORT_WAIT_MS;
     const reps = m.players.map(p => m.reports[p]);
@@ -682,6 +683,7 @@ export class Hub {
   }
 
   _finishMatch(m, winner, reason = 'reported') {
+    this.log(`match ${m.id} (${m.mode}${m.round ? ' round ' + m.round : ''}) finished: ${reason}, winner ${winner ? this._name(winner) : 'none'}`);
     m.phase = 'done';
     m.finishedAt = this.now();
     // the in-game rematch offer starts at the result (an idle after-battle menu ends after REMATCH_WAIT_MS)
@@ -776,6 +778,7 @@ export class Hub {
   }
 
   _abortMatch(m, reason, leaver = null) {
+    this.log(`match ${m.id} (${m.mode}) aborted: ${reason}${leaver ? ' by ' + this._name(leaver) : ''} in phase ${m.phase}`);
     // Leaving a ranked match after it started counts as a loss.
     if (m.mode === 'ranked' && m.phase === 'playing' && leaver) {
       return this._finishMatch(m, m.players.find(p => p !== leaver), 'forfeit');

@@ -148,3 +148,16 @@ test('rank change line: promotion, demotion, new title', () => {
   a.setRankChange(null);
   assert.ok(!a.view().lines.some(l => /Promoted|Down to|New title/.test(l)));
 });
+
+test('Agent: a result the server did not count stays on screen with the reason, then the match ends', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const views = [], ended = [];
+  const m = { id: 'M1', timers: [], pb: {} };
+  const fake = Object.assign(Object.create(Agent.prototype), { match: m, log() {}, sendView: v => views.push(v), end: why => { ended.push(why); fake.match = null; } });
+  fake.endShown('Results did not agree. The match was not counted.', 300);
+  assert.equal(views.at(-1).title, 'NOT COUNTED');
+  assert.ok(views.at(-1).lines.includes('Results did not agree. The match was not counted.'));
+  assert.deepEqual(ended, [], 'not ended at once');
+  await new Promise(r => setTimeout(r, 450));
+  assert.deepEqual(ended, ['ended by UI (shown: not counted)']);
+});
