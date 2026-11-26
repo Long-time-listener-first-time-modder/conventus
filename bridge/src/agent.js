@@ -417,7 +417,7 @@ export class Agent {
   async onUi(msg) {
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
-    if (msg.t === 'end') return this.end('ended by UI');
+    if (msg.t === 'end') return msg.shown ? this.endShown(msg.shown) : this.end('ended by UI');
     if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
     if (msg.t === 'rematch-go') {                                   // the server confirmed the rematch (match.rematched)
       const m = this.match;
@@ -599,6 +599,21 @@ export class Agent {
       this.status(`Characters and seed set in the game (${lr}). Start Versus with BOTH players set to human.`);
     }
     if (msg.rendezvous?.host && msg.rendezvous?.port) await this.openUdp();
+  }
+
+  /** A result the server did not count (disputed / no contest / forfeit): never a hard cut to the launcher. The game
+   *  stays up (win pose behind our overlay) with the reason and a countdown, then the match ends as usual. */
+  endShown(text, ms = 8000) {
+    const m = this.match;
+    if (!m || m.endingShown) return;
+    m.endingShown = true;
+    const until = Date.now() + ms;
+    const show = () => this.sendView({ title: 'NOT COUNTED', timer: Math.max(0, Math.ceil((until - Date.now()) / 1000)), timerHot: false,
+      list: false, items: [], lines: [String(text), 'Back to the launcher in a moment...'] });
+    show();
+    const tick = setInterval(() => { if (this.match === m) show(); }, 250);
+    m.timers.push(tick, setTimeout(() => { clearInterval(tick); if (this.match === m) this.end('ended by UI (shown: not counted)'); }, ms));
+    this.log(`bridge: match ${m.id}: not counted - ${text}`);
   }
 
   end(reason) {
