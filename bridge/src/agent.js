@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import dgram from 'node:dgram';
+import { runProbe } from './probe.js';
 import http from 'node:http';
 import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
@@ -418,6 +419,9 @@ export class Agent {
       if (m?.phase === 'picked') this.rematchGo(m, msg.matchId);
       return;
     }
+    if (msg.t === 'probe') return this.probe(msg);                   // ranked test link (hub mm.probe, relayed by the UI)
+    if (msg.t === 'probe-peer') return this.probeCtl?.peer?.(msg.peer);
+    if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining();
     if (msg.t === 'portraits') return this.setPortraitsAllowed(msg.allow === true);
@@ -797,6 +801,20 @@ export class Agent {
     const scene = this.game.lastScene ?? '';
     if (this.direct && /^VersusBattle/.test(scene)) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
     this.end('rematch series over');
+  }
+
+  /** Ranked test link: link up with the candidate through the lobby rendezvous and ping it (probe.js). Never
+   *  while a match runs. The result goes to the UI, which sends it to the hub as mm.probe_result. */
+  async probe(msg) {
+    const reply = r => this.toUi({ t: 'probe_result', probeId: msg.probeId, ...r });
+    if (this.match || !msg.rendezvous?.host || !msg.rendezvous?.port) return reply({ failed: true });
+    this.probeCtl?.cancel?.();
+    const control = this.probeCtl = {};
+    const r = await runProbe({ probeId: msg.probeId, me: msg.me, peerId: msg.peerId, key: msg.key, rendezvous: msg.rendezvous,
+      ms: msg.ms ?? 2000, linkMs: 5000, local: { address: lanAddress() }, control });
+    if (this.probeCtl === control) this.probeCtl = null;
+    this.log(`bridge: test link ${msg.probeId} with ${msg.peerId}: ${r.failed ? 'failed' : `ping ${r.ping} ms, lost ${r.lost}, jitter ${r.jitter}`}`);
+    reply({ ...r, ctype: this.ctype ?? null });
   }
 
   // ---------- UDP rendezvous + hole punch ----------
