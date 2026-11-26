@@ -42,6 +42,7 @@ Filename: "{app}\app\SC6Netplay.exe"; Description: "Start SC6 Netplay"; Flags: p
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\logs"
+Type: filesandordirs; Name: "{app}\launcher"
 Type: files; Name: "{app}\gamedir.txt"
 
 [Code]
@@ -58,12 +59,12 @@ begin
 end;
 
 function SteamGameDir(): String;
-var steam, vdf, lib, cand: String; p, q: Integer;
+var steam, vdf, lib, cand: String; raw: AnsiString; p, q: Integer;
 begin
   Result := '';
   if not RegQueryStringValue(HKCU, 'Software\Valve\Steam', 'SteamPath', steam) then exit;
   StringChangeEx(steam, '/', '\', True);
-  if not LoadStringFromFile(steam + '\steamapps\libraryfolders.vdf', vdf) then vdf := '';
+  if LoadStringFromFile(steam + '\steamapps\libraryfolders.vdf', raw) then vdf := String(raw) else vdf := '';
   vdf := '"path" "' + steam + '"' + #10 + vdf;
   p := Pos('"path"', vdf);
   while p > 0 do begin
@@ -80,9 +81,11 @@ begin
 end;
 
 function GameDir(Param: String): String;
+var raw: AnsiString;
 begin
   if GamePage <> nil then Result := GamePage.Values[0]
-  else if not LoadStringFromFile(ExpandConstant('{app}\gamedir.txt'), Result) then Result := '';
+  else if LoadStringFromFile(ExpandConstant('{app}\gamedir.txt'), raw) then Result := String(raw)
+  else Result := '';
   Result := Trim(Result);
 end;
 
@@ -99,9 +102,10 @@ begin
   end;
 end;
 
+const DISPLAY = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';
+
 procedure CheckSystem();
 var keys: TArrayOfString; i: Integer; desc: String; v: Cardinal;
-const DISPLAY = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';
 begin
   Warnings := '';
   if RegGetSubkeyNames(HKLM, DISPLAY, keys) then

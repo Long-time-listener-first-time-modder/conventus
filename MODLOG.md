@@ -1172,3 +1172,11 @@ to the mod: battle scene 22.6 s after the request, stage intro + HUD correct (`_
 mod's existing "match request on a battle scene" handling (`directLeave`, onVersus also matches trainingbattle)
 covers it. Only 1 run counted: the test harness could not bring the practice battle back to the main menu without
 the scripted opponent (sc6probe_menu.txt ignored while the GGPO practice battle waits); repeats go to the final check.
+
+## 2026-11-26 - Pre-alpha installer (installer/build.ps1 + sc6netplay.iss, Inno Setup 6.7.3)
+`SC6Netplay-Setup-0.1.0-prealpha.exe` (28.6 MB). On this PC, silent install: game folder found from Steam's library list,
+58 existing UE4SS files backed up, desktop + Start menu shortcuts. The installed `SC6Netplay.exe` started the launcher
+(no console) and the game; mod loaded and parked on the main menu after 36 s. Silent uninstall: game folder
+(`dwmapi.dll` + `ue4ss\`) back to 58/58 files with identical SHA-256 to before the install; app files and shortcuts gone.
+Uninstall now also removes the launcher's browser profile (`SC6Netplay\launcher`). Not tested yet: the wizard pages
+(game folder page, other-dwmapi question, warnings) - silent mode skips them.
