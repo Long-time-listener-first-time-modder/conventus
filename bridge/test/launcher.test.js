@@ -37,7 +37,7 @@ async function setup(opts = {}) {
   const proc = { value: { pid: 42, startMs: Date.now() - 60000 } };
   const spawned = [];
   const agent = await new Agent({
-    modDir: dir, wsPort: 0, dllPort: 0, pollMs: 30, gamePollMs: 30, log: () => {}, direct: true, netcode: 'ggpo',
+    modDir: dir, wsPort: 0, dllPort: 0, pollMs: 30, gamePollMs: 30, log: () => {}, direct: true, netcode: 'ggpo', ctype: 'Wired',
     uiDir: UI, lobbyUrl: 'ws://example:1/ws', windowControl: true,
     gameProcess: async () => proc.value,
     spawnPractice: () => { const h = { killed: false, kill() { h.killed = true; } }; spawned.push(h); return h; },
@@ -382,5 +382,306 @@ test('own game gone mid-match -> link-lost (self)', async () => {
     s.proc.value = null;                                   // the game crashed / was closed
     const m = await s.ui.until(x => x.t === 'link-lost', 3000);
     assert.equal(m.who, 'self'); assert.equal(m.reason, 'game');
+  } finally { await s.done(); }
+});
+
+// ---------- in-game rematch (the game's after-battle menu) ----------
+import dgram from 'node:dgram';
+import { rematchSeed } from '../src/agent.js';
+
+async function seriesSetup(opts) {
+  const s = await setup(opts);
+  const peer = dgram.createSocket('udp4');
+  await new Promise(r => peer.bind(0, '127.0.0.1', r));
+  const fromPeer = [];
+  const mine = dgram.createSocket('udp4');
+  await new Promise(r => mine.bind(0, '127.0.0.1', r));
+  peer.on('message', b => fromPeer.push(JSON.parse(b.toString())));
+  s.scene('MainMenuScene_C_0');
+  await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+  s.ui.send({ ...START, mode: 'casual' });
+  await s.ui.until(m => m.t === 'series');
+  const m = s.agent.match;
+  Object.assign(m, { linked: true, udp: mine, peer: { id: 'SC6-CCCC-DDDD' }, peerAddr: { address: '127.0.0.1', port: peer.address().port },
+    lastPeerSeen: Date.now(), netplay: { delay: 2, netcode: 'ggpo' } });
+  s.scene('VersusBattleSetupScene_C_0'); await sleep(100);
+  s.scene('VersusBattleScene_C_0');
+  await s.ui.until(x => x.t === 'battle');
+  const fromPeerPkt = obj => s.agent.onUdp(m, Buffer.from(JSON.stringify({ ...obj, matchId: m.id, from: 'SC6-CCCC-DDDD' })), m.peerAddr);
+  const result = side => fs.writeFileSync(path.join(s.dir, 'result.txt'), `winnerIndex=${side - 1}\ntime=${Math.floor(Date.now() / 1000) + 1}\n`);
+  let pseq = 0;
+  const pb = obj => fromPeerPkt({ t: 'pb', r: m.round, seq: ++pseq, ...obj });
+  const done = async () => { peer.close(); await s.done(); };
+  return { ...s, m, fromPeer, fromPeerPkt, pb, result, done };
+}
+
+// ---------- after-battle overlay (the DLL draws it; the bridge decides) ----------
+// a fake game DLL: says HELLO so the bridge knows where it is, collects VIEW (4) / HUD (5) packets, sends PAD (3)
+async function fakeDll(agent) {
+  const sock = dgram.createSocket('udp4');
+  await new Promise(r => sock.bind(0, '127.0.0.1', r));
+  const views = [], huds = [];
+  sock.on('message', b => {
+    if (b[0] !== 0x53 || b[1] !== 0x36) return;
+    if (b[3] === 4) views.push(b.length > 4 ? JSON.parse(b.subarray(4).toString()) : null);
+    if (b[3] === 5) huds.push(JSON.parse(b.subarray(4).toString()));
+  });
+  const pkt = (...bytes) => sock.send(Buffer.from([0x53, 0x36, 1, ...bytes]), agent.dllPort, '127.0.0.1');
+  pkt(1);                                                        // HELLO
+  await sleep(50);
+  const BTN = { up: 1, down: 2, left: 3, right: 4, a: 5, b: 6 };
+  return { views, huds, press: async (...btns) => { for (const b of btns) { pkt(3, BTN[b]); await sleep(30); } }, close: () => sock.close() };
+}
+const KEY = 'STG001|taki|voldo';                                 // START's stage (template) and characters, side order
+
+async function overlay(opts) {
+  const s = await seriesSetup(opts);
+  const dll = await fakeDll(s.agent);
+  s.m.stage = 'STG001';
+  s.result(1);
+  await s.ui.until(x => x.t === 'pb-open');
+  const done = async () => { dll.close(); await s.done(); };
+  return { ...s, dll, done };
+}
+
+test('overlay: a result opens it - view sent to the DLL, netplay paused, the series stays open', async () => {
+  const s = await overlay();
+  try {
+    await sleep(100);
+    assert.equal(s.agent.match, s.m);
+    assert.equal(s.m.phase, 'menu');
+    assert.match(s.file('sc6hook_ctl.txt'), /^mode=off/);
+    const v = s.dll.views.at(-1);
+    assert.equal(v.title, 'YOU WIN');
+    assert.deepEqual(v.items.map(i => i.label), ['Rematch', 'Stage Select', 'Character Select', 'Return to Search', 'OK']);
+    assert.ok(v.timer <= 30 && v.timer >= 29);
+  } finally { await s.done(); }
+});
+
+test('overlay: both pick Rematch -> pb-done; the server confirmation arms netplay and restarts the battle with the agreed seed', async () => {
+  const s = await overlay();
+  try {
+    await s.dll.press('a');                                      // Rematch
+    await sleep(50);
+    assert.deepEqual(s.fromPeer.filter(p => p.t === 'pb').map(p => [p.a, p.v]), [['ready', KEY]]);
+    s.pb({ a: 'ready', v: KEY });
+    const d = await s.ui.until(x => x.t === 'pb-done');
+    assert.equal(d.result, 'rematch');
+    assert.equal(s.m.phase, 'picked');
+    s.ui.send({ t: 'rematch-go', matchId: 'm1-r1' });
+    await s.ui.until(x => x.t === 'rematch');
+    assert.match(s.file('sc6hook_ctl.txt'), /^mode=ggpo side=1 .*gwait=150000/);
+    assert.equal(s.file('sc6probe_restart.txt'), `seed=${rematchSeed('m1', 1)}\n`);
+    assert.equal(s.m.phase, 'battle');
+    await sleep(50);
+    assert.equal(s.dll.views.at(-1), null, 'overlay hidden for the fight');
+    s.result(2);                                                 // the rematch's own result opens the overlay again
+    await s.ui.until(x => x.t === 'pb-open' && x.round === 1);
+  } finally { await s.done(); }
+});
+
+test('overlay: the opponent was quicker than our result - their Rematch is kept', async () => {
+  const s = await seriesSetup();
+  const dll = await fakeDll(s.agent);
+  try {
+    s.m.stage = 'STG001';
+    s.pb({ a: 'ready', v: KEY });              // arrives during our fight
+    s.result(1);
+    await s.ui.until(x => x.t === 'pb-open');
+    await dll.press('a');
+    const d = await s.ui.until(x => x.t === 'pb-done');
+    assert.equal(d.result, 'rematch');
+  } finally { dll.close(); await s.done(); }
+});
+
+test('overlay: a character change + both OK -> pb-done change with the new setup', async () => {
+  const s = await overlay();
+  try {
+    await s.dll.press('down', 'down', 'a');                      // Character Select
+    const fighters = s.m.pb.fighters.map(f => f.id);
+    const want = fighters[(fighters.indexOf('taki') + 1) % fighters.length];
+    await s.dll.press('down', 'a', 'down', 'down', 'a');         // next fighter; back on Character Select -> OK
+    await sleep(50);
+    s.pb({ a: 'ready', v: `STG001|${want}|voldo` });
+    const d = await s.ui.until(x => x.t === 'pb-done');
+    assert.deepEqual(d, { t: 'pb-done', result: 'change', setup: { stage: 'STG001', me: want, opp: 'voldo' } });
+  } finally { await s.done(); }
+});
+
+test('overlay: Return to Search ends the series for both (peer told, game back to its main menu)', async () => {
+  const s = await overlay();
+  try {
+    await s.dll.press('down', 'down', 'down', 'a');
+    const e = await s.ui.until(x => x.t === 'series-end');
+    assert.equal(e.who, 'self');
+    await sleep(100);
+    assert.ok(s.fromPeer.some(p => p.t === 'pb' && p.a === 'search'));
+    assert.equal(s.agent.match, null);
+    assert.equal(s.dll.views.at(-1), null, 'overlay hidden');
+  } finally { await s.done(); }
+  const t = await overlay();
+  try {
+    t.pb({ a: 'search', v: 'self' });
+    const e = await t.ui.until(x => x.t === 'series-end');
+    assert.equal(e.who, 'opponent');
+    assert.equal(t.file('sc6probe_menu.txt'), 'menu\n');
+  } finally { await t.done(); }
+});
+
+test('overlay: the 30 s countdown ends the series (timeout) and tells the opponent', async () => {
+  const s = await overlay();
+  try {
+    s.m.pb.deadline = Date.now() + 100;
+    const e = await s.ui.until(x => x.t === 'series-end', 2000);
+    assert.deepEqual([e.who, e.reason], ['self', 'timeout']);
+    await sleep(50);
+    assert.ok(s.fromPeer.some(p => p.t === 'pb' && p.a === 'search' && p.v === 'timeout'));
+  } finally { await s.done(); }
+});
+
+test('overlay: opponent silent -> series ends (not a disconnect); GGPO net file ignored', async () => {
+  const s = await overlay({ linkLostMs: 300 });
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6hook_net.txt'), 'lost stalled frame=9000\n');
+    s.m.lastPeerSeen = Date.now();
+    const e = await s.ui.until(x => x.t === 'series-end', 3000);
+    assert.equal(e.who, 'opponent');
+    assert.equal(s.ui.inbox.some(x => x.t === 'link-lost'), false);
+  } finally { await s.done(); }
+});
+
+test('overlay: our game crashing while it is open ends the series', async () => {
+  const s = await overlay();
+  try {
+    s.proc.value = null;
+    const e = await s.ui.until(x => x.t === 'series-end', 3000);
+    assert.deepEqual([e.who, e.reason], ['self', 'game']);
+  } finally { await s.done(); }
+});
+
+test('review #2: overlay messages are resent until acknowledged, and applied once, in order', async () => {
+  const s = await overlay();
+  try {
+    await s.dll.press('a');                                      // our Rematch: ready (+ nothing else)
+    await sleep(700);
+    const sent = s.fromPeer.filter(p => p.t === 'pb' && p.a === 'ready');
+    assert.ok(sent.length >= 2, `resent while unacknowledged (${sent.length})`);
+    assert.equal(sent[0].seq, 1);
+    s.fromPeerPkt({ t: 'pb-ack', r: s.m.round, seq: 1 });
+    await sleep(100); const n = s.fromPeer.length; await sleep(600);
+    assert.equal(s.fromPeer.filter(p => p.t === 'pb').length, s.fromPeer.slice(0, n).filter(p => p.t === 'pb').length, 'no resend after the ack');
+    // the opponent's seq 2 arrives before its seq 1: held back; then 1 arrives (twice): applied once, in order
+    s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 2, a: 'ready', v: KEY });
+    await sleep(100);
+    assert.equal(s.m.pb.ready.opp, null, 'not applied before seq 1');
+    s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 1, a: 'unready' });
+    s.fromPeerPkt({ t: 'pb', r: s.m.round, seq: 1, a: 'unready' });
+    const d = await s.ui.until(x => x.t === 'pb-done');
+    assert.equal(d.result, 'rematch');
+    assert.ok(s.fromPeer.some(p => p.t === 'pb-ack' && p.seq === 2));
+  } finally { await s.done(); }
+});
+
+test('review #1: the opponent leaves its overlay before our result is in - we wait for our result, no disconnect', async () => {
+  const s = await seriesSetup();
+  try {
+    s.m.stage = 'STG001';
+    s.pb({ a: 'search', v: 'self' });                            // the opponent's overlay: Return to Search...
+    s.fromPeerPkt({ t: 'leave', reason: 'left' });              // ...and its series end, before our result.txt
+    await sleep(200);
+    assert.equal(s.ui.inbox.some(x => x.t === 'link-lost'), false, 'not a mid-fight quit');
+    s.result(1);
+    const e = await s.ui.until(x => x.t === 'series-end');
+    assert.equal(e.who, 'opponent');
+    assert.ok(s.ui.inbox.some(x => x.t === 'result'), 'our result is still reported');
+  } finally { await s.done(); }
+});
+
+test('review #5: decided but the server never answers - the overlay gives up (unconfirmed) instead of staying up', async () => {
+  const s = await overlay({ pbConfirmMs: 300 });
+  try {
+    await s.dll.press('a');
+    s.pb({ a: 'ready', v: KEY });
+    await s.ui.until(x => x.t === 'pb-done');
+    const e = await s.ui.until(x => x.t === 'series-end', 3000);
+    assert.deepEqual([e.who, e.reason], ['self', 'unconfirmed']);
+  } finally { await s.done(); }
+});
+
+test('review #10: the in-place restart failed in the game - the series ends at once (no 150 s wait)', async () => {
+  const s = await overlay();
+  try {
+    await s.dll.press('a');
+    s.pb({ a: 'ready', v: KEY });
+    await s.ui.until(x => x.t === 'pb-done');
+    s.ui.send({ t: 'rematch-go', matchId: 'm1-r1' });
+    await s.ui.until(x => x.t === 'rematch');
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_restart_failed.txt'), 'not in a battle scene\n');
+    const e = await s.ui.until(x => x.t === 'series-end', 3000);
+    assert.deepEqual([e.who, e.reason], ['self', 'restart']);
+    assert.match(s.file('sc6hook_ctl.txt'), /^mode=off/, 'the DLL stops waiting for the new battle');
+  } finally { await s.done(); }
+});
+
+test('HUD: the keep-alive carries our connection type; the DLL gets both', async () => {
+  const s = await seriesSetup();
+  const dll = await fakeDll(s.agent);
+  try {
+    s.fromPeerPkt({ t: 'ka', ct: 'Wi-Fi', fi: ['taki', 'voldo'] });
+    s.agent.sendHud(s.m);
+    await sleep(50);
+    assert.deepEqual(dll.huds.at(-1), { me: 'Wired', opp: 'Wi-Fi' });
+    assert.deepEqual(s.m.peerFighters, ['taki', 'voldo']);
+  } finally { dll.close(); await s.done(); }
+});
+
+test('no series for lobby matches: a result closes the match as before', async () => {
+  const s = await setup();
+  try {
+    s.ui.send({ ...START, mode: 'lobby' });
+    await s.ui.until(m => m.t === 'status');
+    assert.equal(s.ui.inbox.some(m => m.t === 'series'), false);
+  } finally { await s.done(); }
+});
+
+test('series: quitting to the main menu DURING a fight is a disconnect (the server decides), not a quiet series end', async () => {
+  const s = await seriesSetup();
+  try {
+    s.scene('MainMenuScene_C_1');                              // pause menu -> Main Menu, mid-fight
+    const l = await s.ui.until(x => x.t === 'link-lost');
+    assert.equal(l.who, 'self');
+    assert.equal(s.ui.inbox.some(x => x.t === 'series-end'), false);
+    await sleep(100);
+    assert.equal(s.fromPeer.some(p => p.t === 'leave'), false);
+  } finally { await s.done(); }
+  const t = await seriesSetup();
+  try {
+    t.fromPeerPkt({ t: 'leave', reason: 'left' });             // the opponent quit mid-fight
+    const l = await t.ui.until(x => x.t === 'link-lost');
+    assert.equal(l.who, 'opponent');
+    assert.equal(t.ui.inbox.some(x => x.t === 'series-end'), false);
+  } finally { await t.done(); }
+});
+
+test('a stale back-to-menu request is removed when a new match starts', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_menu.txt'), 'menu\n');
+    s.ui.send({ ...START, mode: 'casual' });
+    await s.ui.until(m => m.t === 'status');
+    assert.equal(s.file('sc6probe_menu.txt'), null);
+  } finally { await s.done(); }
+});
+
+test('stage state dirty (the game ran its own setup scene): restarted at its main menu before the next match', async () => {
+  let restarted = 0;
+  const s = await setup({ restartGame: async () => { restarted++; } });
+  try {
+    s.scene('MainMenuScene_C_0');
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_stage_dirty.txt'), 'dirty\n');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    await sleep(200);
+    assert.equal(restarted, 1);
+    assert.equal(s.file('sc6probe_stage_dirty.txt'), null);
   } finally { await s.done(); }
 });

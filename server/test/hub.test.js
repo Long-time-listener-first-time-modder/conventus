@@ -271,3 +271,200 @@ test('a match never hangs: one result in, the other silent 90 s -> no contest', 
   assert.equal(r.a.last('match.result').reason, 'no_contest');
   assert.equal(env.hub.accounts.get(r.a.player.id).rating, 1500);
 });
+
+function finished(env, mode, names) {
+  const r = playing(env, mode, names);
+  r.a.send({ t: 'match.report', matchId: r.matchId, winner: r.a.player.id });
+  r.b.send({ t: 'match.report', matchId: r.matchId, winner: r.a.player.id });
+  assert.equal(r.a.last('match.result').reason, 'reported');
+  return r;
+}
+
+test('in-game rematch: both pick it -> a new match, same players and sides, playing at once; it is rated like any match', () => {
+  const env = setup();
+  const r = finished(env, 'ranked', ['RemA', 'RemB']);
+  const ratingAfter1 = env.hub.accounts.get(r.a.player.id).rating;
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'random' });
+  assert.equal(r.a.last('match.rematched'), undefined, 'waits for the other player');
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  const na = r.a.last('match.rematched'), nb = r.b.last('match.rematched');
+  assert.ok(na && nb);
+  assert.equal(na.matchId, nb.matchId);
+  assert.notEqual(na.matchId, r.matchId);
+  assert.equal(na.from, r.matchId);
+  assert.equal(na.round, 1);
+  assert.equal(na.mode, 'ranked');
+  r.a.send({ t: 'match.report', matchId: na.matchId, winner: r.b.player.id });
+  r.b.send({ t: 'match.report', matchId: na.matchId, winner: r.b.player.id });
+  const res = r.a.last('match.result');
+  assert.equal(res.matchId, na.matchId);
+  assert.equal(res.winner, r.b.player.id);
+  assert.ok(env.hub.accounts.get(r.a.player.id).rating < ratingAfter1);
+  // a second rematch chains from the new one
+  r.a.send({ t: 'match.rematch', matchId: na.matchId, kind: 'same' });
+  r.b.send({ t: 'match.rematch', matchId: na.matchId, kind: 'same' });
+  assert.equal(r.a.last('match.rematched').round, 2);
+});
+
+test('in-game rematch: the other player leaves (cancel) or never answers in 170 s -> nothing is recorded', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['RemC', 'RemD']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  r.b.send({ t: 'match.rematch_cancel', matchId: r.matchId });
+  assert.equal(r.a.last('match.rematch_off').reason, 'left');
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.equal(r.b.last('match.rematched'), undefined, 'a cancelled series cannot be restarted');
+  const s = finished(env, 'casual', ['RemE', 'RemF']);
+  s.a.send({ t: 'match.rematch', matchId: s.matchId, kind: 'same' });
+  env.clock.advance(171_000); env.hub.tickMatchmaking();
+  assert.equal(s.a.last('match.rematch_off').reason, 'timeout');
+  assert.equal(s.a.last('match.rematched'), undefined);
+});
+
+test('in-game rematch: not for lobby matches, not before the match is over, not for strangers', () => {
+  const env = setup();
+  const r = playing(env, 'casual', ['RemG', 'RemH']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.equal(r.a.last('error').code, 'bad_phase');
+  const x = env.player('RemX');
+  x.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.equal(x.last('error').code, 'no_match');
+});
+
+test('in-game rematch: the offer waits longer than the game does (170 s > the DLL\'s 150 s)', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['RemI', 'RemJ']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  env.clock.advance(160_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.rematch_off'), undefined);
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.ok(r.a.last('match.rematched'));
+});
+
+test('in-game rematch: a cancel just after both picked (the opponent left while the new battle loads) voids the new match', () => {
+  const env = setup();
+  const r = finished(env, 'ranked', ['RemK', 'RemL']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  const n = r.a.last('match.rematched').matchId;
+  env.clock.advance(5_000);
+  r.b.send({ t: 'match.rematch_cancel', matchId: r.matchId });
+  const res = r.a.last('match.result');
+  assert.equal(res.matchId, n);
+  assert.equal(res.reason, 'no_contest');
+  r.a.send({ t: 'mm.queue', mode: 'ranked' });
+  assert.notEqual(r.a.last('error')?.code, 'busy', 'both players can queue again');
+});
+
+test('in-game rematch: a late cancel (the rematch fight is well under way) does not void it', () => {
+  const env = setup();
+  const r = finished(env, 'ranked', ['RemM', 'RemN']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  const n = r.a.last('match.rematched').matchId;
+  env.clock.advance(60_000);
+  r.b.send({ t: 'match.rematch_cancel', matchId: r.matchId });
+  assert.equal(r.a.all('match.result').some(x => x.matchId === n), false);
+});
+
+test('a playing match never stays open forever: 30 min -> no contest', () => {
+  const env = setup();
+  const r = playing(env, 'ranked', ['LongA', 'LongB']);
+  env.clock.advance(29 * 60_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result'), undefined);
+  env.clock.advance(2 * 60_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.result').reason, 'no_contest');
+});
+
+test('ranked series: the first 3 matches are rated, later rematches are friendly (recorded, rating unchanged)', () => {
+  const env = setup();
+  const r = finished(env, 'ranked', ['SerA', 'SerB']);              // match 1 (round 0): rated
+  let id = r.matchId;
+  const next = () => {
+    r.a.send({ t: 'match.rematch', matchId: id, kind: 'same' });
+    r.b.send({ t: 'match.rematch', matchId: id, kind: 'same' });
+    const re = r.a.last('match.rematched'); id = re.matchId; return re;
+  };
+  const play = winner => { r.a.send({ t: 'match.report', matchId: id, winner }); r.b.send({ t: 'match.report', matchId: id, winner }); return r.a.last('match.result'); };
+  assert.equal(next().rated, true); assert.ok(play(r.a.player.id).deltas);            // match 2
+  assert.equal(next().rated, true); assert.ok(play(r.a.player.id).deltas);            // match 3
+  const before = { ...env.hub.accounts.get(r.a.player.id) };
+  assert.equal(next().rated, false);                                                   // match 4: friendly
+  const res = play(r.b.player.id);
+  assert.equal(res.friendly, true);
+  assert.equal(res.deltas, null);
+  const after = env.hub.accounts.get(r.a.player.id);
+  assert.deepEqual([after.rating, after.wins, after.losses, after.rankedGames], [before.rating, before.wins, before.losses, before.rankedGames]);
+});
+
+test('in-game rematch window starts at the result: an idle after-battle menu ends after 170 s', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['IdleA', 'IdleB']);
+  env.clock.advance(171_000); env.hub.tickMatchmaking();
+  assert.equal(r.a.last('match.rematch_off').reason, 'timeout');
+  assert.equal(r.b.last('match.rematch_off').reason, 'timeout');
+});
+
+test('in-game rematch: a player going offline ends the offer; no rematch while a player is queued', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['OffA', 'OffB']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  r.b.close();
+  assert.equal(r.a.last('match.rematch_off').reason, 'left');
+  const s = finished(env, 'casual', ['QueA', 'QueB']);
+  s.b.send({ t: 'mm.queue', mode: 'casual' });
+  s.a.send({ t: 'match.rematch', matchId: s.matchId, kind: 'same' });
+  s.b.send({ t: 'match.rematch', matchId: s.matchId, kind: 'same' });
+  assert.equal(s.a.last('match.rematched'), undefined);
+  assert.equal(s.a.last('match.rematch_off').reason, 'busy');
+});
+
+test('overlay rematch change: the new match uses the agreed stage and picks; rematched carries what a bridge start needs', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['ChgA', 'ChgB']);
+  const setupMsg = { stage: 'STG003', picks: { [r.a.player.id]: 'mitsurugi', [r.b.player.id]: 'kilik' } };
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'change', setup: setupMsg });
+  assert.equal(r.a.last('match.rematched'), undefined);
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'change', setup: structuredClone(setupMsg) });
+  const na = r.a.last('match.rematched'), nb = r.b.last('match.rematched');
+  assert.equal(na.kind, 'change');
+  assert.equal(na.stage, 'STG003');
+  assert.equal(na.side, 1); assert.equal(nb.side, 2);
+  assert.equal(typeof na.seed, 'number');
+  assert.equal(na.key, env.hub.matches.get(na.matchId).keys[r.a.player.id]);
+  assert.deepEqual(na.players.map(p => p.char), ['mitsurugi', 'kilik']);
+  assert.equal(env.hub.matches.get(na.matchId).stage, 'STG003');
+});
+
+test('overlay rematch: different setups, or same vs change -> rematch_off mismatch', () => {
+  for (const [ka, kb, sb] of [['change', 'change', 'STG004'], ['same', 'change', 'STG003']]) {
+    const env = setup();
+    const r = finished(env, 'casual', ['MisA', 'MisB']);
+    const picks = { [r.a.player.id]: 'mitsurugi', [r.b.player.id]: 'kilik' };
+    r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: ka, setup: ka === 'change' ? { stage: 'STG003', picks } : undefined });
+    r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: kb, setup: { stage: sb, picks } });
+    assert.equal(r.a.last('match.rematched'), undefined);
+    assert.equal(r.a.last('match.rematch_off')?.reason, 'mismatch');
+  }
+});
+
+test('overlay rematch change: bad stage or character is refused', () => {
+  const env = setup();
+  const r = finished(env, 'casual', ['BadA', 'BadB']);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'change', setup: { stage: '../x', picks: { [r.a.player.id]: 'mitsurugi', [r.b.player.id]: 'kilik' } } });
+  assert.equal(r.a.last('error')?.code, 'bad_setup');
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'change', setup: { stage: 'STG003', picks: { [r.a.player.id]: 'nobody', [r.b.player.id]: 'kilik' } } });
+  assert.equal(r.a.last('error')?.code, 'bad_setup');
+});
+
+test('review #9: a disputed match (or forfeit / no contest) cannot be rematched, even if both ask', () => {
+  const env = setup();
+  const r = playing(env, 'casual', ['DisA', 'DisB']);
+  r.a.send({ t: 'match.report', matchId: r.matchId, winner: r.a.player.id });
+  r.b.send({ t: 'match.report', matchId: r.matchId, winner: r.b.player.id });
+  assert.equal(r.a.last('match.result').reason, 'disputed');
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.equal(r.a.last('match.rematched'), undefined);
+  assert.equal(r.a.last('error')?.code, 'bad_phase');
+});

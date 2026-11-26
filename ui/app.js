@@ -69,10 +69,17 @@ const H = {
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
+    // reconnected while a Rematch pick waits for the server: ask again (the server answers with match.rematched)
+    if (S.series?.picked && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch', matchId: S.start.matchId, ...S.series.picked });
   },
   error(m) {
     if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
+    if (S.series?.picked && S.start && S.series.done === S.start.matchId && (m.code === 'no_match' || m.code === 'bad_phase')) {
+      S.bridge?.send?.({ t: 'leave-series' });               // the server will not record this rematch: stop it
+      endSeries('self', 'refused');
+      return;
+    }
     toast(m.message);
   },
   kicked(m) { sessionStorage.removeItem('sc6.token'); S.token = null; S.me = null; $('.topbar').hidden = true; go('login'); toast(m.reason); },
@@ -114,7 +121,7 @@ const H = {
     if (m.phase === 'connecting' && m.spectating) { renderSelect(m); return; }
     renderSelect(m);
   },
-  'match.start'(m) { S.start = m; go('match'); renderVersus(); startBridge(m); },
+  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus(); startBridge(m); },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
@@ -128,9 +135,49 @@ const H = {
       txt += ` <span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${m.player.rating} (${esc(m.player.tier)})`;
     }
     S.me = m.player; renderMe();
+    if (m.friendly) txt += ' <span class="hint">(friendly: ranked series rate their first 3 matches)</span>';
+    if (S.leftSeries === m.matchId) { S.leftSeries = null; toast(txt.replace(/<[^>]+>/g, '')); return; }   // left before the result came
+    if (S.series && S.series.menu === m.matchId && S.start?.matchId === m.matchId) {
+      if (m.reason === 'reported') {
+        // in-game rematch: the game stays on its after-battle menu; the bridge keeps the link to the opponent
+        S.series.done = m.matchId;
+        setStatus(txt + '<br><span class="hint">' + (S.series.picked ? 'Starting the next fight…'
+          : 'Choose in the game: Rematch, Stage Select, Character Select, or Return to Search.') + '</span>', true);
+        renderMatchActions('waiting');
+        if (S.series.pendingPick) { S.series.pendingPick = false; send({ t: 'match.rematch', matchId: m.matchId, ...S.series.picked }); }
+        return;
+      }
+      S.series = null;                    // disputed / forfeit / no contest: no rematch on top of that; show it (the bridge
+    }                                     // ends the match below; the opponent's bridge sees the link go and ends too)
     setStatus(txt, true);
     renderMatchActions('done');
     S.bridge?.send?.({ t: 'end' });
+  },
+  'match.rematched'(m) {
+    if (!S.start || !S.series) return;
+    if (m.from !== S.start.matchId) return;                   // a duplicate (e.g. the resend after a reconnect)
+    S.series.prev = m.from;
+    if (m.kind === 'change') {
+      // new stage / characters: the bridge reloads the battle like a new match (same series)
+      const seriesId = S.series.seriesId;
+      S.start = { t: 'match.start', matchId: m.matchId, mode: m.mode, side: m.side, seed: m.seed, stage: m.stage, key: m.key,
+        udp: m.udp, players: m.players, seriesId, round: m.round, rated: m.rated };
+      renderVersus();
+      startBridge(S.start);
+      setStatus(`Loading the next fight…${m.rated === false ? ' (friendly: ranked series rate their first 3 matches)' : ''}`);
+      return;
+    }
+    S.start = { ...S.start, matchId: m.matchId };
+    S.series.round = m.round; S.series.done = null; S.series.picked = false; S.series.menu = null;
+    S.bridge?.send?.({ t: 'rematch-go', matchId: m.matchId });   // the bridge counts the fight only once confirmed
+    setStatus(`Rematch ${m.round}: fight!${m.rated === false ? ' (friendly: ranked series rate their first 3 matches)' : ''}`);
+    renderMatchActions('waiting');
+  },
+  'match.rematch_off'(m) {
+    // the opponent never picked Rematch (or left): end the series here too, the games must not fight unrecorded
+    if (!S.series || S.series.done !== m.matchId) return;
+    S.bridge?.send?.({ t: 'leave-series' });
+    endSeries('opponent', m.reason === 'timeout' ? 'timeout' : 'left');
   },
   'match.aborted'(m) {
     const why = { opponent_left: 'Your opponent left.', connect_timeout: 'Could not link with your opponent in time.' }[m.reason] ?? 'Match cancelled.';
@@ -147,6 +194,12 @@ const H = {
 
 // ---------- navigation ----------
 function go(name) {
+  if (S.series && S.screen === 'match' && name !== 'match' && S.start) {
+    const left = S.series; S.series = null;                     // e.g. the top bar: leave the series for both players
+    S.bridge?.send?.({ t: 'leave-series' });
+    if (left.done === S.start.matchId) send({ t: 'match.rematch_cancel', matchId: S.start.matchId });
+    S.match = null; S.start = null;
+  }
   S.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
@@ -381,6 +434,23 @@ function renderVersus() {
 }
 function setStatus(html, raw = false) { $('#match-status')[raw ? 'innerHTML' : 'textContent'] = html; }
 
+// The rematch series is over: back to the mode screen the player started from (Casual / Ranked), for both players.
+function endSeries(who, reason) {
+  const mode = S.start?.mode ?? S.match?.mode;
+  if (S.series && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch_cancel', matchId: S.start.matchId });
+  // the game could not restart the battle in place: the new match is void (cancel on the match it came from)
+  else if (reason === 'restart' && S.series?.prev) send({ t: 'match.rematch_cancel', matchId: S.series.prev });
+  else if (S.series && S.start && S.series.menu === S.start.matchId) S.leftSeries = S.start.matchId;   // its result: a toast
+  S.series = null; S.match = null; S.start = null;
+  go(mode === 'ranked' ? 'ranked' : mode === 'casual' ? 'casual' : 'home');
+  const back = 'Back to ' + (mode === 'ranked' ? 'Ranked.' : 'Casual.');
+  if (reason === 'timeout') toast(`Time ran out. ${back}`);
+  else if (reason === 'refused' || reason === 'unconfirmed') toast(`The server could not start that rematch. ${back}`);
+  else if (reason === 'game') toast(`SOULCALIBUR VI closed after the fight. ${back}`);
+  else if (reason === 'restart') toast(`SOULCALIBUR VI could not restart the fight. ${back}`);
+  else if (reason === 'link') toast(`The connection to your opponent was lost. ${back}`);
+  else toast(who === 'opponent' ? `Your opponent returned to search. ${back}` : back);
+}
 function leaveMatch() {
   const mode = S.match?.mode ?? S.start?.mode;
   S.bridge?.send?.({ t: 'end' });
@@ -400,6 +470,12 @@ function renderMatchActions(phase) {
       if (mode === 'lobby' && S.lobby) { go('lobby'); renderLobby(); } else { go('home'); if (mode) send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
+    return;
+  }
+  if (phase === 'waiting') { box.innerHTML = ''; return; }
+  if (phase === 'series') {
+    box.innerHTML = '<button class="btn" id="m-leave-series">Leave</button>';
+    $('#m-leave-series').onclick = () => { S.bridge?.send?.({ t: 'leave-series' }); endSeries('self'); };
     return;
   }
   if (phase === 'failed' || phase === 'cancel') {
@@ -438,16 +514,43 @@ function onBridge(m) {
     setStatus(`Linked. Ping ${m.ping ?? '?'} ms.${delay} Preparing the battle…`);
   }
   if (m.t === 'battle') { setStatus('Fight!'); if (start.mode === 'practice') renderMatchActions('cancel'); }
+  if (m.t === 'series') {
+    S.series = { round: start.round ?? 0, done: null, picked: null, menu: null, pendingPick: false, seriesId: start.seriesId ?? start.matchId };
+    return;
+  }
+  if (m.t === 'pb-open') {                                     // our overlay is up in the game (after the result)
+    if (S.series) S.series.menu = start.matchId;
+    setStatus('Choose in the game: Rematch, Stage Select, Character Select, or Return to Search.');
+    renderMatchActions('waiting');
+    return;
+  }
+  if (m.t === 'pb-done') {
+    // both players agreed in the overlay; the server starts the new match (a request made before the server has the
+    // result waits for match.result)
+    if (!S.series) return;
+    const me = start.players.find(p => p.side === start.side)?.id, opp = start.players.find(p => p.side !== start.side)?.id;
+    S.series.picked = m.result === 'change'
+      ? { kind: 'change', setup: { stage: m.setup.stage, picks: { [me]: m.setup.me, [opp]: m.setup.opp } } }
+      : { kind: 'same' };
+    if (S.series.done === start.matchId) send({ t: 'match.rematch', matchId: start.matchId, ...S.series.picked });
+    else S.series.pendingPick = true;
+    setStatus(m.result === 'change' ? 'Loading the next fight…' : 'Rematch!');
+    return;
+  }
+  if (m.t === 'rematch') { setStatus(`Rematch ${m.round}: fight!`); return; }
+  if (m.t === 'series-end') { endSeries(m.who, m.reason); return; }
   if (m.t === 'result') {
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });
     } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
   }
   if (m.t === 'status') setStatus(m.text);
+  // lost while in the after-battle menu or waiting for the opponent's pick: the series is over, nothing to decide
+  if (m.t === 'link-lost' && S.series && (S.series.done === start.matchId || S.series.menu === start.matchId)) { endSeries(m.who === 'self' ? 'self' : 'opponent', m.who === 'self' ? 'left' : 'link'); return; }
   if (m.t === 'link-lost') {
     // the bridge lost the opponent (link / GGPO) or our own game: tell the lobby server, which decides the result
     if (start.mode !== 'practice') send({ t: 'match.disconnect', matchId: start.matchId, who: m.who });
-    const why = m.who === 'self' ? 'SOULCALIBUR VI closed during the match.'
+    const why = m.who === 'self' ? (m.reason === 'left' ? 'You left the match.' : 'SOULCALIBUR VI closed during the match.')
       : start.mode === 'practice' ? 'The game lost the test opponent.'
       : 'The connection to your opponent was lost.';
     setStatus(start.mode === 'practice' ? why : `${why} Waiting for the server's decision…`);

@@ -524,8 +524,11 @@ local function poll()
 
   local winnerNow = safe(function() return bm.BattleResult.Match.WinnerIndex end)
   local realDecided = decided and mode == 3 and (round or -1) >= 0 and (winnerNow or -1) >= 0
-  if realDecided and not lastDecided and reportedForManager ~= bm:GetAddress() then
-    reportedForManager = bm:GetAddress()
+  -- one report per battle: keyed by the battle's input log, since the game's own Rematch restarts the battle with the
+  -- same battle manager (a new input log each time)
+  local battleKey = string.format("%X/%X", bm:GetAddress(), safe(function() return bm.BattleFrameInputLog:GetAddress() end) or 0)
+  if realDecided and not lastDecided and reportedForManager ~= battleKey then
+    reportedForManager = battleKey
     local res = bm.BattleResult
     local mw = safe(function() return res.Match.WinnerIndex end)
     local rw = safe(function() return res.Round.WinnerIndex end)
@@ -653,6 +656,14 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
+    -- the game's OWN Versus setup scene (not a launcher direct start: Random Stage / Character Selection / Select Stage
+    -- from the after-battle menu, or offline Versus) leaves a stage choice behind that later launcher battles load part
+    -- of their stage from: tell the launcher, which restarts the game before the next launcher match
+    if name:find("^VersusBattleSetupScene_C") and not (directWanted and not directDone and not directBattle) then
+      local fd = io.open(MOD_DIR .. "sc6probe_stage_dirty.txt", "w")
+      if fd then fd:write("dirty\n"); fd:close() end
+      log("stage state: the game's own setup scene ran - the launcher restarts the game before its next match")
+    end
     -- current UI scene for the launcher (bridge): written atomically
     local fs = io.open(MOD_DIR .. "sc6probe_scene.txt.tmp", "w")
     if fs then fs:write(name); fs:close(); os.remove(MOD_DIR .. "sc6probe_scene.txt"); os.rename(MOD_DIR .. "sc6probe_scene.txt.tmp", MOD_DIR .. "sc6probe_scene.txt") end
@@ -696,6 +707,12 @@ local function directMatch()
       if reset then reset() end
       log("direct: " .. (wantTraining and "training" or "match") .. " request on " .. name .. (wantTraining and " - opening Training mode" or " - starting a Versus match"))
     end
+  end
+  -- the launcher's battle is over once the game leaves the battle scene by itself (e.g. its own Main Menu): never run the
+  -- finished match's start again from the main menu (sc6probe_menu.txt parks instead, directPark)
+  if directBattle and not directDone and not directPark and not onVersus then
+    directDone = true
+    log("direct: the launcher's battle is over (" .. name .. ")")
   end
   if directDone then return end
   -- The launcher can't run before the main menu: calling it at the boot logos (05:48) or on the title scene (05:51)
@@ -848,3 +865,75 @@ gameLoop(500, function()
 end)
 
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
+
+
+-- ---------- Rematch: the battle scene's own in-place restart (requested by the launcher's overlay) ----------
+-- sc6probe_restart.txt "seed=N" (written by the bridge once both players picked Rematch and the server confirmed it):
+-- the agreed seed goes on the battle setup and stays there until the new battle exists (every 100 ms and at the
+-- restart steps), then VersusBattleScene_C:RequestRestartBattle() restarts the fight in place (about 3 s, measured
+-- 2026-11-26). The game's own after-battle menu is never used: the DLL keeps the controller from the game meanwhile.
+local restartPending = nil        -- { seed, at, il = input log of the finished battle }
+
+local function applyRestartSeed(where)
+  local p = restartPending
+  if not p or not p.seed then return end
+  local bs = getStableSetup()
+  if not bs then return end
+  local cur = safe(function() return bs.BattleRule.RandomSeed end)
+  if cur ~= p.seed then
+    local ok = pcall(function() bs.BattleRule.RandomSeed = p.seed end)
+    log(string.format("restart: seed %s -> %d at %s (%s)", tostring(cur), p.seed, where, ok and "ok" or "FAILED"))
+  end
+end
+
+gameLoop(250, function()
+  local t = readAll(MOD_DIR .. "sc6probe_restart.txt")
+  if not t then return end
+  os.remove(MOD_DIR .. "sc6probe_restart.txt")
+  local ok, err = pcall(function()
+    if not tostring(lastScene):find("^VersusBattleScene") then error("not in a battle scene (" .. tostring(lastScene) .. ")") end
+    local sc = FindFirstOf("VersusBattleScene_C")
+    if not valid(sc) then error("no VersusBattleScene_C") end
+    local bm = battleManager()
+    restartPending = { seed = tonumber(t:match("seed=(%-?%d+)")), at = os.clock(),
+      il = bm and safe(function() return bm.BattleFrameInputLog:GetAddress() end) }
+    applyRestartSeed("request")
+    sc:RequestRestartBattle()
+  end)
+  log(ok and ("restart: requested seed=" .. tostring(restartPending and restartPending.seed)) or ("restart: FAILED " .. tostring(err)))
+  if not ok then                                               -- the bridge ends the series at once (nobody waits 150 s)
+    local f = io.open(MOD_DIR .. "sc6probe_restart_failed.txt", "w")
+    if f then f:write(tostring(err), "\n"); f:close() end
+  end
+end)
+
+gameLoop(100, function()
+  local p = restartPending
+  if not p then return end
+  if not tostring(lastScene):find("^VersusBattleScene") or os.clock() - p.at > 60 then
+    log("restart: agreed seed dropped (battle left / no new battle)")
+    restartPending = nil
+    return
+  end
+  local bm = battleManager()
+  local il = bm and safe(function() return bm.BattleFrameInputLog:GetAddress() end)
+  local bs = getStableSetup()
+  if il and il ~= p.il and bs and safe(function() return bs.BattleRule.RandomSeed end) == p.seed then
+    log(string.format("restart: new battle seed=%s", tostring(p.seed)))
+    restartPending = nil
+    return
+  end
+  applyRestartSeed("loading")
+end)
+
+local restartHooked = false
+gameLoop(1000, function()
+  if restartHooked or not tostring(lastScene):find("^VersusBattleScene") then return end
+  restartHooked = true                                         -- the battle scene classes are loaded now
+  for _, fname in ipairs({ "RequestRestartBattle", "OnReadyToRematchStart", "OnRestart" }) do
+    pcall(RegisterHook, "/Game/UI/GameFlow/GameScenes/Battle/BattleScene.BattleScene_C:" .. fname, function()
+      pcall(applyRestartSeed, fname)
+      if fname == "OnRestart" then log("restart: OnRestart") end
+    end)
+  end
+end)

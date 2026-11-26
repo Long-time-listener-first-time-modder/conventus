@@ -1,0 +1,130 @@
+/* test_overlay.exe - draws overlay.inc.c over a stand-in "game" window and saves what is on screen there:
+ *   out\test_overlay_view.bmp   the after-battle overlay (main menu, timer hot)
+ *   out\test_overlay_list.bmp   the stage list
+ *   out\test_overlay_hud.bmp    the in-fight HUD (no view)
+ * The stand-in window takes the foreground; the views arrive as real UDP packets on the overlay's socket, as from the
+ * bridge. PAD packets are not checked here (no controller); exit 0 when the three captures were written. */
+#include <winsock2.h>
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdarg.h>
+#pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "user32.lib")
+
+static void hlog(const char *fmt, ...) { va_list a; va_start(a, fmt); vprintf(fmt, a); va_end(a); printf("\n"); }
+typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } XPad;
+typedef struct { DWORD dwPacketNumber; XPad Gamepad; } XState;
+static HWND g_game;
+static SOCKET g_bridge;                                   /* the test plays the bridge */
+static int g_bridge_port;
+static HWND ov_find_game(void) { return g_game; }
+static DWORD ov_read_pad(XState *st) { (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
+static int ov_bridge_port(void) { return g_bridge_port; }
+static int ov_hello_ok(void) { return 1; }
+static int ov_game_focused(HWND g) { (void)g; return 1; }
+static int ov_settings_path(wchar_t *p, size_t cap) { (void)p; (void)cap; return 0; }
+#include "overlay.inc.c"
+static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
+
+static int g_game_keys, g_pad_a;                           /* keys the game saw; PAD 'A' packets the bridge got */
+static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == WM_KEYDOWN) g_game_keys++;
+    if (m == WM_PAINT) {                                  /* a "fight scene": a gradient stand-in */
+        PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps); RECT r; GetClientRect(w, &r);
+        for (int y = 0; y < r.bottom; y += 8) { RECT b = { 0, y, r.right, y + 8 }; HBRUSH br = CreateSolidBrush(RGB(40 + y / 8, 60, 90)); FillRect(dc, &b, br); DeleteObject(br); }
+        EndPaint(w, &ps); return 0;
+    }
+    return DefWindowProcW(w, m, wp, lp);
+}
+
+static int save_bmp(const char *path, HWND w) {
+    RECT r; GetClientRect(w, &r); POINT o = { 0, 0 }; ClientToScreen(w, &o);
+    HDC scr = GetDC(NULL), mem = CreateCompatibleDC(scr);
+    HBITMAP bm = CreateCompatibleBitmap(scr, r.right, r.bottom);
+    SelectObject(mem, bm);
+    BitBlt(mem, 0, 0, r.right, r.bottom, scr, o.x, o.y, SRCCOPY);
+    BITMAPINFOHEADER bi; memset(&bi, 0, sizeof(bi));
+    bi.biSize = sizeof(bi); bi.biWidth = r.right; bi.biHeight = r.bottom; bi.biPlanes = 1; bi.biBitCount = 24;
+    int stride = ((r.right * 3 + 3) & ~3), size = stride * r.bottom;
+    uint8_t *px = malloc(size);
+    GetDIBits(mem, bm, 0, r.bottom, px, (BITMAPINFO *)&bi, DIB_RGB_COLORS);
+    BITMAPFILEHEADER fh; memset(&fh, 0, sizeof(fh));
+    fh.bfType = 0x4D42; fh.bfOffBits = sizeof(fh) + sizeof(bi); fh.bfSize = fh.bfOffBits + size;
+    FILE *f = fopen(path, "wb"); int ok = f != NULL;
+    if (f) { fwrite(&fh, sizeof(fh), 1, f); fwrite(&bi, sizeof(bi), 1, f); fwrite(px, size, 1, f); fclose(f); }
+    free(px); DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr);
+    return ok;
+}
+
+static struct sockaddr_in g_ov_addr;                       /* learned from the overlay's HELLO */
+static void pump(int ms) {
+    ULONGLONG end = GetTickCount64() + ms;
+    while (GetTickCount64() < end) {
+        MSG m; while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        uint8_t b[64]; struct sockaddr_in from; int fl = sizeof(from);
+        int n = recvfrom(g_bridge, (char *)b, sizeof(b), 0, (struct sockaddr *)&from, &fl);
+        if (n >= 4 && b[0] == 'S' && b[3] == 1) g_ov_addr = from;
+        if (n >= 5 && b[0] == 'S' && b[3] == 3 && b[4] == 5) g_pad_a++;
+        Sleep(10);
+    }
+}
+static void send_pkt(int type, const char *json) {
+    uint8_t b[2048] = { 'S', '6', 1, (uint8_t)type }; int n = (int)strlen(json); memcpy(b + 4, json, n);
+    sendto(g_bridge, (const char *)b, 4 + n, 0, (struct sockaddr *)&g_ov_addr, sizeof(g_ov_addr));
+}
+
+int main(void) {
+    SetProcessDPIAware();
+    WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
+    g_bridge = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    struct sockaddr_in me; memset(&me, 0, sizeof(me)); me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bind(g_bridge, (struct sockaddr *)&me, sizeof(me));
+    int ml = sizeof(me); getsockname(g_bridge, (struct sockaddr *)&me, &ml); g_bridge_port = ntohs(me.sin_port);
+    u_long nb = 1; ioctlsocket(g_bridge, FIONBIO, &nb);
+
+    WNDCLASSW wc; memset(&wc, 0, sizeof(wc)); wc.lpfnWndProc = game_proc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"TestGame";
+    RegisterClassW(&wc);
+    RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    g_game = CreateWindowW(L"TestGame", L"stand-in game", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
+    SetForegroundWindow(g_game);
+    ov_init();
+    pump(1500);
+    if (!g_ov_addr.sin_port) { printf("FAIL: no HELLO from the overlay\n"); return 1; }
+    send_pkt(5, "{\"me\":\"Wired\",\"opp\":\"Wi-Fi\"}");
+    const char *view = "{\"title\":\"YOU WIN\",\"timer\":8,\"timerHot\":true,\"list\":false,\"items\":["
+        "{\"label\":\"Rematch\",\"sel\":true,\"dim\":false},{\"label\":\"Stage Select\",\"sel\":false,\"dim\":true},"
+        "{\"label\":\"Character Select\",\"sel\":false,\"dim\":false},{\"label\":\"Return to Search\",\"sel\":false,\"dim\":false},"
+        "{\"label\":\"OK\",\"sel\":false,\"dim\":false}],\"lines\":[\"Stage: STG001\",\"You: Gr\xc3\xb8h  (Ready)    Opponent: Astaroth\","
+        "\"Opponent is choosing the stage\"]}";
+    send_pkt(4, view); pump(600);
+    int ok = save_bmp("out\\test_overlay_view.bmp", g_game);
+    char list[2048] = "{\"title\":\"YOU LOSE\",\"timer\":22,\"timerHot\":false,\"list\":true,\"items\":[";
+    for (int i = 0; i < 10; i++) {
+        char it[128]; sprintf(it, "%s{\"label\":\"STG%03d\",\"sel\":%s,\"mark\":%s}", i ? "," : "", i + 1, i == 3 ? "true" : "false", i == 0 ? "true" : "false");
+        strcat(list, it);
+    }
+    strcat(list, "],\"lines\":[\"Stage: STG001\",\"Choose the stage (B: back)\"]}");
+    send_pkt(4, list); pump(600);
+    ok &= save_bmp("out\\test_overlay_list.bmp", g_game);
+    send_pkt(4, ""); pump(1500);                           /* hide the view: the HUD shows (stats say running) */
+    ok &= save_bmp("out\\test_overlay_hud.bmp", g_game);
+    printf("capture %s; overlay capture flag after hide = %ld\n", ok ? "ok" : "FAILED", g_ov_capture);
+    if (g_ov_capture != 0) ok = 0;
+    /* review #6: while the overlay is up, Enter reaches the overlay (PAD A), not the game */
+    send_pkt(4, view); pump(400);
+    PostMessageW(g_game, WM_KEYDOWN, VK_RETURN, 0); pump(400);
+    int keys_ok = g_pad_a == 1 && g_game_keys == 0;
+    send_pkt(4, ""); pump(300);
+    PostMessageW(g_game, WM_KEYDOWN, VK_RETURN, 0); pump(300);   /* overlay gone: the game gets its keys again */
+    keys_ok = keys_ok && g_game_keys == 1;
+    printf("keyboard: overlay got %d A, game saw %d key(s) %s\n", g_pad_a, g_game_keys, keys_ok ? "ok" : "FAILED");
+    /* review #7: odd JSON must not hang the overlay thread - a valid view after it still shows */
+    send_pkt(4, "{\"items\":[5,null,[1],\"x\"],\"title\":\"X\",\"timer\":12345678901234567890"); pump(300);
+    send_pkt(4, view); pump(400);
+    int json_ok = g_ov_view.shown && g_ov_view.nitems == 5;
+    printf("odd JSON then a valid view: %s\n", json_ok ? "ok" : "FAILED (overlay thread stuck)");
+    return ok && keys_ok && json_ok ? 0 : 1;
+}

@@ -213,6 +213,8 @@ static bool __cdecl p_event(GGPOEvent *e) {
 static int run_peer(int argc, char **argv) {
     if (argc < 7) { printf("usage: test_ggpo peer side gport gremote seconds pdelay\n"); return 2; }
     int side = atoi(argv[2]), gport = atoi(argv[3]), grem = atoi(argv[4]), secs = atoi(argv[5]), pd = atoi(argv[6]);
+    /* "chase" (7th argument): the attacker for live tests - forward + horizontal attacks only, so fights end fast; a game checking the script (gtest=1) must not be used with it */
+    int chase = argc >= 8 && !strcmp(argv[7], "chase");
     WSADATA w; WSAStartup(MAKEWORD(2, 2), &w);
     GGPOSessionCallbacks cb = { p_begin, p_save, p_load, p_log, p_free, p_adv, p_event };
     ggpo_start_session(&g_p, &cb, "sc6", 2, (int)sizeof(uint16_t), (unsigned short)gport);
@@ -231,6 +233,8 @@ static int run_peer(int argc, char **argv) {
         ggpo_idle(g_p, 0);
         if (g_p_running) {
             uint16_t li = gg_script(side, f);
+            /* chase: walk forward (0x400 right, 0x800 left) and tap A (0x1, a horizontal) every 12 frames */
+            if (chase) li = (uint16_t)((side == 2 ? 0x800 : 0x400) | (((f / 6) % 2) ? 0x1 : 0));
             if (GGPO_SUCCEEDED(ggpo_add_local_input(g_p, hl, &li, sizeof(li)))) {
                 if (!started) {           /* same start barrier as the DLL: frame 0 only after the peer's first input */
                     int last = -1;

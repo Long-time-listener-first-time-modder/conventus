@@ -57,6 +57,8 @@ const agent = new Agent({
   windowControl: !noGame && !fake,
   spawnPractice,
   onQuit: () => quit(),
+  // after the game's own Rematch (Random Stage): close the game; the watchdog starts it again, parked and hidden
+  restartGame: noGame || fake ? null : () => restartGame(),
   onBootCover: on => launcherTopmost(on),
 });
 
@@ -76,16 +78,24 @@ function launcherTopmost(on) {
 // Exit from the launcher menu: close the game if the launcher started it (a game that was already running is left
 // alone), close the launcher window, stop.
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { windowsHide: true }, () => res()));
+async function closeGame() {
+  const proc = await gameProcess();
+  if (!proc) return;
+  await run('taskkill', ['/PID', String(proc.pid)]);
+  for (let i = 0; i < 20 && await gameProcess(); i++) await new Promise(r => setTimeout(r, 500));
+  if (await gameProcess()) await run('taskkill', ['/PID', String(proc.pid), '/F']);
+  agent.log('launcher: game closed');
+}
+async function restartGame() {
+  agent.setWindow('hide');
+  agent.lastRelaunch = Date.now();              // the watchdog must not relaunch while the game is still closing
+  await closeGame();
+  agent.lastRelaunch = 0;                       // closed: the next game poll (state 'missing') starts it again
+}
 async function quit() {
   agent.log('launcher: exit requested');
   if (!fake && agent.lastRelaunch > 0) {
-    const proc = await gameProcess();
-    if (proc) {
-      await run('taskkill', ['/PID', String(proc.pid)]);
-      for (let i = 0; i < 20 && await gameProcess(); i++) await new Promise(r => setTimeout(r, 500));
-      if (await gameProcess()) await run('taskkill', ['/PID', String(proc.pid), '/F']);
-      agent.log('launcher: game closed');
-    }
+    await closeGame();
   }
   await run('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ` +
     `Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
