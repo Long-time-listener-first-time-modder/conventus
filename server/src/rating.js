@@ -16,6 +16,22 @@ export function tierFor(rating) {
   return t;
 }
 
+// 21 ranks: each tier split into III -> II -> I (ranked mode design, 2026-11-26).
+const RANK_MINS = [
+  ['Initiate', 0, 1100, 1200], ['Squire', 1300, 1350, 1400], ['Knight', 1450, 1500, 1550],
+  ['Champion', 1600, 1650, 1700], ['Paladin', 1750, 1800, 1850], ['Warlord', 1900, 1965, 2030],
+  ['Soul Sovereign', 2100, 2200, 2300],
+];
+export const RANKS = RANK_MINS.flatMap(([tier, ...mins]) =>
+  mins.map((min, d) => ({ min, tier, division: ['III', 'II', 'I'][d], name: `${tier} ${['III', 'II', 'I'][d]}` })))
+  .map((r, index) => ({ index, ...r }));
+
+export function rankFor(rating) {
+  let r = RANKS[0];
+  for (const rank of RANKS) if (rating >= rank.min) r = rank;
+  return r;
+}
+
 export function expectedScore(ra, rb) {
   return 1 / (1 + 10 ** ((rb - ra) / 400));
 }
