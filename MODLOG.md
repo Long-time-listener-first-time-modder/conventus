@@ -1159,3 +1159,8 @@ launcher now draws its own overlay over the game (spec `docs/superpowers/specs/2
   toward it): 4 rematches (both pick orders) in-place, no lockup, rounds 3-4 friendly; stage change and character
   change reload with correct fighters/names; countdown sends both to search. PASS. Final review (fresh reviewer) found 11 issues, all fixed with tests (reliable ordered overlay messages, commit handshake, keyboard capture, ...); live run PASS again. Tests: server 28/28, bridge 62/62.
 - Open: stage list shows codes (STG018), not names.
+- Follow-up (2026-11-26): stage list now shows the game's own names (mod writes `sc6probe_stages.txt` from
+  `ULuxUIGameContent.GetStageCodes` + `GetStageNameByStageCode` at the main menu; STG013 has no name and is left out;
+  only stages both PCs have). Decisions are proposed (`commit`) and final on `commit-ok`; crossing proposals -> side 1's
+  wins on both PCs. Keyboard capture checked in the real game (`tools/keys_check.py`: Down/Enter/Esc/Up reach the
+  overlay, Enter does not reach the game). Live `--overlay --mode ranked` PASS incl. the keyboard check. Bridge 64/64.

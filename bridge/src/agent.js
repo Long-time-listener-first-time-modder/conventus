@@ -674,7 +674,8 @@ export class Agent {
     m.phase = 'menu';
     this.writeCtl('mode=off\n');
     const fighters = ROSTER.filter(r => r.gameId !== null && (!m.peerFighters || m.peerFighters.includes(r.id))).map(r => ({ id: r.id, name: r.name }));
-    m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages: OVERLAY_STAGES,
+    const stages = this.stagesList().filter(st => !m.peerStages || m.peerStages.includes(st.code));
+    m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages,
       fighters, won, rated: m.rated });
     this.log(`bridge: match ${m.id}: after-battle overlay open (rematch ${m.round + 1} possible), netplay paused`);
     this.toUi({ t: 'pb-open', round: m.round });
@@ -709,6 +710,16 @@ export class Agent {
       else if (m.phase === 'battle') (m.pbEarly ??= []).push(next);   // our result is not in yet
     }
     this.sendPeer(m, { t: 'pb-ack', r: m.round, seq: m.pbIn });
+  }
+
+  /** The overlay's stage list: the game's own names (sc6probe_stages.txt, written by the mod at the main menu), else codes. */
+  stagesList() {
+    try {
+      const list = fs.readFileSync(path.join(this.modDir, 'sc6probe_stages.txt'), 'utf8').split(/\r?\n/)
+        .map(l => l.split('\t')).filter(([c, n]) => /^STG\d{3}(_[A-Z])*$/.test(c ?? '') && n).map(([code, name]) => ({ code, name: name.slice(0, 60) }));
+      if (list.length) return list;
+    } catch {}
+    return OVERLAY_STAGES;
   }
 
   overlayPad(btn) {
@@ -856,6 +867,7 @@ export class Agent {
     if (pkt.t === 'ka') {                                    // keep-alive (lastPeerSeen already updated)
       if (typeof pkt.ct === 'string') m.peerCtype = pkt.ct.slice(0, 8);
       if (Array.isArray(pkt.fi)) m.peerFighters = pkt.fi.filter(x => typeof x === 'string');
+      if (Array.isArray(pkt.sl)) m.peerStages = pkt.sl.filter(x => typeof x === 'string');
       return;
     }
     if (pkt.t === 'pb') return this.recvPb(m, pkt);
@@ -880,7 +892,7 @@ export class Agent {
       const ka = setInterval(() => {
         if (this.match !== m || !m.udp) return;
         m.udp.send(Buffer.from(JSON.stringify({ t: 'ka', matchId: m.id, from: m.me, ct: this.ctype ?? '?',
-          fi: ROSTER.filter(r => r.gameId !== null).map(r => r.id) })), m.peerAddr.port, m.peerAddr.address);
+          fi: ROSTER.filter(r => r.gameId !== null).map(r => r.id), sl: this.stagesList().map(st => st.code) })), m.peerAddr.port, m.peerAddr.address);
         if (++m.kaCount % 2 === 0) this.sendHud(m);
       }, 1000);
       m.kaCount = 0;

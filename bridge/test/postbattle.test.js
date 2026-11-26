@@ -101,11 +101,11 @@ test('review #3: the PC that completes the pair commits; the other accepts the c
   send(press(b, 'a'), a);                                     // b ready on the original setup (a knows)
   const rb = press(b, 'down', 'down', 'a', 'down', 'a');      // b changes its fighter - not delivered yet
   const ra = press(a, 'a');                                   // a: Rematch -> a completes the pair
-  assert.deepEqual(a.done, { result: 'rematch' });
-  assert.ok(ra.toPeer.some(m => m.a === 'commit'), 'a announces its decision');
-  send(rb, a);                                                // b's late change: a has decided, ignored
-  send(ra, b);                                                // b gets a's ready + commit
+  assert.ok(ra.toPeer.some(m => m.a === 'commit'), 'a proposes its decision');
+  send(rb, a);                                                // b's late change reaches a while a's proposal is out
+  send(ra, b, a);                                             // b gets a's ready + commit, confirms; a decides
   assert.deepEqual(b.done, { result: 'rematch' });
+  assert.deepEqual(a.done, { result: 'rematch' });
 });
 
 test('review #4: two stage picks crossing on the wire end on the same stage on both PCs (later pick wins)', () => {
@@ -117,4 +117,20 @@ test('review #4: two stage picks crossing on the wire end on the same stage on b
   send(ra, b); send(rb, a);
   assert.equal(a.cur.stage, 'STG003');
   assert.equal(b.cur.stage, 'STG003');
+});
+
+test('tie: both PCs decide at the same instant on different setups -> both end on side 1\'s decision', () => {
+  const { a, b } = pair();
+  // a: the opponent's (stale) ready on the original setup, then Rematch -> a proposes the original setup
+  a.peer({ t: 'pb', a: 'ready', v: a.key() });
+  const ra = press(a, 'a');
+  // b: changed its fighter, saw a (stale) ready on that setup from a, then OK -> b proposes the changed setup
+  press(b, 'down', 'down', 'a', 'down', 'a');
+  b.peer({ t: 'pb', a: 'ready', v: b.key() });
+  const rb = press(b, 'down', 'down', 'a');
+  assert.equal(a.done, null, 'not final before the other PC answers');
+  assert.equal(b.done, null);
+  send(ra, b, a); send(rb, a, b);                             // the two proposals cross on the wire
+  assert.deepEqual(a.done, { result: 'rematch' });
+  assert.deepEqual(b.done, { result: 'rematch' });
 });

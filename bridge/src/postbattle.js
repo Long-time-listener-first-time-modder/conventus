@@ -9,8 +9,9 @@
 //   - Stage Select belongs to the first player to open it: compared by their open timestamps, tie -> side 1. Both PCs
 //     compare the same two numbers, so exactly one wins even with clock skew.
 //   - 30 s from opening, or Return to Search on either side -> 'search' (reason 'timeout' / 'self' / 'opponent').
-//   - The outcome is decided once; later events change nothing. The PC that completes the pair sends 'commit' with
-//     the setup; the other PC takes that outcome even if it changed something in the meantime.
+//   - The outcome is decided once; later events change nothing. The PC that completes the pair proposes it ('commit'
+//     with the setup) and decides only when the other PC confirms ('commit-ok'); the other PC takes the proposal even
+//     if it changed something in the meantime. Two proposals crossing on the wire: side 1's wins on both PCs.
 //   - Two stage picks crossing on the wire: the later pick (its timestamp) wins on both PCs, tie -> side 1's.
 export const OVERLAY_MS = 30_000;
 const MAIN = ['Rematch', 'Stage Select', 'Character Select', 'Return to Search', 'OK'];
@@ -35,6 +36,7 @@ export class PostBattle {
     this.stageTs = 0;
     this.stageAt = 0;              // when the current stage was picked (the later pick wins on both PCs)
     this.done = null;
+    this.proposal = null;          // the setup key this PC proposed, until the other PC confirms it
   }
 
   key(s = this.cur) { return `${s.stage}|${this.side === 1 ? s.me : s.opp}|${this.side === 1 ? s.opp : s.me}`; }
@@ -66,13 +68,12 @@ export class PostBattle {
           this.cur.stage = msg.v; this.stageAt = msg.ts; this._cleared();
         }
         break;
-      case 'commit': {                   // the other PC completed the pair on setup v: that decides, whatever changed here since
-        const [stage, c1, c2] = String(msg.v).split('|');
-        const setup = { stage, me: this.side === 1 ? c1 : c2, opp: this.side === 1 ? c2 : c1 };
-        if (!stage || !setup.me || !setup.opp) break;
-        this.done = msg.v === this.key(this.base) ? { result: 'rematch' } : { result: 'change', setup };
+      case 'commit': {                   // the other PC proposes setup v: that decides, whatever changed here since
+        const final = this.proposal && this.proposal !== msg.v && this.side === 1 ? this.proposal : msg.v;
+        if (this._finish(final)) out.toPeer.push({ t: 'pb', a: 'commit-ok', v: final });
         break;
       }
+      case 'commit-ok': if (this.proposal) this._finish(msg.v); break;
       case 'char': if (this.fighters.some(f => f.id === msg.v)) { this.cur.opp = msg.v; this._cleared(); } break;
       case 'search': this.done = { result: 'search', reason: msg.v === 'timeout' ? 'timeout' : 'opponent' }; break;
     }
@@ -83,7 +84,7 @@ export class PostBattle {
   tick(now) {
     this.now = now;
     const out = { toPeer: [] };
-    if (!this.done && now >= this.deadline) {
+    if (!this.done && !this.proposal && now >= this.deadline) {   // a proposal waits for its answer (the bridge gives up later)
       this.done = { result: 'search', reason: 'timeout' };
       out.toPeer.push({ t: 'pb', a: 'search', v: 'timeout' });
     }
@@ -137,14 +138,21 @@ export class PostBattle {
   _cleared() { this.ready.me = null; this.ready.opp = null; }
 
   _decide(out) {
-    if (this.done) return;
+    if (this.done || this.proposal) return;
     const k = this.key();
     if (this.ready.me === k && this.ready.opp === k) {
-      this.done = this.changed()
-        ? { result: 'change', setup: { stage: this.cur.stage, me: this.cur.me, opp: this.cur.opp } }
-        : { result: 'rematch' };
-      out.toPeer.push({ t: 'pb', a: 'commit', v: k });   // the other PC may have changed something meanwhile: it follows this
+      this.proposal = k;
+      out.toPeer.push({ t: 'pb', a: 'commit', v: k });   // decided once the other PC confirms (commit-ok)
     }
+  }
+
+  /** The final outcome for setup key k (side 1's character first); false for a malformed key. */
+  _finish(k) {
+    const [stage, c1, c2] = String(k).split('|');
+    const setup = { stage, me: this.side === 1 ? c1 : c2, opp: this.side === 1 ? c2 : c1 };
+    if (!stage || !setup.me || !setup.opp) return false;
+    this.done = k === this.key(this.base) ? { result: 'rematch' } : { result: 'change', setup };
+    return true;
   }
 
   _out(out) { return { toPeer: out.toPeer, view: this.view(), done: this.done }; }
@@ -167,7 +175,7 @@ export class PostBattle {
         dim: (label === 'Rematch' && this.changed()) || (label === 'Stage Select' && this.stageOwner === 'opp') }));
       if (this.stageOwner === 'opp') lines.push('Opponent is choosing the stage');
       else if (this.ready.opp === k && this.ready.me !== k) lines.push(this.changed() ? 'Opponent is ready - press OK' : 'Opponent wants a rematch');
-      else if (this.ready.me === k) lines.push('Waiting for opponent...');
+      else if (this.ready.me === k || this.proposal) lines.push('Waiting for opponent...');
       else if (this.changed()) lines.push('Press OK to fight with the changes');
       if (!this.rated) lines.push('Friendly match (ranked series rate their first 3 matches)');
     } else {

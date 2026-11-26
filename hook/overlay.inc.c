@@ -274,6 +274,8 @@ static void ov_send(const uint8_t *b, int n) {
 static WNDPROC g_ov_game_old;
 static HWND g_ov_game_sub;
 static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    static int seen;
+    if ((msg == WM_KEYDOWN || msg == WM_INPUT) && seen < 8) { seen++; hlog("overlay: game window got %s vk %d (capture %ld)", msg == WM_KEYDOWN ? "WM_KEYDOWN" : "WM_INPUT", (int)wp, g_ov_capture); }
     if (g_ov_capture && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
         if (msg == WM_KEYDOWN) {
             int rep = (lp & 0x40000000) != 0;            /* auto-repeat: moves repeat, A / B do not */
@@ -397,6 +399,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             if (g && g != g_ov_game_sub) {                    /* keyboard: see ov_game_proc */
                 g_ov_game_old = (WNDPROC)SetWindowLongPtrW(g, GWLP_WNDPROC, (LONG_PTR)ov_game_proc);
                 g_ov_game_sub = g;
+                hlog("overlay: game window %p subclassed (old proc %p, err %lu)", (void *)g, (void *)g_ov_game_old, GetLastError());
             }
             RECT cr = { 0 }; POINT o = { 0, 0 };
             int want = g && IsWindowVisible(g) && !IsIconic(g) && ov_game_focused(g) && (g_ov_view.shown || g_ov_hud_on);

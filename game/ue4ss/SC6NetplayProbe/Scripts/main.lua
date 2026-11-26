@@ -937,3 +937,44 @@ gameLoop(1000, function()
     end)
   end
 end)
+
+-- ---------- stage list for the launcher's overlay ----------
+-- Once on the main menu: the game's regular stages (GetStageCodes) with their
+-- display names, one "CODE<tab>Name" line each, to sc6probe_stages.txt. The bridge shows these in Stage Select and
+-- keeps only the stages both PCs have. Only codes from the game's own list are passed back to it (an invalid stage
+-- index crashed the game on 2026-11-25: GetStageCodeByStageIndex is never called).
+local stagesWritten = false
+local function strOf(v)
+  if v == nil then return nil end
+  local okG, inner = pcall(function() return v:get() end)      -- table elements come wrapped (RemoteUnrealParam)
+  if okG and inner ~= nil then v = inner end
+  local ok, s = pcall(function() return v:ToString() end)
+  if ok and s then return s end
+  return type(v) == "string" and v or tostring(v)
+end
+gameLoop(1000, function()
+  if stagesWritten or not tostring(lastScene):find("^MainMenuScene") then return end
+  stagesWritten = true
+  local ok, err = pcall(function()
+    local gc = FindFirstOf("LuxUIGameContent")
+    if not valid(gc) then error("no LuxUIGameContent") end
+    local list = gc:GetStageCodes()
+    local codes = {}
+    if type(list) == "table" then for _, c in ipairs(list) do codes[#codes + 1] = strOf(c) end
+    else list:ForEach(function(_, c) codes[#codes + 1] = strOf(c:get()) end) end
+    local lines = {}
+    for _, code in ipairs(codes) do
+      if code and code:find("^STG%d%d%d") then
+        local okN, name = pcall(function() return strOf(gc:GetStageNameByStageCode(code)) end)
+        -- a name that is still a localisation id (*ID_...*, STG013) marks a stage the game does not offer: left out
+        if okN and name and name ~= "" and not name:find("^%*") then lines[#lines + 1] = code .. "\t" .. name end
+      end
+    end
+    local f = io.open(MOD_DIR .. "sc6probe_stages.tmp", "w")
+    if not f then error("cannot write the stage list") end
+    f:write(table.concat(lines, "\n"), "\n"); f:close()
+    os.remove(MOD_DIR .. "sc6probe_stages.txt"); os.rename(MOD_DIR .. "sc6probe_stages.tmp", MOD_DIR .. "sc6probe_stages.txt")
+    log("stages: " .. #lines .. " available stage(s) written for the launcher")
+  end)
+  if not ok then log("stages: list failed: " .. tostring(err)) end
+end)
