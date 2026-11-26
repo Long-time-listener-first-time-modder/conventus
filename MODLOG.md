@@ -1180,3 +1180,14 @@ the scripted opponent (sc6probe_menu.txt ignored while the GGPO practice battle 
 (`dwmapi.dll` + `ue4ss\`) back to 58/58 files with identical SHA-256 to before the install; app files and shortcuts gone.
 Uninstall now also removes the launcher's browser profile (`SC6Netplay\launcher`). Not tested yet: the wizard pages
 (game folder page, other-dwmapi question, warnings) - silent mode skips them.
+
+## 2026-11-26 - First two-PC ranked test through the installer (LAN; Canned_Yams wired, ButtCheek Wi-Fi)
+Worked: both PCs installed with the setup; ranked search -> Training opened -> test link 4-5 ms, 4 bars -> offer on
+both -> both accepted (60 s test offer) -> match from Training straight into the battle, linked over LAN (3 ms, GGPO
+rollback, delay 1). Send report from the second PC arrived (report 044317). Found and fixed: a leftover browser tab
+fought the launcher for its bridge ("bridge offline" flicker); Exit restarted the game it had just closed; character
+select stayed hidden behind the game (both got Mitsurugi by timeout) - the game now hides on match found; a result the
+server did not count hard-cut to the launcher - now shown in game for 8 s; Wired/Wi-Fi arrived as "unknown".
+Not solved: the fight DESYNCED - side 1 PC recorded "side 1 won", side 2 PC "side 2 won" -> disputed, not rated.
+Side 1's battle start check: seed=-1402954510 (want 1637091693): the shared seed is not applied in the direct start.
+Side 1 (Wi-Fi) had a GGPO "connection interrupted" ~3.5 min in, then ~7-frame rollbacks; side 2 a 1 s resim stall.
