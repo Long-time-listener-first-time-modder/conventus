@@ -31,7 +31,9 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').
 
 export class Hub {
   /** @param {import('./accounts.js').AccountStore} accounts */
-  constructor(accounts, { now = () => Date.now(), random = Math.random, minVersion = null, downloadUrl = null } = {}) {
+  constructor(accounts, { now = () => Date.now(), random = Math.random, minVersion = null, downloadUrl = null, log = () => {}, offerMs = OFFER_MS } = {}) {
+    this.log = log;
+    this.offerMs = offerMs;         // how long a match offer waits for both answers
     this.minVersion = minVersion;     // pre-alpha: older launchers are turned away with downloadUrl
     this.downloadUrl = downloadUrl;
     this.accounts = accounts;
@@ -91,6 +93,7 @@ export class Hub {
     }
   }
 
+  _name(pid) { return this.accounts.players.get(pid)?.username ?? pid; }
   _err(c, code, message, req) { c.send({ t: 'error', code, message, re: req?.t }); }
   _toPlayer(pid, obj) { const c = this.conns.get(this.online.get(pid)); if (c) c.send(obj); }
 
@@ -347,6 +350,7 @@ export class Hub {
       });
     }
     this.queues[mode].push(entry);
+    if (mode === 'ranked') this.log(`ranked: ${this._name(c.playerId)} searching (${entry.ctype}, hub rtt ${entry.hubRtt} ms, filters ${JSON.stringify(entry.filters)})`);
     c.send({ t: 'mm.status', mode, searching: true, since: this.now() });
     this._broadcastStats();
     this.tickMatchmaking();
@@ -430,6 +434,7 @@ export class Hub {
     for (const pid of p.players) p.keys[pid] = uid(12);
     ea.busy = eb.busy = p.id;
     this.probes.set(p.id, p);
+    this.log(`ranked: test link ${p.id} ${this._name(ea.playerId)} <-> ${this._name(eb.playerId)}`);
     for (const pid of p.players) {
       this._toPlayer(pid, { t: 'mm.probe', probeId: p.id, peerId: p.players.find(x => x !== pid), key: p.keys[pid], ms: PROBE_MS });
     }
@@ -437,7 +442,9 @@ export class Hub {
 
   /** Ends a probe; failed = no usable result (timeout / no link): the pair is blocked for a while. */
   _endProbe(p, failed) {
+    if (!this.probes.has(p.id)) return;
     this.probes.delete(p.id);
+    if (failed) this.log(`ranked: test link ${p.id} failed (${Object.keys(p.endpoints).length}/2 reached the rendezvous)`);
     for (const pid of p.players) {
       const e = this.queues.ranked.find(x => x.playerId === pid);
       if (e?.busy === p.id) e.busy = null;
@@ -456,6 +463,7 @@ export class Hub {
     const ping = Math.round(Math.max(...rs.map(r => r.ping)));     // the worse of the two sides
     const stalls = rs.some(r => r.lost > 0 || r.jitter > 30);
     const link = { ping, bars: barsFor(ping, stalls), at: this.now() };
+    this.log(`ranked: test link ${p.id} ping ${ping} ms, ${link.bars} bars${stalls ? ' (stalls)' : ''}`);
     this.pairInfo.set(pairKey(...p.players), link);
     this._endProbe(p, false);
     const [ea, eb] = p.players.map(x => this.queues.ranked.find(e => e.playerId === x));
@@ -463,20 +471,22 @@ export class Hub {
   }
 
   _offer(ea, eb, link) {
-    const o = { id: uid(8), players: [ea.playerId, eb.playerId], link, answers: {}, deadline: this.now() + OFFER_MS,
+    const o = { id: uid(8), players: [ea.playerId, eb.playerId], link, answers: {}, deadline: this.now() + this.offerMs,
       ctype: { [ea.playerId]: ea.ctype, [eb.playerId]: eb.ctype } };
     ea.busy = eb.busy = o.id;
     this.offers.set(o.id, o);
+    this.log(`ranked: offer ${o.id} ${this._name(ea.playerId)} vs ${this._name(eb.playerId)}`);
     for (const pid of o.players) {
       const opp = o.players.find(x => x !== pid);
       this._toPlayer(pid, { t: 'mm.offer', offerId: o.id, opponent: this._profile(opp), ping: link.ping, bars: link.bars,
-        ctypes: { me: o.ctype[pid], opp: o.ctype[opp] }, deadline: o.deadline, ms: OFFER_MS });
+        ctypes: { me: o.ctype[pid], opp: o.ctype[opp] }, deadline: o.deadline, ms: this.offerMs });
     }
   }
 
   /** result: 'accepted' | 'declined' | 'timeout' | 'gone'. Players still queued go back to searching. */
   _endOffer(o, result) {
     this.offers.delete(o.id);
+    this.log(`ranked: offer ${o.id} ${result}`);
     for (const pid of o.players) {
       const e = this.queues.ranked.find(x => x.playerId === pid);
       if (e?.busy === o.id) e.busy = null;

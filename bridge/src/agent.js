@@ -376,7 +376,7 @@ export class Agent {
 
   async listen() {
     // the HUD's connection type (Wired / Wi-Fi), looked up once in the background; launcher only (tests set it)
-    if (this.gameProcessFn && this.ctype === undefined) connectionType().then(t => { this.ctype = t; this.log(`bridge: connection ${t}`); });
+    if (this.gameProcessFn && this.ctype === undefined) connectionType().then(t => { this.ctype = t; this.log(`bridge: connection ${t}`); this.toUi(this.gameMessage()); });   // the UI sends ctype with a ranked search
     if (this.uiDir) {
       // launcher: the UI and the WebSocket share one port
       this.http = http.createServer((req, res) => this.serveUi(req, res));

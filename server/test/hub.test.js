@@ -776,3 +776,17 @@ test('compareVersions compares numbers, ignores the suffix', () => {
   assert.equal(compareVersions('0.1.0-prealpha', '0.1.0'), 0);
   assert.equal(compareVersions('0.1', '0.1.1'), -1);
 });
+
+test('offer time is a server option (solo two-PC tests use a longer one)', () => {
+  const hub = new Hub(new AccountStore(null), { now: () => 1_000_000, random: () => 0.9, offerMs: 60_000 });
+  const inbox = { 1: [], 2: [] };
+  for (const id of [1, 2]) hub.connect(id, m => inbox[id].push(m));
+  hub.handle(1, { t: 'register', username: 'LongA', password: 'hunter22' });
+  hub.handle(2, { t: 'register', username: 'LongB', password: 'hunter22' });
+  for (const id of [1, 2]) hub.handle(id, { t: 'mm.queue', mode: 'ranked', ctype: 'wired', hubRtt: 5 });
+  const p = inbox[1].find(m => m.t === 'mm.probe');
+  for (const id of [1, 2]) hub.handle(id, { t: 'mm.probe_result', probeId: p.probeId, ping: 5, lost: 0, jitter: 1 });
+  const o = inbox[1].find(m => m.t === 'mm.offer');
+  assert.equal(o.ms, 60_000);
+  assert.equal(o.deadline, 1_000_000 + 60_000);
+});
