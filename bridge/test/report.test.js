@@ -64,3 +64,56 @@ test('missing files are skipped, not fatal', () => {
   const r = collectReport({ logsDir: path.join(tmp(), 'none'), modDir: path.join(tmp(), 'none'), ue4ssLogPath: path.join(tmp(), 'none.log'), versions: {}, sys: {}, note: '', playerId: 'P', userName: 'bob' });
   assert.deepEqual(r.files, []);
 });
+
+// ---------- agent: Send report upload ----------
+import http from 'node:http';
+import zlib from 'node:zlib';
+
+async function agentWithServer(handler) {
+  const { Agent } = await import('../src/agent.js');
+  const srv = http.createServer(handler);
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const f = fixture();
+  fs.writeFileSync(f.ue, '[SC6Probe] hi\r\n');
+  const ui = [];
+  const agent = Object.assign(Object.create(Agent.prototype), {
+    lobbyUrl: `ws://127.0.0.1:${srv.address().port}/ws`, modDir: f.mod, logsDir: f.logs, log() {}, toUi: o => ui.push(o),
+    sysInfo: async () => ({ windows: 'test', gpus: [] }),
+  });
+  return { agent, ui, close: () => srv.close() };
+}
+
+test('agent uploads a report to the lobby /report with the token', async () => {
+  let got = null;
+  const s = await agentWithServer((req, res) => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => { got = { url: req.url, auth: req.headers.authorization, body: JSON.parse(zlib.gunzipSync(Buffer.concat(chunks))) }; res.writeHead(201).end('{"id":"abc123"}'); });
+  });
+  await s.agent.sendReport({ note: 'it broke', playerId: 'SC6-AAAA-BBBB', token: 'tok' });
+  s.close();
+  assert.equal(got.url, '/report');
+  assert.equal(got.auth, 'Bearer tok');
+  assert.equal(got.body.meta.note, 'it broke');
+  assert.ok(got.body.files.some(x => x.name === 'sc6hook.log'));
+  assert.deepEqual(s.ui.at(-1), { t: 'report', ok: true, id: 'abc123' });
+});
+
+test('upload failure answers ok:false with the error', async () => {
+  const s = await agentWithServer((req, res) => { req.resume(); res.writeHead(429).end('{"error":"Too many reports today."}'); });
+  await s.agent.sendReport({ note: '', playerId: 'P', token: 'tok' });
+  s.close();
+  assert.deepEqual(s.ui.at(-1), { t: 'report', ok: false, error: 'Too many reports today.' });
+});
+
+test('preview lists what would be sent', async () => {
+  const s = await agentWithServer((req, res) => res.end());
+  await s.agent.reportPreview();
+  s.close();
+  assert.deepEqual(s.ui.at(-1).files.map(x => x.name), ['launcher-20261126-100000.log', 'launcher-20261125-100000.log', 'sc6hook.log', 'UE4SS-filtered.log']);
+});
+
+test('the note is redacted too', () => {
+  const r = collectReport({ logsDir: path.join(tmp(), 'none'), modDir: path.join(tmp(), 'none'), ue4ssLogPath: path.join(tmp(), 'none.log'), versions: {}, sys: {}, note: 'see C:\\Users\\Bob\\Desktop', playerId: 'P', userName: 'bob' });
+  assert.equal(r.meta.note, 'see C:\\Users\\%USERNAME%\\Desktop');
+});

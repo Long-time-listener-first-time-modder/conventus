@@ -134,6 +134,7 @@ const H = {
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
+    if (['forfeit', 'no_contest', 'disputed'].includes(m.reason)) offerReport();
     const won = m.winner === S.me.id;
     let txt = m.reason === 'disputed' ? 'Results did not agree. The match was not counted.'
       : m.reason === 'forfeit' ? (won ? 'Your opponent left or lost their connection. You win by forfeit.' : 'You left the ranked match or lost your connection, and lost by forfeit.')
@@ -376,6 +377,28 @@ setInterval(() => {
 }, 500);
 $('#cancel-search').onclick = () => send({ t: 'mm.cancel' });
 
+
+// ---------- Send report (pre-alpha): the bridge collects the mod's logs; nothing leaves without the Send click ----------
+function openReport() {
+  if (!S.bridge?.live) { toast('Send report needs the launcher (the game bridge is not running).'); return; }
+  if (!S.token) { toast('Log in first, then send the report.'); return; }
+  $('#report-files').innerHTML = '<li>Collecting...</li>'; $('#report-status').textContent = ''; $('#report-send').disabled = true;
+  $('#report-dialog').showModal();
+  S.bridge.send({ t: 'report-preview' });
+}
+$('#report-btn').onclick = openReport;
+$('#report-cancel').onclick = () => $('#report-dialog').close();
+$('#report-send').onclick = () => {
+  $('#report-send').disabled = true; $('#report-status').textContent = 'Sending...';
+  S.bridge?.send?.({ t: 'report', note: $('#report-note').value, playerId: S.me?.id ?? '', token: S.token });
+};
+/** After a match that went wrong: offer the report once (never sent by itself). */
+function offerReport() {
+  if (!CONFIG?.launcher || S.reportOffered === S.start?.matchId) return;
+  S.reportOffered = S.start?.matchId;
+  toast('Something went wrong. Options > Send report sends the mod logs to the developers.');
+}
+
 // ---------- ranked: search filters, test link + match offer relays (ranked mode design 2026-11-26) ----------
 const FILTER_CHOICES = {
   minBars: [[0, 'Any'], [1, '1 bar and up'], [2, '2 bars and up'], [3, '3 bars and up'], [4, '4 bars only']],
@@ -610,6 +633,15 @@ function renderMatchActions(phase) {
 // Messages from the bridge: status, linked, battle, result, game (launcher: the preloaded game's state).
 function onBridge(m) {
   const start = S.start;
+  if (m.t === 'report-preview') {
+    $('#report-files').innerHTML = m.files.length ? m.files.map(f => `<li>${esc(f.name)} <small>(${Math.ceil(f.size / 1024)} KB)</small></li>`).join('') : '<li>No mod logs found.</li>';
+    $('#report-send').disabled = !m.files.length; return;
+  }
+  if (m.t === 'report') {
+    if (m.ok) { $('#report-dialog').close(); $('#report-note').value = ''; toast(`Report sent (id ${m.id}). Thank you!`); }
+    else { $('#report-status').textContent = 'Could not send: ' + m.error; $('#report-send').disabled = false; }
+    return;
+  }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
   if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }

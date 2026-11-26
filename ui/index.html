@@ -128,6 +128,8 @@
       <p class="hint" id="opt-game"></p>
       <label>Background theme<select id="opt-theme"></select></label>
       <label class="check"><input type="checkbox" id="opt-portraits"> Fighter portraits from my game (captured from its character select screen; kept on this PC only)</label>
+      <button class="btn" type="button" id="report-btn">Send report</button>
+      <p class="hint">Something went wrong? Sends the mod's own logs to the developers - you see the list first.</p>
       <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
       <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       <div class="row end"><button class="btn" type="button" id="opt-logout">Log out</button><button class="btn btn-gilt" type="submit">Save</button></div>
@@ -234,6 +236,14 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <dialog class="frame" id="report-dialog">
+    <h3>Send report</h3>
+    <p class="hint">Only these files from the mod are sent, with your Windows user name removed. Nothing else on your PC is read.</p>
+    <ul id="report-files"></ul>
+    <label>What happened? (optional)<textarea id="report-note" maxlength="2000" rows="3"></textarea></label>
+    <p class="hint" id="report-status"></p>
+    <div class="row end"><button class="btn" type="button" id="report-cancel">Cancel</button><button class="btn btn-gilt" type="button" id="report-send">Send</button></div>
+  </dialog>
   <dialog class="frame" id="portraits-dialog">
     <h3>Fighter portraits</h3>
     <p>The launcher can show each fighter's portrait on the character select. To do that, it has SOULCALIBUR VI take one
