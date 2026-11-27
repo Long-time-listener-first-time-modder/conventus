@@ -1,0 +1,179 @@
+// Tournament spectating, bridge side: confirmed inputs from the game DLL (S6 type 7) go to the lobby server (sp.in).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import dgram from 'node:dgram';
+import WebSocket from 'ws';
+import { Agent, inputsPacket, parseInputsPacket } from '../src/agent.js';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function rig(mode) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6spec-'));
+  const server = dgram.createSocket('udp4'), got = [];
+  server.on('message', b => { try { got.push(JSON.parse(b.toString())); } catch {} });
+  await new Promise(r => server.bind(0, '127.0.0.1', r));
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
+  const ui = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`);
+  await new Promise(r => ui.once('open', r));
+  ui.send(JSON.stringify({ t: 'start', matchId: 'm1', key: 'k1', me: 'SC6-AAAA-BBBB', seed: 7, side: 1, mode,
+    rendezvous: { host: '127.0.0.1', port: server.address().port },
+    players: [{ id: 'SC6-AAAA-BBBB', side: 1, char: 'taki' }, { id: 'SC6-CCCC-DDDD', side: 2, char: 'voldo' }] }));
+  await sleep(300);
+  const dll = dgram.createSocket('udp4');
+  await new Promise(r => dll.bind(0, '127.0.0.1', r));
+  const toAgent = buf => dll.send(buf, agent.dllPort, '127.0.0.1');
+  const done = async () => { ui.close(); await agent.close(); server.close(); dll.close(); fs.rmSync(tmp, { recursive: true, force: true }); };
+  return { got, toAgent, done, agent };
+}
+
+test('inputs packet round-trip (type 7 / type 8 body)', () => {
+  const b = inputsPacket(7, 300, [[0x0102, 0x0304], [0xffff, 0]], 0x1122334455667788n);
+  assert.deepEqual([...b.subarray(0, 4)], [0x53, 0x36, 1, 7]);
+  assert.deepEqual(parseInputsPacket(b), { from: 300, inputs: [[0x0102, 0x0304], [0xffff, 0]], sum: '1122334455667788' });
+  assert.equal(parseInputsPacket(inputsPacket(8, 0, [[1, 2]], 0n)).sum, null);
+});
+
+test('tournament match: a type-7 packet from the DLL becomes one sp.in to the lobby server', { timeout: 10000 }, async () => {
+  const r = await rig('tournament');
+  try {
+    r.toAgent(inputsPacket(7, 30, [[1, 2], [3, 4]], 5n));
+    await sleep(300);
+    const sp = r.got.filter(m => m.t === 'sp.in');
+    assert.equal(sp.length, 1);
+    assert.deepEqual(sp[0], { t: 'sp.in', matchId: 'm1', playerId: 'SC6-AAAA-BBBB', key: 'k1', from: 30, inputs: [[1, 2], [3, 4]], sum: '0000000000000005' });
+  } finally { await r.done(); }
+});
+
+test('casual match: inputs from the DLL are never sent anywhere', { timeout: 10000 }, async () => {
+  const r = await rig('casual');
+  try {
+    r.toAgent(inputsPacket(7, 0, [[1, 2]], 0n));
+    await sleep(300);
+    assert.equal(r.got.filter(m => m.t === 'sp.in').length, 0);
+  } finally { await r.done(); }
+});
+
+// ---------- the spectator's bridge ----------
+async function specRig(extra = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6spec-'));
+  const server = dgram.createSocket('udp4'), got = [];
+  let subFrom = null;
+  server.on('message', (b, rinfo) => { const m = JSON.parse(b.toString()); got.push(m); subFrom = rinfo; });
+  await new Promise(r => server.bind(0, '127.0.0.1', r));
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
+  const dll = dgram.createSocket('udp4'), toDll = [];
+  dll.on('message', b => { if (b[3] === 8) toDll.push(parseInputsPacket(b)); });
+  await new Promise(r => dll.bind(0, '127.0.0.1', r));
+  dll.send(Buffer.from([0x53, 0x36, 1, 1]), agent.dllPort, '127.0.0.1');     // HELLO: the bridge learns the DLL's address
+  const ui = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`);
+  await new Promise(r => ui.once('open', r));
+  await sleep(100);
+  ui.send(JSON.stringify({ t: 'spectate', matchId: 'm9', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 77, stage: 'STG003', round: 0, seriesId: 'm9',
+    rendezvous: { host: '127.0.0.1', port: server.address().port },
+    players: [{ id: 'SC6-AAAA-BBBB', side: 1, char: 'taki' }, { id: 'SC6-CCCC-DDDD', side: 2, char: 'voldo' }], ...extra }));
+  await sleep(300);
+  const fromServer = obj => server.send(Buffer.from(JSON.stringify(obj)), subFrom.port, subFrom.address);
+  const done = async () => { ui.close(); await agent.close(); server.close(); dll.close(); fs.rmSync(tmp, { recursive: true, force: true }); };
+  const dllSay = b => dll.send(b, agent.dllPort, '127.0.0.1');
+  return { tmp, got, toDll, ui, fromServer, done, agent, dllSay };
+}
+
+test('spectate: replay control, override with the match setup, and a subscription to the server', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    assert.match(fs.readFileSync(path.join(r.tmp, 'sc6hook_ctl.txt'), 'utf8'), /^mode=replay rbuf=120 rid=m9\b/);
+    assert.equal(fs.readFileSync(path.join(r.tmp, 'override.txt'), 'utf8'), 'left=2\nright=4\nseed=77\n');
+    const sub = r.got.find(m => m.t === 'sp.sub');
+    assert.deepEqual(sub, { t: 'sp.sub', matchId: 'm9', playerId: 'SC6-EEEE-EEEE', key: 'sk', have: 0 });
+  } finally { await r.done(); }
+});
+
+test('spectate: a rematch round uses the series seed the players use', { timeout: 10000 }, async () => {
+  const { rematchSeed, toInt32 } = await import('../src/agent.js');
+  const r = await specRig({ round: 2, seriesId: 'm1', seed: 5 });
+  try {
+    assert.equal(fs.readFileSync(path.join(r.tmp, 'override.txt'), 'utf8'), `left=2\nright=4\nseed=${toInt32(rematchSeed('m1', 2))}\n`);
+  } finally { await r.done(); }
+});
+
+test('spectate: relayed inputs reach the DLL in frame order, once each', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    const batch = (from, n) => Array.from({ length: n }, (_, i) => [from + i, 7]);
+    r.fromServer({ t: 'sp.in', matchId: 'm9', from: 120, inputs: batch(120, 10), sum: null });
+    r.fromServer({ t: 'sp.in', matchId: 'm9', from: 0, inputs: batch(0, 120), sum: null });
+    r.fromServer({ t: 'sp.in', matchId: 'm9', from: 0, inputs: batch(0, 120), sum: null });   // a resend
+    await sleep(300);
+    const frames = r.toDll.flatMap(p => p.inputs.map((x, i) => p.from + i));
+    assert.deepEqual(frames, Array.from({ length: 130 }, (_, i) => i));
+    await sleep(1200);
+    assert.equal(r.got.filter(m => m.t === 'sp.sub').at(-1).have, 130, 'the keep-alive asks for the next frame');
+  } finally { await r.done(); }
+});
+
+test('spectate-end: replay off, nothing more sent', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spectate-end' }));
+    await sleep(200);
+    assert.equal(fs.readFileSync(path.join(r.tmp, 'sc6hook_ctl.txt'), 'utf8'), 'mode=off\n');
+    assert.equal(fs.existsSync(path.join(r.tmp, 'override.txt')), false);
+    const n = r.got.length;
+    await sleep(1200);
+    assert.equal(r.got.length, n, 'no more subscriptions');
+  } finally { await r.done(); }
+});
+
+// ---------- final review fixes ----------
+test('review C1: after an in-game rematch the inputs carry the new match id', { timeout: 10000 }, async () => {
+  const r = await rig('tournament');
+  try {
+    // the bridge is mid-series: the server confirmed rematch m2 (rematch-go); netplay was on for the first game
+    const a = r.agent;
+    a.match.netplay = { delay: 1 }; a.match.phase = 'picked';
+    a.rematchGo(a.match, 'm2');
+    r.toAgent(inputsPacket(7, 0, [[1, 2]], 0n));
+    await sleep(300);
+    assert.equal(r.got.filter(m => m.t === 'sp.in').at(-1).matchId, 'm2');
+  } finally { await r.done(); }
+});
+
+test('review I5: a player resends its recent inputs every second (the server drops duplicates)', { timeout: 10000 }, async () => {
+  const r = await rig('tournament');
+  try {
+    r.toAgent(inputsPacket(7, 0, [[1, 2], [3, 4]], 0n));
+    await sleep(1400);
+    assert.ok(r.got.filter(m => m.t === 'sp.in' && m.from === 0).length >= 2, 'resent');
+  } finally { await r.done(); }
+});
+
+test('review I7: a changed-setup rematch replays with the server seed', { timeout: 10000 }, async () => {
+  const r = await specRig({ round: 2, kind: 'change', seriesId: 'm1', seed: 5 });
+  try {
+    assert.equal(fs.readFileSync(path.join(r.tmp, 'override.txt'), 'utf8'), 'left=2\nright=4\nseed=5\n');
+  } finally { await r.done(); }
+});
+
+test('review I3/I4: the DLL says which frame it needs; the bridge resends from there and keeps a window ahead', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    const batch = (from, n) => Array.from({ length: n }, (_, i) => [from + i, 7]);
+    for (let f = 0; f < 1000; f += 100) r.fromServer({ t: 'sp.in', matchId: 'm9', from: f, inputs: batch(f, 100), sum: null });
+    await sleep(300);
+    const sent = () => r.toDll.flatMap(p => p.inputs.map((x, i) => p.from + i));
+    assert.equal(Math.max(...sent()), 599, 'no more than the window ahead of the DLL');
+    r.toDll.length = 0;
+    r.dllSay(Buffer.from([0x53, 0x36, 1, 9, 0, 0, 0, 0]));          // NEED frame 0 (e.g. the DLL reset its buffer)
+    await sleep(300);
+    assert.equal(sent()[0], 0, 'resent from the frame the DLL needs');
+    r.toDll.length = 0;
+    const need = Buffer.from([0x53, 0x36, 1, 9, 0, 0, 0, 0]); need.writeUInt32LE(500, 4);
+    r.dllSay(need);
+    await sleep(300);
+    assert.equal(sent()[0], 500);
+    assert.equal(Math.max(...sent()), 999);
+  } finally { await r.done(); }
+});
