@@ -411,3 +411,28 @@ h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2p
 .advanced { margin: var(--s3) 0; }
 .advanced summary { cursor: pointer; color: var(--vellum-dim); }
 body.launcher .server-field { display: none; }
+
+/* ---------- controller button hints (bottom right) ---------- */
+.pad-hints { position: fixed; right: var(--s5); bottom: var(--s4); display: flex; gap: var(--s4); z-index: 20; pointer-events: none;
+  font-family: var(--display); font-size: 15px; color: var(--vellum); text-shadow: 0 1px 3px #000; }
+.pad-hints span { display: inline-flex; align-items: center; gap: 6px; }
+.pb { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font-style: normal;
+  font: 700 13px/1 var(--display); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.5); }
+.pb + .pb { margin-left: 2px; }
+.pb-a { background: #3a9a3a; } .pb-b { background: #c03a32; } .pb-sh { background: #444b5c; border-radius: 6px; font-size: 11px; }
+.pb-d { background: #444b5c; border-radius: 6px; font-size: 12px; }
+body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
+/* Options: tabs, every tab fits without scrolling */
+.options .tabs { margin-bottom: var(--s4); }
+.options .tab-panel { display: grid; gap: var(--s3); }
+.options .tab-panel[hidden] { display: none; }
+.options .game-gfx { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); align-items: end; }
+.options .game-gfx .hint, .options .game-gfx #gfx-apply { grid-column: 1 / -1; }
+.opt-row { display: grid; gap: 4px; }
+.opt-row.check { display: flex; align-items: center; gap: var(--s2); }
+.options select:focus, .options input:focus, .options summary:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+.options { margin-top: var(--s3); }
+.options label { margin-bottom: 0; }
+.options .check input { width: auto; margin: 0; }
+.options .game-gfx .check { align-self: center; padding-top: var(--s4); }
+.options .hint:empty { display: none; }
