@@ -26,7 +26,7 @@ test('both pick Rematch -> rematch on both PCs', () => {
 
 test('OK with nothing changed counts as Rematch', () => {
   const { a, b } = pair();
-  send(press(a, 'up', 'a'), b, a);         // up from Rematch wraps to OK
+  send(press(a, 'left', 'a'), b, a);         // left from Rematch wraps to OK
   send(press(b, 'a'), a, b);               // b: Rematch
   assert.deepEqual(a.done, { result: 'rematch' });
 });
@@ -34,14 +34,14 @@ test('OK with nothing changed counts as Rematch', () => {
 test('a character change clears both readies; both OK -> change with the new setup', () => {
   const { a, b } = pair();
   send(press(a, 'a'), b, a);                                  // a ready (rematch)
-  send(press(b, 'down', 'down', 'a', 'down', 'a'), a, b);     // b: Character Select -> Kilik
+  send(press(b, 'right', 'right', 'a', 'down', 'a'), a, b);     // b: Character Select -> Kilik
   assert.equal(a.ready.me, null, 'a must confirm again');
   assert.equal(a.cur.opp, 'kilik');
   assert.ok(a.view().items[0].dim, 'Rematch is off while a change is pending');
   press(a, 'a');
   assert.equal(a.ready.me, null, 'Rematch does nothing while a change is pending');
-  send(press(a, 'up', 'a'), b, a);                            // a: OK
-  send(press(b, 'down', 'down', 'a'), a, b);                  // b: cursor 2 -> OK (index 4)
+  send(press(a, 'left', 'a'), b, a);                            // a: OK
+  send(press(b, 'right', 'right', 'a'), a, b);                  // b: cursor 2 -> OK (index 4)
   assert.deepEqual(a.done, { result: 'change', setup: { stage: 'STG001', me: 'sophitia', opp: 'kilik' } });
   assert.deepEqual(b.done, { result: 'change', setup: { stage: 'STG001', me: 'kilik', opp: 'sophitia' } });
 });
@@ -49,9 +49,9 @@ test('a character change clears both readies; both OK -> change with the new set
 test('a ready for an older setup never counts (change crossing a ready on the wire)', () => {
   const { a, b } = pair();
   const ra = press(a, 'a');                                   // a ready on the original setup, not delivered yet
-  send(press(b, 'down', 'a', 'down', 'a'), a, b);             // b changes the stage to STG002 (a gets it)
+  send(press(b, 'right', 'a', 'down', 'a'), a, b);             // b changes the stage to STG002 (a gets it)
   send(ra, b);                                                // a's old ready arrives at b late
-  send(press(b, 'up', 'up', 'a'), a, b);                      // b: OK on the new setup
+  send(press(b, 'left', 'left', 'a'), a, b);                      // b: OK on the new setup
   assert.equal(a.done, null);
   assert.equal(b.done, null);
 });
@@ -60,7 +60,7 @@ test('Stage Select: the earlier opener owns it; a tie goes to side 1; the other 
   for (const [ta, tb, owner] of [[5, 9, 'a'], [9, 5, 'b'], [7, 7, 'a']]) {
     const { a, b } = pair();
     a.now = ta; b.now = tb;
-    const ra = press(a, 'down', 'a'), rb = press(b, 'down', 'a');
+    const ra = press(a, 'right', 'a'), rb = press(b, 'right', 'a');
     send(ra, b); send(rb, a);
     assert.equal(a.stageOwner, owner === 'a' ? 'me' : 'opp');
     assert.equal(b.stageOwner, owner === 'b' ? 'me' : 'opp');
@@ -84,7 +84,7 @@ test('30 s countdown -> search (timeout) on both; hot under 10 s', () => {
 
 test('Return to Search on one side -> search on both (opponent reason on the other)', () => {
   const { a, b } = pair();
-  send(press(a, 'down', 'down', 'down', 'a'), b);
+  send(press(a, 'right', 'right', 'right', 'a'), b);
   assert.deepEqual(a.done, { result: 'search', reason: 'self' });
   assert.deepEqual(b.done, { result: 'search', reason: 'opponent' });
 });
@@ -99,7 +99,7 @@ test('the outcome is decided once: a timeout after both picked Rematch changes n
 test('review #3: the PC that completes the pair commits; the other accepts the commit even after a local change', () => {
   const { a, b } = pair();
   send(press(b, 'a'), a);                                     // b ready on the original setup (a knows)
-  const rb = press(b, 'down', 'down', 'a', 'down', 'a');      // b changes its fighter - not delivered yet
+  const rb = press(b, 'right', 'right', 'a', 'down', 'a');      // b changes its fighter - not delivered yet
   const ra = press(a, 'a');                                   // a: Rematch -> a completes the pair
   assert.ok(ra.toPeer.some(m => m.a === 'commit'), 'a proposes its decision');
   send(rb, a);                                                // b's late change reaches a while a's proposal is out
@@ -125,9 +125,9 @@ test('tie: both PCs decide at the same instant on different setups -> both end o
   a.peer({ t: 'pb', a: 'ready', v: a.key() });
   const ra = press(a, 'a');
   // b: changed its fighter, saw a (stale) ready on that setup from a, then OK -> b proposes the changed setup
-  press(b, 'down', 'down', 'a', 'down', 'a');
+  press(b, 'right', 'right', 'a', 'down', 'a');
   b.peer({ t: 'pb', a: 'ready', v: b.key() });
-  const rb = press(b, 'down', 'down', 'a');
+  const rb = press(b, 'right', 'right', 'a');
   assert.equal(a.done, null, 'not final before the other PC answers');
   assert.equal(b.done, null);
   send(ra, b, a); send(rb, a, b);                             // the two proposals cross on the wire
@@ -160,4 +160,18 @@ test('Agent: a result the server did not count stays on screen with the reason, 
   assert.deepEqual(ended, [], 'not ended at once');
   await new Promise(r => setTimeout(r, 450));
   assert.deepEqual(ended, ['ended by UI (shown: not counted)']);
+});
+
+test('directions follow the screen: the main row moves with left/right, a list with up/down', () => {
+  const { a } = pair();
+  a.input('down'); a.input('up');
+  assert.equal(a.view().items.findIndex(i => i.sel), 0, 'up/down do not move along the row');
+  a.input('right');
+  assert.equal(a.view().items.findIndex(i => i.sel), 1);
+  a.input('a');                                   // Stage Select list
+  const before = a.view().items.findIndex(i => i.sel);
+  a.input('right');
+  assert.equal(a.view().items.findIndex(i => i.sel), before, 'left/right do not move in a list');
+  a.input('down');
+  assert.equal(a.view().items.findIndex(i => i.sel), before + 1);
 });

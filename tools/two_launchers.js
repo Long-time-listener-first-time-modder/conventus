@@ -115,14 +115,14 @@ wait 50
   const aLog = () => { try { return fs.readFileSync(path.join(OUT, 'a.log'), 'utf8'); } catch { return ''; } };
   const kStart = aLog().length;
   let kOut = '';
-  try { kOut = execFileSync('python', ['-I', 'tools/keys.py', 'DOWN', 'RETURN'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { kOut = 'keys.py failed: ' + (e.stdout ?? e.message); }
+  try { kOut = execFileSync('python', ['-I', 'tools/keys.py', 'RIGHT', 'RETURN'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { kOut = 'keys.py failed: ' + (e.stdout ?? e.message); }
   await sleep(500);
   const kPic = grab('ovl_keys_stagelist');
   try { execFileSync('python', ['-I', 'tools/keys.py', 'ESCAPE', 'UP'], { cwd: ROOT, encoding: 'utf8' }); } catch {}
   await sleep(500);
   const kl = aLog().slice(kStart);
   const keysOk = /overlay down -> main cursor 1/.test(kl) && /overlay a -> stage/.test(kl) && /overlay b -> main/.test(kl) && /overlay up -> main cursor 0/.test(kl);
-  summary.push(`keyboard (Down, Enter, Esc, Up) drives the overlay: ${keysOk} (${kOut}); stage list ${kPic}`);
+  summary.push(`keyboard (Right, Enter, Esc, Up) drives the overlay: ${keysOk} (${kOut}); stage list ${kPic}`);
   if (!keysOk) ok = false;
   for (const [n, bFirst] of [[1, false], [2, true], [3, false], [4, true]]) {
     const logStart = ue4ssLog().length;
@@ -138,17 +138,17 @@ wait 50
     if (!restarted || !friendlyOk || res.reason !== 'reported') ok = false;
   }
   // stage change: B opens Stage Select, picks the next stage, then OK; A presses OK (up from Rematch wraps to OK)
-  await pressB('down', 'a', 'down', 'a', 'down', 'down', 'down', 'a');
+  await pressB('right', 'a', 'down', 'a', 'right', 'right', 'right', 'a');   // main row: left/right; lists: up/down
   await sleep(500);
   summary.push(`stage picked by B: ${grab('ovl_stage_pick')}`);
-  await pressA('up', 'a');
+  await pressA('left', 'a');
   const rs = await agree('change');
   await sleep(15000);
   summary.push(`stage change -> ${rs.stage}: battle loaded; screen ${grab('ovl_stage_fight')}`);
   await fight('stage change');
   // character change: A opens Character Select, picks the next fighter, then OK; B presses OK
-  await pressA('down', 'down', 'a', 'down', 'a', 'down', 'down', 'a');
-  await pressB('up', 'a');
+  await pressA('right', 'right', 'a', 'down', 'a', 'right', 'right', 'a');
+  await pressB('left', 'a');
   const rc2 = await agree('change');
   await sleep(15000);
   summary.push(`character change -> ${rc2.players.map(p => p.char).join(' vs ')}: battle loaded; screen ${grab('ovl_chars_fight')}`);

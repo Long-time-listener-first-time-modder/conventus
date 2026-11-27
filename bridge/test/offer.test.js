@@ -22,7 +22,7 @@ test('connection line: ping, bars as |, both connection types', () => {
 test('A on Accept answers yes; down then A answers no', () => {
   assert.deepEqual(mk().input('a'), { answer: true });
   const o = mk();
-  assert.deepEqual(o.input('down'), {});
+  assert.deepEqual(o.input('right'), {});
   assert.deepEqual(o.input('a'), { answer: false });
 });
 
@@ -70,4 +70,14 @@ test('an answer given in the launcher locks the in-game overlay (no second, diff
   assert.deepEqual(ui, [], 'no answer from the overlay after the launcher answered');
   assert.ok(views.at(-1).lines.includes('Waiting for opponent...'));
   fake.hideOffer();
+});
+
+test('the offer buttons sit in a row: left/right move, up/down do nothing', () => {
+  const o = mk();
+  o.input('up'); o.input('down');
+  assert.equal(o.view().items[0].sel, true, 'up/down leave Accept selected');
+  o.input('right');
+  assert.equal(o.view().items[1].sel, true);
+  o.input('left');
+  assert.equal(o.view().items[0].sel, true);
 });
