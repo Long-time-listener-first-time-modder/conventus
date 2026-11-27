@@ -485,9 +485,11 @@ local function poll()
       local l = safe(function() return setup.PlayerLeft:GetFightStyle() end)
       local r = safe(function() return setup.PlayerRight:GetFightStyle() end)
       local sd = safe(function() return setup.BattleRule.RandomSeed end)
-      log(string.format("battle start check: L=%s(want %s) R=%s(want %s) seed=%s(want %s) => %s",
+      log(string.format("battle start check: L=%s(want %s) R=%s(want %s) seed=%s(want %s) => %s, %s (setup %s%s)",
         tostring(l), tostring(o.left), tostring(r), tostring(o.right), tostring(sd), tostring(o.seed),
-        (l == o.left and r == o.right) and "CHARACTERS MATCH" or "MISMATCH"))
+        (l == o.left and r == o.right) and "CHARACTERS MATCH" or "MISMATCH",
+        (o.seed == nil or sd == o.seed) and "SEED MATCH" or "SEED MISMATCH", setup:GetFName():ToString(),
+        (stableSetup and stableSetup == setup or (stableAddr and setup:GetAddress() == stableAddr)) and ", stable" or ""))
     end
   end
 
@@ -848,6 +850,31 @@ local function directMatch()
 end
 if directWanted then log("direct: sc6probe_direct.txt present - will start a Versus match from the title scene") end
 gameLoop(500, function() local ok, err = pcall(directMatch); if not ok then directDone = true; log("direct/scene error: " .. tostring(err)) end end)
+
+-- Direct start: the shared seed. The menu flow's loading poll (overrideLoadingSetups) only runs after character
+-- select (cpsCount > 0), which a direct start skips, so the game kept its own fresh RandomSeed and the two PCs fought
+-- with different RNG (2026-11-26 two-PC test: seed=-1402954510, want 1637091693 -> desync, each PC saw itself win).
+-- From the match request until the battle manager exists, keep override.txt's seed on the game's battle setup
+-- (launcher Setup() rewrites BattleRule, so this repeats every 100 ms after it too).
+gameLoop(100, function()
+  if not directWanted or directDone or directTraining or battleManager() then return end
+  local o = readOverride()
+  if not o or not o.seed then return end
+  local ok, err = pcall(function()
+    local seen = {}
+    local function put(bs, where)
+      if not valid(bs) or seen[bs:GetAddress()] then return end
+      seen[bs:GetAddress()] = true
+      local cur = safe(function() return bs.BattleRule.RandomSeed end)
+      if cur ~= o.seed then
+        local okw = pcall(function() bs.BattleRule.RandomSeed = o.seed end)
+        log(string.format("direct: seed %s -> %d on %s (%s, %s)", tostring(cur), o.seed, bs:GetFName():ToString(), where, okw and "ok" or "FAILED"))
+      end
+    end
+    put(getStableSetup(), "stable")   -- only this object: polling setups the game is still building crashed (MODLOG 11-23)
+  end)
+  if not ok then log("direct: seed poll error: " .. tostring(err)) end
+end)
 
 -- sc6probe_shot.txt (launcher portrait capture, only after the player agreed): the game takes its own screenshot with
 -- UE4's "shot showui" console command. It contains only the game's rendered frame (UI included) - no other window,

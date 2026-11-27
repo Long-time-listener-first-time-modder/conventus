@@ -45,6 +45,8 @@ export function collectReport({ logsDir, modDir, ue4ssLogPath, versions, sys, no
   const add = (name, text) => { if (text != null) files.push({ name, text: redact(text, userName, extra) }); };
   for (const f of listSessionLogs(logsDir).slice(0, 2)) add(path.basename(f), readTail(f, 256 * KB));
   add('sc6hook.log', readTail(path.join(modDir, 'sc6hook.log'), 512 * KB));
+  // per-frame state checksums of the last GGPO battle (gsums=1): tools/ggposums.py compares the two PCs' reports
+  add('sc6hook_sums.txt', readTail(path.join(modDir, 'sc6hook_sums.txt'), 1024 * KB));
   const ue = readTail(ue4ssLogPath, 16 * 1024 * KB);
   if (ue != null) add('UE4SS-filtered.log', tail(ue4ssLines(ue), 512 * KB));
   return { files, meta: { versions, sys, note: redact(String(note ?? '').slice(0, 2000), userName, extra), playerId, created: new Date().toISOString() } };
