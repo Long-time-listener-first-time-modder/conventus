@@ -996,6 +996,12 @@ function softwareRendering() {           // drawn on the graphics card? (WebGL r
   } catch { return true; }
 }
 if (softwareRendering()) document.body.classList.add('lowfx');
+// the launcher gets the screen back from the game (it faded to black and hid): fade in from black
+window.addEventListener('focus', () => {
+  if (!CONFIG?.launcher || S.screen === 'title' && !S.me) return;
+  document.body.classList.remove('fadein'); void document.body.offsetWidth; document.body.classList.add('fadein');
+  setTimeout(() => document.body.classList.remove('fadein'), 500);
+});
 // ---------- start-up ----------
 (async () => {
   try {

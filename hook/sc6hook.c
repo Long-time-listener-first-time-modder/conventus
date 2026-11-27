@@ -587,6 +587,8 @@ static void window_cloak(HWND h, BOOL cloak) {
     set(h, 13 /* DWMWA_CLOAK */, &cloak, sizeof(cloak));
 }
 
+#include "fade.inc.c"
+
 static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */
 static void window_poll(void) {
     static char applied[8]; static HWND applied_h;
@@ -615,6 +617,12 @@ static void window_poll(void) {
         return;
     }
     int changed = strcmp(s, applied) || h != applied_h;
+    if (g_fade_active) return;                          /* a fade owns the game window right now */
+    if (hide && changed && !strcmp(applied, "show") && h == applied_h && IsWindowVisible(h)) {
+        fade_conceal_hide(h);                           /* game -> black, then hidden: the launcher behind it fades in */
+        hlog("window: hide with fade (hwnd %p)", (void *)h);
+        strcpy(applied, s); applied_h = h; return;
+    }
     if (hide) {
         if (changed || IsWindowVisible(h)) { static int rehides; window_cloak(h, TRUE); ShowWindowAsync(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); else if (rehides++ < 20) hlog("window: the game showed its window again - hidden (%d)", rehides); }
     } else if (changed) {
@@ -625,6 +633,7 @@ static void window_poll(void) {
             SetForegroundWindow(h);
         }
         hlog("window: show (hwnd %p, foreground %s)", (void *)h, GetForegroundWindow() == h ? "yes" : "no");
+        fade_reveal(h);                                 /* black -> game */
     }
     strcpy(applied, s); applied_h = h;
 }
