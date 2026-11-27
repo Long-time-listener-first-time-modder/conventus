@@ -806,7 +806,6 @@ function renderGameGfx(s) {
   const res = RESOLUTIONS.some(([w, h]) => w === s.width && h === s.height) ? RESOLUTIONS : [...RESOLUTIONS, [s.width, s.height]];
   $('#gfx-res').innerHTML = res.map(([w, h]) => `<option value="${w}x${h}"${w === s.width && h === s.height ? ' selected' : ''}>${w} × ${h}</option>`).join('');
   $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').value = s.vsync ? '1' : '0';
-  $('#gfx-fps').value = [0, 60, 120, 144].includes(s.fps) ? String(s.fps) : '0';
 }
 const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
 function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-out').textContent = gameVolume() + '%'; }
@@ -814,7 +813,7 @@ $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.v
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
   $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
-  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').value === '1' } });
+  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), vsync: $('#gfx-vsync').value === '1' } });
 };
 
 $('#opt-server-reset').onclick = () => {
