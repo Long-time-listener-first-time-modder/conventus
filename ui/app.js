@@ -392,6 +392,7 @@ function openReport() {
   S.bridge.send({ t: 'report-preview' });
 }
 $('#report-btn').onclick = openReport;
+$('#report-home').onclick = openReport;
 $('#report-cancel').onclick = () => $('#report-dialog').close();
 $('#report-send').onclick = () => {
   $('#report-send').disabled = true; $('#report-status').textContent = 'Sending...';
@@ -804,7 +805,7 @@ const RESOLUTIONS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840
 function renderGameGfx(s) {
   const res = RESOLUTIONS.some(([w, h]) => w === s.width && h === s.height) ? RESOLUTIONS : [...RESOLUTIONS, [s.width, s.height]];
   $('#gfx-res').innerHTML = res.map(([w, h]) => `<option value="${w}x${h}"${w === s.width && h === s.height ? ' selected' : ''}>${w} × ${h}</option>`).join('');
-  $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').checked = s.vsync;
+  $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').value = s.vsync ? '1' : '0';
   $('#gfx-fps').value = [0, 60, 120, 144].includes(s.fps) ? String(s.fps) : '0';
 }
 const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
@@ -813,7 +814,7 @@ $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.v
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
   $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
-  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').checked } });
+  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').value === '1' } });
 };
 
 $('#opt-server-reset').onclick = () => {
@@ -1101,7 +1102,7 @@ window.addEventListener('focus', () => {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; $('#report-home').hidden = false; openLauncherBridge(); }
   S.configTried = true;
   renderGame(); go('title'); connect(); bootUpdate(); setTimeout(bootUpdate, 4100);   // Press Start: see bootUpdate
 })();

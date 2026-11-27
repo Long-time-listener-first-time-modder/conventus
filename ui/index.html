@@ -89,7 +89,8 @@
       <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
       <button class="menu-item is-soon" disabled aria-disabled="true"><b>Character creator</b><span>Coming soon: make a fighter and bring it online.</span></button>
-      <button class="menu-item" data-go="options"><b>Options</b><span>Server, game window, account.</span></button>
+      <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
+      <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
     <aside class="frame profile" id="profile-card"></aside>
@@ -131,6 +132,7 @@
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
+        <button type="button" role="tab" class="tab" data-tab="advanced" aria-selected="false">Advanced</button>
       </div>
       <div class="tab-panel" data-panel="game">
         <div class="game-gfx" id="game-gfx">
@@ -138,7 +140,7 @@
           <label class="opt-row">Display<select id="gfx-mode"><option value="fullscreen">Fullscreen</option><option value="borderless">Borderless window</option><option value="windowed">Window</option></select></label>
           <label class="opt-row">Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
           <label class="opt-row">Frame limit<select id="gfx-fps"><option value="0">None</option><option value="60">60</option><option value="120">120</option><option value="144">144</option></select></label>
-          <label class="opt-row check"><input type="checkbox" id="gfx-vsync"> V-Sync</label>
+          <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
           <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
           <p class="hint" id="gfx-status">Game volume applies at once. Music, effect and voice levels are in the game's own Options menu.</p>
@@ -147,24 +149,23 @@
       </div>
       <div class="tab-panel" data-panel="launcher" hidden>
         <label class="opt-row">Background theme<select id="opt-theme"></select></label>
-        <label class="opt-row check"><input type="checkbox" id="opt-portraits"> Fighter portraits from my game (kept on this PC only)</label>
-        <label class="opt-row check"><input type="checkbox" id="opt-show-game"> Show the game window while it loads (troubleshooting)</label>
       </div>
       <div class="tab-panel" data-panel="help" hidden>
-        <button class="btn" type="button" id="report-btn">Send report</button>
+        <button class="btn btn-gilt" type="button" id="report-btn">Send report</button>
         <p class="hint">Something went wrong? Sends the mod's own logs to the developers - you see the list first.</p>
         <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
         <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       </div>
       <div class="tab-panel" data-panel="account" hidden>
         <button class="btn" type="button" id="opt-logout">Log out</button>
-        <details class="advanced">
-          <summary>Advanced</summary>
-          <p class="hint" id="opt-server-cur"></p>
-          <label class="opt-row">Lobby server<input id="opt-server" spellcheck="false"></label>
-          <p class="hint">Only for testing another server. Both players must use the same one.</p>
-          <div class="row"><button class="btn" type="button" id="opt-server-reset">Reset to default</button><button class="btn btn-gilt" type="submit">Use this server</button></div>
-        </details>
+      </div>
+      <div class="tab-panel" data-panel="advanced" hidden>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-portraits"><span>Fighter portraits from my game<small>Captured from its character select screen, kept on this PC only.</small></span></label>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
+        <p class="hint" id="opt-server-cur"></p>
+        <label class="opt-row">Lobby server<input id="opt-server" spellcheck="false"></label>
+        <p class="hint">Only for testing another server. Both players must use the same one.</p>
+        <div class="row"><button class="btn" type="button" id="opt-server-reset">Reset to default</button><button class="btn btn-gilt" type="submit">Use this server</button></div>
       </div>
     </form>
   </section>
