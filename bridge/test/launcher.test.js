@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
-import { Agent, launchGame, findModDir } from '../src/agent.js';
+import { Agent, launchGame, findModDir, stateForScene } from '../src/agent.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
@@ -259,6 +259,99 @@ test('practice = the game\'s Training mode: trigger, window shown in training, b
     await s.ui.until(m => m.t === 'training' && m.state === 'ended');
     assert.equal(s.file('sc6hook_window.txt'), 'hide');
   } finally { await s.done(); }
+});
+
+test('character creator: trigger, window shown in Creation, test battle stays in Creation, back at the main menu', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'creation' });
+    await s.ui.until(() => s.file('sc6probe_creation.txt') !== null);
+    assert.equal(s.file('sc6probe_creation.txt').trim(), 'creation');
+    s.scene('CreationScene_C_0');
+    await s.ui.until(m => m.t === 'creation' && m.state === 'open');
+    assert.equal(s.file('sc6hook_window.txt'), 'show');
+    s.scene('CreationBattleScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'creation' && m.scene === 'CreationBattleScene_C_0');
+    assert.equal(s.ui.inbox.some(m => m.t === 'creation' && m.state === 'ended'), false);
+    assert.equal(s.file('sc6hook_window.txt'), 'show');
+    s.scene('MainMenuScene_C_1');
+    await s.ui.until(m => m.t === 'creation' && m.state === 'ended');
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  } finally { await s.done(); }
+});
+
+test('character creator needs the game on its main menu', async () => {
+  const s = await setup();
+  try {
+    s.proc.value = null;
+    await s.ui.until(m => m.t === 'game' && m.state === 'missing');
+    s.ui.send({ t: 'creation' });
+    const e = await s.ui.until(m => m.t === 'error');
+    assert.match(e.text, /not running|main menu/);
+    assert.equal(s.file('sc6probe_creation.txt'), null);
+  } finally { await s.done(); }
+});
+
+test('character creator: game closed while open ends the mode', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'creation' });
+    await s.ui.until(() => s.file('sc6probe_creation.txt') !== null);
+    s.scene('CreationScene_C_0');
+    await s.ui.until(m => m.t === 'creation' && m.state === 'open');
+    s.proc.value = null;
+    await s.ui.until(m => m.t === 'creation' && m.state === 'ended');
+  } finally { await s.done(); }
+});
+
+test('character creator: timeout when the game never opens Creation', async () => {
+  const s = await setup({ startTimeoutMs: 200 });
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'creation' });
+    const e = await s.ui.until(m => m.t === 'error');
+    assert.match(e.text, /Character Creation/);
+    assert.equal(s.file('sc6probe_creation.txt'), null);
+  } finally { await s.done(); }
+});
+
+test('character creator: a match starting while Creation is open takes over (no creation ended later)', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'creation' });
+    await s.ui.until(() => s.file('sc6probe_creation.txt') !== null);
+    s.scene('CreationScene_C_0');
+    await s.ui.until(m => m.t === 'creation' && m.state === 'open');
+    s.ui.send({ ...START });
+    await sleep(200);
+    s.scene('MainMenuScene_C_1');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready' && m.scene === 'MainMenuScene_C_1');
+    await sleep(200);
+    assert.equal(s.ui.inbox.some(m => m.t === 'creation' && m.state === 'ended'), false);
+  } finally { await s.done(); }
+});
+
+test('character creator: Creation reached without a launcher request shows the game window', async () => {
+  const s = await setup();
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.scene('CreationScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'creation');
+    await s.ui.until(() => s.file('sc6hook_window.txt') === 'show');
+  } finally { await s.done(); }
+});
+
+test('stateForScene maps creation scenes', () => {
+  assert.equal(stateForScene('CreationScene_C_0'), 'creation');
+  assert.equal(stateForScene('CreationBattleScene_C_2'), 'creation');
 });
 
 test('training needs the game on its main menu', async () => {

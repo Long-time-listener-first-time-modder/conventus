@@ -604,7 +604,9 @@ local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, 
 local directLeave, directLeaveAsks
 -- sc6probe_training.txt (launcher "Practice"): open the game's own Training mode (mainmenu --"training"-->
 -- training_setup, the game's training character select); the player takes it from there with their controller
-local directTraining
+-- sc6probe_creation.txt (launcher "Character creator"): open the game's own Character Creation (mainmenu --"creation"-->
+-- creation); the player takes it from there with their controller
+local directMode   -- "training" | "creation" | nil (a Versus match)
 -- boot speed: the mod polls every 0.5 s; title presses are paced in polls (os.time() has 1 s resolution)
 local directTick, directPressTick, directLogoSkip = 0, -99, nil
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
@@ -698,16 +700,19 @@ local function directMatch()
     end
     local wantTraining = readAll(MOD_DIR .. "sc6probe_training.txt") ~= nil
     if wantTraining then os.remove(MOD_DIR .. "sc6probe_training.txt") end
-    if wantTraining or readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
+    local wantCreation = readAll(MOD_DIR .. "sc6probe_creation.txt") ~= nil
+    if wantCreation then os.remove(MOD_DIR .. "sc6probe_creation.txt") end
+    if wantCreation or wantTraining or readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
       os.remove(MOD_DIR .. "sc6probe_direct.txt")
-      directTraining = wantTraining or nil
+      directMode = (wantCreation and "creation") or (wantTraining and "training") or nil
       directWanted, directDone = true, false
       directAsked, directPads, directStarted, directLoaded, directBattle, directPress, directPresses, directCodes, directLeaveAsks = nil, nil, nil, nil, nil, nil, nil, nil, nil
       sceneSince = os.time() - 2
       directLeave = onVersus or nil
       local reset = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_direct_reset")
       if reset then reset() end
-      log("direct: " .. (wantTraining and "training" or "match") .. " request on " .. name .. (wantTraining and " - opening Training mode" or " - starting a Versus match"))
+      local what = { creation = " - opening Character Creation", training = " - opening Training mode" }
+      log("direct: " .. (directMode or "match") .. " request on " .. name .. (what[directMode or ""] or " - starting a Versus match"))
     end
   end
   -- the launcher's battle is over once the game leaves the battle scene by itself (e.g. its own Main Menu): never run the
@@ -780,16 +785,22 @@ local function directMatch()
     if directAsked > 40 then log("direct: scene change never allowed on the main menu (20 s)"); directDone = true; return end
     local f = io.open(MOD_DIR .. "sc6hook_pad.txt", "w")
     if f then f:write("seq=1800000099 off\n"); f:close() end          -- real controllers back
-    if directAsked == 1 then log("direct: main menu: ChangeScene(" .. (directTraining and "training" or "versus") .. ") when allowed") end
+    if directAsked == 1 then log("direct: main menu: ChangeScene(" .. (directMode or "versus") .. ") when allowed") end
     -- native ChangeScene faulted with an unbound OnPreUIChangeScene callback (06:25, 06:26): the game executes it
     -- unchecked. Bind it to the flow manager's own no-op handler "Empty", as the game's Blueprints do.
     -- (a Lua ChangeScene call crashed inside UE4SS's struct marshalling, 06:29) -> the DLL builds the callback natively
-    if not directCall("sc6hook_direct_scene", directTraining and "training" or nil) then directDone = true end
+    if not directCall("sc6hook_direct_scene", directMode) then directDone = true end
     return
   end
-  if directTraining and name:find("^TrainingBattleSetupScene_C") then
+  if directMode == "creation" and name:find("^CreationScene_C") then
+    -- the game's own Character Creation is up: the player's controller drives it from here
+    directMode, directDone = nil, true
+    log("direct: Character Creation open")
+    return
+  end
+  if directMode == "training" and name:find("^TrainingBattleSetupScene_C") then
     -- the game's own training character select is up: the player's controller drives it from here
-    directTraining, directDone = nil, true
+    directMode, directDone = nil, true
     log("direct: Training mode open")
     return
   end
@@ -857,7 +868,7 @@ gameLoop(500, function() local ok, err = pcall(directMatch); if not ok then dire
 -- From the match request until the battle manager exists, keep override.txt's seed on the game's battle setup
 -- (launcher Setup() rewrites BattleRule, so this repeats every 100 ms after it too).
 gameLoop(100, function()
-  if not directWanted or directDone or directTraining or battleManager() then return end
+  if not directWanted or directDone or directMode or battleManager() then return end
   local o = readOverride()
   if not o or not o.seed then return end
   local ok, err = pcall(function()

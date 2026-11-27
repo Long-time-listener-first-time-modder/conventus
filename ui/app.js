@@ -666,6 +666,7 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
+  if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
   if (m.t === 'error' && !S.start) { toast(m.text); return; }
   if (!start) return;
   if (m.t === 'linked') {
@@ -767,7 +768,7 @@ function startBridge(start) {
 
 // ---------- game state (launcher) ----------
 const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…', ready: 'Game: ready', loading: 'Game: loading a battle', battle: 'Game: in battle',
-  busy: 'Game: in another mode', training: 'Game: Training mode' };
+  busy: 'Game: in another mode', training: 'Game: Training mode', creation: 'Game: Character Creation' };
 /** Launcher only: why a match can't be played right now (null = fine). */
 function gameProblem() {
   if (!CONFIG?.launcher) return null;
@@ -776,6 +777,7 @@ function gameProblem() {
   if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
   if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
   if (S.game === 'training') return "Training mode is open in the game. Go back to the game's main menu first.";
+  if (S.game === 'creation') return "Character Creation is open in the game. Go back to the game's main menu first.";
   return null;
 }
 function gameText() { return !S.bridge?.live ? 'Launcher bridge offline' : S.bootPortraits ? 'Game: preparing…' : (GAME_TEXT[S.game] ?? 'Game: …'); }
@@ -868,6 +870,16 @@ function openTraining() {
   toast('Opening Training mode in the game…');
 }
 $('#practice-btn').onclick = openTraining;
+// Character creator = the game's own Character Creation (the bridge opens it; the game window comes forward)
+function openCreator() {
+  if (!CONFIG?.launcher) { toast('Character creator needs the launcher with the game (npm run launcher).'); return; }
+  const why = gameProblem(); if (why) { toast(why); return; }
+  if (S.game !== 'ready') { toast('SOULCALIBUR VI is still starting. Try again in a moment.'); return; }
+  if (S.search) { toast('Stop searching for a match first.'); return; }
+  S.bridge.send({ t: 'creation' });
+  toast('Opening Character Creation in the game…');
+}
+$('#creator-btn').onclick = openCreator;
 function renderPracticeSelect() {
   const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
   renderSelect({ mode: 'practice', phase: 'practice', players: [

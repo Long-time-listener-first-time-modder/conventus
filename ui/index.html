@@ -88,7 +88,7 @@
     <nav class="menu" aria-label="Main menu">
       <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
-      <button class="menu-item is-soon" disabled aria-disabled="true"><b>Character creator</b><span>Coming soon: make a fighter and bring it online.</span></button>
+      <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
       <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
@@ -97,6 +97,13 @@
   </section>
 
   <!-- CASUAL -->
+  <section class="screen" id="screen-creation" hidden>
+    <div class="frame creation-card">
+      <h2>Character creator</h2>
+      <p>Character Creation is open in the game. Go back to the game's main menu to return here.</p>
+    </div>
+  </section>
+
   <section class="screen" id="screen-casual" hidden>
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Casual</h2></div>
     <nav class="menu" aria-label="Casual">

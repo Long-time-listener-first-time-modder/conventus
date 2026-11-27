@@ -136,7 +136,8 @@ export function stateForScene(scene) {
   if (/^VersusBattleSetupScene_C/.test(scene)) return 'loading';
   if (/^VersusBattleScene_C/.test(scene)) return 'battle';
   if (/^TrainingBattle(Setup)?Scene_C/.test(scene)) return 'training';   // the game's Training mode (launcher Practice)
-  return 'busy';                       // another game mode (training, creation, ...): the player must return to the menu
+  if (/^Creation\w*Scene_C/.test(scene)) return 'creation';             // the game's Character Creation (and its test battle)
+  return 'busy';                       // another game mode: the player must return to the menu
 }
 
 /** The mod folder inside an installed SOULCALIBUR VI, found through Steam's library list; null if not installed. */
@@ -269,8 +270,8 @@ export class Agent {
       this.game.state = state;
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
       this.updateBootCover(state);
-      if (this.windowControl && !m && state === 'busy') this.setWindow('show');     // let the player get back to the menu
-      if (this.windowControl && !m && !this.trainingMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
+      if (this.windowControl && !m && (state === 'busy' || (state === 'creation' && !this.creationMode))) this.setWindow('show');     // let the player get back to the menu
+      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
       if (state === 'ready') this.silentPortraits();
     }
     const t = this.trainingMode;
@@ -292,6 +293,17 @@ export class Agent {
       this.toUi({ t: 'training', state: 'ended' });
       this.log('bridge: Training mode closed - back to the launcher');
     } else if (t?.open && state === 'missing') { this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
+    const c = this.creationMode;
+    if (c && state === 'creation' && !c.open) {
+      c.open = true; clearTimeout(c.timer);
+      this.setWindow('show');
+      this.toUi({ t: 'creation', state: 'open' });
+    } else if (c?.open && state === 'ready') {
+      this.creationMode = null;
+      this.setWindow('hide');
+      this.toUi({ t: 'creation', state: 'ended' });
+      this.log('bridge: Character Creation closed - back to the launcher');
+    } else if (c?.open && state === 'missing') { this.creationMode = null; this.toUi({ t: 'creation', state: 'ended' }); }
     if (this.windowControl && this.windowState) this.setWindow(this.windowState);     // heartbeat
     if (state === 'missing' && this.windowControl) await this.relaunchGame();
     // leaving from the game's own menu (Main Menu / Character Selection / Select Stage): the battle scene is gone
@@ -299,7 +311,7 @@ export class Agent {
     // Main Menu) it is a disconnect, which the lobby server decides (ranked: a forfeit for the one who left)
     // (a flag older than this game process was cleared by its restart)
     let dirty = false; try { dirty = !!proc && fs.statSync(this.dirtyPath).mtimeMs >= proc.startMs - 1000; } catch {}
-    if (!m && !this.trainingMode && state === 'ready' && this.restartGame && !this.restarting && dirty) {
+    if (!m && !this.trainingMode && !this.creationMode && state === 'ready' && this.restartGame && !this.restarting && dirty) {
       try { fs.rmSync(this.dirtyPath, { force: true }); } catch {}
       this.restarting = true;
       this.log('bridge: the game ran its own setup scene (stage state) - restarting it before the next match');
@@ -464,6 +476,7 @@ export class Agent {
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining();
+    if (msg.t === 'creation') return this.openCreation();
     if (msg.t === 'portraits') return this.setPortraitsAllowed(msg.allow === true);
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
@@ -486,6 +499,25 @@ export class Agent {
       this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
     }, this.startTimeoutMs);
     this.log("bridge: opening the game's Training mode");
+  }
+
+  /** Launcher Character creator: the game's own Character Creation (mainmenu --"creation"--> creation). The game window
+   *  comes forward there and the launcher comes back when the game returns to its main menu. */
+  async openCreation() {
+    const st = this.gameState();
+    if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
+      : 'SOULCALIBUR VI must be on its main menu first.');
+    this.end('creation');
+    const file = path.join(this.modDir, 'sc6probe_creation.txt');
+    writeAtomic(file, 'creation\n');
+    const c = this.creationMode = { since: Date.now(), open: false };
+    c.timer = setTimeout(() => {
+      if (this.creationMode !== c || c.open) return;
+      this.creationMode = null;
+      try { fs.rmSync(file, { force: true }); } catch {}
+      this.toUi({ t: 'error', text: 'The game did not open Character Creation. Check that SOULCALIBUR VI is on its main menu, then try again.' });
+    }, this.startTimeoutMs);
+    this.log("bridge: opening the game's Character Creation");
   }
 
   // ---------- fighter portraits from the player's own game ----------
@@ -581,6 +613,7 @@ export class Agent {
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
     if (this.trainingMode && !this.trainingMode.silent) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
+    if (this.creationMode) { clearTimeout(this.creationMode.timer); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);
     writeAtomic(this.overridePath, text);
