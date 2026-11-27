@@ -436,3 +436,18 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 .options .check input { width: auto; margin: 0; }
 .options .game-gfx .check { align-self: center; padding-top: var(--s4); }
 .options .hint:empty { display: none; }
+
+/* ---------- toggles (Options > Advanced): gold switches in the launcher's style ---------- */
+.toggle-row { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); cursor: pointer;
+  background: linear-gradient(90deg, rgba(32,39,63,.9), rgba(32,39,63,0)); border-left: 3px solid transparent; margin: 0; }
+.toggle-row:focus-within { border-left-color: var(--gilt); }
+.toggle-row span { display: grid; gap: 2px; font-family: var(--display); font-size: 18px; color: #fff; }
+.toggle-row small { font-family: inherit; font-size: 13px; color: var(--vellum-dim); }
+input.toggle { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 28px; margin: 0; border-radius: 14px; position: relative; cursor: pointer;
+  background: #1a1f33; border: 2px solid #8a6a2f; transition: background .2s, border-color .2s; }
+input.toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #a99f88; transition: transform .2s, background .2s; }
+input.toggle:checked { background: linear-gradient(180deg, #f0d48a, #b8914a); border-color: var(--gilt); }
+input.toggle:checked::after { transform: translateX(24px); background: #1b1408; }
+input.toggle:focus-visible { outline: 2px solid var(--gilt); outline-offset: 3px; }
+input.toggle:disabled { opacity: .45; cursor: not-allowed; }
