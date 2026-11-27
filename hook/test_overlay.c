@@ -26,6 +26,8 @@ static int ov_bridge_port(void) { return g_bridge_port; }
 static int ov_hello_ok(void) { return 1; }
 static int ov_game_focused(HWND g) { (void)g; return 1; }
 static int ov_settings_path(wchar_t *p, size_t cap) { (void)p; (void)cap; return 0; }
+static void rp_feed(const uint8_t *b, int n) { (void)b; (void)n; }
+static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in this test */
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
 

@@ -350,6 +350,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
         ULONGLONG now = GetTickCount64();
         int dirty = 0;
         if (now - hello_at >= 1000) { hello_at = now; if (ov_hello_ok()) { uint8_t h[4] = { 'S', '6', 1, 1 }; ov_send(h, 4); } }
+        rp_tick(now);                                     /* spectator replay: NEED report (replay.inc.c) */
         for (;;) {                                            /* bridge packets */
             uint8_t buf[4097]; int n = g_ov_sock == INVALID_SOCKET ? -1 : recv(g_ov_sock, (char *)buf, sizeof(buf) - 1, 0);
             if (n < 4) break;
@@ -363,6 +364,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 InterlockedExchange(&g_ov_capture, ok);
                 dirty = 1;
             } else if (buf[3] == 5) { ov_parse_hud((const char *)buf + 4, n - 4); dirty = 1; }
+            else if (buf[3] == 8) rp_feed(buf, n);              /* spectator replay inputs (replay.inc.c) */
         }
         if (g_ov_view.shown && now - g_ov_view_at > 3000) {   /* the bridge stopped refreshing: give the game its pad back */
             EnterCriticalSection(&g_ov_cs); g_ov_view.shown = 0; LeaveCriticalSection(&g_ov_cs);
