@@ -137,7 +137,7 @@ table.lobbies { width: 100%; border-collapse: collapse; }
 .lock { color: var(--gilt); margin-left: var(--s2); font-size: 13px; }
 .empty { padding: var(--s6); text-align: center; color: var(--vellum-dim); margin: 0; }
 
-dialog.frame { color: var(--vellum); max-width: 460px; width: calc(var(--vw) * 92); }
+dialog.frame { color: var(--vellum); max-width: 460px; width: calc(var(--vw) * 92); overflow: visible; }   /* the corner marks sit 3 px outside: no scroll bars for them */
 dialog::backdrop { background: rgba(4,5,12,.7); }
 dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
