@@ -1216,3 +1216,11 @@ Desync check for the next two-PC test: the bridge now runs real matches with `gs
 `sc6hook_sums.txt`) and Send report includes that file; `tools/ggposums.py A B` on the two reports shows the first
 differing frame. Not done: a two-real-game checksum run (`autorun ggpo2`), still blocked by instance 1's first-start
 Privacy Policy screen (the user's call).
+
+## Launcher Character creator = the game's Character Creation (2026-11-27 09:59–10:04, real game)
+- Launcher main menu **Character creator** → bridge `openCreation()` writes `sc6probe_creation.txt` → main.lua (`directMode = "creation"`)
+  native `ChangeScene("creation")` from the main menu via `sc6hook_direct_scene` (no DLL change) → `CreationScene_C_n` in ~3 s.
+- Scenes seen: MainMenuScene → CreationScene_C_1 → (test battle) CreationBattleScene_C_0 → CreationScene_C_2 → MainMenuScene_C_3.
+  Bridge state `creation` = /^Creation\w*Scene_C/; the launcher stayed on its Creation panel through the test battle, came
+  back on the main menu (user-checked). Practice/Training unchanged (checked 09:57).
+- Harness note: the launcher window reconnects and replaces any other UI websocket, so a test client must send right on open.
