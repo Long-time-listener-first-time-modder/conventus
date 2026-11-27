@@ -49,6 +49,28 @@ export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\com
 
 /** Server seeds are uint32; the game's RandomSeed is int32. */
 export function toInt32(n) { return (Number(n) | 0); }
+const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
+const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
+const SPEC_RECENT = 4;            // a player's last inputs batches (~4 s), resent every second
+
+// Tournament spectating: a batch of confirmed frames, S6 type 7 (DLL -> bridge, a player's game) or type 8
+// (bridge -> DLL, a spectator's replay): 'S','6',1,type | u32 first frame | u8 count | count x (u16 in1, u16 in2) |
+// u64 state checksum of the last frame (0 = none). Little-endian.
+export function inputsPacket(type, from, inputs, sum = 0n) {
+  const b = Buffer.alloc(9 + inputs.length * 4 + 8);
+  b.set([0x53, 0x36, 1, type]); b.writeUInt32LE(from >>> 0, 4); b.writeUInt8(inputs.length, 8);
+  inputs.forEach(([a, c], i) => { b.writeUInt16LE(a & 0xffff, 9 + i * 4); b.writeUInt16LE(c & 0xffff, 11 + i * 4); });
+  b.writeBigUInt64LE(BigInt.asUintN(64, BigInt(sum)), 9 + inputs.length * 4);
+  return b;
+}
+export function parseInputsPacket(b) {
+  if (b.length < 17) return null;
+  const n = b.readUInt8(8);
+  if (b.length < 17 + n * 4) return null;
+  const inputs = Array.from({ length: n }, (_, i) => [b.readUInt16LE(9 + i * 4), b.readUInt16LE(11 + i * 4)]);
+  const s = b.readBigUInt64LE(9 + n * 4);
+  return { from: b.readUInt32LE(4), inputs, sum: s ? s.toString(16).padStart(16, '0') : null };
+}
 
 export function styleFor(charId) {
   const s = STYLE_BY_CHAR.get(charId);
@@ -394,6 +416,8 @@ export class Agent {
       this.dll = { address: rinfo.address, port: rinfo.port };
       if (buf[3] === 3 && buf.length >= 5) return this.overlayPad(PAD_BTNS[buf[4]]);   // PAD (overlay controller)
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
+      if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
+      if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4));    // NEED (spectator replay)
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
@@ -448,6 +472,8 @@ export class Agent {
 
   async onUi(msg) {
     if (msg.t === 'start') return this.start(msg);
+    if (msg.t === 'spectate') return this.spectate(msg);
+    if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return msg.shown ? this.endShown(msg.shown) : this.end('ended by UI');
     if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
@@ -609,6 +635,7 @@ export class Agent {
   async start(msg) {
     if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players)) throw new Error('bad start message');
     this.end('new match');
+    this.endSpectate('new match');
     this.hideOffer();
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
@@ -620,8 +647,9 @@ export class Agent {
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
+      spec: msg.mode === 'tournament',   // send the DLL's confirmed inputs to the lobby server for spectators
       // in-game rematch (the game's after-battle menu) for matchmade casual / ranked matches
-      mode: msg.mode, series: (msg.mode === 'casual' || msg.mode === 'ranked') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
+      mode: msg.mode, series: (msg.mode === 'casual' || msg.mode === 'ranked' || msg.mode === 'tournament') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
       round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
       // what the overlay starts from: the stage the game loads (the template's when the server left it random)
       stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
@@ -690,6 +718,7 @@ export class Agent {
 
   async close() {
     this.end('agent closing');
+    this.endSpectate('agent closing');
     try { this.dllSock?.close(); } catch {}
     clearInterval(this.gameTimer);
     if (this.windowControl) { try { fs.rmSync(this.windowPath, { force: true }); } catch {} }
@@ -856,14 +885,106 @@ export class Agent {
   }
 
   /** The server confirmed the rematch: netplay on for the new battle, the battle restarts in place with the agreed seed. */
+  /** Confirmed inputs of a tournament game -> the lobby server, which passes them on to spectators. Sent from the
+   *  match's UDP socket to the rendezvous address; never to the opponent, never waited on. */
+  specInputs(buf) {
+    const m = this.match;
+    if (!m?.spec || !m.udp || !m.rendezvous?.host) return;
+    const p = parseInputsPacket(buf);
+    if (!p) return;
+    // after an in-game rematch the frames belong to the new match (m.id stays the series' first match for the UI)
+    const msg = Buffer.from(JSON.stringify({ t: 'sp.in', matchId: m.specId ?? m.id, playerId: m.me, key: m.key, ...p }));
+    const send = b => { try { m.udp.send(b, m.rendezvous.port, m.rendezvous.host); } catch {} };
+    send(msg);
+    // UDP to the server can be lost: the last few batches go again every second (the server drops duplicates)
+    m.specRecent = [...(m.specRecent ?? []), msg].slice(-SPEC_RECENT);
+    if (!m.specResend) { m.specResend = setInterval(() => { if (this.match === m) for (const b of m.specRecent) send(b); }, 1000); m.timers.push(m.specResend); }
+  }
+
+  // ---------- tournament spectating ----------
+  // The game replays a match it is not part of: the battle starts like a match (same characters, stage and seed: a
+  // rematch round's seed is rematchSeed(seriesId, round), as the players' bridges use), the DLL runs mode=replay, and
+  // the players' confirmed inputs come from the lobby server (sp.in, UDP) and go to the DLL in frame order (S6 type 8).
+  // Every second sp.sub tells the server the next frame wanted (also a resend request after a loss).
+  async spectate(msg) {
+    if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players) || !msg.rendezvous?.host) throw new Error('bad spectate message');
+    this.end('spectating');
+    this.endSpectate('new spectate');
+    // a same-setup rematch restarts in place with rematchSeed (players' bridges); a changed setup starts anew with the server seed
+    const seed = msg.round > 0 && msg.kind !== 'change' ? rematchSeed(msg.seriesId ?? msg.matchId, msg.round) : msg.seed;
+    writeAtomic(this.overridePath, overrideText({ ...msg, seed }));
+    this.writeCtl(`mode=replay rbuf=${SPEC_BUFFER_FRAMES} rid=${msg.matchId}\n`);
+    const sp = this.spec = { id: msg.matchId, key: msg.key, me: msg.me, rv: msg.rendezvous, next: 0, pend: new Map(), frames: [], need: 0, sentTo: 0, timers: [] };
+    sp.udp = dgram.createSocket('udp4');
+    sp.udp.on('message', b => this.onSpecUdp(sp, b));
+    sp.udp.on('error', e => this.log('bridge: spectator udp error ' + e.message));
+    await new Promise(r => sp.udp.bind(0, r));
+    const sub = () => {
+      if (this.spec !== sp) return;
+      const b = Buffer.from(JSON.stringify({ t: 'sp.sub', matchId: sp.id, playerId: sp.me, key: sp.key, have: sp.next }));
+      try { sp.udp.send(b, sp.rv.port, sp.rv.host); } catch {}
+    };
+    sub();
+    sp.timers.push(setInterval(sub, 1000));
+    if (this.direct) {
+      writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
+      writeAtomic(this.directPath, `match=${msg.matchId}\n`);
+      if (this.launch) await this.launch(this.log);
+    }
+    this.status("Spectating: the battle replays from the players' inputs, about 2 seconds behind.");
+    this.log(`bridge: spectating match ${msg.matchId} (round ${msg.round ?? 0})`);
+  }
+
+  onSpecUdp(sp, b) {
+    let m; try { m = JSON.parse(b.toString()); } catch { return; }
+    if (this.spec !== sp || m.t !== 'sp.in' || m.matchId !== sp.id || !Array.isArray(m.inputs) || !Number.isInteger(m.from)) return;
+    m.inputs.forEach((x, i) => { const f = m.from + i; if (f >= sp.next && !sp.pend.has(f)) sp.pend.set(f, x); });
+    if (typeof m.sum === 'string') sp.sum = { at: m.from + m.inputs.length - 1, v: m.sum };
+    while (sp.pend.has(sp.next)) { sp.frames[sp.next] = sp.pend.get(sp.next); sp.pend.delete(sp.next); sp.next++; }
+    this.specPump(sp, sp.sentTo);
+  }
+
+  /** The spectator's DLL needs frame `need` next (S6 type 9, every 250 ms): send a window from there. */
+  specNeed(need) {
+    const sp = this.spec;
+    if (!sp) return;
+    sp.need = need;
+    this.specPump(sp, need);
+  }
+
+  // frames [from, min(have, need + window)) to the DLL, in batches; never more than the window ahead of the replay
+  specPump(sp, from) {
+    if (!this.dll) return;                                        // the game is not up yet: keep them
+    const end = Math.min(sp.next, sp.need + SPEC_WINDOW);
+    for (let f = Math.max(from, 0); f < end; f += 120) {
+      const chunk = sp.frames.slice(f, Math.min(end, f + 120));
+      const last = f + chunk.length - 1;
+      const sum = sp.sum?.at === last ? BigInt('0x' + sp.sum.v) : 0n;
+      try { this.dllSock.send(inputsPacket(8, f, chunk, sum), this.dll.port, this.dll.address); } catch {}
+    }
+    sp.sentTo = Math.max(sp.sentTo, end);
+  }
+
+  endSpectate(reason) {
+    const sp = this.spec;
+    if (!sp) return;
+    for (const t of sp.timers) clearInterval(t);
+    try { sp.udp.close(); } catch {}
+    this.writeCtl('mode=off\n');
+    for (const f of [this.overridePath, this.directPath]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    this.spec = null;
+    this.log(`bridge: spectating ${sp.id} ended (${reason})`);
+  }
+
   rematchGo(m, newMatchId) {
+    m.specId = newMatchId; m.specRecent = [];          // spectators: the new game's inputs go to the new match
     try { fs.rmSync(this.resultPath, { force: true }); } catch {}   // the finished battle's result
     m.round++;
     m.phase = 'battle'; m.reported = false; m.lost = false; m.pb = null; m.pbDone = null;
     clearInterval(m.pbTimer); m.pbQ = []; m.pbSeq = 0; m.pbAcked = 0; m.pbIn = 0; m.pbHold = null; m.pbEarly = null;
     m.startedSec = Math.floor(Date.now() / 1000); m.startedMs = Date.now();
     const side = m.side === 2 ? 2 : 1, d = m.netplay.delay;
-    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} gsums=1 timeout=5000 gwait=150000\n`);
+    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000 gwait=150000\n`);
     writeAtomic(this.restartPath, `seed=${rematchSeed(m.seriesId, m.round)}\n`);
     for (const ms of [0, 100, 300]) setTimeout(() => { if (this.match === m && m.phase === 'battle') this.sendView(null); }, ms);
     this.log(`bridge: match ${m.id}: rematch ${m.round} confirmed by the server (${newMatchId}) - netplay on, battle restarting`);
@@ -1108,7 +1229,7 @@ export class Agent {
       const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
       m.netplay = { delay, netcode: this.netcode };
       this.writeCtl(ggpo
-        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1 timeout=5000\n`
+        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000\n`
         : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
       this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
       this.toUi({ t: 'linked', ping, delay });

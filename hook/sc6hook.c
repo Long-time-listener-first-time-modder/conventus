@@ -65,7 +65,7 @@ static uint8_t g_saved[PATCH_LEN];
 static volatile LONG g_installed;
 
 /* control state, written by the control thread, read by the hook */
-enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2, MODE_RBLAB = 3, MODE_GGPO = 4 };
+enum { MODE_OFF = 0, MODE_TEST = 1, MODE_NETPLAY = 2, MODE_RBLAB = 3, MODE_GGPO = 4, MODE_REPLAY = 5 };
 static volatile LONG g_mode = MODE_OFF;
 static volatile LONG g_player = 1;
 #define MAX_PHASES 8
@@ -235,6 +235,7 @@ trace:
 #include "rblab.inc.c"
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
+#include "replay.inc.c"
 
 /* the overlay (overlay.inc.c): what it needs from the rest of the DLL */
 static BOOL CALLBACK window_enum(HWND h, LPARAM lp);
@@ -304,6 +305,17 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
                 g_kround = kr; g_kgt = kgt;
                 ggpo_frame(*out, kr, kgt);       /* *out = the local pad (slot 0), as in lockstep netplay */
             }
+            InterlockedExchange(&g_frame_ok, 1);
+            *out = g_out[0];
+            return 1;
+        }
+        if (idx == 1 && g_frame_ok) { *out = g_out[1]; return 1; }
+    }
+    if (g_mode == MODE_REPLAY) {             /* tournament spectator: both sides from the relayed inputs (replay.inc.c) */
+        if (idx == 0) {
+            int32_t kr, kgt;
+            if (!read_key(&kr, &kgt)) { InterlockedExchange(&g_frame_ok, 0); return r; }
+            if (kr != g_kround || kgt != g_kgt) { g_kround = kr; g_kgt = kgt; replay_frame(kr, kgt); }
             InterlockedExchange(&g_frame_ok, 1);
             *out = g_out[0];
             return 1;
@@ -694,6 +706,7 @@ static void read_ctl(void) {
         else if (!strncmp(m + 5, "netplay", 7)) mode = MODE_NETPLAY;
         else if (!strncmp(m + 5, "rblab", 5)) mode = MODE_RBLAB;
         else if (!strncmp(m + 5, "ggpo", 4)) mode = MODE_GGPO;
+        else if (!strncmp(m + 5, "replay", 6)) mode = MODE_REPLAY;
         else if (!strncmp(m + 5, "unhook", 6)) unhook = 1;
     }
     const char *v;
@@ -734,6 +747,7 @@ static void read_ctl(void) {
         InterlockedExchange(&g_gg_pdelay, (v = strstr(buf, "gpdelay=")) ? atoi(v + 8) : 0);
         InterlockedExchange(&g_gg_test, strstr(buf, "gtest=1") != NULL);
         InterlockedExchange(&g_gg_sums, strstr(buf, "gsums=1") != NULL);
+        InterlockedExchange(&g_gg_spec, strstr(buf, "gspec=1") != NULL);
         InterlockedExchange(&g_gg_wait, (v = strstr(buf, "gwait=")) ? atoi(v + 6) : 30000);
         {   int n = 0;
             if ((v = strstr(buf, "gdump="))) { char *q = (char *)v + 6; while (n < 4) { long x = strtol(q, &q, 10); g_gg_dump[n++] = (int)x; if (*q != ',') break; q++; } }
@@ -758,9 +772,11 @@ static void read_ctl(void) {
     if (mode == MODE_TEST && g_mode != MODE_TEST) InterlockedExchange64(&g_test_start, (LONG64)GetTickCount64());
     if (mode == MODE_NETPLAY) { InterlockedExchange(&g_mode, MODE_OFF); netplay_open(); netplay_hello(); }
     if (mode == MODE_RBLAB) InterlockedExchange(&g_rb_reset_req, 1);
+    if (mode != MODE_REPLAY) InterlockedExchange(&g_rp_active, 0);
+    if (mode == MODE_REPLAY) { rp_reset((v = strstr(buf, "rbuf=")) ? atoi(v + 5) : 120); g_kround = -1; g_kgt = -1; }
     InterlockedExchange(&g_mode, mode);
     hlog("control: mode=%s player=%ld phases=%ld side=%ld delay=%ld bridge=%ld timeout=%ld trace=%ld rbhash=%ld rbdet=%ld rbreps=%ld rbfix=%ld rbresim=%ld rbperturb=%ld",
-         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : mode == MODE_GGPO ? "ggpo" : "off", g_player,
+         mode == MODE_TEST ? "test" : mode == MODE_NETPLAY ? "netplay" : mode == MODE_RBLAB ? "rblab" : mode == MODE_GGPO ? "ggpo" : mode == MODE_REPLAY ? "replay" : "off", g_player,
          g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix, g_rb_resim, g_rb_perturb);
 }
 

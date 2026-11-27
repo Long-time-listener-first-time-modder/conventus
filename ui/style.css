@@ -480,3 +480,21 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 .options .toggle-row { padding: var(--s2) var(--s3); }
 .options [data-panel="advanced"] { gap: var(--s2); }
 .options [data-panel="advanced"] .hint { margin: 0; }
+
+/* ---------- tournament ---------- */
+.tn-grid { display: grid; grid-template-columns: 260px 1fr 280px; gap: 14px; min-height: 0; flex: 1; }
+.tn-bracket { overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.tn-side h3 { margin: 0 0 6px; }
+.tn-cols { display: flex; gap: 18px; align-items: center; }
+.tn-col { display: flex; flex-direction: column; gap: 10px; min-width: 150px; }
+.tn-col h4 { margin: 0; font-size: .8em; color: var(--vellum-dim); text-transform: uppercase; letter-spacing: .06em; }
+.tn-set { border: 1px solid var(--bronze); border-radius: 2px; padding: 4px 6px; background: rgba(0, 0, 0, .25); }
+.tn-set.is-live { border-color: var(--gilt); box-shadow: 0 0 10px rgba(230, 195, 111, .45); }
+.tn-p { display: flex; justify-content: space-between; gap: 8px; }
+.tn-p { color: var(--vellum); }
+.tn-p.won { color: var(--gilt); font-weight: 600; }
+.tn-p.me span { text-decoration: underline; }
+.tn-live { margin-top: 4px; width: 100%; padding: 2px 6px; font-size: .8em; }
+.tn-organizer #tn-organizer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.tn-organizer button small { opacity: .7; margin-left: 6px; }
+#tn-entrants .ok { color: var(--gilt); }
