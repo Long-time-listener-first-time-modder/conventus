@@ -117,7 +117,7 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
         pe((void *)(uintptr_t)g_dla, (void *)(uintptr_t)fs->addr, setup);
         hlog("direct: Setup done");
         struct { const char *key, *param; int32_t value; } sets[] = {
-            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", 0 }, { "rounds", "InBattleRounds", 3 }, { "time", "InBattleTime", 0 } };
+            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", 0 }, { "rounds", "InBattleRounds", 3 }, { "time", "InBattleTime", 60 } };   /* 60 s: the game's default round time (0 = infinite) */
         for (int i = 0; i < 4; i++) {
             DirectFn *d = dfn(sets[i].key); int sz = 0, o = dprop(d, sets[i].param, &sz);
             if (!d || o < 0) { hlog("direct: %s skipped (no %s)", sets[i].key, sets[i].param); continue; }
