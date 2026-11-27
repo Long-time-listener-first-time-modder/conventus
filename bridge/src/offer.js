@@ -21,7 +21,7 @@ export class Offer {
   /** btn: 'up' | 'down' | 'a' | 'b' ... -> { answer: boolean } once, else {}. */
   input(btn) {
     if (this.answer !== null) return {};
-    if (btn === 'up' || btn === 'down') { this.cursor = 1 - this.cursor; return {}; }
+    if (btn === 'left' || btn === 'right') { this.cursor = btn === 'left' ? 0 : 1; return {}; }   // Accept | Decline sit in a row
     if (btn !== 'a') return {};
     this.answer = this.cursor === 0;
     return { answer: this.answer };

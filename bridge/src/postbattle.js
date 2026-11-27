@@ -93,8 +93,9 @@ export class PostBattle {
   }
 
   _main(btn, out) {
-    if (btn === 'up' || btn === 'left') this.cursor = (this.cursor + MAIN.length - 1) % MAIN.length;
-    else if (btn === 'down' || btn === 'right') this.cursor = (this.cursor + 1) % MAIN.length;
+    // the main buttons sit in a row (left/right); the stage and fighter lists run top to bottom (up/down)
+    if (btn === 'left') this.cursor = (this.cursor + MAIN.length - 1) % MAIN.length;
+    else if (btn === 'right') this.cursor = (this.cursor + 1) % MAIN.length;
     if (btn !== 'a') return;
     const item = MAIN[this.cursor];
     if (item === 'Rematch') { if (!this.changed()) this._setReady(out); }
@@ -113,8 +114,8 @@ export class PostBattle {
 
   _list(btn, out) {
     const list = this.mode === 'stage' ? this.stages : this.fighters;
-    if (btn === 'up' || btn === 'left') this.cursor = (this.cursor + list.length - 1) % list.length;
-    else if (btn === 'down' || btn === 'right') this.cursor = (this.cursor + 1) % list.length;
+    if (btn === 'up') this.cursor = (this.cursor + list.length - 1) % list.length;
+    else if (btn === 'down') this.cursor = (this.cursor + 1) % list.length;
     else if (btn === 'a' || btn === 'b') {
       if (btn === 'a') {
         if (this.mode === 'stage') {
