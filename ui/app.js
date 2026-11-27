@@ -727,6 +727,7 @@ function openLauncherBridge() {
   ws.onopen = () => {
     S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
     S.bridge.send({ t: 'portraits', allow: portraitsPref() === 'yes' });
+    S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
@@ -805,6 +806,9 @@ function renderGameGfx(s) {
   $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').checked = s.vsync;
   $('#gfx-fps').value = [0, 60, 120, 144].includes(s.fps) ? String(s.fps) : '0';
 }
+const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
+function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-out').textContent = gameVolume() + '%'; }
+$('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
   $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
@@ -815,6 +819,7 @@ function renderOptions() {
   $('#opt-server').value = serverUrl();
   $('#game-gfx').hidden = !CONFIG?.launcher;
   if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
+  renderGameVolume();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'crimson';
   $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');

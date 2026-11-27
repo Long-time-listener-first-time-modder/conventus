@@ -130,14 +130,15 @@
       <label class="check"><input type="checkbox" id="opt-show-game"> Show the game window while it loads (troubleshooting)</label>
       <p class="hint" id="opt-game"></p>
       <label>Background theme<select id="opt-theme"></select></label>
-      <fieldset class="game-gfx" id="game-gfx"><legend>Game graphics</legend>
+      <fieldset class="game-gfx" id="game-gfx"><legend>Game graphics and sound</legend>
         <label>Resolution<select id="gfx-res"></select></label>
         <label>Display<select id="gfx-mode"><option value="fullscreen">Fullscreen</option><option value="borderless">Borderless window</option><option value="windowed">Window</option></select></label>
         <label>Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
         <label>Frame limit<select id="gfx-fps"><option value="0">None</option><option value="60">60</option><option value="120">120</option><option value="144">144</option></select></label>
         <label class="check"><input type="checkbox" id="gfx-vsync"> V-Sync</label>
+        <label>Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
         <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-        <p class="hint" id="gfx-status">Sound volumes are in the game's own Options menu (the game keeps them in its save data).</p>
+        <p class="hint" id="gfx-status">Game volume applies at once. Music, effect and voice levels are in the game's own Options menu (the game keeps them in its save data).</p>
       </fieldset>
       <label class="check"><input type="checkbox" id="opt-portraits"> Fighter portraits from my game (captured from its character select screen; kept on this PC only)</label>
       <button class="btn" type="button" id="report-btn">Send report</button>

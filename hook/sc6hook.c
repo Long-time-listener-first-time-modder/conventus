@@ -561,6 +561,45 @@ static int audio_mute(BOOL mute) {
     return hit;
 }
 /* hidden by the launcher -> muted; shown (battle, Training) or launcher gone -> sound back. Re-applied every ~2 s. */
+/* Game volume from the launcher's Options (sc6hook_volume.txt, 0-100): the master volume of this process's audio
+ * sessions. Re-applied every 2 s, since the game opens its audio sessions while it loads. */
+static void volume_poll(void) {
+    static ULONGLONG last; static int applied = -1;
+    ULONGLONG now = GetTickCount64();
+    if (now - last < 2000) return;
+    last = now;
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_volume.txt", g_dir);
+    FILE *f = _wfopen(p, L"r"); if (!f) return;
+    int pct = -1; if (fscanf(f, "%d", &pct) != 1) pct = -1; fclose(f);
+    if (pct < 0 || pct > 100) return;
+    static int com; if (!com) { CoInitializeEx(NULL, COINIT_MULTITHREADED); com = 1; }
+    IMMDeviceEnumerator *en = NULL; IMMDevice *dev = NULL; IAudioSessionManager2 *mgr = NULL; IAudioSessionEnumerator *se = NULL;
+    int n = 0, hit = 0; float want = pct / 100.0f;
+    if (FAILED(CoCreateInstance(&SC6_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &SC6_IID_IMMDeviceEnumerator, (void **)&en))) return;
+    if (SUCCEEDED(en->lpVtbl->GetDefaultAudioEndpoint(en, eRender, eMultimedia, &dev)) &&
+        SUCCEEDED(dev->lpVtbl->Activate(dev, &SC6_IID_IAudioSessionManager2, CLSCTX_ALL, NULL, (void **)&mgr)) &&
+        SUCCEEDED(mgr->lpVtbl->GetSessionEnumerator(mgr, &se)) && SUCCEEDED(se->lpVtbl->GetCount(se, &n))) {
+        for (int i = 0; i < n; i++) {
+            IAudioSessionControl *c = NULL; IAudioSessionControl2 *c2 = NULL; ISimpleAudioVolume *v = NULL; DWORD pid = 0;
+            if (FAILED(se->lpVtbl->GetSession(se, i, &c))) continue;
+            if (SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_IAudioSessionControl2, (void **)&c2)) &&
+                SUCCEEDED(c2->lpVtbl->GetProcessId(c2, &pid)) && pid == GetCurrentProcessId() &&
+                SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_ISimpleAudioVolume, (void **)&v))) {
+                float cur = -1; v->lpVtbl->GetMasterVolume(v, &cur);
+                if (cur < want - 0.005f || cur > want + 0.005f) { v->lpVtbl->SetMasterVolume(v, want, NULL); hit++; }
+            }
+            if (v) v->lpVtbl->Release(v);
+            if (c2) c2->lpVtbl->Release(c2);
+            c->lpVtbl->Release(c);
+        }
+    }
+    if (se) se->lpVtbl->Release(se);
+    if (mgr) mgr->lpVtbl->Release(mgr);
+    if (dev) dev->lpVtbl->Release(dev);
+    en->lpVtbl->Release(en);
+    if (hit || pct != applied) { hlog("audio: game volume %d%% (%d session(s) set)", pct, hit); applied = pct; }
+}
+
 static void audio_poll(int want_mute) {
     static int muted = -1; static ULONGLONG last;
     if (!want_mute && muted != 1) { muted = 0; return; }        /* never muted by us: leave the game's audio alone */
@@ -753,6 +792,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     while (g_installed) {
         read_ctl();
         window_poll();
+        volume_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
             LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;

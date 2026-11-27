@@ -50,3 +50,13 @@ test('Agent: applying settings closes the game first, writes, then lets it start
   assert.equal(ui.at(-1).settings.width, 1920);
   assert.equal(a.lastRelaunch, 0);
 });
+
+test('Agent: game volume is written for the DLL (0-100, bad values refused)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6vol-')), ui = [];
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi: o => ui.push(o) });
+  a.setGameVolume(65);
+  assert.equal(fs.readFileSync(path.join(dir, 'sc6hook_volume.txt'), 'utf8').trim(), '65');
+  a.setGameVolume(250);
+  assert.equal(fs.readFileSync(path.join(dir, 'sc6hook_volume.txt'), 'utf8').trim(), '65', 'out of range: unchanged');
+});

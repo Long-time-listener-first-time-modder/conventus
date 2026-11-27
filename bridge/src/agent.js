@@ -443,6 +443,7 @@ export class Agent {
       if (m.pb) { m.pb.setRankChange(m.rankChange); if (m.phase === 'menu' || m.phase === 'picked') this.sendView(m.pb.view()); }
       return;
     }
+    if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
     if (msg.t === 'offer') return this.showOffer(msg);
@@ -862,6 +863,14 @@ export class Agent {
     const scene = this.game.lastScene ?? '';
     if (this.direct && /^VersusBattle/.test(scene)) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
     this.end('rematch series over');
+  }
+
+  /** Game volume (launcher Options, 0-100): the DLL sets the game's Windows audio volume from this file. The game's music,
+   *  effect and voice levels are in its save data and stay in its own options menu. */
+  setGameVolume(value) {
+    const v = Math.round(Number(value));
+    if (!(v >= 0 && v <= 100)) return;
+    try { writeAtomic(path.join(this.modDir, 'sc6hook_volume.txt'), v + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the volume file: ' + e.message); }
   }
 
   // ---------- the game's graphics settings (launcher Options) ----------
