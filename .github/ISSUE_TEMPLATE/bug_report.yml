@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in the launcher, lobby, installer or a match does not work
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SC6 Netplay version
+      description: The version in the setup file name (SC6Netplay-Setup-<version>.exe), or the commit if built from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options: [Installer / uninstall, Launcher screens, Lobby / chat / matchmaking, Ranked, Character select, In the match, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open the launcher\n2. Casual > Quick match\n3. ..."
+  - type: checkboxes
+    id: report
+    attributes:
+      label: Logs
+      options:
+        - label: I pressed **Send report** in the launcher right after it happened
+  - type: input
+    id: when
+    attributes:
+      label: Roughly when (date, time and time zone)

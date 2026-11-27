@@ -10,3 +10,6 @@ tools/out/
 _lab/
 .superpowers/
 installer/out/
+__pycache__/
+*.pyc
+*.log
