@@ -1195,3 +1195,24 @@ Simulation on one PC (tools/two_launchers.js --auto --mode ranked, A = real game
 A waited in Training -> test link -> offer -> both accepted in 6 s -> battle 28 s later (Training -> match) -> both
 reported the same winner -> rated: 1500 -> 1520 / 1480 (K 40, placement 4 left), recent = clean. A's battle start
 check again: seed=-980850625 (want 1953439892) - the shared seed is not applied on this PC either (desync lead).
+
+## ✅ Desync fix: shared seed now applied in direct starts (2026-11-26 17:20–17:45)
+Cause of the first two-PC desync (each PC saw itself win): in a direct start (launcher match, no character select)
+the mod never wrote override.txt's seed. The loading poll that writes it (`overrideLoadingSetups`) only runs after
+character select (`cpsCount > 0`), which a direct start skips, so each game fought with its own fresh RandomSeed.
+Fix (`main.lua`): from the match request until the battle manager exists, a 100 ms poll keeps override.txt's seed on
+the game's battle setup (getStableSetup = LuxBattleSetup_0, the one the battle uses). The battle start check now also
+prints `SEED MATCH|SEED MISMATCH` and the setup's name.
+In game: `autorun.py ggpo --direct --seconds 60`: `direct: seed 0 -> 1953439892 on LuxBattleSetup_0`, battle start
+check `seed=1953439892(want 1953439892) SEED MATCH`; GGPO 2823 frames, 220 rollbacks, 0 stalls.
+`two_launchers.js --auto --mode ranked` (Training -> match path, as in the two-PC test): `seed=-1351686125(want
+-1351686125) SEED MATCH`. That run itself FAILED on "timeout waiting for result": round 0 was still going after
+4 min (13351 frames, scripted side 1 vs idle side 2, no KO), so no winner was reported; the rerun found game A still
+hung in that battle (peer gone) and timed out at "game ready". Not a seed problem. 22:05 rerun with A's virtual pad held toward the opponent (so a KO happens): seed=2005961637
+(want 2005961637) SEED MATCH; A says side 1, B says side 1, server "reported" -> **PASS**.
+Rollback lead from the same test: side 1's "connection interrupted" came 1 s after MATCH DECIDED (peer leaving, not a
+mid-fight drop); the ~7-frame rollbacks before it all loaded real snapshots (fillfail/fallback/nobase = 0).
+Desync check for the next two-PC test: the bridge now runs real matches with `gsums=1` (per-frame state checksums,
+`sc6hook_sums.txt`) and Send report includes that file; `tools/ggposums.py A B` on the two reports shows the first
+differing frame. Not done: a two-real-game checksum run (`autorun ggpo2`), still blocked by instance 1's first-start
+Privacy Policy screen (the user's call).

@@ -807,7 +807,7 @@ export class Agent {
     clearInterval(m.pbTimer); m.pbQ = []; m.pbSeq = 0; m.pbAcked = 0; m.pbIn = 0; m.pbHold = null; m.pbEarly = null;
     m.startedSec = Math.floor(Date.now() / 1000); m.startedMs = Date.now();
     const side = m.side === 2 ? 2 : 1, d = m.netplay.delay;
-    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} timeout=5000 gwait=150000\n`);
+    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} gsums=1 timeout=5000 gwait=150000\n`);
     writeAtomic(this.restartPath, `seed=${rematchSeed(m.seriesId, m.round)}\n`);
     for (const ms of [0, 100, 300]) setTimeout(() => { if (this.match === m && m.phase === 'battle') this.sendView(null); }, ms);
     this.log(`bridge: match ${m.id}: rematch ${m.round} confirmed by the server (${newMatchId}) - netplay on, battle restarting`);
@@ -1024,7 +1024,7 @@ export class Agent {
       const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
       m.netplay = { delay, netcode: this.netcode };
       this.writeCtl(ggpo
-        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} timeout=5000\n`
+        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1 timeout=5000\n`
         : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
       this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
       this.toUi({ t: 'linked', ping, delay });
