@@ -229,6 +229,12 @@ export class Agent {
     this.coverOffTimer.unref?.();
   }
 
+  /** The launcher window was closed some other way than Exit (taskbar, Alt+F4, a crash) and has not come back: without it
+   *  the background part must not keep the game running (it would reopen the game unseen whenever it closes). */
+  orphaned(now = Date.now(), graceMs = 15000) {
+    return !!this.uiSeen && !this.ui && !this.match && this.uiLostAt != null && now - this.uiLostAt >= graceMs;
+  }
+
   /** Start the game (parked on its main menu) through `launch`; at most once per relaunchDebounceMs. */
   async relaunchGame() {
     if (this.quitting) return false;                       // launcher Exit: the game was just closed on purpose
@@ -416,7 +422,8 @@ export class Agent {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
       });
-      ws.on('close', () => { if (this.ui === ws) this.ui = null; });
+      this.uiSeen = true; this.uiLostAt = null;
+      ws.on('close', () => { if (this.ui === ws) { this.ui = null; this.uiLostAt = Date.now(); } });
     });
     await this.openDllSocket();
     this.writeCtl('mode=off\n');

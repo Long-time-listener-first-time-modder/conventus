@@ -731,3 +731,16 @@ test('boot cover: stays on during start and the silent portrait capture, comes o
   await new Promise(r => setTimeout(r, 150));
   assert.deepEqual(calls, [true, true, false]);
 });
+
+test('orphaned: the launcher window closed and did not come back for 15 s (and no match runs)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const a = Object.assign(Object.create(Agent.prototype), { ui: null, match: null });
+  assert.equal(a.orphaned(1_000_000), false, 'no window seen yet (Edge still opening)');
+  a.uiSeen = true; a.uiLostAt = 1_000_000;
+  assert.equal(a.orphaned(1_010_000), false, 'a reload comes back within the grace time');
+  assert.equal(a.orphaned(1_016_000), true);
+  a.match = { id: 'm' };
+  assert.equal(a.orphaned(1_016_000), false, 'never in the middle of a match');
+  a.match = null; a.ui = {};
+  assert.equal(a.orphaned(1_016_000), false, 'window back');
+});
