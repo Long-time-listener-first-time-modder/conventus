@@ -232,6 +232,7 @@ function go(name) {
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
   setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
+  renderHints();
 }
 
 document.addEventListener('click', e => {
@@ -243,9 +244,9 @@ document.addEventListener('click', e => {
 
 // ---------- login ----------
 let loginMode = 'login';
-$$('.tab').forEach(t => t.onclick = () => {
+$$('#screen-login .tab').forEach(t => t.onclick = () => {
   loginMode = t.dataset.mode;
-  $$('.tab').forEach(x => { x.classList.toggle('is-on', x === t); x.setAttribute('aria-selected', x === t); });
+  $$('#screen-login .tab').forEach(x => { x.classList.toggle('is-on', x === t); x.setAttribute('aria-selected', x === t); });
   $('#login-submit').textContent = loginMode === 'login' ? 'Log in' : 'Create account';
   $('#login-form [name=password]').autocomplete = loginMode === 'login' ? 'current-password' : 'new-password';
   $('#login-err').textContent = '';
@@ -884,10 +885,49 @@ function startPractice(charId) {
   S.bridge.send({ t: 'practice', char: pick, opp });
 }
 
+// ---------- tabs with panels (Options): click, or LB / RB on a controller ----------
+function showTab(btn) {
+  const box = btn.closest('[data-tabs]'), root = box.parentElement;
+  box.querySelectorAll('.tab').forEach(x => { x.classList.toggle('is-on', x === btn); x.setAttribute('aria-selected', x === btn); });
+  root.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== btn.dataset.tab; });
+  renderHints();
+}
+$$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
+/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
+function switchTab(dir) {
+  const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);
+  if (tabs.length < 2) return false;
+  const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
+  const t = tabs[(i + dir + tabs.length) % tabs.length];
+  t.click(); t.focus({ preventScroll: true });
+  return true;
+}
+
+// ---------- button hints (bottom right, every screen): what each controller button does right now ----------
+const HINT = { A: '<i class="pb pb-a">A</i>', B: '<i class="pb pb-b">B</i>', LBRB: '<i class="pb pb-sh">LB</i><i class="pb pb-sh">RB</i>', DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
+function renderHints() {
+  const box = $('#pad-hints'); if (!box) return;
+  const el = document.activeElement, h = [];
+  const dlg = $('dialog[open]');
+  if (dlg) h.push([HINT.A, 'Confirm'], [HINT.B, 'Cancel']);
+  else if (S.screen === 'title') h.push([HINT.A, 'Start']);
+  else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
+  else {
+    if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
+    if (el?.tagName === 'SELECT' || el?.type === 'range') h.push([HINT.LR, 'Change']);
+    h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : 'Select']);
+    if ($(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
+  }
+  const html = h.map(([k, t]) => `<span>${k}${t}</span>`).join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+document.addEventListener('focusin', renderHints);
+setInterval(renderHints, 400);            // dialogs opening / closing, lock state
+
 // ---------- keyboard / gamepad navigation ----------
 function focusables() {
   const scr = $(`#screen-${S.screen}`);
-  return scr ? [...scr.querySelectorAll('button:not([disabled]), input, select, a[href]')].filter(el => el.offsetParent !== null) : [];
+  return scr ? [...scr.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href]')].filter(el => el.offsetParent !== null) : [];
 }
 document.addEventListener('keydown', e => {
   const dlg = $('dialog[open]');
@@ -902,7 +942,13 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
-  const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(el?.tagName) && el.type !== 'checkbox';
+  if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
+    if (switchTab(e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1)) { e.preventDefault(); return; }
+  }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (el?.tagName === 'SELECT' || el?.type === 'range')) {
+    e.preventDefault(); stepControl(el, e.key === 'ArrowRight' ? 1 : -1); return;
+  }
+  const inField = (el?.tagName === 'INPUT' && !['checkbox', 'range'].includes(el.type)) || el?.tagName === 'TEXTAREA';
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !inField) {
     const list = focusables(); if (!list.length) return;
     e.preventDefault();
@@ -916,11 +962,24 @@ document.addEventListener('keydown', e => {
     else if (S.screen === 'login') go('title');
   }
 });
-// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter.
-const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter' };
+/** A dropdown or slider moved one step (d-pad left / right, or A on a dropdown): the native list is not usable with a pad. */
+function stepControl(el, dir) {
+  if (el.tagName === 'SELECT') {
+    const n = el.options.length; if (!n) return;
+    el.selectedIndex = (el.selectedIndex + dir + n) % n;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  } else {
+    const step = Number(el.step) || 1, v = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + dir * step));
+    el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter, LB / RB = tabs.
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter', 4: 'TabPrev', 5: 'TabNext' };
 const padPrev = {};
 function padKey(key) {
   const el = document.activeElement;
+  if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
+  if (key === 'Enter' && el?.tagName === 'INPUT' && el.type === 'range') return;
   if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
