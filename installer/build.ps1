@@ -33,8 +33,8 @@ New-Item -ItemType Directory -Force $app, $game | Out-Null
 
 # ---- starter exe (no console window) ----
 $vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
-$exe = Join-Path $app 'SC6Netplay.exe'
-cmd /c "`"$vcvars`" >nul && cl /nologo /W4 /O2 /MT /DUNICODE /D_UNICODE `"$PSScriptRoot\starter.c`" /Fe:`"$exe`" /Fo:`"$out\\`" /link /NOLOGO /SUBSYSTEM:WINDOWS user32.lib"
+$exe = Join-Path $app 'Conventus.exe'
+cmd /c "`"$vcvars`" >nul && rc /nologo /fo `"$out\conventus.res`" `"$PSScriptRoot\conventus.rc`" && cl /nologo /W4 /O2 /MT /DUNICODE /D_UNICODE `"$PSScriptRoot\starter.c`" `"$out\conventus.res`" /Fe:`"$exe`" /Fo:`"$out\\`" /link /NOLOGO /SUBSYSTEM:WINDOWS user32.lib"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw 'starter build failed' }
 
 # ---- app: node runtime + launcher ----

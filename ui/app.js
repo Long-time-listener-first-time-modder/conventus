@@ -232,6 +232,7 @@ function go(name) {
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
   setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
+  renderHints();
 }
 
 document.addEventListener('click', e => {
@@ -243,9 +244,9 @@ document.addEventListener('click', e => {
 
 // ---------- login ----------
 let loginMode = 'login';
-$$('.tab').forEach(t => t.onclick = () => {
+$$('#screen-login .tab').forEach(t => t.onclick = () => {
   loginMode = t.dataset.mode;
-  $$('.tab').forEach(x => { x.classList.toggle('is-on', x === t); x.setAttribute('aria-selected', x === t); });
+  $$('#screen-login .tab').forEach(x => { x.classList.toggle('is-on', x === t); x.setAttribute('aria-selected', x === t); });
   $('#login-submit').textContent = loginMode === 'login' ? 'Log in' : 'Create account';
   $('#login-form [name=password]').autocomplete = loginMode === 'login' ? 'current-password' : 'new-password';
   $('#login-err').textContent = '';
@@ -391,6 +392,7 @@ function openReport() {
   S.bridge.send({ t: 'report-preview' });
 }
 $('#report-btn').onclick = openReport;
+$('#report-home').onclick = openReport;
 $('#report-cancel').onclick = () => $('#report-dialog').close();
 $('#report-send').onclick = () => {
   $('#report-send').disabled = true; $('#report-status').textContent = 'Sending...';
@@ -803,8 +805,7 @@ const RESOLUTIONS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840
 function renderGameGfx(s) {
   const res = RESOLUTIONS.some(([w, h]) => w === s.width && h === s.height) ? RESOLUTIONS : [...RESOLUTIONS, [s.width, s.height]];
   $('#gfx-res').innerHTML = res.map(([w, h]) => `<option value="${w}x${h}"${w === s.width && h === s.height ? ' selected' : ''}>${w} × ${h}</option>`).join('');
-  $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').checked = s.vsync;
-  $('#gfx-fps').value = [0, 60, 120, 144].includes(s.fps) ? String(s.fps) : '0';
+  $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').value = s.vsync ? '1' : '0';
 }
 const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
 function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-out').textContent = gameVolume() + '%'; }
@@ -812,7 +813,7 @@ $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.v
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
   $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
-  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').checked } });
+  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), vsync: $('#gfx-vsync').value === '1' } });
 };
 
 $('#opt-server-reset').onclick = () => {
@@ -834,6 +835,7 @@ function renderOptions() {
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
     : `Conventus mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
+  $('#opt-game').title = $('#opt-game').textContent;
 }
 $('#options-form').onsubmit = e => {
   e.preventDefault();
@@ -884,10 +886,49 @@ function startPractice(charId) {
   S.bridge.send({ t: 'practice', char: pick, opp });
 }
 
+// ---------- tabs with panels (Options): click, or LB / RB on a controller ----------
+function showTab(btn) {
+  const box = btn.closest('[data-tabs]'), root = box.parentElement;
+  box.querySelectorAll('.tab').forEach(x => { x.classList.toggle('is-on', x === btn); x.setAttribute('aria-selected', x === btn); });
+  root.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== btn.dataset.tab; });
+  renderHints();
+}
+$$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
+/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
+function switchTab(dir) {
+  const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);
+  if (tabs.length < 2) return false;
+  const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
+  const t = tabs[(i + dir + tabs.length) % tabs.length];
+  t.click(); t.focus({ preventScroll: true });
+  return true;
+}
+
+// ---------- button hints (bottom right, every screen): what each controller button does right now ----------
+const HINT = { A: '<i class="pb pb-a">A</i>', B: '<i class="pb pb-b">B</i>', LBRB: '<i class="pb pb-sh">LB</i><i class="pb pb-sh">RB</i>', DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
+function renderHints() {
+  const box = $('#pad-hints'); if (!box) return;
+  const el = document.activeElement, h = [];
+  const dlg = $('dialog[open]');
+  if (dlg) h.push([HINT.A, 'Confirm'], [HINT.B, 'Cancel']);
+  else if (S.screen === 'title') h.push([HINT.A, 'Start']);
+  else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
+  else {
+    if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
+    if (el?.tagName === 'SELECT' || el?.type === 'range') h.push([HINT.LR, 'Change']);
+    h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : 'Select']);
+    if ($(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
+  }
+  const html = h.map(([k, t]) => `<span>${k}${t}</span>`).join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+document.addEventListener('focusin', renderHints);
+setInterval(renderHints, 400);            // dialogs opening / closing, lock state
+
 // ---------- keyboard / gamepad navigation ----------
 function focusables() {
   const scr = $(`#screen-${S.screen}`);
-  return scr ? [...scr.querySelectorAll('button:not([disabled]), input, select, a[href]')].filter(el => el.offsetParent !== null) : [];
+  return scr ? [...scr.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href]')].filter(el => el.offsetParent !== null) : [];
 }
 document.addEventListener('keydown', e => {
   const dlg = $('dialog[open]');
@@ -902,7 +943,13 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
-  const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(el?.tagName) && el.type !== 'checkbox';
+  if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
+    if (switchTab(e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1)) { e.preventDefault(); return; }
+  }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (el?.tagName === 'SELECT' || el?.type === 'range')) {
+    e.preventDefault(); stepControl(el, e.key === 'ArrowRight' ? 1 : -1); return;
+  }
+  const inField = (el?.tagName === 'INPUT' && !['checkbox', 'range'].includes(el.type)) || el?.tagName === 'TEXTAREA';
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !inField) {
     const list = focusables(); if (!list.length) return;
     e.preventDefault();
@@ -916,11 +963,24 @@ document.addEventListener('keydown', e => {
     else if (S.screen === 'login') go('title');
   }
 });
-// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter.
-const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter' };
+/** A dropdown or slider moved one step (d-pad left / right, or A on a dropdown): the native list is not usable with a pad. */
+function stepControl(el, dir) {
+  if (el.tagName === 'SELECT') {
+    const n = el.options.length; if (!n) return;
+    el.selectedIndex = (el.selectedIndex + dir + n) % n;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  } else {
+    const step = Number(el.step) || 1, v = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + dir * step));
+    el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter, LB / RB = tabs.
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter', 4: 'TabPrev', 5: 'TabNext' };
 const padPrev = {};
 function padKey(key) {
   const el = document.activeElement;
+  if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
+  if (key === 'Enter' && el?.tagName === 'INPUT' && el.type === 'range') return;
   if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
@@ -1042,7 +1102,7 @@ window.addEventListener('focus', () => {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
+  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; $('#report-home').hidden = false; openLauncherBridge(); }
   S.configTried = true;
   renderGame(); go('title'); connect(); bootUpdate(); setTimeout(bootUpdate, 4100);   // Press Start: see bootUpdate
 })();

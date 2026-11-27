@@ -1,4 +1,4 @@
-/* SC6Netplay.exe - starts the launcher (bundled node.exe + bridge\src\launcher.js) without a console window.
+/* Conventus.exe - starts the launcher (bundled node.exe + bridge\src\launcher.js) without a console window.
  * Installed next to node\ and bridge\ in %LOCALAPPDATA%\SC6Netplay\app. Build: installer\build.ps1 (MSVC cl). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -17,7 +17,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(node, line, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, dir, &si, &pi)) {
-        MessageBoxW(NULL, L"SC6 Netplay could not start (node\\node.exe missing?). Please reinstall.", L"SC6 Netplay", MB_ICONERROR);
+        MessageBoxW(NULL, L"Conventus could not start (node\\node.exe missing?). Please reinstall.", L"Conventus", MB_ICONERROR);
         return 1;
     }
     CloseHandle(pi.hThread);
