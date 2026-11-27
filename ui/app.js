@@ -816,7 +816,7 @@ function renderOptions() {
   $('#game-gfx').hidden = !CONFIG?.launcher;
   if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
   $('#opt-show-game').disabled = !CONFIG?.launcher;
-  const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'campfire';
+  const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'crimson';
   $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
   $('#opt-portraits').disabled = !CONFIG?.launcher; $('#opt-portraits').checked = portraitsPref() === 'yes';
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'

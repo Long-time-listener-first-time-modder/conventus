@@ -301,14 +301,73 @@ function placeEmbers() {
   box.style.transformOrigin = '0 0';
 }
 
+// ---------- crimson moon: starry sky, a large moon, drifting clouds; the red glow and embers are CSS (GPU) ----------
+function paintCrimsonSky(canvas) {
+  const g = setup(canvas), { ctx, W, H } = g, r = rng(777);
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#020208'); sky.addColorStop(0.45, '#0a0816'); sky.addColorStop(0.75, '#1a0710'); sky.addColorStop(1, '#2a0508');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const mx = W * 0.68, my = H * 0.3, mr = Math.min(W, H) * 0.17;
+  const blob = (x, y, rad, col) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); };
+  blob(mx, my, mr * 5, 'rgba(255,230,210,0.12)');
+  for (let i = 0; i < 1400; i++) {                     // starry sky, thinning toward the red horizon and the moon
+    const x = r() * W, y = Math.pow(r(), 1.3) * H * 0.85, d = Math.hypot(x - mx, y - my);
+    if (d < mr * 1.6) continue;
+    const a = (0.2 + r() * 0.8) * Math.min(1, d / (mr * 3)) * (1 - y / H);
+    ctx.fillStyle = `rgba(255,${230 + r() * 25},${220 + r() * 35},${a.toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(x, y, (r() < 0.05 ? 1.8 : 0.9) * (W / 1920), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save(); ctx.shadowColor = 'rgba(255,240,225,0.65)'; ctx.shadowBlur = mr * 0.6;
+  const disc = ctx.createRadialGradient(mx - mr * .3, my - mr * .3, mr * .1, mx, my, mr);
+  disc.addColorStop(0, '#fffaf2'); disc.addColorStop(0.65, '#efe2d0'); disc.addColorStop(1, '#c9b49e');
+  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip(); ctx.filter = `blur(${mr * 0.05}px)`;
+  for (let i = 0; i < 18; i++) {
+    const a = r() * Math.PI * 2, d = r() * mr * 0.75, cr = mr * (0.06 + r() * 0.2);
+    ctx.fillStyle = `rgba(130,105,90,${(0.1 + r() * 0.16).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(mx + Math.cos(a) * d, my + Math.sin(a) * d, cr, cr * (0.7 + r() * 0.3), r() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  noiseOverlay(g, 18);
+}
+// clouds: two identical halves on a canvas twice the screen width, so the CSS drift loops without a seam
+function paintCrimsonClouds(canvas) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
+  canvas.width = W * 2; canvas.height = H;
+  const ctx = canvas.getContext('2d'), r = rng(2024);
+  ctx.clearRect(0, 0, W * 2, H); ctx.filter = `blur(${W * 0.012}px)`;
+  const puffs = [];
+  for (let i = 0; i < 14; i++) puffs.push([r() * W, H * (0.12 + r() * 0.4), W * (0.12 + r() * 0.16), H * (0.02 + r() * 0.035), 0.06 + r() * 0.1]);
+  for (const off of [0, W]) for (const [x, y, rx, ry, a] of puffs) {
+    for (const dx of [-W, 0, W]) {                     // wrap at the half's edges
+      ctx.fillStyle = `rgba(205,185,200,${a.toFixed(2)})`;
+      ctx.beginPath(); ctx.ellipse(off + x + dx, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+function placeCrimsonEmbers() {
+  const box = document.getElementById('crimson-embers');
+  if (box.childElementCount) return;
+  const r = rng(4711); let html = '';
+  for (let i = 0; i < 70; i++) {
+    const d = 6 + r() * 9;
+    html += `<i style="left:${(r() * 100).toFixed(2)}%;--d:${d.toFixed(2)}s;--delay:${(-r() * d).toFixed(2)}s;--sz:${(2 + r() * 3).toFixed(1)}px;` +
+      `--x1:${((r() - .5) * 80).toFixed(0)}px;--x2:${((r() - .5) * 200).toFixed(0)}px;--h:${(55 + r() * 40).toFixed(0)}vh"></i>`;
+  }
+  box.innerHTML = html;
+}
+function clearCanvas(id) { const c = document.getElementById(id); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+
 // ---------- themes (Options > Background theme; kept in localStorage 'sc6.theme') ----------
 // Each theme paints the three layers (back / mid / front) and says whether the fire embers belong to it.
 export const THEMES = {
+  crimson: { name: 'Crimson moon', paint() { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'));
+    clearCanvas('bg-mid'); clearCanvas('bg-front'); placeCrimsonEmbers(); }, embers: false },
   campfire: { name: 'Moonlit campfire', paint() { paintBack(document.getElementById('bg-back')); paintMid(document.getElementById('bg-mid'));
     paintFront(document.getElementById('bg-front')); placeEmbers(); }, embers: true },
 };
 window.SC6_THEMES = THEMES;
-export function currentTheme() { const id = localStorage.getItem('sc6.theme'); return THEMES[id] ? id : 'campfire'; }
+export function currentTheme() { const id = localStorage.getItem('sc6.theme'); return THEMES[id] ? id : 'crimson'; }
 
 export function paintScene() {
   const t0 = performance.now();
