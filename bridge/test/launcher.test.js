@@ -499,10 +499,10 @@ test('overlay: the opponent was quicker than our result - their Rematch is kept'
 test('overlay: a character change + both OK -> pb-done change with the new setup', async () => {
   const s = await overlay();
   try {
-    await s.dll.press('down', 'down', 'a');                      // Character Select
+    await s.dll.press('right', 'right', 'a');                      // Character Select
     const fighters = s.m.pb.fighters.map(f => f.id);
     const want = fighters[(fighters.indexOf('taki') + 1) % fighters.length];
-    await s.dll.press('down', 'a', 'down', 'down', 'a');         // next fighter; back on Character Select -> OK
+    await s.dll.press('down', 'a', 'right', 'right', 'a');         // next fighter; back on Character Select -> OK
     await sleep(50);
     s.pb({ a: 'ready', v: `STG001|${want}|voldo` });
     await sleep(50); s.pb({ a: 'commit-ok', v: `STG001|${want}|voldo` });
@@ -514,7 +514,7 @@ test('overlay: a character change + both OK -> pb-done change with the new setup
 test('overlay: Return to Search ends the series for both (peer told, game back to its main menu)', async () => {
   const s = await overlay();
   try {
-    await s.dll.press('down', 'down', 'down', 'a');
+    await s.dll.press('right', 'right', 'right', 'a');
     const e = await s.ui.until(x => x.t === 'series-end');
     assert.equal(e.who, 'self');
     await sleep(100);
@@ -714,4 +714,20 @@ test('an exiting launcher never starts the game again', async () => {
   a.quitting = true;
   assert.equal(await a.relaunchGame(), false);
   assert.equal(launched, 0);
+});
+
+test('boot cover: stays on during start and the silent portrait capture, comes off only after a delay', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const calls = [];
+  const a = Object.assign(Object.create(Agent.prototype), { onBootCover: on => calls.push(on), lastRelaunch: 0, coverOffMs: 80, log() {} });
+  a.updateBootCover('starting');
+  assert.deepEqual(calls, [true]);
+  a.trainingMode = { silent: true };
+  a.updateBootCover('training');
+  assert.deepEqual(calls, [true, true], 'portraits are taken under the cover');
+  a.trainingMode = null;
+  a.updateBootCover('ready');
+  assert.deepEqual(calls, [true, true], 'not off at once (the game window hides a moment later)');
+  await new Promise(r => setTimeout(r, 150));
+  assert.deepEqual(calls, [true, true, false]);
 });

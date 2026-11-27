@@ -216,6 +216,18 @@ export class Agent {
     try { writeAtomic(this.windowPath, state); } catch (e) { this.log('bridge: could not write the window file: ' + e.message); }
   }
 
+  /** The launcher window covers the game while it starts and while the portraits are taken in hidden Training. It comes
+   *  off only coverOffMs after that: the game's window is hidden through a file the DLL polls, so dropping the cover at
+   *  once let the game's own menu flash up before the launcher menu. */
+  updateBootCover(state) {
+    const want = state === 'starting' || (state === 'missing' && Date.now() - this.lastRelaunch < 90000) || !!this.trainingMode?.silent;
+    clearTimeout(this.coverOffTimer);
+    if (want) { if (!this.coverOn) { this.coverOn = true; try { this.onBootCover?.(true); } catch {} } else try { this.onBootCover?.(true); } catch {} return; }
+    if (!this.coverOn) return;
+    this.coverOffTimer = setTimeout(() => { this.coverOn = false; try { this.onBootCover?.(false); } catch {} }, this.coverOffMs ?? 2000);
+    this.coverOffTimer.unref?.();
+  }
+
   /** Start the game (parked on its main menu) through `launch`; at most once per relaunchDebounceMs. */
   async relaunchGame() {
     if (this.quitting) return false;                       // launcher Exit: the game was just closed on purpose
@@ -249,7 +261,7 @@ export class Agent {
     if (stateChanged) {
       this.game.state = state;
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
-      try { this.onBootCover?.(state === 'starting' || (state === 'missing' && Date.now() - this.lastRelaunch < 90000)); } catch {}
+      this.updateBootCover(state);
       if (this.windowControl && !m && state === 'busy') this.setWindow('show');     // let the player get back to the menu
       if (this.windowControl && !m && !this.trainingMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
       if (state === 'ready') this.silentPortraits();

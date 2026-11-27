@@ -965,6 +965,10 @@ function bootUpdate() {
   const ph = bootPhaseNow();
   if (ph !== bootPhase) { bootPhase = ph; bootSince = Date.now(); }
   const box = $('#boot'), mini = $('#boot-mini');
+  // Press Start only once the game is ready behind the launcher (bar full, game parked on its main menu)
+  const ps = $('#press-start'), wasHidden = ps.hidden;
+  ps.hidden = !S.configTried ? true : !!CONFIG?.launcher && (ph !== 'done' && ph !== 'off' || (!S.bridge?.live && performance.now() < 4000));
+  if (wasHidden && !ps.hidden && S.screen === 'title') ps.focus({ preventScroll: true });
   if (ph === 'off') { box.hidden = true; mini.hidden = true; clearInterval(bootTimer); bootTimer = null; return; }
   let pct, text;
   if (ph === 'done') { pct = 100; text = 'Game ready'; }
@@ -999,5 +1003,6 @@ if (softwareRendering()) document.body.classList.add('lowfx');
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
   if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; openLauncherBridge(); }
-  renderGame(); go('title'); connect();
+  S.configTried = true;
+  renderGame(); go('title'); connect(); bootUpdate(); setTimeout(bootUpdate, 4100);   // Press Start: see bootUpdate
 })();
