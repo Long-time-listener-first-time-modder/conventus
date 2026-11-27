@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { readGameSettings, writeGameSettings } from '../src/gamesettings.js';
+
+const INI = ['[/Script/LuxorGame.LuxGameUserSettings]', 'bUseVSync=False', 'FrameRateLimit=0.000000', 'ResolutionSizeX=3840',
+  'ResolutionSizeY=2160', 'FullscreenMode=2', 'AudioQualityLevel=0', '', '[ScalabilityGroups]', 'sg.ResolutionQuality=100.000000',
+  'sg.ViewDistanceQuality=3', 'sg.AntiAliasingQuality=3', 'sg.ShadowQuality=3', 'sg.PostProcessQuality=3', 'sg.TextureQuality=3',
+  'sg.EffectsQuality=3', 'sg.FoliageQuality=3', ''].join('\r\n');
+const file = () => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sc6gs-')), 'GameUserSettings.ini'); fs.writeFileSync(f, INI); return f; };
+
+test('reads resolution, display mode, vsync, frame limit and one quality level', () => {
+  assert.deepEqual(readGameSettings(file()), { width: 3840, height: 2160, mode: 'windowed', vsync: false, fps: 0, quality: 3 });
+});
+
+test('writes only the given keys, keeps everything else, CRLF kept', () => {
+  const f = file();
+  writeGameSettings(f, { width: 1920, height: 1080, mode: 'borderless', vsync: true, fps: 60, quality: 1 });
+  const s = fs.readFileSync(f, 'utf8');
+  assert.match(s, /ResolutionSizeX=1920\r\n/);
+  assert.match(s, /ResolutionSizeY=1080\r\n/);
+  assert.match(s, /FullscreenMode=1\r\n/);
+  assert.match(s, /bUseVSync=True\r\n/);
+  assert.match(s, /FrameRateLimit=60\.000000\r\n/);
+  assert.match(s, /sg\.ShadowQuality=1\r\n/);
+  assert.match(s, /sg\.TextureQuality=1\r\n/);
+  assert.match(s, /AudioQualityLevel=0\r\n/, 'other keys untouched');
+  assert.match(s, /sg\.ResolutionQuality=100\.000000/, 'resolution scale untouched');
+  assert.deepEqual(readGameSettings(f), { width: 1920, height: 1080, mode: 'borderless', vsync: true, fps: 60, quality: 1 });
+});
+
+test('bad values are refused, not written', () => {
+  const f = file();
+  assert.throws(() => writeGameSettings(f, { width: 99999 }), /resolution/);
+  assert.throws(() => writeGameSettings(f, { mode: 'nope' }), /mode/);
+  assert.equal(fs.readFileSync(f, 'utf8'), INI);
+});
+
+test('Agent: applying settings closes the game first, writes, then lets it start again', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const f = file(), ui = [], order = [];
+  const a = Object.assign(Object.create(Agent.prototype), { match: null, gameSettingsFile: f, log() {}, toUi: o => ui.push(o),
+    setWindow: () => order.push('hide'), gameState: () => 'ready', lastRelaunch: 0,
+    closeGameFn: async () => { order.push('close'); assert.match(fs.readFileSync(f, 'utf8'), /ResolutionSizeX=3840/, 'written after closing'); } });
+  await a.applyGameSettings({ width: 1920, height: 1080 });
+  assert.deepEqual(order, ['hide', 'close']);
+  assert.equal(ui.at(-1).applied, true);
+  assert.equal(ui.at(-1).settings.width, 1920);
+  assert.equal(a.lastRelaunch, 0);
+});

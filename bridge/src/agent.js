@@ -14,6 +14,7 @@ import path from 'node:path';
 import dgram from 'node:dgram';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
+import { readGameSettings, writeGameSettings, GAME_SETTINGS_FILE } from './gamesettings.js';
 import { VERSION } from './config.js';
 import http from 'node:http';
 import os from 'node:os';
@@ -442,6 +443,8 @@ export class Agent {
       if (m.pb) { m.pb.setRankChange(m.rankChange); if (m.phase === 'menu' || m.phase === 'picked') this.sendView(m.pb.view()); }
       return;
     }
+    if (msg.t === 'game-settings-get') return this.sendGameSettings();
+    if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
     if (msg.t === 'offer') return this.showOffer(msg);
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
     if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); this.sendView(o.ov.view()); } return; }
@@ -859,6 +862,26 @@ export class Agent {
     const scene = this.game.lastScene ?? '';
     if (this.direct && /^VersusBattle/.test(scene)) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
     this.end('rematch series over');
+  }
+
+  // ---------- the game's graphics settings (launcher Options) ----------
+  sendGameSettings(applied = false) {
+    try { this.toUi({ t: 'game-settings', settings: readGameSettings(this.gameSettingsFile ?? GAME_SETTINGS_FILE), applied }); }
+    catch (e) { this.toUi({ t: 'game-settings', error: 'The settings file of SOULCALIBUR VI was not found (start the game once).' }); }
+  }
+
+  /** The game reads its settings when it starts and writes them when it closes: close it, write, let the watchdog start it again. */
+  async applyGameSettings(s) {
+    if (this.match) return this.toUi({ t: 'game-settings', error: 'Finish the match first.' });
+    const file = this.gameSettingsFile ?? GAME_SETTINGS_FILE;
+    try {
+      readGameSettings(file);
+      if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
+      writeGameSettings(file, s);
+      this.log('bridge: game settings written ' + JSON.stringify(s));
+      this.lastRelaunch = 0;                       // the next game poll (state missing) starts it again with the new settings
+      this.sendGameSettings(true);
+    } catch (e) { this.lastRelaunch = 0; this.toUi({ t: 'game-settings', error: e.message }); }
   }
 
   /** Ranked match offer (hub mm.offer, relayed by the UI): our overlay in the game, over Training. The countdown runs
