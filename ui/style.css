@@ -406,3 +406,8 @@ body:not(.lowfx)[data-theme="crimson"] .crimson-embers i { animation: rise var(-
 h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill;
   text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
 .menu-item:hover b, .menu-item:focus-visible b { color: #fff; -webkit-text-stroke-color: #f0d48a; }
+
+/* Options > Advanced (lobby server for testing); the launcher's login has no server field: the installer sets it */
+.advanced { margin: var(--s3) 0; }
+.advanced summary { cursor: pointer; color: var(--vellum-dim); }
+body.launcher .server-field { display: none; }

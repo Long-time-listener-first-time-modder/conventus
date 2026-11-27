@@ -815,8 +815,15 @@ $('#gfx-apply').onclick = () => {
   S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').checked } });
 };
 
+$('#opt-server-reset').onclick = () => {
+  localStorage.removeItem('sc6.server');
+  S.ws?.close(); connect(); renderOptions(); toast('Back to the default server. Reconnecting…');
+};
 function renderOptions() {
   $('#opt-server').value = serverUrl();
+  const custom = localStorage.getItem('sc6.server');
+  $('#opt-server-cur').textContent = `Connected to: ${serverUrl()}${custom ? ' (your own address)' : ' (default)'}`;
+  $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
   if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
   renderGameVolume();
