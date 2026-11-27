@@ -12,20 +12,21 @@
 
 [Setup]
 AppId={{6C3E2B1A-5A0D-4C8E-9B1E-3C6E7A1D0F42}
-AppName=SC6 Netplay
+AppName=Conventus
 AppVersion={#AppVersion}
-AppPublisher=SC6 Netplay (community, pre-alpha)
+AppPublisher=Conventus (community, pre-alpha)
 DefaultDirName={localappdata}\SC6Netplay
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-OutputBaseFilename=SC6Netplay-Setup-{#AppVersion}
+OutputBaseFilename=Conventus-Setup-{#AppVersion}
+SetupIconFile=conventus.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName=SC6 Netplay (pre-alpha)
-UninstallDisplayIcon={app}\app\SC6Netplay.exe
+UninstallDisplayName=Conventus (pre-alpha)
+UninstallDisplayIcon={app}\app\Conventus.exe
 CloseApplications=no
 
 [Files]
@@ -33,11 +34,17 @@ Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createalls
 Source: "{#Stage}\game\*"; DestDir: "{code:GameDir}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\SC6 Netplay"; Filename: "{app}\app\SC6Netplay.exe"; WorkingDir: "{app}\app"
-Name: "{autodesktop}\SC6 Netplay"; Filename: "{app}\app\SC6Netplay.exe"; WorkingDir: "{app}\app"
+Name: "{autoprograms}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"
+Name: "{autodesktop}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"
 
 [Run]
-Filename: "{app}\app\SC6Netplay.exe"; Description: "Start SC6 Netplay"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\app\Conventus.exe"; Description: "Start Conventus"; Flags: postinstall nowait skipifsilent
+
+[InstallDelete]
+; builds before the rename (SC6 Netplay): old shortcuts and starter
+Type: files; Name: "{autoprograms}\SC6 Netplay.lnk"
+Type: files; Name: "{autodesktop}\SC6 Netplay.lnk"
+Type: files; Name: "{app}\app\SC6Netplay.exe"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
@@ -139,7 +146,7 @@ end;
 procedure InitializeWizard();
 begin
   GamePage := CreateInputDirPage(wpWelcome, 'SOULCALIBUR VI', 'Where is the game installed?',
-    'Setup puts the mod loader (UE4SS) and the SC6 Netplay mod next to SoulcaliburVI.exe. Any file it replaces is backed up and put back when you uninstall.',
+    'Setup puts the mod loader (UE4SS) and the Conventus mod next to SoulcaliburVI.exe. Any file it replaces is backed up and put back when you uninstall.',
     False, '');
   GamePage.Add('Folder that contains SoulcaliburVI.exe:');
   GamePage.Values[0] := SteamGameDir();
@@ -168,8 +175,8 @@ begin
     if not DirExists(BackupDir() + '\game') and (ExpandConstant('{param:REPLACEUE4SS|0}') <> '1') then
       if FileExists(dir + '\ue4ss\UE4SS.dll') or (FileExists(dir + '\dwmapi.dll') and (SizeOf64(dir + '\dwmapi.dll') <> {#DwmapiSize})) then
         if SuppressibleMsgBox('A mod loader (UE4SS / dwmapi.dll) is already installed in the game folder, maybe with other mods.' + #13#10#13#10 +
-                  'Setup replaces the loader, its settings and its mod list, and adds SC6 Netplay. Your other UE4SS mods stay switched off while SC6 Netplay is installed.' + #13#10#13#10 +
-                  'All your files are backed up and put back when you uninstall SC6 Netplay. Continue?', mbConfirmation, MB_YESNO, IDNO) = IDNO then begin Result := False; exit; end;
+                  'Setup replaces the loader, its settings and its mod list, and adds Conventus. Your other UE4SS mods stay switched off while Conventus is installed.' + #13#10#13#10 +
+                  'All your files are backed up and put back when you uninstall Conventus. Continue?', mbConfirmation, MB_YESNO, IDNO) = IDNO then begin Result := False; exit; end;
     if Warnings <> '' then
       SuppressibleMsgBox('Setup will continue, but please note:' + #13#10#13#10 + Warnings, mbInformation, MB_OK, IDOK);
   end;
@@ -201,7 +208,7 @@ function InitializeUninstall(): Boolean;
 begin
   Result := True;
   while GameRunning() or LauncherRunning() do
-    if SuppressibleMsgBox('Close SOULCALIBUR VI and the SC6 Netplay launcher first, then press OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then begin
+    if SuppressibleMsgBox('Close SOULCALIBUR VI and the Conventus launcher first, then press OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then begin
       Result := False; exit;
     end;
 end;
@@ -228,7 +235,7 @@ begin
       DelTree(BackupDir(), True, True, True);
       RemoveDir(ExpandConstant('{app}'));
     end else
-      SuppressibleMsgBox('SC6 Netplay could not put your original game files back automatically.' + #13#10#13#10 +
+      SuppressibleMsgBox('Conventus could not put your original game files back automatically.' + #13#10#13#10 +
         'They are kept in:' + #13#10 + bk + #13#10#13#10 + 'Copy dwmapi.dll and the ue4ss folder from there into the game''s Binaries\Win64 folder.', mbError, MB_OK, IDOK);
   end;
 end;

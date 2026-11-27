@@ -120,7 +120,7 @@ try {
     openWindow(`http://127.0.0.1:${port}/`);
     process.exit(0);
   }
-  console.error(`launcher: could not start (${e.code ?? e.message}). Is another SC6 Netplay bridge running on port ${port}?`);
+  console.error(`launcher: could not start (${e.code ?? e.message}). Is another Conventus launcher running on port ${port}?`);
   process.exit(1);
 }
 const url = `http://127.0.0.1:${agent.wsPort}/`;

@@ -581,7 +581,7 @@ export class Agent {
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
     if (this.trainingMode && !this.trainingMode.silent) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
-    if (!fs.existsSync(this.modDir)) throw new Error(`SC6 Netplay mod folder not found: ${this.modDir}`);
+    if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);
     writeAtomic(this.overridePath, text);
     this.match = {
