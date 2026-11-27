@@ -1,0 +1,40 @@
+name: Desync report
+description: The two players saw different things in the same match
+labels: [desync]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SC6 Netplay version (both players)
+    validations:
+      required: true
+  - type: dropdown
+    id: netcode
+    attributes:
+      label: Netcode
+      options: [GGPO (default), Lockstep, Don't know]
+  - type: input
+    id: characters
+    attributes:
+      label: Characters and stage
+  - type: textarea
+    id: what
+    attributes:
+      label: What did each player see?
+      description: For example "P1 won round 2, P2 saw P1 lose it", or when the fighters stopped matching.
+    validations:
+      required: true
+  - type: input
+    id: ping
+    attributes:
+      label: Ping shown by the launcher, and your regions
+  - type: checkboxes
+    id: report
+    attributes:
+      label: Logs
+      options:
+        - label: Both players pressed **Send report** after the match
+  - type: input
+    id: when
+    attributes:
+      label: Roughly when (date, time and time zone)

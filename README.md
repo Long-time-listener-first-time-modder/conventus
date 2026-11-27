@@ -1,81 +1,76 @@
-# SC6 Netplay (work in progress)
+# SC6 Netplay
 
-A community netplay layer for SOULCALIBUR VI (Steam). It runs on its own self-hosted server and never touches Bandai Namco's official online.
+An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It adds its own lobby server, casual and
+ranked matchmaking, and peer-to-peer netcode (GGPO rollback, with delay-based lockstep as a fallback). It never touches
+Bandai Namco's official online.
 
-## What works now (Phase 1a)
-- **Login** with permanent unique player IDs (`SC6-XXXX-XXXX`), scrypt-hashed passwords, resumable sessions, one live login per account.
-- **Lobby browser**: search, create (name, size, region, optional password), join.
-- **Lobby room**: live chat (rate-limited), challenges, host kick, host migration, winner-stays queue.
-- **Matchmaking**: casual (first come, first served) and ranked (Elo, provisional K-factor, a search window that widens with wait time, tiers, leaderboard, forfeit on leaving).
-- **Character select**: both players see each other's cursor and lock in real time, with a timer, a Random pick, and keyboard controls.
-- **P2P rendezvous**: a UDP endpoint exchange for NAT hole punching, with a key for each match.
+> **Status: pre-alpha.** Everything works on one PC with a simulated opponent; full matches between two real PCs are
+> still being tested. Expect bugs, and use **Send report** in the launcher when something breaks.
 
-## Game bridge (works in game, Phase 1b)
-Each player runs a small local agent next to the game:
+## Install (players)
+
+1. Own SOULCALIBUR VI on Steam and launch it once normally.
+2. Download `SC6Netplay-Setup-<version>.exe` from the [Releases](../../releases) page.
+3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
+4. Click through **Next → Finish**. The setup finds the game folder, installs the mod (UE4SS + `sc6hook.dll`) and the
+   launcher (with its own Node runtime), and opens the launcher.
+
+Uninstall from **Windows Settings → Apps**. It removes everything it installed and puts back any game file it replaced.
+
+## Play
+
+1. Open **SC6 Netplay** from the Start menu. The game starts hidden in the background.
+2. On the title screen press **Enter** (or **A / Start** on a pad), then log in or create an account. Your permanent
+   player ID looks like `SC6-XXXX-XXXX`.
+3. Pick a mode:
+   - **Casual**: quick match, lobby browser (chat, challenges, winner-stays queue), or practice against a test opponent.
+   - **Ranked**: find a rated match (Elo with tiers) and see the leaderboard.
+   - **Options**: lobby server, game volume, show the game window, log out.
+4. After character select the game window comes forward for the fight and hides again after the result.
+
+Run the game in **windowed or borderless** mode; exclusive fullscreen does not hide cleanly.
+
+## Build from source
+
+Requirements: Windows 10/11, [Node.js](https://nodejs.org) 20+, Visual Studio Build Tools (MSVC, for the hook DLL),
+[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) in the game's `Binaries\Win64` folder, and
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer.
+
+```powershell
+cd server; npm install; npm test; npm start     # lobby server: http://localhost:7460, UDP 7461
+cd bridge; npm install; npm test                # launcher / game agent
+npm run launcher                                # open the launcher against the local server
+hook\build_ggpo.bat; hook\build.bat             # rebuild ggpo.lib and hook\out\sc6hook.dll (needs VS 2022 Build Tools)
+.\installer\build.ps1 -Lobby wss://your.server/ws   # build installer\out\SC6Netplay-Setup-<version>.exe
 ```
-cd bridge
-npm install
-npm start          # ws://127.0.0.1:7462 for the lobby UI; SC6_MOD_DIR overrides the mod folder
-npm test           # e2e: lobby server + two agents + fake mod folders
-```
-When the lobby starts a match, the agent writes the agreed characters (as fight-style ids) and the shared seed to the mod's
-`override.txt`. The UE4SS mod applies them while the match loads, including the HUD names. The mod writes the winner to
-`result.txt` the moment the match is decided, and the agent reports it to the lobby. The agent also links the two PCs over
-UDP (rendezvous through the lobby server, then hole punching) and reports the ping. That link will carry inputs next.
 
-## Netplay (delay-based lockstep, works in game)
-`hook/sc6hook.dll` (built with `hook/build.bat`, loaded by the UE4SS mod) hooks the game's per-player input fetch
-(`SoulcaliburVI.exe+0x3EEE80`, installed only if its 15 bytes match). When the bridge links two PCs it switches the DLL
-into `mode=netplay side=1|2 delay=D`: every frame the local controller is scheduled D frames ahead and sent through the
-bridges over the UDP link; the game is fed both players' inputs for the frame and waits if the opponent's has not
-arrived. D is picked from the measured ping (2-8 frames). Both players must start **Versus with both slots set to
-human** (CPU-controlled fighters bypass the input path).
-Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated network with latency, jitter and loss),
-`bridge/test` (relay between two agents), and the in-game checks in MODLOG.md.
+`hook/out/sc6hook.dll` is kept in the repository so the launcher and installer work without MSVC; everything else in
+`hook/out/` is build output. To host a public lobby server, see [docs/server-setup.md](docs/server-setup.md). More
+detail on every component, environment variable and test rig is in [docs/developer-notes.md](docs/developer-notes.md).
 
-## Not done yet
-- **Two-PC match on real hardware** (everything is verified on one PC so far).
-- **Rollback** (hide the delay by predicting and re-simulating): research in progress. The game has its own battle
-  state serializer (`exe+0x3841E0` / `exe+0x384540`, used by training save/load and the end-of-match replay) and its sim
-  reads input by frame number from the input log, so save, load and re-simulation can all use the game's own code.
-  `sc6hook.dll` has a lab mode (`mode=rblab rbdet=300`) that measures state size, save/load cost and determinism
-  in a real match (offline test: `python hook/run_rblab_test.py`). Details in MODLOG.md, "Rollback research 1".
+## Project layout
 
-## Launcher (play through it)
-```
-cd server && npm start            # the lobby server (or point SC6_LOBBY at someone else's)
-cd bridge && npm run launcher     # opens the launcher window and preloads the game hidden
-```
-The launcher opens as its own window (Microsoft Edge app mode, profile in `%LOCALAPPDATA%\SC6Netplay\launcher`, so you
-log in once). Title screen → Press Start (Enter, or A / Start on a pad) → log in or create an account → main menu:
-**Casual** (quick match, lobby browser, practice vs a scripted test opponent), **Ranked** (find match, leaderboard),
-**Character creator** (coming soon), **Options** (lobby server, show the game window, log out).
-SOULCALIBUR VI starts in the background and waits on its main menu, hidden. A matchup goes character select → VS screen
-→ the game window comes forward at the battle intro (~15–20 s) → after the result the game hides and the launcher shows
-it. Run the game in windowed or borderless mode; exclusive fullscreen does not hide cleanly.
-Environment: `SC6_LOBBY` (default `ws://localhost:7460/ws`), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
-`SC6_NO_GAME=1` (screens only), `SC6_NO_EDGE=1` (no window; open http://127.0.0.1:7462/ yourself).
+| Folder | What is in it |
+|---|---|
+| [`server/`](server) | Lobby server (Node): accounts, lobbies, chat, matchmaking, ranked ratings, UDP rendezvous, tester reports |
+| [`bridge/`](bridge) | Launcher and local game agent (Node): talks to the lobby, drives the game, links the two PCs over UDP |
+| [`ui/`](ui) | Launcher interface (HTML/CSS/JS), served by the bridge |
+| [`hook/`](hook) | `sc6hook.dll` (C, MSVC): input hook, lockstep and GGPO netcode, in-game overlay; vendored [GGPO](hook/ggpo) |
+| [`game/ue4ss/SC6NetplayProbe/`](game/ue4ss/SC6NetplayProbe) | UE4SS Lua mod: applies characters and seed, reports results, loads the DLL |
+| [`installer/`](installer) | Inno Setup script and build script for the setup .exe |
+| [`deploy/`](deploy) | Caddy and systemd files for a hosted lobby server |
+| [`tools/`](tools) | Test harnesses and reverse-engineering scripts (game automation, two-launcher match test, scanners) |
+| [`docs/`](docs) | [Documentation index](docs/README.md): developer notes, server setup, design specs and plans |
+| [`MODLOG.md`](MODLOG.md) | Development log |
 
-### Two launchers on one PC (match test)
-```
-node tools/two_launchers.js            # two launcher windows: A = your game, B = a simulated opponent PC
-node tools/two_launchers.js --auto     # plays both sides by itself and prints PASS/FAIL
-```
-Launcher B runs a fake game (`bridge/src/fakegame.js`): it walks the same scenes and runs the scripted GGPO opponent
-where its game would be. Everything between A and B is real: lobby server, matchmaking, character select, the UDP link
-between the two bridges, and GGPO across it. In manual mode, log in with a different account in each window and
-queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
+## Contributing
 
-## Run the server
-```
-cd server
-npm install
-npm start          # http://localhost:7460 (UI + /ws), UDP 7461 (rendezvous)
-npm test
-```
-Environment: `SC6_PORT`, `SC6_UDP_PORT`, `SC6_DATA` (accounts file), `SC6_PORTRAITS` (optional folder of portraits you extracted from **your own** install, served at `/portraits/<id>.png` and `<id>_icon.png`; none ship with the mod).
+Bug reports, desync reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To host for others, open TCP 7460 and UDP 7461. Put TLS in front for anything public.
+## License and credits
 
-## Credits
-Built with Claude Code and the universal-modder toolkit. Uses UE4SS (MIT) and ws (MIT). SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project.
+SC6 Netplay is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps its own MIT license
+([hook/ggpo/LICENSE](hook/ggpo/LICENSE)). Uses UE4SS (MIT) and ws (MIT).
+
+SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
+endorsed by Bandai Namco. No game files or assets are included; you need your own copy of the game.
