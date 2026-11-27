@@ -836,6 +836,7 @@ function renderOptions() {
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
     : `Conventus mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
+  $('#opt-game').title = $('#opt-game').textContent;
 }
 $('#options-form').onsubmit = e => {
   e.preventDefault();

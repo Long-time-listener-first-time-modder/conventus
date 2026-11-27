@@ -469,3 +469,12 @@ textarea { font: inherit; color: var(--vellum); width: 100%; min-height: 110px; 
 textarea:focus { border-color: var(--gilt); outline: none; }
 #report-dialog { max-width: 560px; }
 #report-dialog label { display: block; margin: var(--s3) 0; }
+
+/* Options: a tab never grows wider than its frame; long paths wrap */
+.options .tab-panel { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.options { min-width: 0; }
+.options .hint { overflow-wrap: anywhere; }
+#opt-game { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.options .toggle-row { padding: var(--s2) var(--s3); }
+.options [data-panel="advanced"] { gap: var(--s2); }
+.options [data-panel="advanced"] .hint { margin: 0; }
