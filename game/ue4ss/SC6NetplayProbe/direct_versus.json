@@ -1,6 +1,6 @@
 {
  "CommonParam": {
-  "BattleTime": -1,
+  "BattleTime": 60,
   "BattleType": {
    "BattleType": "BATTLE_RULE_BATTLETYPE_NORMAL"
   },

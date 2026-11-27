@@ -44,7 +44,7 @@ try {
     ws.send(JSON.stringify({ t: 'practice', char: 'sophitia', opp: 'astaroth' }));
     await waitState('battle', 120000);
     const secs = (Date.now() - t0) / 1000;
-    await sleep(4000);
+    await sleep(Number(process.env.TTM_SHOT_DELAY ?? 4000));
     shot(`ttm_${run}_battle`);
     const alive = gameState === 'battle';
     log(`run ${run}: battle scene after ${secs.toFixed(1)} s; still in battle 4 s later: ${alive}`);
