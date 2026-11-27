@@ -648,6 +648,12 @@ function onBridge(m) {
     else { $('#report-status').textContent = 'Could not send: ' + m.error; $('#report-send').disabled = false; }
     return;
   }
+  if (m.t === 'game-settings') {
+    if (m.error) { $('#gfx-status').textContent = m.error; return; }
+    renderGameGfx(m.settings);
+    if (m.applied) $('#gfx-status').textContent = 'Saved. The game is restarting with the new settings.';
+    return;
+  }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
   if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
@@ -791,8 +797,24 @@ function renderTitle() {
 function leaveTitle() { go(S.me ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
 
+// ---------- the game's graphics settings (written to its settings file; the game restarts to apply them) ----------
+const RESOLUTIONS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
+function renderGameGfx(s) {
+  const res = RESOLUTIONS.some(([w, h]) => w === s.width && h === s.height) ? RESOLUTIONS : [...RESOLUTIONS, [s.width, s.height]];
+  $('#gfx-res').innerHTML = res.map(([w, h]) => `<option value="${w}x${h}"${w === s.width && h === s.height ? ' selected' : ''}>${w} × ${h}</option>`).join('');
+  $('#gfx-mode').value = s.mode; $('#gfx-quality').value = String(s.quality); $('#gfx-vsync').checked = s.vsync;
+  $('#gfx-fps').value = [0, 60, 120, 144].includes(s.fps) ? String(s.fps) : '0';
+}
+$('#gfx-apply').onclick = () => {
+  const [width, height] = $('#gfx-res').value.split('x').map(Number);
+  $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
+  S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), fps: Number($('#gfx-fps').value), vsync: $('#gfx-vsync').checked } });
+};
+
 function renderOptions() {
   $('#opt-server').value = serverUrl();
+  $('#game-gfx').hidden = !CONFIG?.launcher;
+  if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'campfire';
   $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
