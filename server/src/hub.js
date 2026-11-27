@@ -6,6 +6,8 @@ import { tierFor, rankFor } from './rating.js';
 import { applyRankedResult } from './ranked.js';
 import { normalizeFilters, barsFor, staticPass, linkPass, pingLowerBound } from './filters.js';
 import { ROSTER, ROSTER_IDS } from './roster.js';
+import { TournamentError } from './tournament.js';
+import { tournamentMethods } from './tournament-hub.js';
 
 const CHAT_MAX = 240;
 const LOBBY_NAME_MAX = 32;
@@ -48,6 +50,7 @@ export class Hub {
     this.pairInfo = new Map();   // pairKey -> { ping, bars, at }   measured test links
     this.blocks = new Map();     // pairKey -> until               declined / failed pairs
     this.matches = new Map();    // matchId -> match
+    this.tournaments = new Map(); // tournamentId -> tournament (tournament.js + .hub: calls, watchers, chat)
     this.udpSend = null;         // set by index.js: (endpoint, obj) => void
   }
 
@@ -88,7 +91,7 @@ export class Hub {
       if (!fn) return this._err(c, 'unknown', `Unknown message ${msg.t}`, msg);
       fn.call(this, c, msg);
     } catch (e) {
-      if (e instanceof AccountError || e instanceof HubError) this._err(c, e.code, e.message, msg);
+      if (e instanceof AccountError || e instanceof HubError || e instanceof TournamentError) this._err(c, e.code, e.message, msg);
       else { console.error(e); this._err(c, 'server', 'Server error.', msg); }
     }
   }
@@ -122,6 +125,7 @@ export class Hub {
     c.playerId = player.id;
     this.online.set(player.id, c.id);
     c.send({ t: 'welcome', token, player: this._profile(player.id), filters: this.accounts.players.get(player.id)?.filters });
+    this._tnResend(player.id);
     this._broadcastStats();
   }
 
@@ -296,6 +300,7 @@ export class Hub {
   // Winner-stays rotation: players join the lobby's queue; the first two play.
   on_lobby_queue(c, m) {
     const l = this._myLobby(c);
+    if (m.join !== false && this._tnBusy(c.playerId)) throw new HubError('busy', 'You are playing in a tournament.');
     if (m.join === false) l.queue = l.queue.filter(x => x !== c.playerId);
     else if (!l.queue.includes(c.playerId)) l.queue.push(c.playerId);
     this._pushLobby(l);
@@ -333,6 +338,7 @@ export class Hub {
   on_mm_queue(c, m) {
     const mode = m.mode === 'ranked' ? 'ranked' : 'casual';
     if (this._inActiveMatch(c.playerId)) throw new HubError('busy', 'Finish your current match first.');
+    if (this._tnBusy(c.playerId)) throw new HubError('busy', 'You are playing in a tournament.');
     const rec = this.accounts.players.get(c.playerId);
     if (mode === 'ranked' && rec?.cooldownUntil > this.now()) {
       return c.send({ t: 'error', code: 'cooldown', until: rec.cooldownUntil, re: m.t,
@@ -388,6 +394,7 @@ export class Hub {
     for (const o of [...this.offers.values()]) if (now > o.deadline) this._offerTimeout(o);
     this._pairRanked(now);
     this._tickMatches(now);
+    this._tickTournaments(now);
   }
 
   // ---------- ranked: filters -> test link -> offer ----------
@@ -517,7 +524,7 @@ export class Hub {
   }
 
   // ---------- matches: character select -> connect -> play -> report ----------
-  _startMatch(players, mode, lobby = null) {
+  _startMatch(players, mode, lobby = null, extra = {}) {
     for (const pid of players) this._leaveQueue(pid);
     // random sides
     if (this.random() < 0.5) players = [players[1], players[0]];
@@ -525,7 +532,7 @@ export class Hub {
       id: uid(8), mode, lobbyId: lobby?.id ?? null, players,
       phase: 'select', deadline: this.now() + SELECT_SECONDS * 1000,
       hover: {}, picks: {}, keys: {}, endpoints: {}, reports: {}, ready: {},
-      seed: crypto.randomBytes(4).readUInt32LE(0), stage: 'random',
+      seed: crypto.randomBytes(4).readUInt32LE(0), stage: 'random', ...extra,
     };
     for (const pid of players) m.keys[pid] = uid(12);
     this.matches.set(m.id, m);
@@ -550,6 +557,7 @@ export class Hub {
     const s = this._selectState(m);
     for (const pid of m.players) this._toPlayer(pid, s);
     if (m.lobbyId) { const l = this.lobbies.get(m.lobbyId); if (l) for (const pid of l.members) if (!m.players.includes(pid)) this._toPlayer(pid, { ...s, spectating: true }); }
+    for (const pid of this._tnWatchers(m)) this._toPlayer(pid, { ...s, spectating: true });
   }
 
   _myMatch(c, matchId) {
@@ -601,10 +609,12 @@ export class Hub {
         players: m.players.map((p, j) => ({ ...this._memberView(p), side: j + 1, char: m.picks[p] })),
       });
     });
+    if (m.tournamentId) this._tnSpecStart(m);
   }
 
   /** UDP rendezvous packet: {matchId, playerId, key, local?:{ip,port}} from endpoint {address, port}. */
   onUdp(packet, endpoint) {
+    if (packet?.t === 'sp.in' || packet?.t === 'sp.sub') return this._spUdp(packet, endpoint);   // spectator relay (tournament-hub.js)
     const probe = this.probes.get(packet?.matchId);
     if (probe) return this._probeUdp(probe, packet, endpoint);
     const m = this.matches.get(packet?.matchId);
@@ -692,7 +702,7 @@ export class Hub {
     const pa = this.accounts.get(a), pb = this.accounts.get(b);
     let deltas = null, rankChanges = null;
     const friendly = m.mode === 'ranked' && (m.round ?? 0) >= RANKED_RATED_ROUNDS;
-    if (winner && pa && pb && !friendly) {
+    if (winner && pa && pb && !friendly && m.mode !== 'tournament') {
       const aWon = winner === a;
       if (m.mode === 'ranked') {
         // the loser of a forfeit is the player who left / lost the link (penalties, ranked.js)
@@ -707,7 +717,9 @@ export class Hub {
       }
       this.accounts.saveSoon();
     }
-    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, friendly, rankChange: rankChanges?.[pid] ?? null, player: this._profile(pid) });
+    // tournament: the game counts toward its set; the next game of an undecided set comes through the in-game rematch
+    if (m.mode === 'tournament' && !this._tnGameOver(m, winner) && winner) m.rematchDeadline = m.finishedAt + REMATCH_WAIT_MS;
+    for (const pid of m.players) this._toPlayer(pid, { t: 'match.result', matchId: m.id, winner, reason, deltas, friendly, setId: m.setId ?? null, rankChange: rankChanges?.[pid] ?? null, player: this._profile(pid) });
     this._releaseLobby(m, winner);
     this._broadcastStats();
   }
@@ -734,6 +746,7 @@ export class Hub {
     m.rematch[c.playerId] = { kind, setup };
     if (!m.rematchDeadline) throw new HubError('bad_phase', 'This match cannot be rematched.');   // only a reported casual / ranked result opens the window
     if (!m.players.every(p => m.rematch[p])) return;
+    if (m.mode !== 'tournament' && m.players.some(p => this._tnBusy(p))) return this._rematchOff(m, 'busy');   // a tournament set comes first
     const [ra, rb] = m.players.map(p => m.rematch[p]);
     if (ra.kind !== rb.kind || JSON.stringify(ra.setup) !== JSON.stringify(rb.setup)) return this._rematchOff(m, 'mismatch');
     // both picked: only if both are still online and free (not queued, not in another match)
@@ -744,10 +757,13 @@ export class Hub {
       id: uid(8), mode: m.mode, lobbyId: null, players: m.players.slice(), round: (m.round ?? 0) + 1, from: m.id,
       phase: 'playing', deadline: this.now(), playDeadline: this.now() + MATCH_MAX_MS, hover: {}, picks: { ...(ra.setup?.picks ?? m.picks) }, keys: { ...m.keys }, endpoints: {}, reports: {}, ready: {},
       seed: crypto.randomBytes(4).readUInt32LE(0), stage: ra.setup?.stage ?? m.stage, kind: ra.kind,
+      ...(m.tournamentId ? { tournamentId: m.tournamentId, setId: m.setId } : {}),
     };
     this.matches.set(n.id, n);
     m.next = n.id; m.rematchDeadline = 0;
+    if (n.tournamentId) { const s = this.tournaments.get(n.tournamentId)?.sets.find(x => x.id === n.setId); if (s) s.matchId = n.id; }
     for (const pid of n.players) this._toPlayer(pid, this._rematchedMsg(n, m, pid));
+    if (n.tournamentId) this._tnSpecStart(n);
     this._broadcastStats();
   }
 
@@ -775,16 +791,24 @@ export class Hub {
   _rematchOff(m, reason, by = null) {
     m.rematchOff = reason; m.rematchDeadline = 0;
     for (const pid of m.players) if (pid !== by) this._toPlayer(pid, { t: 'match.rematch_off', matchId: m.id, reason });
+    if (m.tournamentId && !m.next) this._tnRecall(m);
   }
 
   _abortMatch(m, reason, leaver = null) {
     this.log(`match ${m.id} (${m.mode}) aborted: ${reason}${leaver ? ' by ' + this._name(leaver) : ''} in phase ${m.phase}`);
+    // Leaving a tournament game after it started loses that game; the set is then called again (reconnect window).
+    if (m.mode === 'tournament' && m.phase === 'playing' && leaver) {
+      this._finishMatch(m, m.players.find(p => p !== leaver), 'forfeit');
+      if (m.rematchDeadline && !m.next) this._rematchOff(m, 'left', leaver);
+      return;
+    }
     // Leaving a ranked match after it started counts as a loss.
     if (m.mode === 'ranked' && m.phase === 'playing' && leaver) {
       return this._finishMatch(m, m.players.find(p => p !== leaver), 'forfeit');
     }
     m.phase = 'done';
     for (const pid of m.players) this._toPlayer(pid, { t: 'match.aborted', matchId: m.id, reason });
+    if (m.tournamentId) this._tnRecall(m);
     this._releaseLobby(m, null);
     this._broadcastStats();
   }
@@ -840,3 +864,5 @@ export function compareVersions(a, b) {
 export class HubError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
+
+Object.assign(Hub.prototype, tournamentMethods);

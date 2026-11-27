@@ -1,5 +1,6 @@
 // SOUL CALIBUR 6 Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
+import { installTournament } from './tournament.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -213,6 +214,8 @@ const H = {
 };
 
 // ---------- navigation ----------
+const SCREEN_HOOKS = {};
+function onScreen(name, fn) { SCREEN_HOOKS[name] = fn; }
 function go(name) {
   if (S.series && S.screen === 'match' && name !== 'match' && S.start) {
     const left = S.series; S.series = null;                     // e.g. the top bar: leave the series for both players
@@ -229,6 +232,7 @@ function go(name) {
   if (name === 'options') renderOptions();
   if (name === 'home') setTimeout(askPortraits, 400);
   if (name === 'title') renderTitle();
+  SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
   setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
@@ -565,7 +569,7 @@ function renderSelect(m) {
 }
 
 // ---------- versus / match ----------
-const MODE_NAME = { ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', practice: 'Practice vs test opponent' };
+const MODE_NAME = { ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
 function renderVersus() {
   const st = S.start;
   if (!st) return;
@@ -585,8 +589,8 @@ function endSeries(who, reason) {
   else if (reason === 'restart' && S.series?.prev) send({ t: 'match.rematch_cancel', matchId: S.series.prev });
   else if (S.series && S.start && S.series.menu === S.start.matchId) S.leftSeries = S.start.matchId;   // its result: a toast
   S.series = null; S.match = null; S.start = null;
-  go(mode === 'ranked' ? 'ranked' : mode === 'casual' ? 'casual' : 'home');
-  const back = 'Back to ' + (mode === 'ranked' ? 'Ranked.' : 'Casual.');
+  go(mode === 'ranked' ? 'ranked' : mode === 'casual' ? 'casual' : mode === 'tournament' ? 'tournament' : 'home');
+  const back = 'Back to ' + (mode === 'ranked' ? 'Ranked.' : mode === 'tournament' ? 'the bracket.' : 'Casual.');
   if (reason === 'timeout') toast(`Time ran out. ${back}`);
   else if (reason === 'refused' || reason === 'unconfirmed') toast(`The server could not start that rematch. ${back}`);
   else if (reason === 'game') toast(`SOULCALIBUR VI closed after the fight. ${back}`);
@@ -598,18 +602,19 @@ function leaveMatch() {
   const mode = S.match?.mode ?? S.start?.mode;
   S.bridge?.send?.({ t: 'end' });
   S.match = null; S.start = null;
-  go(mode === 'practice' ? 'casual' : 'home');
+  go(mode === 'practice' ? 'casual' : mode === 'tournament' ? 'tournament' : 'home');
 }
 function renderMatchActions(phase) {
   const box = $('#match-actions');
   S.matchDone = phase === 'done';
   if (phase === 'done') {
-    const again = { lobby: 'Back to lobby', practice: 'Practice again' }[S.match?.mode] ?? 'Search again';
+    const again = { lobby: 'Back to lobby', practice: 'Practice again', tournament: 'Back to the bracket' }[S.match?.mode] ?? 'Search again';
     box.innerHTML = `<button class="btn btn-gilt" id="m-again">${again}</button><button class="btn" id="m-menu">Main menu</button>`;
     setTimeout(() => $('#m-again')?.focus(), 0);
     $('#m-again').onclick = () => {
       const mode = S.match?.mode; S.match = null; S.start = null;
       if (mode === 'practice') return openPractice();
+      if (mode === 'tournament') return go('tournament');
       if (mode === 'lobby' && S.lobby) { go('lobby'); renderLobby(); } else { go('home'); if (mode) send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
@@ -1106,3 +1111,5 @@ window.addEventListener('focus', () => {
   S.configTried = true;
   renderGame(); go('title'); connect(); bootUpdate(); setTimeout(bootUpdate, 4100);   // Press Start: see bootUpdate
 })();
+
+installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });

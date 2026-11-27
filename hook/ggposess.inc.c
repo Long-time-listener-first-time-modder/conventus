@@ -19,7 +19,8 @@
  * and InputTime restart), so it re-simulates from the round's first frame and counts the old-round part ("xround").
  *
  * Control (sc6hook_ctl.txt): mode=ggpo side=1|2 gport=<local UDP port> gremote=<remote port> [ghost=127.0.0.1]
- *   [gdelay=<local frame delay, default 1>] [gtest=1 gpdelay=<peer's frame delay>] [rbfix=5] [timeout=ms]
+ *   [gdelay=<local frame delay, default 1>] [gtest=1 gpdelay=<peer's frame delay>] [rbfix=5] [timeout=ms] [gspec=1]
+ * gspec=1 (tournament): every final frame's inputs (both players) go to the bridge in batches for spectators.
  * gtest=1: both players use the scripted inputs of ggpo_script.h (local side from the script instead of the pad) and
  * the DLL checks the input log 12 frames later against the script (verify ok / bad).
  */
@@ -207,12 +208,55 @@ static bool __cdecl gg_cb_load(unsigned char *buf, int len) {
 static bool __cdecl gg_cb_logstate(char *filename, unsigned char *buf, int len) { (void)filename; (void)buf; (void)len; return true; }
 static void __cdecl gg_cb_free(void *buf) { (void)buf; }   /* slots are a fixed ring */
 
+/* ---- gspec=1: inputs for spectators (tournament) ----
+ * A frame is final 12 frames after it was played (as gg_sums assumes): its inputs, as GGPO last gave them (the frame's
+ * own fetch, or the advance callback of a rollback that corrected it), go to the bridge in batches of SPEC_BATCH:
+ * S6 type 7 INPUTS = 'S','6',1,7 | u32 first frame | u8 count | count x (u16 in1, u16 in2) | u64 checksum of the
+ * last frame (0 = none). Built after this frame's GGPO calls and sent with one non-blocking loopback sendto: never on
+ * the input path, never waited on. */
+#define SPEC_RING 512
+#define SPEC_BATCH 30
+#define SPEC_MAX 120
+static volatile LONG g_gg_spec;
+static uint16_t g_spec_in[SPEC_RING][2];
+static int g_spec_fr[SPEC_RING];
+static int g_spec_next;                                /* first frame not sent yet */
+static void ov_send(const uint8_t *b, int n);          /* overlay.inc.c: UDP to the bridge */
+static void gg_spec_reset(void) { g_spec_next = 0; for (int i = 0; i < SPEC_RING; i++) g_spec_fr[i] = -1; }
+static void gg_spec_store(int f, const uint16_t in[2]) {
+    if (!g_gg_spec || f < 0) return;
+    unsigned i = (unsigned)f % SPEC_RING;
+    g_spec_fr[i] = f; g_spec_in[i][0] = in[0]; g_spec_in[i][1] = in[1];
+}
+static void gg_spec_flush(int upto, int force) {     /* send final frames g_spec_next..upto */
+    if (!g_gg_spec) return;
+    if (upto - g_spec_next + 1 > SPEC_RING - 16) g_spec_next = upto - (SPEC_RING - 16) + 1;   /* fell behind: skip (never) */
+    while (upto - g_spec_next + 1 >= (force ? 1 : SPEC_BATCH)) {
+        int c = upto - g_spec_next + 1; if (c > SPEC_MAX) c = SPEC_MAX;
+        uint8_t b[9 + SPEC_MAX * 4 + 8] = { 'S', '6', 1, 7 };
+        uint32_t from = (uint32_t)g_spec_next; memcpy(b + 4, &from, 4); b[8] = (uint8_t)c;
+        for (int k = 0; k < c; k++) {
+            int f = g_spec_next + k; unsigned i = (unsigned)f % SPEC_RING;
+            uint16_t a = 0, d = 0;
+            if (g_spec_fr[i] == f) { a = g_spec_in[i][0]; d = g_spec_in[i][1]; }
+            memcpy(b + 9 + k * 4, &a, 2); memcpy(b + 11 + k * 4, &d, 2);
+        }
+        int last = g_spec_next + c - 1;
+        GSlot *s = &g_gs[(unsigned)last % GS_N];
+        uint64_t sum = (s->frame == last && s->state == 1) ? (uint64_t)s->sum : 0;
+        memcpy(b + 9 + c * 4, &sum, 8);
+        ov_send(b, 9 + c * 4 + 8);
+        g_spec_next += c;
+    }
+}
+
 static bool __cdecl gg_cb_advance(int flags) {
     (void)flags;
     uint16_t in[2] = { 0, 0 }; int disc = 0;
     ggpo_synchronize_input(g_gg, in, sizeof(in), &disc);
     if (g_gg_dbg < 60) { g_gg_dbg++; hlog("ggpo dbg: replay frame %d (F=%d) in %04x %04x", g_gg_rf, g_gg_F, in[0], in[1]); }
     gg_write_inputs(g_gg_rf, in);
+    gg_spec_store(g_gg_rf, in);                            /* a corrected frame: its final inputs */
     g_gg_rf++;
     ggpo_advance_frame(g_gg);
     return true;
@@ -238,6 +282,7 @@ static bool __cdecl gg_cb_event(GGPOEvent *e) {
 }
 
 static void gg_close(void) {
+    if (g_gg_started && !g_gg_dead) gg_spec_flush(g_gg_F, 1);   /* the battle is over: the last frames too */
     if (g_gg_sumf) { fclose(g_gg_sumf); g_gg_sumf = NULL; }
     if (g_gg) { ggpo_close_session(g_gg); g_gg = NULL; hlog("ggpo: session closed at frame %d", g_gg_F); }
     g_gg_running = g_gg_started = g_gg_dead = g_gg_replaying = g_gg_fill = 0;
@@ -400,6 +445,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         }
         if (g_gg_dead) { g_out[g_side - 1] = local & 0xFFFF; return; }
         g_gg_started = 1; g_gg_F = 0; g_gg_rf0 = 0; g_gg_r = r; g_gg_g = gt;
+        gg_spec_reset();
         hlog("ggpo: frame 0 = round %d GameTime %d", r, gt);
     } else {
         int prev_r = g_gg_r;
@@ -445,12 +491,13 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         hlog("ggpo: round barrier at frame %d: waited %llu ms", g_gg_F, (unsigned long long)(GetTickCount64() - w0));
     }
     uint16_t in[2] = { 0, 0 }; int disc = 0;
-    if (!g_gg_dead && GGPO_SUCCEEDED(ggpo_synchronize_input(g_gg, in, sizeof(in), &disc))) { g_out[0] = in[0]; g_out[1] = in[1]; }
+    if (!g_gg_dead && GGPO_SUCCEEDED(ggpo_synchronize_input(g_gg, in, sizeof(in), &disc))) { g_out[0] = in[0]; g_out[1] = in[1]; gg_spec_store(g_gg_F, in); }
     else g_out[g_side - 1] = li;
     gg_commit();
     InterlockedIncrement64(&g_gg_frames);
     gg_verify();
     gg_sums();
+    gg_spec_flush(g_gg_F - 12, 0);
     if ((g_gg_F % 60) == 0) {
         GGPONetworkStats ns; memset(&ns, 0, sizeof(ns));
         if (GGPO_SUCCEEDED(ggpo_get_network_stats(g_gg, g_gg_remote, &ns))) {

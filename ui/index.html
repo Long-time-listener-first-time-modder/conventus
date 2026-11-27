@@ -88,6 +88,7 @@
     <nav class="menu" aria-label="Main menu">
       <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
       <button class="menu-item is-soon" disabled aria-disabled="true"><b>Character creator</b><span>Coming soon: make a fighter and bring it online.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
       <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
@@ -201,6 +202,55 @@
     </dialog>
   </section>
 
+  <!-- TOURNAMENTS -->
+  <section class="screen" id="screen-tournaments" hidden>
+    <div class="screen-head">
+      <button class="back" data-go="home">‹ Menu</button>
+      <h2>Tournaments</h2>
+      <div class="head-tools"><button class="btn" id="tn-refresh">Refresh</button><button class="btn btn-gilt" id="tn-open-create">Create tournament</button></div>
+    </div>
+    <div class="frame table-wrap">
+      <table class="lobbies">
+        <thead><tr><th>Tournament</th><th>Host</th><th>Players</th><th>Status</th><th></th></tr></thead>
+        <tbody id="tn-rows"></tbody>
+      </table>
+      <p class="empty" id="tn-empty" hidden>No tournaments right now. Create one and others will see it here.</p>
+    </div>
+    <dialog class="frame" id="tn-create-dialog">
+      <form method="dialog" id="tn-create-form">
+        <h3>Create tournament</h3>
+        <label>Name<input name="name" maxlength="32" placeholder="e.g. Friday night bracket"></label>
+        <label>Players<select name="size"><option>4</option><option selected>8</option><option>16</option></select></label>
+        <p class="hint">Double elimination. Sets are best of 3, the grand final best of 5. Games are unrated.</p>
+        <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Create</button></div>
+      </form>
+    </dialog>
+  </section>
+
+  <!-- TOURNAMENT LOBBY + BRACKET -->
+  <section class="screen" id="screen-tournament" hidden>
+    <div class="screen-head">
+      <button class="back" id="tn-back">‹ Tournaments</button>
+      <h2 id="tn-name"></h2>
+      <div class="head-tools"><span class="pill" id="tn-meta"></span></div>
+    </div>
+    <div class="tn-grid">
+      <div class="frame members">
+        <p id="tn-status"></p>
+        <button class="btn btn-gilt wide" id="tn-action" hidden></button>
+        <button class="btn wide" id="tn-start" hidden>Start tournament</button>
+        <h3>Players</h3>
+        <ul id="tn-entrants"></ul>
+        <details class="tn-organizer"><summary>Organizer</summary><div id="tn-organizer"></div></details>
+      </div>
+      <div class="frame tn-bracket" id="tn-bracket"></div>
+      <div class="frame chat">
+        <div class="chat-log" id="tn-chat-log" aria-live="polite"></div>
+        <form class="chat-input" id="tn-chat-form"><input id="tn-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn">Send</button></form>
+      </div>
+    </div>
+  </section>
+
   <!-- LOBBY ROOM -->
   <section class="screen" id="screen-lobby" hidden>
     <div class="screen-head">
@@ -288,6 +338,7 @@
     <div class="row end"><button class="btn" id="portraits-no">No, show names only</button><button class="btn btn-gilt" id="portraits-yes">Yes, use portraits</button></div>
   </dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR 6 Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
+  <dialog class="frame" id="tn-call-dialog"><h3>Match call</h3><p id="tn-call-text"></p><p class="hint" id="tn-call-time"></p><div class="row end"><button class="btn" id="tn-call-later">Later</button><button class="btn btn-gilt" id="tn-call-ready">Ready</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
 <script type="module" src="app.js"></script>
