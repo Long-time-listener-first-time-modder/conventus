@@ -370,3 +370,7 @@ body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 .badge.ms { background: var(--vellum-dim); border-radius: 50%; clip-path: none; }
 .pname .title { font-size: 14px; color: var(--gilt); font-style: italic; }
 .pick-badges { border: 1px solid var(--bronze); margin-top: var(--s3); }
+
+/* ---------- fade back in when the game hands the screen back (the game fades to black first) ---------- */
+body.fadein::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 9999; pointer-events: none; animation: fadein-cover .45s ease-out forwards; }
+@keyframes fadein-cover { from { opacity: 1; } to { opacity: 0; } }
