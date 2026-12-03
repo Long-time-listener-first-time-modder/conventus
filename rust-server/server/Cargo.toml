@@ -1,0 +1,19 @@
+[package]
+name = "conventus-server"
+version.workspace = true
+edition.workspace = true
+description = "Conventus (SC6 Netplay) lobby server: accounts, lobbies, matchmaking, ratings, tournaments, UDP rendezvous"
+
+[[bin]]
+name = "conventus-server"
+path = "src/main.rs"
+
+[dependencies]
+sc6-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync", "fs"] }
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+include_dir = "0.7"
+toml = "0.8"

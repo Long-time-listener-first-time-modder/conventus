@@ -3,11 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Self-hosted lobby, login, chat and matchmaking server for the SC6 Netplay mod",
+  "description": "Conventus lobby server: the Rust server (../rust-server) plus the JS test suite that checks it",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "pretest": "node ../rust-server/build-addon.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

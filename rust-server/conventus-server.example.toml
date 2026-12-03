@@ -1,0 +1,13 @@
+# Conventus lobby server settings. Copy to conventus-server.toml next to the program and uncomment what you need.
+# Command-line flags and SC6_* environment variables override these. Relative paths are relative to this file.
+
+# port = 7460                # TCP: HTTP + WebSocket /ws (forward / open it)
+# udp_port = 7461            # UDP: match rendezvous (forward / open it; the launcher expects 7461)
+# bind = "0.0.0.0"
+# data = "data/accounts.json"
+# reports = "data/reports"
+# min_version = "0.1.0"      # turn away older launchers...
+# download_url = "https://example.org/SC6Netplay-Setup.exe"   # ...and send them here
+# offer_ms = 15000           # how long a ranked match offer waits
+# ui = "ui"                  # serve the launcher UI from a folder instead of the built-in copy
+# portraits = "portraits"

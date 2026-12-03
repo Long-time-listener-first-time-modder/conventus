@@ -1,0 +1,17 @@
+[package]
+name = "sc6-node"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sc6-core = { path = "../core" }
+serde_json.workspace = true
+napi = { version = "2", default-features = false, features = ["napi6", "serde-json"] }
+napi-derive = "2"
+
+[build-dependencies]
+napi-build = "2"
