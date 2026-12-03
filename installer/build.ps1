@@ -47,6 +47,12 @@ Copy-Item (Join-Path $root 'bridge\node_modules\ws') (Join-Path $app 'bridge\nod
 Copy-Item (Join-Path $root 'ui') (Join-Path $app 'ui') -Recurse
 Copy-Item (Join-Path $root 'server\src\roster.js') (Join-Path $app 'server\src')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
+# Options > Help > Test match: the scripted GGPO opponent and its relay (bridge\src\practice.js)
+$peer = Join-Path $root 'hook\out\test_ggpo.exe'
+if (-not (Test-Path $peer)) { throw 'hook\out\test_ggpo.exe is missing: run hook\build.bat first' }
+New-Item -ItemType Directory -Force (Join-Path $app 'hook\out'), (Join-Path $app 'tools') | Out-Null
+Copy-Item $peer (Join-Path $app 'hook\out')
+Copy-Item (Join-Path $root 'tools\netrelay.js') (Join-Path $app 'tools')
 $utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM (Windows PowerShell 5.1 would write one)
 [IO.File]::WriteAllText((Join-Path $app 'config.json'), (@{ lobby = $Lobby } | ConvertTo-Json), $utf8)
 Set-Content (Join-Path $app 'version.txt') $version -Encoding ascii

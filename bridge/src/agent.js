@@ -621,6 +621,8 @@ export class Agent {
   /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */
   async practice({ char, opp, stage } = {}) {
     if (!this.spawnPractice) throw new Error('practice is not available (no test opponent configured)');
+    const missing = this.spawnPractice.missing?.() ?? [];
+    if (missing.length) throw new Error(`The test opponent is not installed (missing ${missing.join(', ')}). Reinstall Conventus.`);
     const seed = Math.floor(Math.random() * 0x7fffffff);
     await this.start({ t: 'start', matchId: 'practice', key: 'practice', me: 'you', side: 1, seed, stage,
       players: [{ id: 'you', side: 1, char }, { id: 'test', side: 2, char: opp }] });

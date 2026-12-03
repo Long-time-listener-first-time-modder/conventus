@@ -12,6 +12,7 @@ import { ROOT } from './practice.js';
 
 export function spawnTestPeer(args) {
   const p = spawn(path.join(ROOT, 'hook', 'out', 'test_ggpo.exe'), args, { stdio: 'ignore', windowsHide: true });
+  p.on('error', e => console.error(`fake game: scripted peer did not start (${e.message}) - build it with hook\\build.bat`));
   return { kill() { try { p.kill(); } catch {} } };
 }
 
