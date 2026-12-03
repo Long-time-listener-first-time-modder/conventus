@@ -14,7 +14,7 @@ Thanks for helping. SC6 Netplay is pre-alpha, so bug and desync reports are the 
 2. For a larger feature, write a short design first in `docs/superpowers/specs/` and open it as a draft PR or issue.
 3. Keep tests passing:
    ```powershell
-   cd server; npm test
+   cd server; npm test        # builds the Rust core (rust-server/) and runs the hub tests against it
    cd bridge; npm test
    ```
    For the hook, rebuild with `hook\build.bat` and run `python hook/run_lockstep_test.py` /
