@@ -111,18 +111,18 @@ wait 50
   await Promise.all([pa, pb].map(p => p.bridge.wait('pb-open', 15000, `overlay open on ${p.cfg.name}`)));
   await sleep(1500);
   summary.push(`overlay after match 1: ${grab('ovl_open')}`);
-  // the keyboard drives the overlay, not the game: Down, Enter (Stage Select list), Esc (back), Up (back on Rematch)
+  // the keyboard drives the overlay, not the game: Right, Enter (Stage Select list), Esc (back), Left (back on Rematch)
   const aLog = () => { try { return fs.readFileSync(path.join(OUT, 'a.log'), 'utf8'); } catch { return ''; } };
   const kStart = aLog().length;
   let kOut = '';
   try { kOut = execFileSync('python', ['-I', 'tools/keys.py', 'RIGHT', 'RETURN'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { kOut = 'keys.py failed: ' + (e.stdout ?? e.message); }
   await sleep(500);
   const kPic = grab('ovl_keys_stagelist');
-  try { execFileSync('python', ['-I', 'tools/keys.py', 'ESCAPE', 'UP'], { cwd: ROOT, encoding: 'utf8' }); } catch {}
+  try { execFileSync('python', ['-I', 'tools/keys.py', 'ESCAPE', 'LEFT'], { cwd: ROOT, encoding: 'utf8' }); } catch {}
   await sleep(500);
   const kl = aLog().slice(kStart);
-  const keysOk = /overlay down -> main cursor 1/.test(kl) && /overlay a -> stage/.test(kl) && /overlay b -> main/.test(kl) && /overlay up -> main cursor 0/.test(kl);
-  summary.push(`keyboard (Right, Enter, Esc, Up) drives the overlay: ${keysOk} (${kOut}); stage list ${kPic}`);
+  const keysOk = /overlay right -> main cursor 1/.test(kl) && /overlay a -> stage/.test(kl) && /overlay b -> main/.test(kl) && /overlay left -> main cursor 0/.test(kl);
+  summary.push(`keyboard (Right, Enter, Esc, Left) drives the overlay: ${keysOk} (${kOut}); stage list ${kPic}`);
   if (!keysOk) ok = false;
   for (const [n, bFirst] of [[1, false], [2, true], [3, false], [4, true]]) {
     const logStart = ue4ssLog().length;
@@ -187,6 +187,7 @@ function client(url) {
       }
       throw new Error(`timeout waiting for ${what ?? pred}`);
     },
+    inbox,
     close: () => ws.close(),
   };
 }
@@ -257,14 +258,20 @@ try {
   if (MODE === 'ranked') {
     // what the launcher UI does in ranked: wait in Training (A: the real game), relay the test link, accept the offer
     pa.bridge.send({ t: 'ranked-search' });
-    for (const p of [pa, pb]) {
-      const pr = await p.lobby.wait('mm.probe', 30000, 'mm.probe');
-      p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: 7461 } });
-    }
-    for (const p of [pa, pb]) {
-      const r = await p.bridge.wait('probe_result', 15000, 'probe_result');
-      log(`${p.side}: test link ${r.failed ? 'FAILED' : `${r.ping} ms, lost ${r.lost}`}`);
-      p.lobby.send({ ...r, t: 'mm.probe_result' });
+    // the server reuses a test link measured in the last 10 minutes: then the offer comes without a new probe
+    const first = await pa.lobby.wait(m => m.t === 'mm.probe' || m.t === 'mm.offer', 30000, 'mm.probe or mm.offer');
+    if (first.t === 'mm.offer') { pa.lobby.inbox.unshift(first); log('ranked: test link reused (measured in the last 10 min)'); }
+    else {
+      pa.lobby.inbox.unshift(first);
+      for (const p of [pa, pb]) {
+        const pr = await p.lobby.wait('mm.probe', 30000, 'mm.probe');
+        p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: 7461 } });
+      }
+      for (const p of [pa, pb]) {
+        const r = await p.bridge.wait('probe_result', 15000, 'probe_result');
+        log(`${p.side}: test link ${r.failed ? 'FAILED' : `${r.ping} ms, lost ${r.lost}`}`);
+        p.lobby.send({ ...r, t: 'mm.probe_result' });
+      }
     }
     for (const p of [pa, pb]) {
       const o = await p.lobby.wait('mm.offer', 15000, 'mm.offer');
