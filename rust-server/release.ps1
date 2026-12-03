@@ -34,6 +34,11 @@ try {
 
   if (-not $SkipLinux) {
     $linux = 'target/x86_64-unknown-linux-musl/release/conventus-server'
+    # zig from `pip install ziglang` is not on PATH: point cargo-zigbuild at it
+    if (-not (Get-Command zig -ErrorAction SilentlyContinue) -and -not $env:CARGO_ZIGBUILD_ZIG_PATH) {
+      $zig = python -c "import ziglang,os;print(os.path.join(os.path.dirname(ziglang.__file__),'zig.exe' if os.name=='nt' else 'zig'))" 2>$null
+      if ($zig -and (Test-Path $zig)) { $env:CARGO_ZIGBUILD_ZIG_PATH = $zig }
+    }
     if (Get-Command cargo-zigbuild -ErrorAction SilentlyContinue) {
       cargo zigbuild --release -p conventus-server --target x86_64-unknown-linux-musl
       if ($LASTEXITCODE) { throw 'linux build failed' }
@@ -50,7 +55,19 @@ try {
     }
     $name = "conventus-server-$ver-linux-x64"
     $dir = Stage $name $linux @((Join-Path $root 'deploy/sc6netplay.service'))
-    tar -czf (Join-Path $dist "$name.tar.gz") -C $dist $name
+    # Python's tarfile (not Windows tar) so the binary keeps its execute bit
+    $py = @'
+import sys, tarfile, os
+dist, name = sys.argv[1], sys.argv[2]
+def fix(ti):
+    ti.uid = ti.gid = 0; ti.uname = ti.gname = 'root'
+    ti.mode = 0o755 if ti.isdir() or ti.name.endswith('/conventus-server') else 0o644
+    return ti
+with tarfile.open(os.path.join(dist, name + '.tar.gz'), 'w:gz') as t:
+    t.add(os.path.join(dist, name), arcname=name, filter=fix)
+'@
+    python -c $py $dist $name
+    if ($LASTEXITCODE) { throw 'tarball failed' }
     Remove-Item -Recurse -Force $dir
     Write-Host "built dist/$name.tar.gz"
   }
