@@ -1,0 +1,214 @@
+//! Accounts: registration, login, sessions, unique player IDs, persisted to a JSON file (port of accounts.js).
+//! The file format is the Node server's: { players: [...], sessions: { token: { playerId, expires } } }, 1-space indent,
+//! passwords as scrypt(N=16384, r=8, p=1, 64 bytes) with a 16-byte salt, both base64.
+use crate::js::{f, num};
+use crate::rating::{rank_for, ranks};
+use crate::ranked::{reliability, with_ranked_defaults};
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::Engine;
+use indexmap::IndexMap;
+use rand::RngCore;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+const ID_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const SESSION_TTL_MS: f64 = 30.0 * 24.0 * 3600.0 * 1000.0;
+pub const SAVE_DEBOUNCE_MS: f64 = 500.0;
+
+#[derive(Debug, Clone)]
+pub struct AccountError { pub code: &'static str, pub message: &'static str }
+const fn aerr(code: &'static str, message: &'static str) -> AccountError { AccountError { code, message } }
+
+/// Wall-clock ms (the Node AccountStore uses Date.now(), not the hub's injected clock).
+pub fn wall_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+}
+
+fn random_id() -> String {
+    let mut b = [0u8; 8];
+    rand::thread_rng().fill_bytes(&mut b);
+    let s: String = b.iter().map(|x| ID_ALPHABET[(*x as usize) % ID_ALPHABET.len()] as char).collect();
+    format!("SC6-{}-{}", &s[..4], &s[4..])
+}
+
+fn scrypt_hash(password: &str, salt: &[u8], len: usize) -> Vec<u8> {
+    let params = scrypt::Params::new(14, 8, 1, len).expect("scrypt params");
+    let mut out = vec![0u8; len];
+    scrypt::scrypt(password.as_bytes(), salt, &params, &mut out).expect("scrypt");
+    out
+}
+
+pub fn hash_password(password: &str) -> Value {
+    let mut salt = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut salt);
+    let hash = scrypt_hash(password, &salt, 64);
+    json!({ "salt": STANDARD.encode(salt), "hash": STANDARD.encode(hash) })
+}
+
+pub fn verify_password(password: &str, rec: &Value) -> bool {
+    use subtle::ConstantTimeEq;
+    let (Some(salt), Some(hash)) = (rec.get("salt").and_then(Value::as_str), rec.get("hash").and_then(Value::as_str)) else { return false };
+    let (Ok(salt), Ok(expected)) = (STANDARD.decode(salt), STANDARD.decode(hash)) else { return false };
+    if expected.is_empty() { return false; }
+    scrypt_hash(password, &salt, expected.len()).ct_eq(&expected).into()
+}
+
+fn valid_username(u: &str) -> bool {
+    (3..=16).contains(&u.len()) && u.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+pub struct AccountStore {
+    pub file: Option<PathBuf>,
+    pub players: IndexMap<String, Value>,
+    pub by_name: HashMap<String, String>,
+    pub sessions: IndexMap<String, Value>,
+    /// Wall-clock ms at which a debounced save is due (saveSoon), if any.
+    pub save_due: Option<f64>,
+}
+
+type R<T> = Result<T, AccountError>;
+
+impl AccountStore {
+    /// `file` = JSON file to persist to; None = memory only (tests).
+    pub fn new(file: Option<PathBuf>) -> Result<Self, String> {
+        let mut s = AccountStore { file, players: IndexMap::new(), by_name: HashMap::new(), sessions: IndexMap::new(), save_due: None };
+        if let Some(p) = s.file.clone() {
+            if p.exists() { s.load(&p)?; }
+        }
+        Ok(s)
+    }
+
+    fn load(&mut self, p: &PathBuf) -> Result<(), String> {
+        let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {}", p.display(), e))?;
+        let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{}: {}", p.display(), e))?;
+        for pl in data.get("players").and_then(Value::as_array).cloned().unwrap_or_default() {
+            let mut pl = pl;
+            with_ranked_defaults(&mut pl);
+            let (Some(id), Some(name)) = (pl.get("id").and_then(Value::as_str).map(String::from), pl.get("username").and_then(Value::as_str).map(str::to_lowercase)) else { continue };
+            self.by_name.insert(name, id.clone());
+            self.players.insert(id, pl);
+        }
+        let now = wall_ms();
+        if let Some(Value::Object(ss)) = data.get("sessions") {
+            for (tok, s) in ss { if f(s, "expires", 0.0) > now { self.sessions.insert(tok.clone(), s.clone()); } }
+        }
+        Ok(())
+    }
+
+    pub fn to_file_json(&self) -> String {
+        let v = json!({
+            "players": self.players.values().cloned().collect::<Vec<_>>(),
+            "sessions": Value::Object(self.sessions.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>()),
+        });
+        let mut out = Vec::new();
+        let fmt = serde_json::ser::PrettyFormatter::with_indent(b" ");
+        let mut ser = serde_json::Serializer::with_formatter(&mut out, fmt);
+        serde::Serialize::serialize(&v, &mut ser).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    /// Writes the file now (atomically: temp file, then rename). Memory-only stores do nothing.
+    pub fn save(&mut self) -> std::io::Result<()> {
+        self.save_due = None;
+        let Some(file) = self.file.clone() else { return Ok(()) };
+        if let Some(dir) = file.parent() { if !dir.as_os_str().is_empty() { std::fs::create_dir_all(dir)?; } }
+        let mut tmp = file.clone().into_os_string();
+        tmp.push(".tmp");
+        std::fs::write(&tmp, self.to_file_json())?;
+        std::fs::rename(&tmp, &file)
+    }
+
+    /// Debounced save so a burst of rating updates writes once (the runtime calls `save_if_due`).
+    pub fn save_soon(&mut self) {
+        if self.file.is_none() || self.save_due.is_some() { return; }
+        self.save_due = Some(wall_ms() + SAVE_DEBOUNCE_MS);
+    }
+
+    pub fn save_if_due(&mut self, now_wall: f64) -> std::io::Result<()> {
+        match self.save_due { Some(t) if now_wall >= t => self.save(), _ => Ok(()) }
+    }
+
+    fn save_now(&mut self) { let _ = self.save(); }
+
+    pub fn register(&mut self, username: &Value, password: &Value) -> R<(Value, String)> {
+        let Some(username) = username.as_str().filter(|u| valid_username(u)) else {
+            return Err(aerr("bad_username", "Name must be 3-16 letters, digits, _ or -."));
+        };
+        let Some(password) = password.as_str().filter(|p| { let n = p.encode_utf16().count(); (6..=128).contains(&n) }) else {
+            return Err(aerr("bad_password", "Password must be 6-128 characters."));
+        };
+        if self.by_name.contains_key(&username.to_lowercase()) { return Err(aerr("name_taken", "That name is already taken.")); }
+        let mut id = random_id();
+        while self.players.contains_key(&id) { id = random_id(); }
+        let mut rec = json!({
+            "id": id, "username": username, "pw": hash_password(password), "created": num(wall_ms()),
+            "rating": 1500, "wins": 0, "losses": 0, "rankedGames": 0, "casualGames": 0, "title": "Wandering Soul",
+        });
+        with_ranked_defaults(&mut rec);
+        self.players.insert(id.clone(), rec);
+        self.by_name.insert(username.to_lowercase(), id.clone());
+        let token = self.new_session(&id);
+        self.save_now();
+        Ok((self.public_profile(&id), token))
+    }
+
+    pub fn login(&mut self, username: &Value, password: &Value) -> R<(Value, String)> {
+        let id = username.as_str().and_then(|u| self.by_name.get(&u.to_lowercase())).cloned();
+        let ok = match (&id, password.as_str()) {
+            (Some(id), Some(pw)) => self.players.get(id).map(|r| verify_password(pw, &r["pw"])).unwrap_or(false),
+            _ => false,
+        };
+        if !ok { return Err(aerr("bad_login", "Wrong name or password.")); }
+        let id = id.unwrap();
+        let token = self.new_session(&id);
+        self.save_soon();
+        Ok((self.public_profile(&id), token))
+    }
+
+    pub fn resume(&self, token: &Value) -> R<(Value, String)> {
+        let s = token.as_str().and_then(|t| self.sessions.get(t));
+        match s {
+            Some(s) if f(s, "expires", 0.0) >= wall_ms() => {
+                let pid = s.get("playerId").and_then(Value::as_str).unwrap_or("");
+                Ok((self.public_profile(pid), token.as_str().unwrap().to_string()))
+            }
+            _ => Err(aerr("bad_session", "Session expired. Please log in.")),
+        }
+    }
+
+    pub fn logout(&mut self, token: &str) { self.sessions.shift_remove(token); self.save_soon(); }
+
+    /// The player a live session token belongs to, else None (HTTP endpoints such as POST /report).
+    pub fn player_for_token(&self, token: &str) -> Option<String> {
+        let s = self.sessions.get(token)?;
+        if f(s, "expires", 0.0) >= wall_ms() { s.get("playerId").and_then(Value::as_str).map(String::from) } else { None }
+    }
+
+    fn new_session(&mut self, player_id: &str) -> String {
+        let mut b = [0u8; 24];
+        rand::thread_rng().fill_bytes(&mut b);
+        let token = URL_SAFE_NO_PAD.encode(b);
+        self.sessions.insert(token.clone(), json!({ "playerId": player_id, "expires": num(wall_ms() + SESSION_TTL_MS) }));
+        token
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Value> { self.players.get(id) }
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut Value> { self.players.get_mut(id) }
+
+    /// The record without pw/recent/filters, plus rank, rankIndex, peakRankName, reliability. Null if no such player.
+    pub fn public_profile(&self, id: &str) -> Value {
+        let Some(p) = self.players.get(id) else { return Value::Null };
+        let mut o: Map<String, Value> = p.as_object().cloned().unwrap_or_default();
+        for k in ["pw", "recent", "filters"] { o.shift_remove(k); }
+        let rank = rank_for(f(p, "rating", f64::NAN));
+        let placement = f(p, "placementLeft", f64::NAN) > 0.0;
+        let peak = p.get("peakRank").and_then(Value::as_f64).filter(|x| x.fract() == 0.0 && *x >= 0.0)
+            .and_then(|x| ranks().get(x as usize)).map(|r| r.name.clone()).unwrap_or_else(|| rank.name.clone());
+        o.insert("rank".into(), json!(if placement { "Unranked (placement)".to_string() } else { rank.name.clone() }));
+        o.insert("rankIndex".into(), json!(rank.index));
+        o.insert("peakRankName".into(), json!(peak));
+        o.insert("reliability".into(), reliability(p).map(num).unwrap_or(Value::Null));
+        Value::Object(o)
+    }
+}

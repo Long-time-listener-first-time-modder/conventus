@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node src/agent.js",
     "launcher": "node src/launcher.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "pretest": "node ../rust-server/build-addon.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

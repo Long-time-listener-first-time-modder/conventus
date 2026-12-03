@@ -30,6 +30,13 @@ Uninstall from **Windows Settings → Apps**. It removes everything it installed
 
 Run the game in **windowed or borderless** mode; exclusive fullscreen does not hide cleanly.
 
+## Hosting a server
+
+The lobby server is a single program, `conventus-server`, for Windows and Linux: no Node.js, no database, nothing
+else to install. Unpack the release archive, run it, and open **TCP 7460** and **UDP 7461**. Accounts live in one
+JSON file next to it. Settings, `wss://` behind Caddy or nginx, systemd, Windows service and Docker:
+[docs/server-setup.md](docs/server-setup.md).
+
 ## Build from source
 
 Requirements: Windows 10/11, [Node.js](https://nodejs.org) 20+, Visual Studio Build Tools (MSVC, for the hook DLL),
@@ -37,7 +44,8 @@ Requirements: Windows 10/11, [Node.js](https://nodejs.org) 20+, Visual Studio Bu
 [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer.
 
 ```powershell
-cd server; npm install; npm test; npm start     # lobby server: http://localhost:7460, UDP 7461
+cd rust-server; cargo build --release -p conventus-server   # lobby server (Rust, needs rustup.rs)
+cd server; npm install; npm test; npm start     # its test suite; npm start runs it: http://localhost:7460, UDP 7461
 cd bridge; npm install; npm test                # launcher / game agent
 npm run launcher                                # open the launcher against the local server
 hook\build_ggpo.bat; hook\build.bat             # rebuild ggpo.lib and hook\out\sc6hook.dll (needs VS 2022 Build Tools)
@@ -45,7 +53,7 @@ hook\build_ggpo.bat; hook\build.bat             # rebuild ggpo.lib and hook\out\
 ```
 
 `hook/out/sc6hook.dll` is kept in the repository so the launcher and installer work without MSVC; everything else in
-`hook/out/` is build output. To host a public lobby server, see [docs/server-setup.md](docs/server-setup.md). More
+`hook/out/` is build output. More
 detail on every component, environment variable and test rig is in [docs/developer-notes.md](docs/developer-notes.md).
 
 ## Project layout
