@@ -1,0 +1,149 @@
+{
+ "players": [
+  {
+   "id": "SC6-B9S3-EYGE",
+   "username": "Alpha",
+   "pw": {
+    "salt": "VUGpOSffI3Dy5ZNZqxiKAQ==",
+    "hash": "4X7uH/VyIyciYhIkJHnmYXpe0XnOhQr7NgfecgZZsaWN79nGmHe19lDigDznou/eRt2ii99IzdSER9UrYNn2tw=="
+   },
+   "created": 1795799733102,
+   "rating": 1601,
+   "wins": 7,
+   "losses": 0,
+   "rankedGames": 7,
+   "casualGames": 0,
+   "title": "Wandering Soul",
+   "placementLeft": 0,
+   "protectLeft": 3,
+   "protectFloor": 1600,
+   "peakRank": 9,
+   "titles": [
+    "tier:Knight",
+    "tier:Champion"
+   ],
+   "badges": [
+    "tier:Knight",
+    "tier:Champion"
+   ],
+   "shownTitle": null,
+   "shownBadges": [],
+   "recent": [
+    "clean",
+    "clean",
+    "clean",
+    "clean",
+    "clean",
+    "clean",
+    "clean"
+   ],
+   "cooldownUntil": 0,
+   "cooldownStep": 0,
+   "cleanSinceCooldown": 7,
+   "cleanStreak": 7,
+   "winStreak": 7,
+   "filters": {
+    "minBars": 0,
+    "ctype": "any",
+    "maxPing": 0,
+    "rankUp": 5
+   }
+  },
+  {
+   "id": "SC6-XG5G-SYKR",
+   "username": "Bravo_1",
+   "pw": {
+    "salt": "eEd2cS0GdKsrcB5sjqdHKQ==",
+    "hash": "Ujgyxs5Gh3yFbbJTZbCcDD/0M0GL4q5pfSK1CxZtSyhxIxG2jhvMeXQ9undDwQWAERaXCr08Gg4D0uslNwvTSQ=="
+   },
+   "created": 1795799733130,
+   "rating": 1379,
+   "wins": 0,
+   "losses": 7,
+   "rankedGames": 7,
+   "casualGames": 0,
+   "title": "Wandering Soul",
+   "placementLeft": 0,
+   "protectLeft": 0,
+   "protectFloor": 0,
+   "peakRank": 7,
+   "titles": [
+    "tier:Squire"
+   ],
+   "badges": [
+    "tier:Squire"
+   ],
+   "shownTitle": null,
+   "shownBadges": [],
+   "recent": [
+    "dc",
+    "clean",
+    "clean",
+    "dc",
+    "clean",
+    "clean",
+    "dc"
+   ],
+   "cooldownUntil": 1000000900000,
+   "cooldownStep": 2,
+   "cleanSinceCooldown": 0,
+   "cleanStreak": 0,
+   "winStreak": 0,
+   "filters": {
+    "minBars": 0,
+    "ctype": "any",
+    "maxPing": 0,
+    "rankUp": 5
+   }
+  },
+  {
+   "id": "SC6-XAYL-RAS4",
+   "username": "charlie-x",
+   "pw": {
+    "salt": "Ny2P7cvIGcsyETc3wDUnvg==",
+    "hash": "fnRiqk/Hm+R/Q2DakOdSQ2lI7dUqGnl75Aw/pEdcZs/DtGNjHsUO2jnuUjSYNHbBaPYwZFW4H0oJhQDzz1O2WA=="
+   },
+   "created": 1795799733156,
+   "rating": 1612.5,
+   "wins": 0,
+   "losses": 0,
+   "rankedGames": 0,
+   "casualGames": 0,
+   "title": "Wandering Soul",
+   "placementLeft": 5,
+   "protectLeft": 0,
+   "protectFloor": 0,
+   "peakRank": 7,
+   "titles": [],
+   "badges": [],
+   "shownTitle": null,
+   "shownBadges": [],
+   "recent": [],
+   "cooldownUntil": 0,
+   "cooldownStep": 0,
+   "cleanSinceCooldown": 0,
+   "cleanStreak": 0,
+   "winStreak": 0,
+   "filters": {
+    "minBars": 0,
+    "ctype": "any",
+    "maxPing": 0,
+    "rankUp": 5
+   }
+  }
+ ],
+ "sessions": {
+  "3lrMAzKxGxnzoe3_Sgdz1DqINqZsU67x": {
+   "playerId": "SC6-B9S3-EYGE",
+   "expires": 4102444800000
+  },
+  "A9SZ1P3fh5f1hU3_Jfrc1a2qrALgXgwj": {
+   "playerId": "SC6-XG5G-SYKR",
+   "expires": 4102444800000
+  },
+  "rnA0SRMEKJZCwhF3HAOwIp56Hl-WuTWq": {
+   "playerId": "SC6-XAYL-RAS4",
+   "expires": 4102444800000
+  }
+ }
+}

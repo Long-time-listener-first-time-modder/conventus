@@ -67,15 +67,26 @@ between the two bridges, and GGPO across it. In manual mode, log in with a diffe
 queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
 
 ## Run the server
+The lobby server is written in Rust (`rust-server/`, needs [Rust](https://rustup.rs)); `server/` holds its JS test
+suite and an `npm start` wrapper.
 ```
+cd rust-server && cargo build --release -p conventus-server   # rust-server/target/release/conventus-server(.exe)
 cd server
 npm install
-npm start          # http://localhost:7460 (UI + /ws), UDP 7461 (rendezvous)
-npm test
+npm start          # runs the binary: http://localhost:7460 (UI + /ws), UDP 7461 (rendezvous), UI from ../ui
+npm test           # builds the Rust core as a Node add-on (src/sc6.node) and runs the 130+ hub tests against it
+node wire/smoke.mjs ../rust-server/target/release/conventus-server.exe   # the same checks over real sockets
 ```
-Environment: `SC6_PORT`, `SC6_UDP_PORT`, `SC6_DATA` (accounts file), `SC6_PORTRAITS` (optional folder of portraits you extracted from **your own** install, served at `/portraits/<id>.png` and `<id>_icon.png`; none ship with the mod).
+- `rust-server/core`: all server logic (hub, accounts, ratings, ranked, filters, tournaments, reports), no I/O.
+- `rust-server/server`: the `conventus-server` binary (HTTP, WebSocket, UDP, settings, 1 s tick).
+- `rust-server/node`: test-only Node add-on; `server/src/*.js` are thin facades over it with the old JS API, so
+  `server/test/*.test.js` (and `bridge/test`) exercise the Rust code. `server/src/roster.js` stays plain JS (the
+  launcher ships it); `test/roster-parity.test.js` keeps it equal to `core/src/roster.rs`.
+- A server behaviour change goes in `rust-server/core`, with its test in `server/test`.
 
-To host for others, open TCP 7460 and UDP 7461. Put TLS in front for anything public.
+Environment: `SC6_PORT`, `SC6_UDP_PORT`, `SC6_DATA` (accounts file), `SC6_PORTRAITS` (optional folder of portraits you extracted from **your own** install, served at `/portraits/<id>.png` and `<id>_icon.png`; none ship with the mod). All settings: `conventus-server --help` or [server-setup.md](server-setup.md).
+
+To host for others, see [server-setup.md](server-setup.md): open TCP 7460 and UDP 7461, and put TLS in front for anything public.
 
 ## Credits
 Built with Claude Code and the universal-modder toolkit. Uses UE4SS (MIT) and ws (MIT). SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project.

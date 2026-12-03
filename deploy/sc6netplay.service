@@ -1,14 +1,13 @@
 # SC6 Netplay lobby server (systemd). Install: see docs/server-setup.md
 [Unit]
-Description=SC6 Netplay lobby server
+Description=Conventus (SC6 Netplay) lobby server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=sc6
-WorkingDirectory=/opt/sc6netplay/server
-ExecStart=/usr/bin/node src/index.js
-Environment=NODE_ENV=production
+WorkingDirectory=/opt/sc6netplay
+ExecStart=/opt/sc6netplay/conventus-server
 Environment=SC6_PORT=7460
 Environment=SC6_UDP_PORT=7461
 Environment=SC6_DATA=/var/lib/sc6netplay/accounts.json

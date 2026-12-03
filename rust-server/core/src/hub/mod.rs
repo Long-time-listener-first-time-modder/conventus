@@ -1,0 +1,339 @@
+//! Hub: all lobby / chat / matchmaking / character-select / match state (port of hub.js + tournament-hub.js).
+//! Transport-agnostic: the server binary feeds it WebSocket and UDP messages; tests feed it directly. All output goes
+//! to an outbox (`drain`). The clock is passed in on every call (`now`, ms); nothing here sleeps or does I/O except
+//! the account store's own file saves.
+pub mod util;
+mod lobby;
+mod mm;
+mod matches;
+mod tourney;
+
+use crate::accounts::{AccountError, AccountStore};
+use crate::rating::{rank_for, tier_for};
+use crate::roster;
+use crate::tournament::TournamentError;
+use indexmap::IndexMap;
+use rand::Rng;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+pub use util::compare_versions;
+use util::*;
+
+pub(crate) const CHAT_MAX: usize = 240;
+pub(crate) const LOBBY_NAME_MAX: usize = 32;
+pub(crate) const SELECT_SECONDS: f64 = 45.0;
+pub(crate) const CONNECT_SECONDS: f64 = 30.0;
+pub(crate) const ROTATE_DELAY_MS: f64 = 6000.0;
+pub(crate) const LOST_WAIT_MS: f64 = 20_000.0;
+pub(crate) const REPORT_WAIT_MS: f64 = 90_000.0;
+pub(crate) const REMATCH_WAIT_MS: f64 = 170_000.0;
+pub(crate) const REMATCH_VOID_MS: f64 = 20_000.0;
+pub(crate) const MATCH_MAX_MS: f64 = 30.0 * 60_000.0;
+pub(crate) const RANKED_RATED_ROUNDS: f64 = 3.0;
+pub(crate) const CHAT_WINDOW_MS: f64 = 10_000.0;
+pub(crate) const CHAT_MAX_IN_WINDOW: usize = 8;
+pub const OFFER_MS: f64 = 15_000.0;
+pub(crate) const PROBE_MS: f64 = 2_000.0;
+pub(crate) const PROBE_LINK_MS: f64 = 5_000.0;
+pub(crate) const PROBE_SLACK_MS: f64 = 1_000.0;
+pub(crate) const PAIR_CACHE_MS: f64 = 600_000.0;
+pub(crate) const DECLINE_BLOCK_MS: f64 = 600_000.0;
+
+pub struct Conn { pub id: u64, pub player_id: Option<String>, pub lobby_id: Option<String>, pub chat_times: Vec<f64>, pub remote: Value }
+
+#[derive(Debug, Clone)]
+pub enum Out {
+    /// A WebSocket message for a connection.
+    Ws(u64, Value),
+    /// A UDP datagram for an endpoint `{ address, port }`.
+    Udp(Value, Value),
+    Log(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct HubErr { pub code: String, pub message: String }
+pub(crate) fn herr(code: &str, message: &str) -> HubErr { HubErr { code: code.into(), message: message.into() } }
+impl From<AccountError> for HubErr { fn from(e: AccountError) -> Self { herr(e.code, e.message) } }
+impl From<TournamentError> for HubErr { fn from(e: TournamentError) -> Self { HubErr { code: e.code.into(), message: e.message } } }
+pub(crate) type HR = Result<(), HubErr>;
+
+#[derive(Debug, Clone, Default)]
+pub struct HubOpts {
+    pub min_version: Option<String>,
+    pub download_url: Option<String>,
+    pub offer_ms: Option<f64>,
+    /// Tests: a fixed value for every Math.random() call. None = real randomness.
+    pub fixed_random: Option<f64>,
+}
+
+#[derive(Default)]
+pub struct Queues { pub casual: Vec<Value>, pub ranked: Vec<Value> }
+impl Queues {
+    pub fn get(&self, mode: &str) -> &Vec<Value> { if mode == "ranked" { &self.ranked } else { &self.casual } }
+    pub fn get_mut(&mut self, mode: &str) -> &mut Vec<Value> { if mode == "ranked" { &mut self.ranked } else { &mut self.casual } }
+}
+
+pub struct Hub {
+    pub accounts: AccountStore,
+    pub min_version: Option<String>,
+    pub download_url: Option<String>,
+    pub offer_ms: f64,
+    pub fixed_random: Option<f64>,
+    /// The clock for the call in progress (set by every entry point).
+    pub now: f64,
+    pub conns: IndexMap<u64, Conn>,
+    pub online: IndexMap<String, u64>,
+    pub lobbies: IndexMap<String, Value>,
+    pub queues: Queues,
+    pub probes: IndexMap<String, Value>,
+    pub offers: IndexMap<String, Value>,
+    pub pair_info: IndexMap<String, Value>,
+    pub blocks: IndexMap<String, f64>,
+    pub matches: IndexMap<String, Value>,
+    /// match id -> frames waiting for a gap to be filled (JS m.inputPend, a Map)
+    pub input_pend: HashMap<String, BTreeMap<i64, Value>>,
+    pub tournaments: IndexMap<String, Value>,
+    pub out: Vec<Out>,
+}
+
+impl Hub {
+    pub fn new(accounts: AccountStore, o: HubOpts) -> Hub {
+        Hub {
+            accounts, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url,
+            offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, now: 0.0,
+            conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
+            probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), out: Vec::new(),
+        }
+    }
+
+    pub fn drain(&mut self) -> Vec<Out> { std::mem::take(&mut self.out) }
+    pub(crate) fn random(&self) -> f64 { self.fixed_random.unwrap_or_else(|| rand::thread_rng().gen::<f64>()) }
+    pub(crate) fn log(&mut self, s: String) { self.out.push(Out::Log(s)); }
+    pub(crate) fn send(&mut self, cid: u64, v: Value) { self.out.push(Out::Ws(cid, strip(v))); }
+    pub(crate) fn udp_send(&mut self, ep: Value, v: Value) { self.out.push(Out::Udp(ep, strip(v))); }
+    pub(crate) fn to_player(&mut self, pid: &str, v: Value) {
+        if let Some(cid) = self.online.get(pid).copied() { if self.conns.contains_key(&cid) { self.send(cid, v); } }
+    }
+    pub(crate) fn pid_of(&self, cid: u64) -> Option<String> { self.conns.get(&cid).and_then(|c| c.player_id.clone()) }
+    pub(crate) fn me(&self, cid: u64) -> String { self.pid_of(cid).unwrap_or_default() }
+
+    // ---------- connection lifecycle ----------
+    pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
+        self.now = now;
+        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote });
+        self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
+    }
+
+    pub fn disconnect(&mut self, cid: u64, now: f64) {
+        self.now = now;
+        let Some(c) = self.conns.get(&cid) else { return };
+        if c.player_id.is_some() { self.go_offline(cid); }
+        self.conns.shift_remove(&cid);
+    }
+
+    pub(crate) fn go_offline(&mut self, cid: u64) {
+        let Some(pid) = self.pid_of(cid) else { return };
+        self.leave_queue(&pid);
+        if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); }
+        let ids: Vec<String> = self.matches.keys().cloned().collect();
+        for id in ids {
+            let Some(m) = self.matches.get(&id) else { continue };
+            let inm = incl_s(&m["players"], &pid);
+            if inm && m["phase"] != "done" { self.abort_match(&id, "opponent_left", Some(&pid)); }
+            else if inm && t(&m["rematchDeadline"]) && !t(&m["next"]) && !t(&m["rematchOff"]) { self.rematch_off(&id, "left", Some(&pid)); }
+        }
+        if self.online.get(&pid) == Some(&cid) { self.online.shift_remove(&pid); }
+        if let Some(c) = self.conns.get_mut(&cid) { c.player_id = None; }
+        self.broadcast_stats();
+    }
+
+    // ---------- message routing ----------
+    pub fn handle(&mut self, cid: u64, msg: &Value, now: f64) {
+        self.now = now;
+        if !self.conns.contains_key(&cid) { return; }
+        let Some(tt) = msg.get("t").and_then(Value::as_str) else { return };
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.route(cid, tt, msg)));
+        match res {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => self.err(cid, &e.code, &e.message, msg),
+            Err(_) => self.err(cid, "server", "Server error.", msg),
+        }
+    }
+
+    fn route(&mut self, cid: u64, tt: &str, m: &Value) -> HR {
+        let auth_free = matches!(tt, "register" | "login" | "resume" | "ping");
+        if !auth_free && self.pid_of(cid).is_none() { self.err(cid, "not_logged_in", "Log in first.", m); return Ok(()); }
+        let name = tt.replacen('.', "_", 1);
+        match name.as_str() {
+            "ping" => { self.send(cid, json!({ "t": "pong", "ts": opt(m.get("ts")) })); Ok(()) }
+            "register" => { if self.version_ok(cid, m) { let r = self.accounts.register(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
+            "login" => { if self.version_ok(cid, m) { let r = self.accounts.login(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
+            "resume" => { if self.version_ok(cid, m) { let r = self.accounts.resume(&m["token"])?; self.authed(cid, r); } Ok(()) }
+            "logout" => { self.go_offline(cid); self.send(cid, json!({ "t": "logged_out" })); Ok(()) }
+            "profile" => self.on_profile(cid, m),
+            "profile_set" => self.on_profile_set(cid, m),
+            "leaderboard" => { self.on_leaderboard(cid); Ok(()) }
+            "lobby_list" => { self.on_lobby_list(cid); Ok(()) }
+            "lobby_create" => { self.on_lobby_create(cid, m); Ok(()) }
+            "lobby_join" => self.on_lobby_join(cid, m),
+            "lobby_leave" => { if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); } self.send(cid, json!({ "t": "lobby.left" })); Ok(()) }
+            "lobby_kick" => self.on_lobby_kick(cid, m),
+            "lobby_chat" => self.on_lobby_chat(cid, m),
+            "lobby_queue" => self.on_lobby_queue(cid, m),
+            "lobby_challenge" => self.on_lobby_challenge(cid, m),
+            "lobby_answer" => self.on_lobby_answer(cid, m),
+            "mm_queue" => self.on_mm_queue(cid, m),
+            "mm_cancel" => { let p = self.me(cid); self.leave_queue(&p); self.send(cid, json!({ "t": "mm.status", "searching": false })); self.broadcast_stats(); Ok(()) }
+            "mm_probe_result" => { self.on_mm_probe_result(cid, m); Ok(()) }
+            "mm_answer" => { self.on_mm_answer(cid, m); Ok(()) }
+            "cs_hover" => self.on_cs_hover(cid, m),
+            "cs_lock" => self.on_cs_lock(cid, m),
+            "cs_unlock" => self.on_cs_unlock(cid, m),
+            "match_ready" => self.on_match_ready(cid, m),
+            "match_report" => self.on_match_report(cid, m),
+            "match_disconnect" => self.on_match_disconnect(cid, m),
+            "match_rematch" => self.on_match_rematch(cid, m),
+            "match_rematch_cancel" => self.on_match_rematch_cancel(cid, m),
+            "tn_list" => { self.on_tn_list(cid); Ok(()) }
+            "tn_create" => self.on_tn_create(cid, m),
+            "tn_join" => self.on_tn_join(cid, m),
+            "tn_leave" => self.on_tn_leave(cid, m),
+            "tn_checkin" => self.on_tn_checkin(cid, m),
+            "tn_start" => self.on_tn_start(cid, m),
+            "tn_ready" => self.on_tn_ready(cid, m),
+            "tn_chat" => self.on_tn_chat(cid, m),
+            "tn_watch" => self.on_tn_watch(cid, m),
+            "tn_unwatch" => self.on_tn_unwatch(cid, m),
+            _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
+        }
+    }
+
+    pub(crate) fn name(&self, pid: &str) -> String {
+        self.accounts.players.get(pid).and_then(|p| p.get("username")).and_then(Value::as_str).map(String::from).unwrap_or_else(|| pid.to_string())
+    }
+    pub(crate) fn username(&self, pid: &str) -> Value { opt(self.accounts.get(pid).and_then(|p| p.get("username"))) }
+    pub(crate) fn uname_str(&self, pid: &str) -> String {
+        // `${this.accounts.get(pid)?.username}` in a template: undefined prints as "undefined"
+        match self.accounts.get(pid).and_then(|p| p.get("username")) { Some(v) => js_string(v), None => "undefined".into() }
+    }
+    fn err(&mut self, cid: u64, code: &str, message: &str, req: &Value) {
+        self.send(cid, json!({ "t": "error", "code": code, "message": message, "re": opt(req.get("t")) }));
+    }
+
+    // ---------- auth ----------
+    fn version_ok(&mut self, cid: u64, m: &Value) -> bool {
+        let Some(min) = self.min_version.clone() else { return true };
+        if let Some(v) = m.get("version").and_then(Value::as_str) { if compare_versions(v, &min) >= 0 { return true; } }
+        let url = self.download_url.clone().map(Value::String).unwrap_or(Value::Null);
+        self.send(cid, json!({ "t": "error", "code": "outdated", "url": url, "re": opt(m.get("t")), "message": "A newer pre-alpha build is out. Please install it." }));
+        false
+    }
+
+    fn authed(&mut self, cid: u64, (player, token): (Value, String)) {
+        if self.pid_of(cid).is_some() { self.go_offline(cid); }
+        let pid = player["id"].as_str().unwrap_or("").to_string();
+        if let Some(prev) = self.online.get(&pid).copied() {
+            if prev != cid && self.conns.contains_key(&prev) {
+                self.send(prev, json!({ "t": "kicked", "reason": "Logged in from another place." }));
+                self.go_offline(prev);
+            }
+        }
+        self.conns.get_mut(&cid).unwrap().player_id = Some(pid.clone());
+        self.online.insert(pid.clone(), cid);
+        let filters = opt(self.accounts.players.get(&pid).and_then(|p| p.get("filters")));
+        let prof = self.profile(&pid);
+        self.send(cid, json!({ "t": "welcome", "token": token, "player": prof, "filters": filters }));
+        self.tn_resend(&pid);
+        self.broadcast_stats();
+    }
+
+    pub(crate) fn profile(&self, pid: &str) -> Value {
+        let mut p = self.accounts.public_profile(pid);
+        if p.is_null() { return Value::Null; }
+        let tier = tier_for(numf(&p["rating"], f64::NAN)).name;
+        p["tier"] = json!(tier);
+        p
+    }
+
+    fn on_profile(&mut self, cid: u64, m: &Value) -> HR {
+        let pid = match m.get("playerId") { None | Some(Value::Null) => self.me(cid), Some(Value::String(s)) => s.clone(), Some(_) => String::from("\u{0}none") };
+        let p = self.profile(&pid);
+        if p.is_null() { return Err(herr("no_player", "No such player.")); }
+        let online = self.online.contains_key(&pid);
+        self.send(cid, json!({ "t": "profile", "player": p, "online": online }));
+        Ok(())
+    }
+
+    /// The ids of the top 10 rated players. `over` replaces records (by id) that are being updated right now.
+    pub(crate) fn top10(&self, over: &[&Value]) -> Vec<String> {
+        let mut ps: Vec<&Value> = self.accounts.players.values()
+            .map(|p| over.iter().find(|o| o["id"] == p["id"]).copied().unwrap_or(p))
+            .filter(|p| numf(&p["rankedGames"], f64::NAN) > 0.0 && !(numf(&p["placementLeft"], f64::NAN) > 0.0)).collect();
+        ps.sort_by(|a, b| cmp_desc(numf(&a["rating"], f64::NAN), numf(&b["rating"], f64::NAN)));
+        ps.into_iter().take(10).filter_map(|p| p["id"].as_str().map(String::from)).collect()
+    }
+
+    fn on_profile_set(&mut self, cid: u64, m: &Value) -> HR {
+        let pid = self.me(cid);
+        let Some(rec) = self.accounts.players.get_mut(&pid) else { return Ok(()) };
+        if let Some(st) = m.get("shownTitle") {
+            if !st.is_null() && !incl(&rec["titles"], st) { return Err(herr("locked", "You have not unlocked that title yet.")); }
+            rec["shownTitle"] = st.clone();
+        }
+        if let Some(Value::Array(bs)) = m.get("shownBadges") {
+            let mut uniq: Vec<Value> = vec![];
+            for b in bs { if !uniq.contains(b) { uniq.push(b.clone()); } }
+            let badges = rec["badges"].clone();
+            let shown: Vec<Value> = uniq.into_iter().filter(|b| incl(&badges, b)).take(3).collect();
+            rec["shownBadges"] = Value::Array(shown);
+        }
+        self.accounts.save_soon();
+        let p = self.profile(&pid);
+        self.send(cid, json!({ "t": "profile", "player": p, "online": true }));
+        Ok(())
+    }
+
+    fn on_leaderboard(&mut self, cid: u64) {
+        let mut ps: Vec<&Value> = self.accounts.players.values().filter(|p| numf(&p["rankedGames"], f64::NAN) > 0.0).collect();
+        ps.sort_by(|a, b| cmp_desc(numf(&a["rating"], f64::NAN), numf(&b["rating"], f64::NAN)));
+        let top: Vec<Value> = ps.into_iter().take(50).enumerate().map(|(i, p)| {
+            let id = p["id"].as_str().unwrap_or("");
+            json!({ "rank": i + 1, "id": p["id"], "username": opt(p.get("username")), "rating": opt(p.get("rating")),
+                "tier": tier_for(numf(&p["rating"], f64::NAN)).name, "wins": opt(p.get("wins")), "losses": opt(p.get("losses")),
+                "rankName": self.accounts.public_profile(id)["rank"], "shownTitle": nn(p.get("shownTitle")),
+                "shownBadges": p.get("shownBadges").filter(|v| !v.is_null()).cloned().unwrap_or(json!([])) })
+        }).collect();
+        self.send(cid, json!({ "t": "leaderboard", "top": top }));
+    }
+
+    pub(crate) fn broadcast_stats(&mut self) {
+        let in_match = self.matches.values().filter(|m| m["phase"] != "done").count();
+        let stats = json!({ "t": "stats", "online": self.online.len(), "lobbies": self.lobbies.len(),
+            "queued": { "casual": self.queues.casual.len(), "ranked": self.queues.ranked.len() }, "inMatch": in_match });
+        let ids: Vec<u64> = self.conns.values().filter(|c| c.player_id.is_some()).map(|c| c.id).collect();
+        for cid in ids { self.send(cid, stats.clone()); }
+    }
+
+    pub(crate) fn member_view(&self, pid: Option<&str>) -> Value {
+        let p = pid.and_then(|x| self.accounts.get(x));
+        json!({ "id": pid.map(|x| json!(x)).unwrap_or_else(undef), "username": opt(p.and_then(|p| p.get("username"))),
+            "rating": opt(p.and_then(|p| p.get("rating"))), "tier": p.map(|p| tier_for(numf(&p["rating"], f64::NAN)).name).unwrap_or("") })
+    }
+
+    pub(crate) fn rank_index(&self, pid: &str) -> (Value, usize) {
+        let rating = self.accounts.get(pid).and_then(|p| p.get("rating")).filter(|v| !v.is_null()).cloned().unwrap_or(json!(1500));
+        let idx = rank_for(numf(&rating, f64::NAN)).index;
+        (rating, idx)
+    }
+}
+
+/// `(a, b) => b - a` as a stable sort key (NaN compares equal, like a comparator returning NaN).
+/// (NaN is taken as 0 so the order stays total; real data never holds NaN.)
+pub(crate) fn cmp_desc(a: f64, b: f64) -> std::cmp::Ordering { cmp_asc(b, a) }
+pub(crate) fn cmp_asc(a: f64, b: f64) -> std::cmp::Ordering {
+    let z = |x: f64| if x.is_nan() { 0.0 } else { x };
+    z(a).total_cmp(&z(b))
+}
+/// `x ?? null`
+pub(crate) fn nn(v: Option<&Value>) -> Value { v.cloned().unwrap_or(Value::Null) }

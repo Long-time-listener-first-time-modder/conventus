@@ -13,3 +13,4 @@ installer/out/
 __pycache__/
 *.pyc
 *.log
+dist/
