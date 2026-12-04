@@ -39,3 +39,14 @@ test('moveCursor: left/right wrap, up/down keep the column across uneven rows, l
   assert.equal(moveCursor(2, 'up', rows, none), 22, 'up from the top row wraps to the bottom row');
   assert.equal(moveCursor(3, 'right', rows, i => i === 4), 5);
 });
+
+test('panelSlot: you are always on the left, the opponent on the right; spectators see game sides', async () => {
+  const { panelSlot } = await import('../../ui/select-layout.js');
+  assert.equal(panelSlot({ side: 2, id: 'me' }, 'me', false), 1);
+  assert.equal(panelSlot({ side: 1, id: 'opp' }, 'me', false), 2);
+  assert.equal(panelSlot({ side: 1, id: 'me' }, 'me', false), 1);
+  assert.equal(panelSlot({ side: 2, id: 'opp' }, 'me', false), 2);
+  assert.equal(panelSlot({ side: 2, local: true }, 'me', false), 1);
+  assert.equal(panelSlot({ side: 2, id: 'x' }, 'me', true), 2);
+  assert.equal(panelSlot({ side: 1, id: 'y' }, 'me', true), 1);
+});
