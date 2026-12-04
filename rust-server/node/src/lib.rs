@@ -28,9 +28,9 @@ use serde_json::{json, Value};
 #[napi] pub fn with_ranked_defaults(rec: Value) -> Value { let mut r = rec; ranked::with_ranked_defaults(&mut r); r }
 #[napi] pub fn reliability(rec: Value) -> Option<f64> { ranked::reliability(&rec) }
 /// Returns { result, win, lose } so the facade can copy the mutated records back.
-#[napi] pub fn apply_ranked_result(win: Value, lose: Value, forfeit: bool, now: f64, top10_ids: Vec<String>) -> Value {
+#[napi] pub fn apply_ranked_result(win: Value, lose: Value, ladder: String, forfeit: bool, now: f64, top10_ids: Vec<String>) -> Value {
     let (mut w, mut l) = (win, lose);
-    let r = ranked::apply_ranked_result(&mut w, &mut l, forfeit, now, &|id, _, _| top10_ids.iter().any(|x| x == id));
+    let r = ranked::apply_ranked_result(&mut w, &mut l, &ladder, forfeit, now, &|id, _, _| top10_ids.iter().any(|x| x == id));
     json!({ "result": r.to_json(), "win": w, "lose": l })
 }
 
@@ -63,4 +63,7 @@ mod hub_bind;
 #[napi] pub fn store_report(body: napi::bindgen_prelude::Buffer, player_id: String, dir: String, now: f64, max_day_bytes: f64) -> Value {
     let (status, reply, log) = sc6_core::reports::store_report(&body, &player_id, std::path::Path::new(&dir), now, max_day_bytes as u64);
     json!({ "status": status, "body": reply, "log": log })
+}
+#[napi] pub fn random_pool(mode: String, ladder: String, owned: Option<Vec<String>>) -> Vec<String> {
+    roster::random_pool(&mode, &ladder, owned.as_deref()).into_iter().map(String::from).collect()
 }

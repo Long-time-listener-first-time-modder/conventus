@@ -13,7 +13,7 @@ const play = (w, l, o = {}) => applyRankedResult(w, l, { forfeit: false, now: 0,
 test('old account record without new fields gets defaults', () => {
   const r = withRankedDefaults({ id: 'X', rating: 1500, rankedGames: 30 });
   assert.deepEqual(r.recent, []);
-  assert.equal(r.placementLeft, 0, 'already played 30 ranked games');
+  assert.equal(r.ladders.purist.placementLeft, 0, 'already played 30 ranked games');
   assert.equal(r.cooldownUntil, 0);
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sc6acc-')), 'a.json');
   fs.writeFileSync(file, JSON.stringify({ players: [{ id: 'SC6-AAAA-BBBB', username: 'old', rating: 1600, wins: 1, losses: 0, rankedGames: 9 }] }));
@@ -38,7 +38,7 @@ test('one disconnect costs only the Elo loss', () => {
   const w = rec('W'), l = rec('L');
   const r = play(w, l, { forfeit: true });
   assert.equal(r.deltaLose, -10);
-  assert.equal(l.rating, 1490);
+  assert.equal(l.ladders.purist.rating, 1490);
   assert.equal(r.changes.L.cooldownUntil, undefined);
   assert.equal(l.cooldownUntil, 0);
   assert.deepEqual(l.recent, ['dc']);
@@ -77,11 +77,11 @@ test('protection holds the floor, not the rating', () => {
   const r = play(p, rec('O', { rating: 1545 }));
   assert.equal(r.changes.P.promoted, true);
   assert.equal(r.changes.P.to.name, 'Knight I');
-  assert.equal(p.rating, 1555);
-  for (let i = 0; i < 3; i++) { play(rec('O', { rating: 1555 }), p); assert.ok(p.rating >= 1550, `game ${i + 1}: ${p.rating}`); }
-  assert.equal(p.rating, 1550);
+  assert.equal(p.ladders.purist.rating, 1555);
+  for (let i = 0; i < 3; i++) { play(rec('O', { rating: 1555 }), p); assert.ok(p.ladders.purist.rating >= 1550, `game ${i + 1}: ${p.ladders.purist.rating}`); }
+  assert.equal(p.ladders.purist.rating, 1550);
   play(rec('O', { rating: 1550 }), p);
-  assert.ok(p.rating < 1550);
+  assert.ok(p.ladders.purist.rating < 1550);
 });
 
 test('tier title unlocks once and stays after demotion', () => {
@@ -89,11 +89,11 @@ test('tier title unlocks once and stays after demotion', () => {
   const r = play(p, rec('O', { rating: 1595 }));
   assert.ok(r.changes.P.unlocked.includes('tier:Champion'));
   assert.ok(p.titles.includes('tier:Champion') && p.badges.includes('tier:Champion'));
-  p.protectLeft = 0;
+  p.ladders.purist.protectLeft = 0;
   for (let i = 0; i < 5; i++) play(rec('O', { rating: 1600 }), p);
-  assert.ok(p.rating < 1600);
+  assert.ok(p.ladders.purist.rating < 1600);
   assert.ok(p.titles.includes('tier:Champion'));
-  const r2 = play(p, rec('O', { rating: p.rating }));
+  const r2 = play(p, rec('O', { rating: p.ladders.purist.rating }));
   assert.ok(!r2.changes.P.unlocked.includes('tier:Champion'));
 });
 
@@ -114,6 +114,37 @@ test('reliability: 19 clean + 1 dc -> 95', () => {
 });
 
 test('veteran accounts skip placement when the new fields are filled in', () => {
-  assert.equal(withRankedDefaults({ id: 'V', rating: 1700, rankedGames: 300 }).placementLeft, 0);
-  assert.equal(withRankedDefaults({ id: 'N', rating: 1500, rankedGames: 2 }).placementLeft, 3);
+  assert.equal(withRankedDefaults({ id: 'V', rating: 1700, rankedGames: 300 }).ladders.purist.placementLeft, 0);
+  assert.equal(withRankedDefaults({ id: 'N', rating: 1500, rankedGames: 2 }).ladders.purist.placementLeft, 3);
+});
+
+test('nhb result leaves purist untouched', () => {
+  const w = rec('W'), l = rec('L');
+  const before = structuredClone(w.ladders.purist);
+  play(w, l, { ladder: 'nhb' });
+  assert.notEqual(w.ladders.nhb.rating, 1500);
+  assert.deepEqual(w.ladders.purist, before);
+});
+
+test('penalties shared across ladders', () => {
+  const l = rec('L');
+  play(rec('W'), l, { forfeit: true, ladder: 'purist' });
+  play(rec('W2'), l, { forfeit: true, ladder: 'nhb' });
+  assert.ok(l.cooldownUntil > 0);
+  assert.deepEqual(l.recent, ['dc', 'dc']);
+});
+
+test('account all-games wins count ranked wins too', () => {
+  const w = rec('W', { wins: 4 });
+  play(w, rec('L'), { ladder: 'nhb' });
+  assert.equal(w.wins, 5);
+  assert.equal(w.ladders.nhb.wins, 1);
+  assert.equal(w.ladders.purist.wins, 0);
+});
+
+test('wins100 reads the account total', () => {
+  const w = rec('W', { wins: 99 });
+  const r = play(w, rec('L'), { ladder: 'nhb' });
+  assert.ok(r.changes.W.unlocked.includes('wins100'));
+  assert.ok(w.titles.includes('wins100'));
 });

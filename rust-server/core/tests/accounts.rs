@@ -6,11 +6,22 @@ fn fixture() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/
 
 #[test]
 fn loads_node_written_file_and_verifies_passwords() {
-    let text = std::fs::read_to_string(fixture()).unwrap();
-    let mut s = AccountStore::new(Some(fixture())).unwrap();
-    // byte-identical round trip of a file the Node server wrote
-    assert_eq!(s.to_file_json(), text);
-    s.file = None; // never write the fixture
+    // a file the Node server wrote (pre-ladders format), loaded from a temp copy: loading migrates it and backs it up
+    let dir = std::env::temp_dir().join(format!("sc6-node-acct-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("accounts.json");
+    std::fs::copy(fixture(), &file).unwrap();
+    let mut s = AccountStore::new(Some(file.clone())).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("accounts.json.pre-ladders.bak")).unwrap(), std::fs::read_to_string(fixture()).unwrap());
+    let saved: serde_json::Value = serde_json::from_str(&s.to_file_json()).unwrap();
+    let alpha = &saved["players"][0];
+    assert_eq!(alpha["ladders"]["purist"]["rating"], 1601);
+    assert_eq!(alpha["ladders"]["purist"]["rankedGames"], 7);
+    assert_eq!(alpha["ladders"]["nhb"]["rating"], 1500);
+    assert!(alpha.get("rating").is_none());
+    assert_eq!(alpha["wins"], 7);
+    s.file = None;
     for (u, p) in [("alpha", "hunter22"), ("BRAVO_1", "pässwörd!"), ("charlie-x", "sixsix")] {
         assert!(s.login(&json!(u), &json!(p)).is_ok(), "login {u}");
     }

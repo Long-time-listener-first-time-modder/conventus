@@ -82,8 +82,10 @@ impl AccountStore {
     fn load(&mut self, p: &PathBuf) -> Result<(), String> {
         let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {}", p.display(), e))?;
         let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{}: {}", p.display(), e))?;
+        let mut migrated = 0;
         for pl in data.get("players").and_then(Value::as_array).cloned().unwrap_or_default() {
             let mut pl = pl;
+            if pl.is_object() && pl.get("ladders").is_none() { migrated += 1; }
             with_ranked_defaults(&mut pl);
             let (Some(id), Some(name)) = (pl.get("id").and_then(Value::as_str).map(String::from), pl.get("username").and_then(Value::as_str).map(str::to_lowercase)) else { continue };
             self.by_name.insert(name, id.clone());
@@ -92,6 +94,13 @@ impl AccountStore {
         let now = wall_ms();
         if let Some(Value::Object(ss)) = data.get("sessions") {
             for (tok, s) in ss { if f(s, "expires", 0.0) > now { self.sessions.insert(tok.clone(), s.clone()); } }
+        }
+        if migrated > 0 {
+            let mut bak = p.clone().into_os_string();
+            bak.push(".pre-ladders.bak");
+            let bak = PathBuf::from(bak);
+            if !bak.exists() { std::fs::copy(p, &bak).map_err(|e| format!("{}: {}", bak.display(), e))?; }
+            eprintln!("accounts: migrated {} records to ladders (backup: {})", migrated, bak.display());
         }
         Ok(())
     }
@@ -143,7 +152,8 @@ impl AccountStore {
         while self.players.contains_key(&id) { id = random_id(); }
         let mut rec = json!({
             "id": id, "username": username, "pw": hash_password(password), "created": num(wall_ms()),
-            "rating": 1500, "wins": 0, "losses": 0, "rankedGames": 0, "casualGames": 0, "title": "Wandering Soul",
+            "wins": 0, "losses": 0, "casualGames": 0, "title": "Wandering Soul",
+            "ladders": { "purist": crate::ladders::default_ladder(), "nhb": crate::ladders::default_ladder() },
         });
         with_ranked_defaults(&mut rec);
         self.players.insert(id.clone(), rec);
@@ -196,18 +206,30 @@ impl AccountStore {
     pub fn get(&self, id: &str) -> Option<&Value> { self.players.get(id) }
     pub fn get_mut(&mut self, id: &str) -> Option<&mut Value> { self.players.get_mut(id) }
 
-    /// The record without pw/recent/filters, plus rank, rankIndex, peakRankName, reliability. Null if no such player.
+    /// The record without pw/recent/filters, plus per-ladder views `ladders.{purist,nhb}` = { rating, rank, rankIndex,
+    /// peakRankName, rankedGames, wins, losses, placement } and a top-level read-only mirror of Purist (rating, rank,
+    /// rankIndex, peakRankName), plus reliability. Null if no such player.
     pub fn public_profile(&self, id: &str) -> Value {
         let Some(p) = self.players.get(id) else { return Value::Null };
         let mut o: Map<String, Value> = p.as_object().cloned().unwrap_or_default();
         for k in ["pw", "recent", "filters"] { o.shift_remove(k); }
-        let rank = rank_for(f(p, "rating", f64::NAN));
-        let placement = f(p, "placementLeft", f64::NAN) > 0.0;
-        let peak = p.get("peakRank").and_then(Value::as_f64).filter(|x| x.fract() == 0.0 && *x >= 0.0)
-            .and_then(|x| ranks().get(x as usize)).map(|r| r.name.clone()).unwrap_or_else(|| rank.name.clone());
-        o.insert("rank".into(), json!(if placement { "Unranked (placement)".to_string() } else { rank.name.clone() }));
-        o.insert("rankIndex".into(), json!(rank.index));
-        o.insert("peakRankName".into(), json!(peak));
+        let mut views = Map::new();
+        for name in crate::ladders::LADDERS {
+            let l = crate::ladders::ladder(p, name);
+            let rating = f(l, "rating", 1500.0);
+            let rank = rank_for(rating);
+            let placement = f(l, "placementLeft", f64::NAN) > 0.0;
+            let peak = l.get("peakRank").and_then(Value::as_f64).filter(|x| x.fract() == 0.0 && *x >= 0.0)
+                .and_then(|x| ranks().get(x as usize)).map(|r| r.name.clone()).unwrap_or_else(|| rank.name.clone());
+            views.insert(name.into(), json!({
+                "rating": num(rating), "rank": if placement { "Unranked (placement)".to_string() } else { rank.name.clone() },
+                "rankIndex": rank.index, "peakRankName": peak, "rankedGames": num(f(l, "rankedGames", 0.0)),
+                "wins": num(f(l, "wins", 0.0)), "losses": num(f(l, "losses", 0.0)), "placement": placement,
+            }));
+        }
+        let pu = views["purist"].clone();
+        for k in ["rating", "rank", "rankIndex", "peakRankName", "rankedGames"] { o.insert(k.into(), pu[k].clone()); }   // older launchers read these
+        o.insert("ladders".into(), Value::Object(views));
         o.insert("reliability".into(), reliability(p).map(num).unwrap_or(Value::Null));
         Value::Object(o)
     }

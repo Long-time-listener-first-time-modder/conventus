@@ -113,7 +113,7 @@ const H = {
   },
   'lobby.declined'(m) { toast(`${m.by.username} declined.`); },
   'mm.status'(m) {
-    S.search = m.searching ? { mode: m.mode, since: Date.now() } : null;
+    S.search = m.searching ? { mode: m.mode, ladder: m.ladder, since: Date.now() } : null;
     if (!m.searching) { S.offer = null; renderOffer(); }
     if (m.reason === 'timeout') toast('Search stopped: the match offer timed out.');
     renderSearch();
@@ -123,7 +123,7 @@ const H = {
     // ranked waits in the game's Training mode: hide the game so character select (in this window) is in front;
     // the game comes back by itself when the battle starts
     if (CONFIG?.launcher && S.game === 'training') S.bridge?.send?.({ t: 'window', state: 'hide' });
-    S.match = { id: m.matchId, mode: m.mode, side: m.side, opponent: m.opponent };
+    S.match = { id: m.matchId, mode: m.mode, ladder: m.ladder, side: m.side, opponent: m.opponent };
     S.locked = false; S.start = null;
     S.cursor = 0;
     go('select');
@@ -146,7 +146,8 @@ const H = {
       : won ? 'Victory.' : 'Defeat.';
     if (m.deltas) {
       const d = m.deltas[S.me.id];
-      txt += ` <span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${m.player.rating} (${esc(m.player.rank ?? m.player.tier)})`;
+      const lv = m.player.ladders?.[m.ladder] ?? m.player;
+      txt += ` ${m.ladder ? esc(LADDER_NAME[m.ladder]) + ': ' : ''}<span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${lv.rating} (${esc(lv.rank ?? m.player.tier)})`;
     }
     const rc = m.rankChange;
     if (rc?.promoted) txt += ` · <b>Promoted to ${esc(rc.to.name)}</b>`;
@@ -181,7 +182,7 @@ const H = {
     if (m.kind === 'change') {
       // new stage / characters: the bridge reloads the battle like a new match (same series)
       const seriesId = S.series.seriesId;
-      S.start = { t: 'match.start', matchId: m.matchId, mode: m.mode, side: m.side, seed: m.seed, stage: m.stage, key: m.key,
+      S.start = { t: 'match.start', matchId: m.matchId, mode: m.mode, ladder: m.ladder ?? S.start.ladder, side: m.side, seed: m.seed, stage: m.stage, key: m.key,
         udp: m.udp, players: m.players, seriesId, round: m.round, rated: m.rated };
       renderVersus();
       startBridge(S.start);
@@ -207,6 +208,7 @@ const H = {
     S.bridge?.send?.({ t: 'end' });
   },
   leaderboard(m) {
+    if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
     $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${p.rank}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${p.rating}</td><td>${p.wins}–${p.losses}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
   },
@@ -226,7 +228,7 @@ function go(name) {
   S.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
-  if (name === 'leaderboard') send({ t: 'leaderboard' });
+  if (name === 'leaderboard') send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') renderOptions();
@@ -242,7 +244,7 @@ function go(name) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   const q = e.target.closest('[data-queue]');
-  if (q?.dataset.queue === 'ranked') rankedSearch();
+  if (q?.dataset.queue === 'ranked') rankedSearch(q.dataset.ladder);
   else if (q) { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode: q.dataset.queue }); }
 });
 
@@ -279,15 +281,14 @@ function renderMe() {
     <div class="pid" title="Your permanent player ID">${esc(p.id)}</div>
     <div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
     <dl>
-      <dt>Rank</dt><dd class="tier">${esc(p.rank ?? p.tier)}</dd>
-      <dt>Highest rank</dt><dd>${esc(p.peakRankName ?? '')}</dd>
       <dt>Badges</dt><dd>${badgeHtml(p.shownBadges) || '<small>none</small>'}</dd>
       <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games yet</small>' : `${p.reliability}%`}</dd>
-      <dt>Rating</dt><dd>${p.rating}${p.rankedGames < 20 ? ' <small>(provisional)</small>' : ''}</dd>
-      <dt>Wins / losses</dt><dd>${p.wins} / ${p.losses}</dd>
-      <dt>Ranked games</dt><dd>${p.rankedGames}</dd>
+      <dt>All games won / lost</dt><dd>${p.wins} / ${p.losses}</dd>
       <dt>Casual games</dt><dd>${p.casualGames}</dd>
     </dl>
+    <dl class="profile-ladders">${['purist', 'nhb'].map(k => { const l = p.ladders?.[k]; return l ? `
+      <dt>${esc(LADDER_NAME[k])}</dt><dd>${esc(l.rank)} · ${l.rating}${l.rankedGames < 20 ? ' <small>(provisional)</small>' : ''}
+        <small>${l.wins}–${l.losses} in ${l.rankedGames} games · best ${esc(l.peakRankName ?? '')}</small></dd>` : ''; }).join('')}</dl>
     ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
     <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
       : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
@@ -377,12 +378,12 @@ function addChat(m) {
 // ---------- searching ----------
 function renderSearch() {
   $('#searching').hidden = !S.search;
-  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? (S.game === 'training' ? 'Searching for a ranked match (in Training)' : 'Searching for a ranked match') : 'Searching for a casual match';
+  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? `Searching: ${LADDER_NAME[S.search.ladder] ?? LADDER_NAME.purist}${S.game === 'training' ? ' (in Training)' : ''}` : 'Searching for a casual match';
 }
 setInterval(() => {
   if (!S.search) return;
   const s = Math.floor((Date.now() - S.search.since) / 1000);
-  $('#search-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${S.stats?.queued?.[S.search.mode] ?? 1} searching`;
+  $('#search-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${S.stats?.queued?.[S.search.ladder ?? S.search.mode] ?? S.stats?.queued?.[S.search.mode] ?? 1} searching`;
 }, 500);
 $('#cancel-search').onclick = () => send({ t: 'mm.cancel' });
 
@@ -445,11 +446,14 @@ function measureHubRtt() {
     for (let i = 0; i < 3; i++) setTimeout(() => send({ t: 'ping', ts: performance.now() }), i * 120);
   });
 }
-async function rankedSearch() {
+const LADDER_NAME = { purist: 'Purist Ranked', nhb: 'No Holds Barred Ranked' };
+/** Owned DLC fighters from the bridge ({ ids, known }); sent with ranked searches and picks only when known. */
+const ownedList = () => (S.owned?.known ? S.owned.ids : undefined);
+async function rankedSearch(ladder = 'purist') {
   const why = gameProblem();
   if (why && S.game !== 'training') { toast(why); return; }   // already in Training is fine: the search waits there
   const hubRtt = Math.round(await measureHubRtt());
-  send({ t: 'mm.queue', mode: 'ranked', filters: { ...DEFAULT_FILTERS, ...(S.filters ?? {}) }, ctype: S.ctype ?? null, hubRtt });
+  send({ t: 'mm.queue', mode: 'ranked', ladder, owned: ownedList(), filters: { ...DEFAULT_FILTERS, ...(S.filters ?? {}) }, ctype: S.ctype ?? null, hubRtt });
   S.bridge?.send?.({ t: 'ranked-search' });
 }
 function renderOffer() {
@@ -499,10 +503,21 @@ function gridItems() {
 }
 function initials(name) { return name === 'Random' ? '?' : name.replace(/[^A-Za-zØø0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2); }
 
+/** Why the player can't pick this fighter here (null = allowed): the mod can't load it yet, Purist bans Inferno,
+ *  or a DLC fighter this PC doesn't own. The server checks the same rules. */
+function lockReason(c) {
+  if (!c || c.id === 'random') return null;
+  if (c.gameId == null) return 'Not playable online yet.';
+  if (S.match?.mode === 'ranked' && (S.match.ladder ?? 'purist') === 'purist' && c.id === 'inferno') return 'Inferno is not allowed in Purist Ranked.';
+  if (c.dlc && S.owned?.known && !S.owned.ids.includes(c.id)) return "You don't own this fighter's DLC.";
+  return null;
+}
+const isLocked = i => !!lockReason(gridItems()[i]);
 function buildGrid() {
   const items = gridItems();
+  if (isLocked(S.cursor)) S.cursor = items.findIndex((_, i) => !isLocked(i));
   $('#cs-grid').innerHTML = items.map((c, i) => `
-    <button class="tile${c.id === 'random' ? ' random' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}">
+    <button class="tile${c.id === 'random' ? ' random' : ''}${lockReason(c) ? ' locked' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lockReason(c) ? ' (locked)' : ''}"${lockReason(c) ? ` title="${esc(lockReason(c))}"` : ''}>
       <span class="ini">${esc(initials(c.name))}</span>
       ${c.id !== 'random' && (!CONFIG?.launcher || portraitsPref() === 'yes') ? `<img src="/portraits/${c.id}_icon.png" alt="" onerror="this.remove()">` : ''}
       <span class="lbl">${esc(c.name)}</span>
@@ -514,11 +529,12 @@ function buildGrid() {
 $('#cs-grid').onclick = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match) return;
   if (S.locked) return;
+  if (isLocked(Number(t.dataset.i))) { toast(lockReason(gridItems()[Number(t.dataset.i)])); return; }
   S.cursor = Number(t.dataset.i); hover();
   if (e.detail >= 2) lock();
 };
 $('#cs-grid').onmouseover = e => {
-  const t = e.target.closest('.tile'); if (!t || !S.match || S.locked) return;
+  const t = e.target.closest('.tile'); if (!t || !S.match || S.locked || isLocked(Number(t.dataset.i))) return;
   if (Number(t.dataset.i) !== S.cursor) { S.cursor = Number(t.dataset.i); hover(); }
 };
 $('#cs-lock').onclick = () => S.locked ? unlock() : lock();
@@ -527,8 +543,9 @@ function hover() {
   send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor();
 }
 function lock() {
+  if (isLocked(S.cursor)) { toast(lockReason(gridItems()[S.cursor])); return; }
   if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
-  S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id }); $('#cs-lock').textContent = 'Change fighter';
+  S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id, owned: ownedList() }); $('#cs-lock').textContent = 'Change fighter';
 }
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
 function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
@@ -538,7 +555,12 @@ document.addEventListener('keydown', e => {
   const n = gridItems().length;
   const cols = gridCols();
   const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
-  if (mv && !S.locked) { e.preventDefault(); S.cursor = (S.cursor + mv + n) % n; hover(); }
+  if (mv && !S.locked) {   // the cursor skips locked fighters, in the direction pressed
+    e.preventDefault();
+    let c = S.cursor;
+    for (let k = 0; k < n; k++) { c = (c + mv + n) % n; if (!isLocked(c)) break; }
+    S.cursor = c; hover();
+  }
   else if (e.key === 'Enter') { e.preventDefault(); S.locked ? null : lock(); }
   else if (e.key === 'Escape' && S.match.mode === 'practice') { e.preventDefault(); S.match = null; go('casual'); }
   else if (e.key === 'Escape' && S.locked) { e.preventDefault(); unlock(); }
@@ -547,7 +569,7 @@ document.addEventListener('keydown', e => {
 function nameOf(id) { if (!id) return ''; if (id === 'random') return 'Random'; return S.roster.find(r => r.id === id)?.name ?? id; }
 
 function renderSelect(m) {
-  $('#cs-mode').textContent = MODE_NAME[m.mode] + (m.spectating ? ' · spectating' : '');
+  $('#cs-mode').textContent = (m.mode === 'ranked' && S.match?.ladder ? LADDER_NAME[S.match.ladder] : MODE_NAME[m.mode]) + (m.spectating ? ' · spectating' : '');
   const tEl = $('#cs-timer'); tEl.textContent = m.phase === 'select' ? m.secondsLeft : ''; tEl.classList.toggle('low', m.secondsLeft <= 10);
   $$('.tile').forEach(t => t.classList.remove('c1', 'c2', 'l1', 'l2'));
   for (const p of m.players) {
@@ -671,6 +693,7 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
+  if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
   if (m.t === 'error' && !S.start) { toast(m.text); return; }
   if (!start) return;
@@ -746,7 +769,7 @@ function startBridge(start) {
   setStatus('Preparing the battle…');
   $('#match-actions').innerHTML = '';
   const srv = new URL(serverUrl().replace(/^ws/, 'http'));
-  const msg = { ...start, t: 'start', me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } };
+  const msg = { ...start, t: 'start', ladder: start.ladder ?? S.match?.ladder, me: S.me.id, rendezvous: { host: srv.hostname, port: 7461 } };
   if (S.bridge?.persistent && S.bridge.live) { S.bridge.send(msg); return; }
   let opened = false;
   let ws;
@@ -911,6 +934,7 @@ function showTab(btn) {
   renderHints();
 }
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
+$$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
 /** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
 function switchTab(dir) {
   const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);

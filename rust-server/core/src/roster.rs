@@ -28,3 +28,24 @@ pub fn fighter_json(c: &Fighter) -> Value {
 }
 pub fn roster_json() -> Value { Value::Array(ROSTER.iter().map(fighter_json).collect()) }
 pub fn stages_json() -> Value { json!(STAGES) }
+
+/// Fighters "random" may land on. Ranked: the base cast, plus the player's owned DLC, plus Inferno in No Holds Barred
+/// (never a fighter without a game id - the mod cannot load it). Other modes: the base cast without Inferno (as before).
+/// `owned` = roster ids of the DLC fighters the player's game owns; None = an older launcher that sent no list.
+pub fn random_pool(mode: &str, ladder: &str, owned: Option<&[String]>) -> Vec<&'static str> {
+    let has = |id: &str| owned.map(|o| o.iter().any(|x| x == id)).unwrap_or(false);
+    ROSTER.iter().filter(|c| {
+        if c.id == "inferno" { return mode == "ranked" && ladder == "nhb"; }
+        if !c.dlc { return true; }
+        mode == "ranked" && c.game_id.is_some() && has(c.id)
+    }).map(|c| c.id).collect()
+}
+
+/// Why a player may not pick `id` (None = allowed). Purist ranked bans Inferno; a DLC fighter missing from the
+/// player's owned list is refused (no list = older launcher: not checked).
+pub fn pick_refusal(id: &str, mode: &str, ladder: &str, owned: Option<&[String]>) -> Option<&'static str> {
+    let Some(c) = ROSTER.iter().find(|c| c.id == id) else { return Some("Unknown character.") };
+    if mode == "ranked" && ladder == "purist" && c.id == "inferno" { return Some("Inferno is not allowed in Purist Ranked."); }
+    if c.dlc { if let Some(o) = owned { if !o.iter().any(|x| x == id) { return Some("You don't own that fighter."); } } }
+    None
+}

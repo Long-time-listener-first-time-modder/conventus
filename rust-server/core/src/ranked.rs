@@ -12,15 +12,13 @@ pub const COOLDOWN_RESET_CLEAN: f64 = 10.0;
 pub const PROTECT_GAMES: f64 = 3.0;
 
 /// Fills in the ranked fields an older account record lacks (mutates it).
+/// Per-ladder fields (rating, placement, protection, peak, streak) live in `ladders.{purist,nhb}` (crate::ladders);
+/// a pre-ladders record is migrated here.
 pub fn with_ranked_defaults(rec: &mut Value) {
-    let ranked_games = f(rec, "rankedGames", 0.0);
-    let rating = f(rec, "rating", 1500.0);
-    let defaults: [(&str, Value); 16] = [
-        ("placementLeft", num((PLACEMENT_GAMES - ranked_games).max(0.0))),
-        ("protectLeft", json!(0)), ("protectFloor", json!(0)), ("peakRank", json!(rank_for(rating).index)),
+    let defaults: [(&str, Value); 11] = [
         ("titles", json!([])), ("badges", json!([])), ("shownTitle", Value::Null), ("shownBadges", json!([])),
         ("recent", json!([])), ("cooldownUntil", json!(0)), ("cooldownStep", json!(0)),
-        ("cleanSinceCooldown", json!(0)), ("cleanStreak", json!(0)), ("winStreak", json!(0)),
+        ("cleanSinceCooldown", json!(0)), ("cleanStreak", json!(0)),
         ("filters", default_filters()), ("_", Value::Null),
     ];
     let o = crate::js::obj(rec);
@@ -28,6 +26,7 @@ pub fn with_ranked_defaults(rec: &mut Value) {
         if k == "_" { continue; }
         if !o.contains_key(k) { o.insert(k.to_string(), v); }
     }
+    crate::ladders::migrate_record(rec);
 }
 
 pub fn reliability(rec: &Value) -> Option<f64> {
@@ -63,17 +62,20 @@ impl RankedResult {
 
 /// Rates one ranked match and updates both records (mutates them). `top10(id, win, lose)` = that player is in the top 10,
 /// given both records as they are at that moment (JS checks it at the end of each player's update, winner first).
-pub fn apply_ranked_result(win: &mut Value, lose: &mut Value, forfeit: bool, now: f64, top10: &dyn Fn(&str, &Value, &Value) -> bool) -> RankedResult {
+/// Only the `ladder` block's rating/placement/protection/peak/streak/record change; penalties, `recent`, the account's
+/// all-games wins/losses and title unlocks are on the account (shared by both ladders).
+pub fn apply_ranked_result(win: &mut Value, lose: &mut Value, ladder: &str, forfeit: bool, now: f64, top10: &dyn Fn(&str, &Value, &Value) -> bool) -> RankedResult {
     with_ranked_defaults(win);
     with_ranked_defaults(lose);
-    let (wr, lr) = (f(win, "rating", f64::NAN), f(lose, "rating", f64::NAN));
+    let (wl, ll) = (crate::ladders::ladder(win, ladder), crate::ladders::ladder(lose, ladder));
+    let (wr, lr) = (f(wl, "rating", f64::NAN), f(ll, "rating", f64::NAN));
     let from_w = rank_for(wr).clone();
     let from_l = rank_for(lr).clone();
-    let r = rate_match(wr, lr, true, f(win, "rankedGames", f64::NAN), f(lose, "rankedGames", f64::NAN));
+    let r = rate_match(wr, lr, true, f(wl, "rankedGames", f64::NAN), f(ll, "rankedGames", f64::NAN));
     let mut changes = Map::new();
-    let (delta_win, mut ch) = step(win.as_object_mut().unwrap(), r.delta_a, true, false, &from_w, now);
+    let (delta_win, mut ch) = step(win, ladder, r.delta_a, true, false, &from_w, now);
     finish_step(win, lose, true, &mut ch, top10, &mut changes);
-    let (delta_lose, mut ch) = step(lose.as_object_mut().unwrap(), r.delta_b, false, forfeit, &from_l, now);
+    let (delta_lose, mut ch) = step(lose, ladder, r.delta_b, false, forfeit, &from_l, now);
     finish_step(win, lose, false, &mut ch, top10, &mut changes);
     RankedResult { delta_win, delta_lose, changes }
 }
@@ -89,12 +91,14 @@ fn finish_step(win: &mut Value, lose: &mut Value, is_win: bool, ch: &mut Map<Str
     changes.insert(id, Value::Object(std::mem::take(ch)));
 }
 
-fn step(rec: &mut Map<String, Value>, delta: f64, won: bool, dc: bool, before: &Rank, now: f64) -> (f64, Map<String, Value>) {
+fn step(recv: &mut Value, ladder: &str, delta: f64, won: bool, dc: bool, before: &Rank, now: f64) -> (f64, Map<String, Value>) {
+    let mut lad = std::mem::take(crate::ladders::ladder_mut(recv, ladder));
+    let rec = recv.as_object_mut().unwrap();
     let mut ch = Map::new();
     ch.insert("from".into(), before.to_json());
     ch.insert("unlocked".into(), json!([]));
     let mut unlocked: Vec<Value> = Vec::new();
-    let mut rating = g(rec, "rating") + delta;
+    let mut rating = g(&lad, "rating") + delta;
     {
         let recent = arr(rec, "recent");
         recent.push(json!(if dc { "dc" } else { "clean" }));
@@ -118,37 +122,36 @@ fn step(rec: &mut Map<String, Value>, delta: f64, won: bool, dc: bool, before: &
         set(rec, "cleanSinceCooldown", c);
         if c >= COOLDOWN_RESET_CLEAN { set(rec, "cooldownStep", 0.0); }
     }
-    if g(rec, "protectLeft") > 0.0 {
-        rating = rating.max(g(rec, "protectFloor"));
-        set(rec, "protectLeft", g(rec, "protectLeft") - 1.0);
+    if g(&lad, "protectLeft") > 0.0 {
+        rating = rating.max(g(&lad, "protectFloor"));
+        { let v = g(&lad, "protectLeft") - 1.0; set(&mut lad, "protectLeft", v); }
     }
-    let d = rating - g(rec, "rating");
+    let d = rating - g(&lad, "rating");
     ch.insert("delta".into(), num(d));
-    set(rec, "rating", rating);
-    set(rec, "rankedGames", g(rec, "rankedGames") + 1.0);
-    set(rec, "placementLeft", (g(rec, "placementLeft") - 1.0).max(0.0));
-    if won {
-        set(rec, "wins", g(rec, "wins") + 1.0);
-        set(rec, "winStreak", g(rec, "winStreak") + 1.0);
-    } else {
-        set(rec, "losses", g(rec, "losses") + 1.0);
-        set(rec, "winStreak", 0.0);
-    }
-    let to = rank_for(g(rec, "rating"));
+    set(&mut lad, "rating", rating);
+    { let v = g(&lad, "rankedGames") + 1.0; set(&mut lad, "rankedGames", v); }
+    { let v = (g(&lad, "placementLeft") - 1.0).max(0.0); set(&mut lad, "placementLeft", v); }
+    let wl = if won { "wins" } else { "losses" };
+    { let v = g(&lad, wl) + 1.0; set(&mut lad, wl, v); }
+    let all = rec.get(wl).and_then(Value::as_f64).unwrap_or(0.0) + 1.0;   // the account's all-games total
+    set(rec, wl, all);
+    { let v = if won { g(&lad, "winStreak") + 1.0 } else { 0.0 }; set(&mut lad, "winStreak", v); }
+    let to = rank_for(g(&lad, "rating"));
     ch.insert("to".into(), to.to_json());
     let promoted = to.index > before.index;
     ch.insert("promoted".into(), json!(promoted));
     ch.insert("demoted".into(), json!(to.index < before.index));
-    if promoted { set(rec, "protectLeft", PROTECT_GAMES); set(rec, "protectFloor", to.min); }
-    let peak = g(rec, "peakRank").max(to.index as f64);
-    set(rec, "peakRank", peak);
-    if g(rec, "placementLeft") == 0.0 { unlock(rec, &format!("tier:{}", to.tier), &mut unlocked); }
+    if promoted { set(&mut lad, "protectLeft", PROTECT_GAMES); set(&mut lad, "protectFloor", to.min); }
+    let peak = g(&lad, "peakRank").max(to.index as f64);
+    set(&mut lad, "peakRank", peak);
+    if g(&lad, "placementLeft") == 0.0 { unlock(rec, &format!("tier:{}", to.tier), &mut unlocked); }
     let wins = g(rec, "wins");
-    let streak = g(rec, "winStreak");
+    let streak = g(&lad, "winStreak");
     let clean = g(rec, "cleanStreak");
     for (id, ok) in [("wins100", wins >= 100.0), ("streak10", streak >= 10.0), ("clean50", clean >= 50.0)] {
         if ok { unlock(rec, id, &mut unlocked); }
     }
     ch.insert("unlocked".into(), Value::Array(unlocked));
+    *crate::ladders::ladder_mut(recv, ladder) = lad;
     (d, ch)
 }

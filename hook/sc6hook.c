@@ -780,6 +780,8 @@ static void read_ctl(void) {
          g_nphases, g_side, g_delay, g_bridge_port, g_timeout_ms, g_trace, g_rb_hash_every, g_rb_det_k, g_rb_reps, g_rb_fix, g_rb_resim, g_rb_perturb);
 }
 
+#include "dlc.inc.c"
+
 static DWORD WINAPI worker(LPVOID arg) {
     (void)arg;
     wchar_t cfg[MAX_PATH];
@@ -809,6 +811,7 @@ static DWORD WINAPI worker(LPVOID arg) {
         read_ctl();
         window_poll();
         volume_poll();
+        dlc_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
             LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;

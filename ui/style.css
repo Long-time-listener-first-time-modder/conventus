@@ -121,6 +121,22 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 }
 .menu-item b { display: block; font-family: var(--display); font-size: 30px; font-weight: 700; color: var(--vellum); letter-spacing: .03em; }
 .menu-item span { color: var(--vellum-dim); }
+/* ranked modes: the descriptor shows only while the item is highlighted */
+.menu-item.hl-desc span { display: block; max-height: 0; opacity: 0; overflow: hidden; transition: max-height .2s ease, opacity .2s ease; }
+.menu-item.hl-desc:hover span, .menu-item.hl-desc:focus span, .menu-item.hl-desc:focus-visible span { max-height: 4em; opacity: 1; }
+/* character select: fighters this mode or this PC can't use */
+.tile.locked { cursor: not-allowed; }
+.tile.locked::after {   /* gold padlock in the theme colour (masked, so it takes --gilt), with the gold glow */
+  content: ''; position: absolute; top: 4px; right: 4px; width: 14px; height: 16px; background: var(--gilt);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath d='M3 7V5a4 4 0 0 1 8 0v2h1a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm2 0h4V5a2 2 0 0 0-4 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath d='M3 7V5a4 4 0 0 1 8 0v2h1a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm2 0h4V5a2 2 0 0 0-4 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 3px rgba(230,195,111,.7));
+}
+.tile.locked > * { opacity: .35; filter: grayscale(1); }
+.profile .profile-ladders { display: block; margin-top: var(--s3); }
+.profile .profile-ladders dt { font-family: var(--display); color: var(--gilt); }
+.profile .profile-ladders dd { margin: 0 0 var(--s2); text-align: left; }
+.profile .profile-ladders dd small { display: block; color: var(--vellum-dim); }
 .menu-item:hover, .menu-item:focus-visible { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
 .menu-item:hover b, .menu-item:focus-visible b { color: var(--gilt); }
 .profile .pid { font-family: var(--display); font-size: 15px; color: var(--gilt); letter-spacing: .06em; user-select: all; }
@@ -130,7 +146,8 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .tier { font-family: var(--display); color: var(--gilt); }
 
 /* ---------- tables ---------- */
-.table-wrap { padding: 0; overflow: auto; }
+.table-wrap { padding: 0; overflow: auto; scrollbar-width: none; }   /* still scrolls; the gold corners poke 3px out and made bars appear */
+.table-wrap > .tabs { margin: 0; }   /* leaderboard tabs: the frame here has no padding to pull into */
 table.lobbies { width: 100%; border-collapse: collapse; }
 .lobbies th { text-align: left; font-weight: 500; font-size: 14px; color: var(--vellum-dim); padding: var(--s3) var(--s4); border-bottom: 1px solid rgba(184,145,74,.35); }
 .lobbies td { padding: var(--s3) var(--s4); border-bottom: 1px solid rgba(184,145,74,.12); }

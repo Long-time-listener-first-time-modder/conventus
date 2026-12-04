@@ -23,6 +23,9 @@ impl Hub {
         if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); }
         self.leave_queue(&pid);
         let mut entry = json!({ "playerId": pid, "since": num(self.now) });
+        if let Some(o) = owned_list(m) { entry["owned"] = json!(o); }
+        let ladder = if mode == "ranked" { Some(crate::ladders::ladder_name(m.get("ladder"))) } else { None };
+        if let Some(l) = ladder { entry["ladder"] = json!(l); }
         if mode == "ranked" {
             let raw = match m.get("filters") { Some(v) if !v.is_null() => Some(v.clone()), _ => rec.as_ref().and_then(|r| r.get("filters").cloned()) };
             let filters = normalize_filters(raw.as_ref());
@@ -41,11 +44,11 @@ impl Hub {
         }
         self.queues.get_mut(mode).push(entry.clone());
         if mode == "ranked" {
-            let msg = format!("ranked: {} searching ({}, hub rtt {} ms, filters {})", self.name(&pid), js_string(&entry["ctype"]),
+            let msg = format!("ranked: {} searching {} ({}, hub rtt {} ms, filters {})", self.name(&pid), js_string(&entry["ladder"]), js_string(&entry["ctype"]),
                 js_string(&entry["hubRtt"]), serde_json::to_string(&entry["filters"]).unwrap());
             self.log(msg);
         }
-        self.send(cid, json!({ "t": "mm.status", "mode": mode, "searching": true, "since": num(self.now) }));
+        self.send(cid, json!({ "t": "mm.status", "mode": mode, "ladder": opt(ladder.map(|l| json!(l)).as_ref()), "searching": true, "since": num(self.now) }));
         self.broadcast_stats();
         self.tick_matchmaking_inner();
         Ok(())
@@ -88,7 +91,7 @@ impl Hub {
     fn ranked_entry_mut(&mut self, pid: &str) -> Option<&mut Value> { self.queues.ranked.iter_mut().find(|x| x["playerId"].as_str() == Some(pid)) }
 
     fn ranked_view(&self, e: &Value) -> Value {
-        let (rating, idx) = self.rank_index(e["playerId"].as_str().unwrap_or(""));
+        let (rating, idx) = self.rank_index(e["playerId"].as_str().unwrap_or(""), crate::ladders::ladder_name(e.get("ladder")));
         let mut v = e.clone();
         v["rating"] = rating;
         v["rankIndex"] = json!(idx);
@@ -114,6 +117,7 @@ impl Hub {
                 if op == ep { continue; }
                 let Some(o) = self.ranked_entry(op) else { continue };
                 if t(&o["busy"]) { continue; }
+                if crate::ladders::ladder_name(o.get("ladder")) != crate::ladders::ladder_name(e.get("ladder")) { continue; }
                 let b = self.ranked_view(o);
                 let key = pair_key(ep, op);
                 if self.blocks.get(&key).copied().unwrap_or(0.0) > now || !static_pass(&a, &b) { continue; }
@@ -204,16 +208,21 @@ impl Hub {
         ctype.insert(a.into(), cta);
         ctype.insert(b.into(), ctb);
         let deadline = self.now + self.offer_ms;
-        let o = json!({ "id": id, "players": [a, b], "link": link, "answers": {}, "deadline": num(deadline), "ctype": ctype });
+        let ladder = crate::ladders::ladder_name(self.ranked_entry(a).and_then(|e| e.get("ladder")));
+        let o = json!({ "id": id, "players": [a, b], "link": link, "answers": {}, "deadline": num(deadline), "ctype": ctype, "ladder": ladder });
         for pid in [a, b] { if let Some(e) = self.ranked_entry_mut(pid) { e["busy"] = json!(id); } }
         self.offers.insert(id.clone(), o.clone());
         self.log(format!("ranked: offer {} {} vs {}", id, self.name(a), self.name(b)));
         for pid in [a, b] {
             let opp = other(&o["players"], pid).unwrap_or_default();
-            let prof = self.profile(&opp);
+            let mut prof = self.profile(&opp);   // the opponent's numbers on this offer's ladder
+            if let Some(l) = prof.get("ladders").and_then(|x| x.get(ladder)).cloned() {
+                for k in ["rating", "rank", "rankIndex", "peakRankName"] { prof[k] = l[k].clone(); }
+                prof["tier"] = json!(crate::rating::tier_for(numf(&l["rating"], f64::NAN)).name);
+            }
             self.to_player(pid, json!({ "t": "mm.offer", "offerId": id, "opponent": prof, "ping": o["link"]["ping"].clone(),
                 "bars": o["link"]["bars"].clone(), "ctypes": { "me": o["ctype"][pid], "opp": o["ctype"][opp.as_str()] },
-                "deadline": num(deadline), "ms": num(self.offer_ms) }));
+                "deadline": num(deadline), "ms": num(self.offer_ms), "ladder": ladder }));
         }
     }
 
@@ -241,8 +250,9 @@ impl Hub {
         if !accept { self.end_offer(&oid, "declined"); return; }
         let players = strs(&o["players"]);
         if players.iter().all(|p| t(&o["answers"][p.as_str()])) {
+            let ladder = crate::ladders::ladder_name(o.get("ladder"));
             self.end_offer(&oid, "accepted");
-            self.start_match(players, "ranked", None, None);
+            self.start_match(players, "ranked", None, Some(json!({ "ladder": ladder })));
         }
     }
 
@@ -252,7 +262,7 @@ impl Hub {
         for pid in strs(&o["players"]) {
             if t(&o["answers"][pid.as_str()]) { continue; }
             self.queues.ranked.retain(|x| x["playerId"].as_str() != Some(&pid));
-            self.to_player(&pid, json!({ "t": "mm.status", "mode": "ranked", "searching": false, "reason": "timeout" }));
+            self.to_player(&pid, json!({ "t": "mm.status", "mode": "ranked", "ladder": opt(o.get("ladder")), "searching": false, "reason": "timeout" }));
         }
         self.broadcast_stats();
     }
