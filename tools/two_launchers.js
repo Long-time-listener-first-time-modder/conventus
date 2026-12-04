@@ -239,7 +239,15 @@ async function player(side, cfg) {
   const hello = await lobby.wait('hello', 5000);
   lobby.send({ t: 'login', ...acc[side] });
   let w = await lobby.wait(m => m.t === 'welcome' || m.t === 'error', 5000, 'login');
-  if (w.t === 'error') { lobby.send({ t: 'register', ...acc[side] }); w = await lobby.wait('welcome', 5000, 'register'); }
+  for (let i = 0; w.t === 'error' && i < 3; i++) {
+    lobby.send({ t: 'register', ...acc[side] });
+    w = await lobby.wait(m => m.t === 'welcome' || m.t === 'error', 5000, 'register');
+    if (w.t === 'error' && w.code === 'name_taken') {     // another run registered this name on a shared lobby: new name
+      acc[side].username = `twolaunch_${side}${crypto.randomBytes(2).toString('hex')}`;
+      fs.writeFileSync(accFile, JSON.stringify(acc, null, 1));
+    }
+  }
+  if (w.t !== 'welcome') throw new Error(`register failed: ${w.code || w.t}`);
   const bridge = client(`ws://127.0.0.1:${cfg.port}`); await bridge.open();
   return { side, cfg, lobby, bridge, me: w.player, roster: hello.roster };
 }
