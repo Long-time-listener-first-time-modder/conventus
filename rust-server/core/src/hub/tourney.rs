@@ -159,7 +159,7 @@ impl Hub {
         let mut tt = create_tournament(json!(id), json!(name), json!(pid), m.get("size"));
         tt.extra.insert("hub".into(), json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }));
         self.tournaments.insert(id.clone(), tt.to_json());
-        let rating = self.accounts.get(&pid).map(|p| numf(&p["rating"], 0.0)).unwrap_or(0.0);
+        let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&id, |t| t.join(&pid, rating))?;
         self.tn_push(&id);
         Ok(())
@@ -170,7 +170,7 @@ impl Hub {
         let pid = self.me(cid);
         let other = self.tn_busy(&pid).or_else(|| self.tn_open_for(&pid));
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
-        let rating = self.accounts.get(&pid).map(|p| numf(&p["rating"], 0.0)).unwrap_or(0.0);
+        let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&tid, |t| t.join(&pid, rating))?;
         self.tn_push(&tid);
         Ok(())

@@ -173,7 +173,7 @@ impl Hub {
             "logout" => { self.go_offline(cid); self.send(cid, json!({ "t": "logged_out" })); Ok(()) }
             "profile" => self.on_profile(cid, m),
             "profile_set" => self.on_profile_set(cid, m),
-            "leaderboard" => { self.on_leaderboard(cid); Ok(()) }
+            "leaderboard" => { self.on_leaderboard(cid, m); Ok(()) }
             "lobby_list" => { self.on_lobby_list(cid); Ok(()) }
             "lobby_create" => { self.on_lobby_create(cid, m); Ok(()) }
             "lobby_join" => self.on_lobby_join(cid, m),
@@ -251,7 +251,7 @@ impl Hub {
     pub(crate) fn profile(&self, pid: &str) -> Value {
         let mut p = self.accounts.public_profile(pid);
         if p.is_null() { return Value::Null; }
-        let tier = tier_for(numf(&p["rating"], f64::NAN)).name;
+        let tier = tier_for(numf(&p["rating"], f64::NAN)).name;   // p.rating = the Purist mirror
         p["tier"] = json!(tier);
         p
     }
@@ -265,12 +265,13 @@ impl Hub {
         Ok(())
     }
 
-    /// The ids of the top 10 rated players. `over` replaces records (by id) that are being updated right now.
-    pub(crate) fn top10(&self, over: &[&Value]) -> Vec<String> {
+    /// The ids of the top 10 rated players of a ladder. `over` replaces records (by id) that are being updated right now.
+    pub(crate) fn top10(&self, ladder: &str, over: &[&Value]) -> Vec<String> {
+        use crate::ladders::ladder as lad;
         let mut ps: Vec<&Value> = self.accounts.players.values()
             .map(|p| over.iter().find(|o| o["id"] == p["id"]).copied().unwrap_or(p))
-            .filter(|p| numf(&p["rankedGames"], f64::NAN) > 0.0 && !(numf(&p["placementLeft"], f64::NAN) > 0.0)).collect();
-        ps.sort_by(|a, b| cmp_desc(numf(&a["rating"], f64::NAN), numf(&b["rating"], f64::NAN)));
+            .filter(|p| numf(&lad(p, ladder)["rankedGames"], f64::NAN) > 0.0 && !(numf(&lad(p, ladder)["placementLeft"], f64::NAN) > 0.0)).collect();
+        ps.sort_by(|a, b| cmp_desc(numf(&lad(a, ladder)["rating"], f64::NAN), numf(&lad(b, ladder)["rating"], f64::NAN)));
         ps.into_iter().take(10).filter_map(|p| p["id"].as_str().map(String::from)).collect()
     }
 
@@ -294,37 +295,47 @@ impl Hub {
         Ok(())
     }
 
-    fn on_leaderboard(&mut self, cid: u64) {
-        let mut ps: Vec<&Value> = self.accounts.players.values().filter(|p| numf(&p["rankedGames"], f64::NAN) > 0.0).collect();
-        ps.sort_by(|a, b| cmp_desc(numf(&a["rating"], f64::NAN), numf(&b["rating"], f64::NAN)));
+    /// Top 50 of one ladder (missing/unknown = Purist), players still in placement there left out.
+    fn on_leaderboard(&mut self, cid: u64, m: &Value) {
+        use crate::ladders::ladder as lad;
+        let ladder = crate::ladders::ladder_name(m.get("ladder"));
+        let mut ps: Vec<&Value> = self.accounts.players.values()
+            .filter(|p| numf(&lad(p, ladder)["rankedGames"], 0.0) > 0.0 && !(numf(&lad(p, ladder)["placementLeft"], 0.0) > 0.0)).collect();
+        ps.sort_by(|a, b| cmp_desc(numf(&lad(a, ladder)["rating"], f64::NAN), numf(&lad(b, ladder)["rating"], f64::NAN)));
         let top: Vec<Value> = ps.into_iter().take(50).enumerate().map(|(i, p)| {
             let id = p["id"].as_str().unwrap_or("");
-            json!({ "rank": i + 1, "id": p["id"], "username": opt(p.get("username")), "rating": opt(p.get("rating")),
-                "tier": tier_for(numf(&p["rating"], f64::NAN)).name, "wins": opt(p.get("wins")), "losses": opt(p.get("losses")),
-                "rankName": self.accounts.public_profile(id)["rank"], "shownTitle": nn(p.get("shownTitle")),
+            let l = lad(p, ladder);
+            json!({ "rank": i + 1, "id": p["id"], "username": opt(p.get("username")), "rating": opt(l.get("rating")),
+                "tier": tier_for(numf(&l["rating"], f64::NAN)).name, "wins": opt(l.get("wins")), "losses": opt(l.get("losses")),
+                "rankName": self.accounts.public_profile(id)["ladders"][ladder]["rank"], "shownTitle": nn(p.get("shownTitle")),
                 "shownBadges": p.get("shownBadges").filter(|v| !v.is_null()).cloned().unwrap_or(json!([])) })
         }).collect();
-        self.send(cid, json!({ "t": "leaderboard", "top": top }));
+        self.send(cid, json!({ "t": "leaderboard", "ladder": ladder, "top": top }));
     }
 
     pub(crate) fn broadcast_stats(&mut self) {
         let in_match = self.matches.values().filter(|m| m["phase"] != "done").count();
         let stats = json!({ "t": "stats", "online": self.online.len(), "lobbies": self.lobbies.len(),
-            "queued": { "casual": self.queues.casual.len(), "ranked": self.queues.ranked.len() }, "inMatch": in_match });
+            "queued": { "casual": self.queues.casual.len(), "ranked": self.queues.ranked.len(),
+                "purist": self.queues.ranked.iter().filter(|e| crate::ladders::ladder_name(e.get("ladder")) == "purist").count(),
+                "nhb": self.queues.ranked.iter().filter(|e| crate::ladders::ladder_name(e.get("ladder")) == "nhb").count() }, "inMatch": in_match });
         let ids: Vec<u64> = self.conns.values().filter(|c| c.player_id.is_some()).map(|c| c.id).collect();
         for cid in ids { self.send(cid, stats.clone()); }
     }
 
-    pub(crate) fn member_view(&self, pid: Option<&str>) -> Value {
+    pub(crate) fn member_view(&self, pid: Option<&str>) -> Value { self.member_view_on(pid, "purist") }
+
+    /// A player's name plus the rating and tier of one ladder (a ranked match shows its own ladder's numbers).
+    pub(crate) fn member_view_on(&self, pid: Option<&str>, ladder: &str) -> Value {
         let p = pid.and_then(|x| self.accounts.get(x));
         json!({ "id": pid.map(|x| json!(x)).unwrap_or_else(undef), "username": opt(p.and_then(|p| p.get("username"))),
-            "rating": opt(p.and_then(|p| p.get("rating"))), "tier": p.map(|p| tier_for(numf(&p["rating"], f64::NAN)).name).unwrap_or("") })
+            "rating": p.map(|p| crate::js::num(crate::ladders::ladder_rating(p, ladder))).unwrap_or_else(undef),
+            "tier": p.map(|p| tier_for(crate::ladders::ladder_rating(p, ladder)).name).unwrap_or("") })
     }
 
-    pub(crate) fn rank_index(&self, pid: &str) -> (Value, usize) {
-        let rating = self.accounts.get(pid).and_then(|p| p.get("rating")).filter(|v| !v.is_null()).cloned().unwrap_or(json!(1500));
-        let idx = rank_for(numf(&rating, f64::NAN)).index;
-        (rating, idx)
+    pub(crate) fn rank_index(&self, pid: &str, ladder: &str) -> (Value, usize) {
+        let r = self.accounts.get(pid).map(|p| crate::ladders::ladder_rating(p, ladder)).unwrap_or(1500.0);
+        (crate::js::num(r), rank_for(r).index)
     }
 }
 

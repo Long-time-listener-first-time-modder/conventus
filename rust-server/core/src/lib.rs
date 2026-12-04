@@ -4,6 +4,7 @@ pub mod roster;
 pub mod rating;
 pub mod filters;
 pub mod ranked;
+pub mod ladders;
 pub mod tournament;
 pub mod accounts;
 pub mod hub;

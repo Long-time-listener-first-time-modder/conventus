@@ -3,7 +3,7 @@ use super::util::*;
 use super::*;
 use crate::js::num;
 use crate::ranked::apply_ranked_result;
-use crate::roster::{is_roster_id, ROSTER};
+use crate::roster::is_roster_id;
 
 fn is_stage(s: &str) -> bool {
     // /^STG\d{3}(_[A-Z])*$/
@@ -17,8 +17,16 @@ fn is_stage(s: &str) -> bool {
     true
 }
 
+/// The ladder whose numbers a match shows: its own for ranked, Purist (the main rating) otherwise.
+fn match_ladder(m: &Value) -> &'static str { if m["mode"] == "ranked" { crate::ladders::ladder_name(m.get("ladder")) } else { "purist" } }
+
 impl Hub {
     pub fn start_match(&mut self, players: Vec<String>, mode: &str, lobby: Option<&str>, extra: Option<Value>) -> Value {
+        let mut owned = serde_json::Map::new();   // each player's owned DLC list from their queue entry (null = none sent)
+        for pid in &players {
+            let e = self.queues.casual.iter().chain(self.queues.ranked.iter()).find(|e| e["playerId"].as_str() == Some(pid.as_str()));
+            owned.insert(pid.clone(), e.and_then(|e| e.get("owned")).cloned().unwrap_or(Value::Null));
+        }
         for pid in &players { self.leave_queue(pid); }
         let mut players = players;
         if self.random() < 0.5 && players.len() >= 2 { players = vec![players[1].clone(), players[0].clone()]; }
@@ -27,7 +35,7 @@ impl Hub {
             "id": id, "mode": mode, "lobbyId": lobby.map(|l| json!(l)).unwrap_or(Value::Null), "players": players,
             "phase": "select", "deadline": num(self.now + SELECT_SECONDS * 1000.0),
             "hover": {}, "picks": {}, "keys": {}, "endpoints": {}, "reports": {}, "ready": {},
-            "seed": seed32(), "stage": "random",
+            "seed": seed32(), "stage": "random", "owned": owned,
         });
         if let Some(Value::Object(x)) = extra { for (k, v) in x { m[k.as_str()] = v; } }
         for pid in &players { m["keys"][pid.as_str()] = json!(uid(12)); }
@@ -41,8 +49,8 @@ impl Hub {
         }
         for (i, pid) in players.iter().enumerate() {
             let opp = players.iter().find(|x| *x != pid).cloned();
-            let mv = self.member_view(opp.as_deref());
-            self.to_player(pid, json!({ "t": "mm.found", "matchId": id, "mode": mode, "side": i + 1, "opponent": mv }));
+            let mv = self.member_view_on(opp.as_deref(), match_ladder(&m));
+            self.to_player(pid, json!({ "t": "mm.found", "matchId": id, "mode": mode, "ladder": opt(m.get("ladder")), "side": i + 1, "opponent": mv }));
         }
         self.push_select(&id);
         self.broadcast_stats();
@@ -53,7 +61,7 @@ impl Hub {
         let left = ((numf(&m["deadline"], f64::NAN) - self.now) / 1000.0).ceil().max(0.0);
         let players: Vec<Value> = arr(&m["players"]).iter().enumerate().map(|(i, pid)| {
             let p = pid.as_str().unwrap_or("");
-            let mut v = self.member_view(Some(p));
+            let mut v = self.member_view_on(Some(p), match_ladder(m));
             v["side"] = json!(i + 1);
             v["hover"] = nn(m["hover"].get(p));
             v["pick"] = nn(m["picks"].get(p));
@@ -91,7 +99,7 @@ impl Hub {
         let m = &self.matches[&mid];
         if m["phase"] != "select" || t(&m["picks"][me.as_str()]) { return Ok(()); }
         let ch = msg.get("charId").cloned().unwrap_or_else(undef);
-        if ch != "random" && !ch.as_str().map(is_roster_id).unwrap_or(false) { return Ok(()); }
+        if ch != "random" && self.pick_refusal(&mid, &me, &ch).is_some() { return Ok(()); }
         self.matches.get_mut(&mid).unwrap()["hover"][me.as_str()] = ch;
         self.push_select(&mid);
         Ok(())
@@ -102,7 +110,8 @@ impl Hub {
         let me = self.me(cid);
         if self.matches[&mid]["phase"] != "select" { return Ok(()); }
         let ch = msg.get("charId").cloned().unwrap_or_else(undef);
-        if ch != "random" && !ch.as_str().map(is_roster_id).unwrap_or(false) { return Err(herr("bad_char", "Unknown character.")); }
+        if let Some(o) = owned_list(msg) { self.matches.get_mut(&mid).unwrap()["owned"][me.as_str()] = json!(o); }
+        if ch != "random" { if let Some(why) = self.pick_refusal(&mid, &me, &ch) { return Err(herr("bad_char", why)); } }
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
         self.push_select(&mid);
@@ -120,9 +129,24 @@ impl Hub {
         Ok(())
     }
 
-    fn resolve_random(&self, id: &Value) -> Value {
+    /// The player's owned DLC list for this match (None = their launcher sent none).
+    fn owned_of(&self, mid: &str, pid: &str) -> Option<Vec<String>> {
+        self.matches.get(mid)?.get("owned")?.get(pid)?.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+    }
+
+    /// Why `pid` may not pick `ch` in this match (None = allowed): crate::roster::pick_refusal for its mode and ladder.
+    pub(crate) fn pick_refusal(&self, mid: &str, pid: &str, ch: &Value) -> Option<&'static str> {
+        let m = &self.matches[mid];
+        let Some(id) = ch.as_str() else { return Some("Unknown character.") };
+        let owned = self.owned_of(mid, pid);
+        crate::roster::pick_refusal(id, m["mode"].as_str().unwrap_or(""), crate::ladders::ladder_name(m.get("ladder")), owned.as_deref())
+    }
+
+    fn resolve_random(&self, mid: &str, pid: &str, id: &Value) -> Value {
         if *id != "random" { return id.clone(); }
-        let pool: Vec<&str> = ROSTER.iter().filter(|r| !r.dlc && r.id != "inferno").map(|r| r.id).collect();
+        let m = &self.matches[mid];
+        let owned = self.owned_of(mid, pid);
+        let pool = crate::roster::random_pool(m["mode"].as_str().unwrap_or(""), crate::ladders::ladder_name(m.get("ladder")), owned.as_deref());
         let i = ((self.random() * pool.len() as f64).floor() as usize).min(pool.len() - 1);
         json!(pool[i])
     }
@@ -132,7 +156,7 @@ impl Hub {
         for p in &players {
             let m = &self.matches[mid];
             let cur = [m["picks"].get(p.as_str()), m["hover"].get(p.as_str())].into_iter().flatten().find(|v| !v.is_null()).cloned().unwrap_or(json!("random"));
-            let r = self.resolve_random(&cur);
+            let r = self.resolve_random(mid, p, &cur);
             self.matches.get_mut(mid).unwrap()["picks"][p.as_str()] = r;
         }
         let m = self.matches.get_mut(mid).unwrap();
@@ -141,13 +165,13 @@ impl Hub {
         self.push_select(mid);
         let m = self.matches[mid].clone();
         let views: Vec<Value> = players.iter().enumerate().map(|(j, p)| {
-            let mut v = self.member_view(Some(p));
+            let mut v = self.member_view_on(Some(p), match_ladder(&m));
             v["side"] = json!(j + 1);
             v["char"] = opt(m["picks"].get(p.as_str()));
             v
         }).collect();
         for (i, pid) in players.iter().enumerate() {
-            self.to_player(pid, json!({ "t": "match.start", "matchId": m["id"], "mode": m["mode"], "side": i + 1, "seed": m["seed"],
+            self.to_player(pid, json!({ "t": "match.start", "matchId": m["id"], "mode": m["mode"], "ladder": opt(m.get("ladder")), "side": i + 1, "seed": m["seed"],
                 "stage": m["stage"], "key": opt(m["keys"].get(pid.as_str())), "udp": true, "players": views }));
         }
         if t(&m["tournamentId"]) { self.tn_spec_start(mid, None); }
@@ -283,10 +307,11 @@ impl Hub {
                 let a_won = w == a;
                 if mode == "ranked" {
                     let (mut wr, mut lr) = if a_won { (pa, pb) } else { (pb, pa) };
+                    let ladder = crate::ladders::ladder_name(m.get("ladder"));
                     let r = {
                         let me = &*self;
-                        let top10 = |id: &str, wv: &Value, lv: &Value| me.top10(&[wv, lv]).iter().any(|x| x == id);
-                        apply_ranked_result(&mut wr, &mut lr, reason == "forfeit", now, &top10)
+                        let top10 = |id: &str, wv: &Value, lv: &Value| me.top10(ladder, &[wv, lv]).iter().any(|x| x == id);
+                        apply_ranked_result(&mut wr, &mut lr, ladder, reason == "forfeit", now, &top10)
                     };
                     let (wid, lid) = (js_string(&wr["id"]), js_string(&lr["id"]));
                     let mut d = serde_json::Map::new();
@@ -315,7 +340,7 @@ impl Hub {
             let rc = rank_changes.get(pid.as_str()).cloned().unwrap_or(Value::Null);
             let prof = self.profile(pid);
             self.to_player(pid, json!({ "t": "match.result", "matchId": mid, "winner": winner, "reason": reason, "deltas": deltas,
-                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof }));
+                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof, "ladder": opt(m.get("ladder")) }));
         }
         self.release_lobby(mid, winner);
         self.broadcast_stats();
@@ -344,6 +369,7 @@ impl Hub {
             let ok = st.as_str().map(is_stage).unwrap_or(false) && t(pk)
                 && players.iter().all(|p| pk.get(p.as_str()).and_then(Value::as_str).map(is_roster_id).unwrap_or(false));
             if !ok { return Err(herr("bad_setup", "Unknown stage or character.")); }
+            for p in &players { if let Some(why) = self.pick_refusal(&mid, p, &pk[p.as_str()]) { return Err(herr("bad_char", why)); } }
             let mut picks = serde_json::Map::new();
             for p in &players { picks.insert(p.clone(), pk[p.as_str()].clone()); }
             setup = json!({ "stage": st, "picks": picks });
@@ -374,6 +400,7 @@ impl Hub {
             "id": id, "mode": m["mode"], "lobbyId": null, "players": players, "round": num(numf(&m["round"], 0.0) + 1.0), "from": m["id"],
             "phase": "playing", "deadline": num(now), "playDeadline": num(now + MATCH_MAX_MS), "hover": {}, "picks": picks,
             "keys": m["keys"], "endpoints": {}, "reports": {}, "ready": {}, "seed": seed32(), "stage": stage, "kind": ra["kind"],
+            "ladder": opt(m.get("ladder")), "owned": opt(m.get("owned")),
         });
         if t(&m["tournamentId"]) { n["tournamentId"] = m["tournamentId"].clone(); n["setId"] = opt(m.get("setId")); }
         let n = strip(n);
@@ -396,13 +423,13 @@ impl Hub {
         let Some(n) = n else { panic!("rematch target gone") };
         let players = strs(&n["players"]);
         let views: Vec<Value> = players.iter().enumerate().map(|(j, p)| {
-            let mut v = self.member_view(Some(p));
+            let mut v = self.member_view_on(Some(p), match_ladder(n));
             v["side"] = json!(j + 1);
             v["char"] = opt(n["picks"].get(p.as_str()));
             v
         }).collect();
         let side = players.iter().position(|x| x == pid).map(|i| i as i64 + 1).unwrap_or(0);
-        json!({ "t": "match.rematched", "matchId": n["id"], "from": m["id"], "round": opt(n.get("round")), "mode": n["mode"],
+        json!({ "t": "match.rematched", "matchId": n["id"], "from": m["id"], "round": opt(n.get("round")), "mode": n["mode"], "ladder": opt(n.get("ladder")),
             "kind": if n["kind"].is_null() { json!("same") } else { n["kind"].clone() },
             "rated": n["mode"] != "ranked" || numf(&n["round"], f64::NAN) < RANKED_RATED_ROUNDS,
             "side": side, "seed": n["seed"], "stage": n["stage"], "key": opt(n["keys"].get(pid)), "udp": true, "players": views })

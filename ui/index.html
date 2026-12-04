@@ -118,8 +118,9 @@
   <section class="screen" id="screen-ranked" hidden>
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Ranked</h2></div>
     <nav class="menu" aria-label="Ranked">
-      <button class="menu-item" data-queue="ranked"><b>Find ranked match</b><span>You wait in the game's Training mode until an opponent fits your filters.</span></button>
-      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top ranked fighters.</span></button>
+      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="purist"><b>Purist Ranked</b><span>The standard cast, DLC included. No Inferno, no created fighters. Its own leaderboard.</span></button>
+      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own (created fighters coming soon). Its own leaderboard.</span></button>
+      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
     </nav>
     <div class="frame filters" aria-label="Search filters">
       <h3>Search filters</h3>
@@ -283,7 +284,12 @@
   <!-- LEADERBOARD -->
   <section class="screen" id="screen-leaderboard" hidden>
     <div class="screen-head"><button class="back" data-go="ranked">‹ Ranked</button><h2>Leaderboard</h2></div>
-    <div class="frame table-wrap"><table class="lobbies"><thead><tr><th>#</th><th>Fighter</th><th>Tier</th><th>Rating</th><th>W–L</th></tr></thead><tbody id="lb-rows"></tbody></table>
+    <div class="frame table-wrap">
+      <div class="tabs" role="tablist" data-tabs id="lb-tabs">
+        <button type="button" role="tab" class="tab is-on" data-tab="purist" aria-selected="true">Purist</button>
+        <button type="button" role="tab" class="tab" data-tab="nhb" aria-selected="false">No Holds Barred</button>
+      </div>
+      <table class="lobbies"><thead><tr><th>#</th><th>Fighter</th><th>Tier</th><th>Rating</th><th>W–L</th></tr></thead><tbody id="lb-rows"></tbody></table>
     <p class="empty" id="lb-empty" hidden>No ranked games yet. Win one and your name goes here.</p></div>
   </section>
 

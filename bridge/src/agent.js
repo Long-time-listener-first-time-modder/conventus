@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { GRID, DEFAULT_PORTRAITS_DIR, DEFAULT_SCREENSHOT_DIR, cropPortraits as realCrop } from './portraits.js';
 import { ROSTER } from '../../server/src/roster.js';
+import { readOwned, pickable, ownedChange } from './dlc.js';
 import { PostBattle } from './postbattle.js';
 import { collectReport, systemInfo } from './report.js';
 import zlib from 'node:zlib';
@@ -288,6 +289,8 @@ export class Agent {
     this.game.lastScene = scene;
     // the launcher's boot progress follows the scenes (launching -> engine -> logos -> title -> main menu)
     if (stateChanged || sceneChanged) this.toUi(this.gameMessage(state, scene));
+    const owned = ownedChange(this.modDir, ROSTER, this.ownedSeen ??= { text: null });   // the DLL writes it once Steam is up
+    if (owned) this.toUi(owned);
     if (stateChanged) {
       this.game.state = state;
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
@@ -454,6 +457,7 @@ export class Agent {
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
       this.ui = ws;
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
+      ws.send(JSON.stringify(this.ownedMessage()));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
@@ -467,6 +471,8 @@ export class Agent {
     return this;
   }
 
+  /** {t:'owned', ids, known}: the DLC fighters this PC's game owns (hook/dlc.inc.c -> sc6hook_dlc.txt). */
+  ownedMessage() { return { t: 'owned', ...readOwned(this.modDir, ROSTER) }; }
   toUi(obj) { if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.send(JSON.stringify(obj)); }
   status(text) { this.log('bridge: ' + text); this.toUi({ t: 'status', text }); }
 
@@ -651,7 +657,7 @@ export class Agent {
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
       spec: msg.mode === 'tournament',   // send the DLL's confirmed inputs to the lobby server for spectators
       // in-game rematch (the game's after-battle menu) for matchmade casual / ranked matches
-      mode: msg.mode, series: (msg.mode === 'casual' || msg.mode === 'ranked' || msg.mode === 'tournament') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
+      mode: msg.mode, ladder: msg.ladder, series: (msg.mode === 'casual' || msg.mode === 'ranked' || msg.mode === 'tournament') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
       round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
       // what the overlay starts from: the stage the game loads (the template's when the server left it random)
       stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
@@ -800,7 +806,8 @@ export class Agent {
   toMenu(m, won) {
     m.phase = 'menu';
     this.writeCtl('mode=off\n');
-    const fighters = ROSTER.filter(r => r.gameId !== null && (!m.peerFighters || m.peerFighters.includes(r.id))).map(r => ({ id: r.id, name: r.name }));
+    const fighters = pickable(ROSTER, { mode: m.mode, ladder: m.ladder, owned: readOwned(this.modDir, ROSTER) })
+      .filter(r => !m.peerFighters || m.peerFighters.includes(r.id)).map(r => ({ id: r.id, name: r.name }));
     const stages = this.stagesList().filter(st => !m.peerStages || m.peerStages.includes(st.code));
     m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages,
       fighters, won, rated: m.rated });

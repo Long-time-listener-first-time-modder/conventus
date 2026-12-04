@@ -4,6 +4,9 @@ import { AccountStore } from '../src/accounts.js';
 import { Hub, compareVersions } from '../src/hub.js';
 import { rateMatch, tierFor } from '../src/rating.js';
 
+const L = (hub, id, ladder = 'purist') => hub.accounts.get(id).ladders[ladder];
+const setRating = (hub, id, rating, ladder = 'purist') => { const r = hub.accounts.get(id); r.ladders = { ...r.ladders, [ladder]: { ...r.ladders[ladder], rating } }; };
+
 function setup() {
   let t = 1_000_000;
   const clock = { now: () => t, advance: ms => { t += ms; } };
@@ -154,7 +157,7 @@ test('ranked matchmaking: pair, select, rendezvous, report, rating update', () =
 test('ranked never pairs players more than 5 ranks apart, however long they wait', () => {
   const { hub, clock, player } = setup();
   const a = player('Low'), b = player('High');
-  hub.accounts.get(b.player.id).rating = 1800;   // Paladin II: 6 ranks above Knight II
+  setRating(hub, b.player.id, 1800);   // Paladin II: 6 ranks above Knight II
   a.send({ t: 'mm.queue', mode: 'ranked' });
   b.send({ t: 'mm.queue', mode: 'ranked' });
   clock.advance(600_000);
@@ -258,7 +261,7 @@ test('both sides lose each other: no contest, ratings unchanged', () => {
   assert.equal(r.a.last('match.result'), undefined, 'waits for the other side first');
   r.b.send({ t: 'match.disconnect', matchId: r.matchId, who: 'opponent' });
   assert.equal(r.a.last('match.result').reason, 'no_contest');
-  assert.equal(env.hub.accounts.get(r.a.player.id).rating, 1500);
+  assert.equal(L(env.hub, r.a.player.id).rating, 1500);
 });
 
 test('one side loses the opponent, the other stays silent 20 s: silent side forfeits (ranked) / no contest (casual)', () => {
@@ -284,7 +287,7 @@ test('a match never hangs: one result in, the other silent 90 s -> no contest', 
   assert.equal(r.a.last('match.result'), undefined);
   env.clock.advance(2_000); env.hub.tickMatchmaking();
   assert.equal(r.a.last('match.result').reason, 'no_contest');
-  assert.equal(env.hub.accounts.get(r.a.player.id).rating, 1500);
+  assert.equal(L(env.hub, r.a.player.id).rating, 1500);
 });
 
 function finished(env, mode, names) {
@@ -298,7 +301,7 @@ function finished(env, mode, names) {
 test('in-game rematch: both pick it -> a new match, same players and sides, playing at once; it is rated like any match', () => {
   const env = setup();
   const r = finished(env, 'ranked', ['RemA', 'RemB']);
-  const ratingAfter1 = env.hub.accounts.get(r.a.player.id).rating;
+  const ratingAfter1 = L(env.hub, r.a.player.id).rating;
   r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'random' });
   assert.equal(r.a.last('match.rematched'), undefined, 'waits for the other player');
   r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
@@ -314,7 +317,7 @@ test('in-game rematch: both pick it -> a new match, same players and sides, play
   const res = r.a.last('match.result');
   assert.equal(res.matchId, na.matchId);
   assert.equal(res.winner, r.b.player.id);
-  assert.ok(env.hub.accounts.get(r.a.player.id).rating < ratingAfter1);
+  assert.ok(L(env.hub, r.a.player.id).rating < ratingAfter1);
   // a second rematch chains from the new one
   r.a.send({ t: 'match.rematch', matchId: na.matchId, kind: 'same' });
   r.b.send({ t: 'match.rematch', matchId: na.matchId, kind: 'same' });
@@ -409,7 +412,7 @@ test('ranked series: the first 3 matches are rated, later rematches are friendly
   assert.equal(res.friendly, true);
   assert.equal(res.deltas, null);
   const after = env.hub.accounts.get(r.a.player.id);
-  assert.deepEqual([after.rating, after.wins, after.losses, after.rankedGames], [before.rating, before.wins, before.losses, before.rankedGames]);
+  assert.deepEqual([after.ladders.purist.rating, after.wins, after.losses, after.ladders.purist.rankedGames], [before.ladders.purist.rating, before.wins, before.losses, before.ladders.purist.rankedGames]);
 });
 
 test('in-game rematch window starts at the result: an idle after-battle menu ends after 170 s', () => {
@@ -518,7 +521,7 @@ test('static filters are mutual: type and rank', () => {
   assert.equal(a.last('mm.probe'), undefined);
   b.send({ t: 'mm.cancel' }); a.send({ t: 'mm.cancel' });
   const c = player('StC'), d = player('StD');
-  hub.accounts.get(d.player.id).rating = 1600;   // Champion III, 1 rank above c
+  setRating(hub, d.player.id, 1600);   // Champion III, 1 rank above c
   rq(c, { filters: { rankUp: 0 } });
   rq(d);
   assert.equal(c.last('mm.probe'), undefined);
@@ -797,4 +800,140 @@ test('connection type from the launcher is read case- and dash-insensitively (Wi
   a.send({ t: 'mm.queue', mode: 'ranked', ctype: 'Wired', hubRtt: 5 });
   b.send({ t: 'mm.queue', mode: 'ranked', ctype: 'Wi-Fi', hubRtt: 5 });
   assert.deepEqual(hub.queues.ranked.map(e => e.ctype), ['wired', 'wifi']);
+});
+
+test('ranked queues never cross ladders', () => {
+  const { hub, clock, player } = setup();
+  const a = player('LadA'), b = player('LadB');
+  rq(a, { ladder: 'purist' });
+  rq(b, { ladder: 'nhb' });
+  clock.advance(600_000);
+  hub.tickMatchmaking();
+  assert.equal(a.last('mm.probe'), undefined);
+  assert.equal(b.last('mm.found'), undefined);
+});
+
+test('same ladder pairs and the result rates that ladder', () => {
+  const { hub, player, udpOut } = setup();
+  const a = player('NhbA'), b = player('NhbB');
+  a.send({ t: 'mm.queue', mode: 'ranked', ladder: 'nhb' });
+  assert.equal(a.last('mm.status').ladder, 'nhb');
+  b.send({ t: 'mm.queue', mode: 'ranked', ladder: 'nhb' });
+  autoMatch(a, b);
+  assert.equal(a.last('mm.offer').ladder, 'nhb');
+  assert.equal(a.last('mm.found').ladder, 'nhb');
+  const res = playThrough(hub, a, b, udpOut, a);
+  assert.equal(a.last('match.start').ladder, 'nhb');
+  assert.equal(res.ladder, 'nhb');
+  assert.notEqual(L(hub, a.player.id, 'nhb').rating, 1500);
+  assert.equal(L(hub, a.player.id, 'purist').rating, 1500);
+  assert.equal(res.player.ladders.nhb.rating, L(hub, res.player.id, 'nhb').rating);
+});
+
+test('no ladder means purist', () => {
+  const { player } = setup();
+  const a = player('OldCl');
+  a.send({ t: 'mm.queue', mode: 'ranked' });
+  assert.equal(a.last('mm.status').ladder, 'purist');
+});
+
+test('re-queue in the other ladder leaves the first', () => {
+  const { hub, clock, player } = setup();
+  const a = player('ReqA'), b = player('ReqB');
+  rq(a, { ladder: 'purist' });
+  rq(a, { ladder: 'nhb' });
+  rq(b, { ladder: 'purist' });
+  clock.advance(600_000);
+  hub.tickMatchmaking();
+  assert.equal(b.last('mm.probe'), undefined);
+});
+
+// ---------- Purist pick rules, owned fighters, random pools ----------
+import { native } from '../src/addon.js';
+const INFERNO_MSG = 'Inferno is not allowed in Purist Ranked.';
+function selecting(env, names, queue = {}) {
+  const a = env.player(names[0]), b = env.player(names[1]);
+  a.send({ t: 'mm.queue', mode: 'ranked', ...queue }); b.send({ t: 'mm.queue', mode: 'ranked', ...queue });
+  autoMatch(a, b);
+  return { a, b, matchId: a.last('mm.found').matchId };
+}
+
+test('purist refuses Inferno on lock and on rematch setup', () => {
+  const env = setup();
+  const s = selecting(env, ['PurA', 'PurB']);
+  s.a.send({ t: 'cs.lock', matchId: s.matchId, charId: 'inferno' });
+  assert.equal(s.a.last('error').code, 'bad_char');
+  assert.equal(s.a.last('error').message, INFERNO_MSG);
+  const r = finished(env, 'ranked', ['PurC', 'PurD']);
+  const setup2 = { stage: 'STG001', picks: { [r.a.player.id]: 'inferno', [r.b.player.id]: 'taki' } };
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'change', setup: setup2 });
+  assert.equal(r.a.last('error').code, 'bad_char');
+  assert.equal(r.a.last('error').message, INFERNO_MSG);
+});
+
+test('nhb allows Inferno', () => {
+  const env = setup();
+  const s = selecting(env, ['NhA', 'NhB'], { ladder: 'nhb' });
+  s.a.send({ t: 'cs.lock', matchId: s.matchId, charId: 'inferno' });
+  assert.equal(s.a.last('error'), undefined);
+});
+
+test('unowned DLC refused when a list was sent; allowed for old clients', () => {
+  const env = setup();
+  const s = selecting(env, ['DlA', 'DlB'], { owned: [] });
+  s.a.send({ t: 'cs.lock', matchId: s.matchId, charId: '2b' });
+  assert.equal(s.a.last('error').code, 'bad_char');
+  assert.equal(s.a.last('error').message, "You don't own that fighter.");
+  const o = selecting(env, ['OlA', 'OlB']);
+  o.a.send({ t: 'cs.lock', matchId: o.matchId, charId: '2b' });
+  assert.equal(o.a.last('error'), undefined);
+});
+
+test('random draws owned DLC in ranked, never Inferno in purist, never Haohmaru', () => {
+  const purist = native.randomPool('ranked', 'purist', ['2b', 'haohmaru']);
+  assert.ok(purist.includes('2b'));
+  assert.ok(!purist.includes('inferno'));
+  assert.ok(!purist.includes('haohmaru'));
+  assert.ok(!purist.includes('amy'), 'not owned');
+  const nhb = native.randomPool('ranked', 'nhb', ['2b']);
+  assert.ok(nhb.includes('inferno') && nhb.includes('2b'));
+  assert.deepEqual(native.randomPool('ranked', 'purist', null), native.randomPool('casual', 'purist', null));
+});
+
+test('casual random unchanged', () => {
+  const expected = native.roster().filter(c => !c.dlc && c.id !== 'inferno').map(c => c.id);
+  assert.deepEqual(native.randomPool('casual', 'purist', ['2b']), expected);
+});
+
+test('leaderboard per ladder', () => {
+  const { hub, player } = setup();
+  const a = player('BoardA'), q = player('BoardQ');
+  const r = hub.accounts.get(a.player.id);
+  r.ladders = { ...r.ladders, nhb: { ...r.ladders.nhb, rating: 1700, rankedGames: 6, placementLeft: 0, wins: 5, losses: 1 } };
+  q.send({ t: 'leaderboard', ladder: 'nhb' });
+  const nhb = q.last('leaderboard');
+  assert.equal(nhb.ladder, 'nhb');
+  const row = nhb.top.find(p => p.id === a.player.id);
+  assert.ok(row);
+  assert.deepEqual([row.rating, row.wins, row.losses], [1700, 5, 1]);
+  q.send({ t: 'leaderboard' });
+  const pur = q.last('leaderboard');
+  assert.equal(pur.ladder, 'purist');
+  assert.equal(pur.top.find(p => p.id === a.player.id), undefined);
+});
+
+test('a No Holds Barred offer and select screen show the opponent\'s No Holds Barred rating', () => {
+  const { hub, player } = setup();
+  const a = player('ShowA'), b = player('ShowB');
+  setRating(hub, b.player.id, 1700, 'nhb');
+  a.send({ t: 'mm.queue', mode: 'ranked', ladder: 'nhb' });
+  b.send({ t: 'mm.queue', mode: 'ranked', ladder: 'nhb' });
+  const pa = a.last('mm.probe'), pb = b.last('mm.probe');
+  a.send({ t: 'mm.probe_result', probeId: pa.probeId, ping: 40, lost: 0, jitter: 2 });
+  b.send({ t: 'mm.probe_result', probeId: pb.probeId, ping: 40, lost: 0, jitter: 2 });
+  assert.equal(a.last('mm.offer').opponent.rating, 1700);
+  a.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: true });
+  b.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: true });
+  assert.equal(a.last('mm.found').opponent.rating, 1700);
+  assert.equal(a.last('cs.state').players.find(p => p.id === b.player.id).rating, 1700);
 });

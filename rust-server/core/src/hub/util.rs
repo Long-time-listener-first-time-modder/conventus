@@ -121,3 +121,8 @@ pub fn compare_versions(a: &str, b: &str) -> i32 {
 
 /// JS truthiness of a field.
 pub fn t(v: &Value) -> bool { crate::js::truthy(Some(v)) }
+
+/// `owned` from a launcher message: the roster ids of the DLC fighters its game owns (None if it sent no list).
+pub(crate) fn owned_list(m: &Value) -> Option<Vec<String>> {
+    m.get("owned")?.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).filter(|x| crate::roster::is_roster_id(x)).collect())
+}

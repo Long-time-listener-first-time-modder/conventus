@@ -4,7 +4,7 @@
 //
 //   node tools/two_launchers.js            manual: two launcher windows (A = your game, B = the opponent PC);
 //                                           log in with two different accounts, queue Casual/Ranked in both. Ctrl+C ends.
-//   node tools/two_launchers.js --auto [--mode casual|ranked] [--seconds 300]
+//   node tools/two_launchers.js --auto [--mode casual|ranked] [--ladder purist|nhb] [--lobby-port 7460] [--seconds 300]
 //                                           automatic: this script plays both UIs over the lobby/bridge protocol,
 //                                           checks link, battle start and the reported result, prints a summary.
 //
@@ -29,8 +29,10 @@ const DISCONNECT = argv.includes('--disconnect');
 // --overlay: after match 1, the after-battle overlay rounds (overlayRounds below), fully automatic
 const OVERLAY = argv.includes('--overlay');
 const MODE = opt('--mode', 'casual');
+const LADDER = opt('--ladder', 'purist');          // ranked: purist | nhb (Purist / No Holds Barred ranked)
+const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;   // a private lobby next to a running one
 const SECONDS = Number(opt('--seconds', 300));
-const LOBBY = 'ws://127.0.0.1:7460/ws';
+const LOBBY = `ws://127.0.0.1:${LOBBY_PORT}/ws`;
 const A = { name: 'A', port: 7462, dll: 7471, ggpo: 7477 };
 const B = { name: 'B', port: 7464, dll: 7475, ggpo: 7476 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -86,7 +88,7 @@ wait 100
     matchId = ra.matchId;
     if (expect === 'rematch') { for (const p of [pa, pb]) p.bridge.send({ t: 'rematch-go', matchId }); holdToward(ra.side); return ra; }
     for (const [p, r] of [[pa, ra], [pb, rb]]) {
-      startsFor[p.side] = { ...r, t: 'start', me: p.me.id, seriesId: st.matchId, rendezvous: { host: '127.0.0.1', port: 7461 } };
+      startsFor[p.side] = { ...r, t: 'start', me: p.me.id, seriesId: st.matchId, rendezvous: { host: '127.0.0.1', port: RDV_PORT } };
       p.bridge.send(startsFor[p.side]);
     }
     start = { ...ra, players: ra.players };
@@ -164,7 +166,7 @@ wait 50
 
 process.on('SIGINT', () => { log('stopping'); process.exit(0); });
 
-const health = () => new Promise(res => http.get('http://127.0.0.1:7460/health', { timeout: 1500 }, r => res(r.statusCode === 200))
+const health = () => new Promise(res => http.get(`http://127.0.0.1:${LOBBY_PORT}/health`, { timeout: 1500 }, r => res(r.statusCode === 200))
   .on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); }));
 
 function client(url) {
@@ -193,10 +195,10 @@ function client(url) {
 }
 
 // ---------- start-up ----------
-if (await health()) log('lobby server: using the one already running on 7460');
+if (await health()) log(`lobby server: using the one already running on ${LOBBY_PORT}`);
 else {
-  log('lobby server: starting one on 7460/7461 (accounts in _lab/two-launchers)');
-  run('server', ['server/src/index.js'], { SC6_DATA: path.join(OUT, 'server-accounts.json') });
+  log(`lobby server: starting one on ${LOBBY_PORT}/${RDV_PORT} (accounts in _lab/two-launchers)`);
+  run('server', ['server/src/index.js', '--port', String(LOBBY_PORT), '--udp-port', String(RDV_PORT)], { SC6_DATA: path.join(OUT, 'server-accounts.json') });
   for (let i = 0; i < 50 && !(await health()); i++) await sleep(200);
   if (!(await health())) { console.error('lobby server did not start - see _lab/two-launchers/server.log'); process.exit(1); }
 }
@@ -259,9 +261,9 @@ try {
   log('waiting for game A to be parked on its main menu (up to 150 s)…');
   await pa.bridge.wait(m => m.t === 'game' && m.state === 'ready', 150000, 'game A ready');
   await pb.bridge.wait(m => m.t === 'game' && m.state === 'ready', 10000, 'game B ready');
-  const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc).map(c => c.id);
+  const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc && !(MODE === 'ranked' && LADDER === 'purist' && c.id === 'inferno')).map(c => c.id);
   const pick = () => real[crypto.randomInt(real.length)];
-  for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE, ctype: 'wired', hubRtt: 1 });
+  for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE, ...(MODE === 'ranked' ? { ladder: LADDER, owned: [] } : {}), ctype: 'wired', hubRtt: 1 });
   const t0 = Date.now();
   if (MODE === 'ranked') {
     // what the launcher UI does in ranked: wait in Training (A: the real game), relay the test link, accept the offer
@@ -273,7 +275,7 @@ try {
       pa.lobby.inbox.unshift(first);
       for (const p of [pa, pb]) {
         const pr = await p.lobby.wait('mm.probe', 30000, 'mm.probe');
-        p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: 7461 } });
+        p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } });
       }
       for (const p of [pa, pb]) {
         const r = await p.bridge.wait('probe_result', 15000, 'probe_result');
@@ -294,7 +296,7 @@ try {
   const st = starts[0];
   const who = side => st.players.find(x => x.side === side);
   log(`match ${st.matchId}: ${who(1).username} (${who(1).char}) vs ${who(2).username} (${who(2).char}), stage ${st.stage ?? '?'}; A is side ${starts[0].side}`);
-  [pa, pb].forEach((p, i) => p.bridge.send({ ...starts[i], t: 'start', me: p.me.id, rendezvous: { host: '127.0.0.1', port: 7461 } }));
+  [pa, pb].forEach((p, i) => p.bridge.send({ ...starts[i], t: 'start', me: p.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } }));
   for (const p of [pa, pb]) { const peer = await p.lobby.wait('match.peer', 20000); p.bridge.send({ ...peer, t: 'peer' }); }
   for (const p of [pa, pb]) {
     const l = await p.bridge.wait('linked', 25000);
