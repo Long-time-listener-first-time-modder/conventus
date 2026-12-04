@@ -607,6 +607,12 @@ local directLeave, directLeaveAsks
 -- sc6probe_creation.txt (launcher "Character creator"): open the game's own Character Creation (mainmenu --"creation"-->
 -- creation); the player takes it from there with their controller
 local directMode   -- "training" | "creation" | nil (a Versus match)
+-- sc6probe_practice.txt (launcher Practice): Training without the game's character select - main menu --"training"--> training_setup,
+-- then the Versus direct start's Setup + Start + "battle" on the training setup scene (fighters: override.txt)
+local directPractice
+local function isSetupScene(n)
+  return n:find("^VersusBattleSetupScene_C") or (directPractice and n:find("^TrainingBattleSetupScene_C"))
+end
 -- boot speed: the mod polls every 0.5 s; title presses are paced in polls (os.time() has 1 s resolution)
 local directTick, directPressTick, directLogoSkip = 0, -99, nil
 -- objects, UFunctions and parameter offsets for sc6hook.dll's native calls and recorders (sc6hook_direct_call.txt)
@@ -700,6 +706,16 @@ local function directMatch()
     end
     local wantTraining = readAll(MOD_DIR .. "sc6probe_training.txt") ~= nil
     if wantTraining then os.remove(MOD_DIR .. "sc6probe_training.txt") end
+    local wantPractice = readAll(MOD_DIR .. "sc6probe_practice.txt") ~= nil
+    if wantPractice then
+      os.remove(MOD_DIR .. "sc6probe_practice.txt"); wantTraining = true
+      -- the DLL's Setup reads direct_versus.json: put the Training setup there (the bridge writes a fresh Versus one
+      -- before every match)
+      local js = readAll(MOD_DIR .. "direct_training.json")
+      local fj = js and io.open(MOD_DIR .. "direct_versus.json", "w")
+      if fj then fj:write(js); fj:close() else log("direct: direct_training.json missing") end
+    end
+    directPractice = wantPractice or nil
     local wantCreation = readAll(MOD_DIR .. "sc6probe_creation.txt") ~= nil
     if wantCreation then os.remove(MOD_DIR .. "sc6probe_creation.txt") end
     if wantCreation or wantTraining or readAll(MOD_DIR .. "sc6probe_direct.txt") ~= nil then
@@ -798,13 +814,13 @@ local function directMatch()
     log("direct: Character Creation open")
     return
   end
-  if directMode == "training" and name:find("^TrainingBattleSetupScene_C") then
+  if directMode == "training" and not directPractice and name:find("^TrainingBattleSetupScene_C") then
     -- the game's own training character select is up: the player's controller drives it from here
     directMode, directDone = nil, true
     log("direct: Training mode open")
     return
   end
-  if name:find("^VersusBattleSetupScene_C") and directStarted then
+  if isSetupScene(name) and directStarted then
     -- after Start: the launcher finishes its load jobs and calls the scene's LoadedBattleResource, which goes to
     -- versus_battle. Poll the job queue (and unblock a dropped stage-preload callback) through the DLL.
     directCall("sc6hook_direct_status")
@@ -820,7 +836,7 @@ local function directMatch()
     end
     return
   end
-  if not name:find("^VersusBattleSetupScene_C") or os.time() - sceneSince < 1 then return end
+  if not isSetupScene(name) or os.time() - sceneSince < 1 then return end
   if not directPads then
     -- what the two "Press START on the controller you wish to use" prompts end in (recorded 10:24): controller 0 on
     -- the left side, 1 on the right. Without it the battle crashed while loading, in the player-input code.
@@ -1015,4 +1031,27 @@ gameLoop(1000, function()
     log("stages: " .. #lines .. " available stage(s) written for the launcher")
   end)
   if not ok then log("stages: list failed: " .. tostring(err)) end
+end)
+
+-- the fighting style -> CharaCode table (one "style<tab>CODE" line each) for the launcher's art cache: the game's art
+-- files are named by CharaCode (UI_Chara_2D_012 = style 12). Retried every second on the main menu until the game's
+-- content answers for most fighters (an empty or partial table is never written).
+local codesWritten = false
+gameLoop(1000, function()
+  if codesWritten or not tostring(lastScene):find("^MainMenuScene") then return end
+  local okC, errC = pcall(function()
+    local lines = {}
+    for style = 0, 80 do
+      local code = codeForStyle(style)
+      if code and code:match("^%x%x%x$") then lines[#lines + 1] = style .. "\t" .. code end
+    end
+    if #lines < 10 then return end
+    local f = io.open(MOD_DIR .. "sc6probe_charcodes.tmp", "w")
+    if not f then error("cannot write the fighter code table") end
+    f:write(table.concat(lines, "\n"), "\n"); f:close()
+    os.remove(MOD_DIR .. "sc6probe_charcodes.txt"); os.rename(MOD_DIR .. "sc6probe_charcodes.tmp", MOD_DIR .. "sc6probe_charcodes.txt")
+    codesWritten = true
+    log("charcodes: " .. #lines .. " fighter code(s) written for the launcher")
+  end)
+  if not okC then codesWritten = true; log("charcodes: failed: " .. tostring(errC)) end
 end)

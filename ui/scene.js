@@ -330,20 +330,46 @@ function paintCrimsonSky(canvas) {
   ctx.restore();
   noiseOverlay(g, 18);
 }
-// clouds: two identical halves on a canvas twice the screen width, so the CSS drift loops without a seam
+// clouds: wispy, smoke-like fog in separate banks with dark sky between them (not a band across the screen). A
+// domain-warped fractal noise, tileable across x, is painted once at low resolution and drawn twice side by side on a
+// canvas twice the screen width, so the CSS drift loops without a seam.
 function paintCrimsonClouds(canvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
   canvas.width = W * 2; canvas.height = H;
   const ctx = canvas.getContext('2d'), r = rng(2024);
-  ctx.clearRect(0, 0, W * 2, H); ctx.filter = `blur(${W * 0.012}px)`;
-  const puffs = [];
-  for (let i = 0; i < 14; i++) puffs.push([r() * W, H * (0.12 + r() * 0.4), W * (0.12 + r() * 0.16), H * (0.02 + r() * 0.035), 0.06 + r() * 0.1]);
-  for (const off of [0, W]) for (const [x, y, rx, ry, a] of puffs) {
-    for (const dx of [-W, 0, W]) {                     // wrap at the half's edges
-      ctx.fillStyle = `rgba(205,185,200,${a.toFixed(2)})`;
-      ctx.beginPath(); ctx.ellipse(off + x + dx, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  const S = 4, w = Math.ceil(W / S), h = Math.ceil(H / S);          // noise resolution: a quarter, smoothed when scaled up
+  const P = 256, lat = new Float32Array(P * P);                      // value-noise lattice, periodic in x and y
+  for (let i = 0; i < lat.length; i++) lat[i] = r();
+  const fade = t => t * t * (3 - 2 * t);
+  const vnoise = (x, y, period) => {                                 // period: lattice cells across the tile (x wraps)
+    const xi = Math.floor(x), yi = Math.floor(y), fx = fade(x - xi), fy = fade(y - yi);
+    const X0 = ((xi % period) + period) % period, X1 = (X0 + 1) % period, Y0 = ((yi % P) + P) % P, Y1 = (Y0 + 1) % P;
+    const a = lat[Y0 * P + X0], b = lat[Y0 * P + X1], c = lat[Y1 * P + X0], d = lat[Y1 * P + X1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  const fbm = (u, v, base) => { let s = 0, amp = 0.5, f = 1; for (let o = 0; o < 5; o++) { s += amp * vnoise(u * base * f, v * base * f, base * f); amp *= 0.5; f *= 2; } return s; };
+  // cloud banks: a few soft masses at different heights; gaps of open sky between them
+  const banks = [];
+  for (let i = 0; i < 4; i++) banks.push({ x: (i + r() * 0.6) / 4, y: 0.3 + r() * 0.45, rx: 0.2 + r() * 0.14, ry: 0.12 + r() * 0.1, k: 0.85 + r() * 0.3 });
+  const img = ctx.createImageData(w, h), px = img.data;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const u = i / w, v = j / h;
+    let mask = 0;
+    for (const bk of banks) {
+      let dx = Math.abs(u - bk.x); dx = Math.min(dx, 1 - dx);         // banks wrap across the tile's edges
+      const e = (dx / bk.rx) ** 2 + ((v - bk.y) / bk.ry) ** 2;
+      mask = Math.max(mask, bk.k * Math.exp(-e * 1.6));
     }
+    if (mask < 0.02) continue;
+    const wu = u + 0.08 * (fbm(u, v * 2, 4) - 0.5), wv = v + 0.12 * (fbm(u + 0.37, v * 2 + 0.5, 4) - 0.5);   // swirl
+    const n = fbm(wu, wv * 2.2, 8);
+    const d = Math.max(0, Math.min(1, (n * mask - 0.12) * 3.2));      // dense cores, thin wisps, clear edges
+    const o = (j * w + i) * 4, lift = 1 - v * 0.25;
+    px[o] = 212 * lift + 20; px[o + 1] = 206 * lift + 14; px[o + 2] = 218 * lift + 18; px[o + 3] = Math.round(d ** 1.1 * 165);
   }
+  const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
+  ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(tile, 0, 0, W, H); ctx.drawImage(tile, W, 0, W, H);
 }
 function placeCrimsonEmbers() {
   const box = document.getElementById('crimson-embers');

@@ -1,0 +1,37 @@
+// Pure helpers for the launcher's character select (no DOM): grid rows, the steps of each select flow, art urls from
+// the art cache manifest (/art/index.json), and cursor moves. Tested in bridge/test/select-layout.test.js.
+
+/** Three balanced rows of at most maxPerRow tiles; a bigger roster widens the rows instead of adding a fourth. */
+export function gridRows(n, maxPerRow = 11) {
+  if (n <= 0) return [];
+  const count = Math.min(3, Math.ceil(n / maxPerRow));
+  const base = Math.floor(n / count), extra = n % count;
+  return Array.from({ length: count }, (_, r) => base + (r < extra ? 1 : 0));
+}
+
+const STEPS = {
+  online: [{ id: 'fighter', title: 'Choose your fighter' }],
+  training: [{ id: 'fighter', title: 'Choose your fighter' }, { id: 'dummy', title: 'Choose the training dummy' }, { id: 'stage', title: 'Choose the stage' }],
+};
+export function selectSteps(kind) { return STEPS[kind] ?? STEPS.online; }
+
+export function sideArt(manifest, charId) { const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.full : null; }
+export function tileArt(manifest, charId) { const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null; }
+export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : null; }
+
+/** Next cursor index for a direction; rows from gridRows; locked(i) tiles are skipped in the direction pressed. */
+export function moveCursor(i, dir, rows, locked) {
+  const n = rows.reduce((a, b) => a + b, 0);
+  if (!n) return i;
+  const starts = rows.map((_, r) => rows.slice(0, r).reduce((a, b) => a + b, 0));
+  const step = cur => {
+    if (dir === 'left') return (cur - 1 + n) % n;
+    if (dir === 'right') return (cur + 1) % n;
+    let r = starts.findLastIndex(s => s <= cur); const c = cur - starts[r];
+    r = (r + (dir === 'down' ? 1 : -1) + rows.length) % rows.length;
+    return starts[r] + Math.min(c, rows[r] - 1);
+  };
+  let c = i;
+  for (let k = 0; k < n; k++) { c = step(c); if (!locked(c)) return c; }
+  return i;
+}

@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { makePak, makeUexp, dxt5Block } from './helpers/gameart-fixtures.js';
+import { openPak } from '../src/gameart/pak.js';
+import { decodeTexture } from '../src/gameart/texture.js';
+import { encodePng } from '../src/gameart/png.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6art-'));
+const KEY = crypto.createHash('sha256').update('test key').digest();
+
+test('openPak lists entries and reads stored and zlib entries back', () => {
+  const p = path.join(tmp(), 'a.pak');
+  const big = Buffer.alloc(5000, 7); big.write('hello', 100);
+  makePak(p, { 'Game/A.uasset': Buffer.from('stored bytes 123'), 'Game/B.uexp': { data: big, zlib: true } }, KEY);
+  const pk = openPak(p, KEY);
+  try {
+    assert.equal(pk.mount, '../../../');
+    assert.deepEqual([...pk.entries.keys()], ['Game/A.uasset', 'Game/B.uexp']);
+    assert.equal(pk.read('Game/A.uasset').toString(), 'stored bytes 123');
+    assert.deepEqual(pk.read('Game/B.uexp'), big);
+    assert.equal(pk.read('Game/missing'), null);
+  } finally { pk.close(); }
+});
+
+test('openPak with the wrong key fails clearly', () => {
+  const p = path.join(tmp(), 'a.pak');
+  makePak(p, { 'x': Buffer.from('x') }, KEY);
+  assert.throws(() => openPak(p, Buffer.alloc(32, 1)), /bad key/);
+});
+
+test('decodeTexture: DXT5 block colours and alpha', () => {
+  // 8x8 = 4 blocks: red opaque, green opaque, blue half-alpha, white transparent
+  const data = Buffer.concat([dxt5Block(255, 0, 0xF800, 0), dxt5Block(255, 0, 0x07E0, 0), dxt5Block(128, 0, 0x001F, 0), dxt5Block(0, 0, 0xFFFF, 0)]);
+  const t = decodeTexture(makeUexp('PF_DXT5', 8, 8, data));
+  assert.equal(t.w, 8); assert.equal(t.h, 8); assert.equal(t.format, 'PF_DXT5');
+  const px = (x, y) => [...t.rgba.slice((y * 8 + x) * 4, (y * 8 + x) * 4 + 4)];
+  assert.deepEqual(px(0, 0), [255, 0, 0, 255]);
+  assert.deepEqual(px(5, 1), [0, 255, 0, 255]);
+  assert.deepEqual(px(2, 6), [0, 0, 255, 128]);
+  assert.deepEqual(px(7, 7), [255, 255, 255, 0]);
+});
+
+test('decodeTexture: BGRA8 is swapped to RGBA', () => {
+  const t = decodeTexture(makeUexp('PF_B8G8R8A8', 1, 2, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])));
+  assert.deepEqual([...t.rgba], [3, 2, 1, 4, 7, 6, 5, 8]);
+});
+
+test('decodeTexture refuses formats it cannot read', () => {
+  assert.throws(() => decodeTexture(makeUexp('PF_BC7', 4, 4, Buffer.alloc(16))), /unsupported pixel format PF_BC7/);
+});
+
+test('encodePng writes a PNG with the right size', () => {
+  const png = encodePng(3, 2, Buffer.alloc(3 * 2 * 4, 200));
+  assert.deepEqual([...png.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(png.slice(12, 16).toString(), 'IHDR');
+  assert.equal(png.readUInt32BE(16), 3); assert.equal(png.readUInt32BE(20), 2);
+});
+
+// ---------- Task 2: key finder + art extractor ----------
+import { findKey, extractArt, artStamp } from '../src/gameart/extract.js';
+import { pakIndexHead } from '../src/gameart/pak.js';
+
+function fakeGame(opts = {}) {
+  const root = tmp(), bin = path.join(root, 'Binaries', 'Win64'), paks = path.join(root, 'Content', 'Paks');
+  fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(paks, { recursive: true });
+  const exe = Buffer.concat([crypto.randomBytes(5000), Buffer.from('\0' + KEY.toString('hex') + '\0', 'latin1'), crypto.randomBytes(3000)]);
+  fs.writeFileSync(path.join(bin, 'SoulcaliburVI.exe'), opts.noKey ? crypto.randomBytes(8000) : exe);
+  const T = 'SoulcaliburVI/Content/UI/GameFlow/GameScenes/BattleSetup/texture/UI_Chara_2D/UI_Chara_2D_';
+  const tex = makeUexp('PF_DXT5', 8, 8, Buffer.concat([0, 1, 2, 3].map(() => dxt5Block(255, 0, 0xF800, 0))));
+  makePak(path.join(paks, 'pakchunk0-WindowsNoEditor.pak'), {
+    [T + '012.uasset']: Buffer.from('u'), [T + '012.uexp']: { data: tex, zlib: true },
+    [T + 'random.uexp']: tex,
+    'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Stage_Preview_003.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
+  }, KEY);
+  return root;
+}
+
+test('findKey finds a 64-hex key string in the exe and returns null without one', () => {
+  const root = fakeGame(), head = pakIndexHead(path.join(root, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'));
+  assert.deepEqual(findKey(fs.readFileSync(path.join(root, 'Binaries', 'Win64', 'SoulcaliburVI.exe')), head), KEY);
+  assert.equal(findKey(crypto.randomBytes(9000), head), null);
+});
+
+test('extractArt writes full art, tiles, stage previews and a manifest; lists what is missing', async () => {
+  const gameDir = fakeGame(), outDir = tmp();
+  const m = await extractArt({ gameDir, outDir, codes: { astaroth: '012', kilik: '00C' }, stages: ['STG003', 'STG099'] });
+  assert.deepEqual(m.fighters, { astaroth: { full: 'fighters/astaroth.png', tile: 'tiles/astaroth.png' } });
+  assert.deepEqual(m.stages, { STG003: 'stages/STG003.png' });
+  assert.equal(m.random, 'random.png');
+  assert.deepEqual(m.missing.sort(), ['STG099', 'kilik']);
+  assert.equal(m.stamp, artStamp(gameDir));
+  for (const f of ['fighters/astaroth.png', 'tiles/astaroth.png', 'stages/STG003.png', 'random.png', 'index.json'])
+    assert.ok(fs.existsSync(path.join(outDir, f)), f);
+  const tile = fs.readFileSync(path.join(outDir, 'tiles/astaroth.png'));
+  assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+});
+
+test('extractArt fails clearly when the exe holds no key', async () => {
+  await assert.rejects(extractArt({ gameDir: fakeGame({ noKey: true }), outDir: tmp(), codes: {}, stages: [] }), /key not found/);
+});
+
+test('artStamp changes when a pak changes', () => {
+  const g = fakeGame(), before = artStamp(g);
+  const pak = path.join(g, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak');
+  fs.utimesSync(pak, new Date(), new Date(Date.now() + 5000));
+  assert.notEqual(artStamp(g), before);
+});
+
+// ---------- review 5: one bad texture / pak only loses that art ----------
+test('decodeTexture refuses absurd sizes instead of allocating them', () => {
+  assert.throws(() => decodeTexture(makeUexp('PF_DXT5', 100000, 100000, Buffer.alloc(16))), /bad texture size/);
+  assert.throws(() => decodeTexture(makeUexp('PF_DXT5', 64, 64, Buffer.alloc(16))), /truncated/);
+});
+
+test('extractArt: a broken texture and an unreadable extra pak only lose that art', async () => {
+  const gameDir = fakeGame(), outDir = tmp();
+  const T = 'SoulcaliburVI/Content/UI/GameFlow/GameScenes/BattleSetup/texture/UI_Chara_2D/UI_Chara_2D_';
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk1-WindowsNoEditor.pak'), { [T + '00C.uexp']: makeUexp('PF_BC7', 8, 8, Buffer.alloc(64)) }, KEY);
+  fs.writeFileSync(path.join(gameDir, 'Content', 'Paks', 'pakchunk2-WindowsNoEditor.pak'), Buffer.alloc(100, 7));   // not a pak
+  const m = await extractArt({ gameDir, outDir, codes: { astaroth: '012', kilik: '00C' }, stages: [] });
+  assert.deepEqual(Object.keys(m.fighters), ['astaroth']);
+  assert.ok(m.missing.includes('kilik'));
+});

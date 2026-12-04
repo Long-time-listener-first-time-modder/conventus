@@ -21,7 +21,7 @@ import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { GRID, DEFAULT_PORTRAITS_DIR, DEFAULT_SCREENSHOT_DIR, cropPortraits as realCrop } from './portraits.js';
+import { extractArt as realExtractArt, artStamp as realArtStamp } from './gameart/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
 import { PostBattle } from './postbattle.js';
@@ -46,6 +46,8 @@ export function connectionType() {
 
 const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map(c => [c.id, c.gameId]));
 
+export const DEFAULT_ART_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
+const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'portraits');
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
 /** Server seeds are uint32; the game's RandomSeed is int32. */
@@ -197,8 +199,9 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000, portraitsDir = DEFAULT_PORTRAITS_DIR,
-                screenshotDir = DEFAULT_SCREENSHOT_DIR, cropPortraits = realCrop, portraitDelayMs = 3000 } = {}) {
+                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
+                artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
+                artStamp = realArtStamp, artTableWaitMs = 20000 } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -207,8 +210,10 @@ export class Agent {
     Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs, restartGame, ctype, pbConfirmMs, leaveWaitMs });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
-    // portraits from the player's own game: only after the player agreed in the launcher ({t:'portraits', allow})
-    Object.assign(this, { portraitsDir, screenshotDir, cropPortraits, portraitDelayMs, portraitsAllowed: false, portraitJob: null });
+    // fighter and stage art from the player's own game files (gameart/extract.js); gameDir: the game's install folder
+    // (default: five levels above the mod folder)
+    Object.assign(this, { artDir, legacyPortraitsDir, extractArtFn: extractArt, artStampFn: artStamp, artTableWaitMs,
+      gameDir: gameDir ?? path.resolve(modDir, '..', '..', '..', '..', '..'), art: { state: 'preparing' } });
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -241,11 +246,11 @@ export class Agent {
     try { writeAtomic(this.windowPath, state); } catch (e) { this.log('bridge: could not write the window file: ' + e.message); }
   }
 
-  /** The launcher window covers the game while it starts and while the portraits are taken in hidden Training. It comes
+  /** The launcher window covers the game while it starts. It comes
    *  off only coverOffMs after that: the game's window is hidden through a file the DLL polls, so dropping the cover at
    *  once let the game's own menu flash up before the launcher menu. */
   updateBootCover(state) {
-    const want = state === 'starting' || (state === 'missing' && Date.now() - this.lastRelaunch < 90000) || !!this.trainingMode?.silent;
+    const want = state === 'starting' || (state === 'missing' && Date.now() - this.lastRelaunch < 90000);
     clearTimeout(this.coverOffTimer);
     if (want) { if (!this.coverOn) { this.coverOn = true; try { this.onBootCover?.(true); } catch {} } else try { this.onBootCover?.(true); } catch {} return; }
     if (!this.coverOn) return;
@@ -297,20 +302,16 @@ export class Agent {
       this.updateBootCover(state);
       if (this.windowControl && !m && (state === 'busy' || (state === 'creation' && !this.creationMode))) this.setWindow('show');     // let the player get back to the menu
       if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
-      if (state === 'ready') this.silentPortraits();
     }
+    if (state === 'ready') this.ensureArt();
     const t = this.trainingMode;
-    if (t?.silent && state === 'training' && !t.open) {
-      // silent portrait capture during boot: the game stays hidden and muted, then goes back to its main menu
+    // Practice starts Training directly: the game comes forward only in the battle (its training setup scene, the
+    // game's own character select, stays hidden)
+    if (t && state === 'training' && !t.open && /^TrainingBattleScene_C/.test(this.game.lastScene ?? '')) {
       t.open = true; clearTimeout(t.timer);
-      this.capturePortraits(() => { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} });
-    } else if (t?.silent && t.open && state === 'ready') {
-      this.trainingMode = null;
-      this.toUi({ t: 'boot', step: 'done' });
-    } else if (t && state === 'training' && !t.open) {
-      t.open = true; clearTimeout(t.timer);
-      this.setWindow('show');
-      this.capturePortraits();
+      // the fighters are loaded: the game's own pause-menu Character Select must not be overridden from here on
+      try { fs.rmSync(this.overridePath, { force: true }); } catch {}
+      if (!t.hidden) this.setWindow('show');     // hidden: a match was found while Training loaded (the select is in front)
       this.toUi({ t: 'training', state: 'open' });
     } else if (t?.open && state === 'ready') {
       this.trainingMode = null;
@@ -356,18 +357,21 @@ export class Agent {
 
   serveUi(req, res) {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/portraits/index.json') {      // which portraits this PC has (for the launcher's background)
-      let ids = []; try { ids = fs.readdirSync(this.portraitsDir).map(f => f.match(/^([a-z0-9]+)_icon\.png$/)?.[1]).filter(Boolean); } catch {}
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(ids));
+    if (url.pathname === '/stages.json') {               // the game's stages (mod list) for the launcher's stage select
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.stagesList()));
     }
-    const pm = url.pathname.match(/^\/portraits\/([a-z0-9]+_icon\.png)$/);
-    if (pm) {
-      return fs.readFile(path.join(this.portraitsDir, pm[1]), (err, data) => {
+    if (url.pathname === '/art/index.json') {            // the art cache's manifest, or its state while there is none
+      const body = this.art.state === 'ready' && this.art.manifest ? this.art.manifest : { state: this.art.state, text: this.art.text };
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
+    }
+    const am = url.pathname.match(/^\/art\/((?:fighters|tiles|stages)\/[A-Za-z0-9_]+\.png|random\.png)$/);
+    if (am) {
+      return fs.readFile(path.join(this.artDir, am[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); res.end(data);
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=3600' }); res.end(data);
       });
     }
-    if (url.pathname.startsWith('/portraits/')) { res.writeHead(404); return res.end(); }
+    if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
@@ -458,6 +462,7 @@ export class Agent {
       this.ui = ws;
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.send(JSON.stringify(this.ownedMessage()));
+      ws.send(JSON.stringify(this.artMessage()));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
@@ -507,30 +512,48 @@ export class Agent {
     if (msg.t === 'probe-peer') return this.probeCtl?.peer?.(msg.peer);
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
     if (msg.t === 'practice') return this.practice(msg);
-    if (msg.t === 'training') return this.openTraining();
+    if (msg.t === 'training') return this.openTraining(msg);
     if (msg.t === 'creation') return this.openCreation();
-    if (msg.t === 'portraits') return this.setPortraitsAllowed(msg.allow === true);
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
-    if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) return this.setWindow(msg.state);
+    if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
+      if (msg.state === 'hide' && this.trainingMode) this.trainingMode.hidden = true;   // mm.found during Practice
+      return this.setWindow(msg.state);
+    }
   }
 
-  /** Launcher Practice: the game's own Training mode. The mod goes main menu -> training (the game's training character
-   *  select); the game window comes forward there and the launcher comes back when the game returns to its main menu. */
-  async openTraining() {
+  /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
+   *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
+   *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
+  async openTraining({ left, right, stage } = {}) {
     const st = this.gameState();
     if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
+    if (!left || !right) throw new Error('Choose a fighter and a training dummy first.');
+    let code = stage;
+    if (!code || code === 'random') { const list = this.stagesList(); code = list[Math.floor(Math.random() * list.length)].code; }
+    if (!/^STG\d{3}(_[A-Z])*$/.test(code)) throw new Error('Unknown stage ' + code);
+    const text = `left=${styleFor(left)}\nright=${styleFor(right)}\nseed=${toInt32(Math.floor(Math.random() * 2 ** 31))}\n`;
+    const jsonPath = path.join(this.modDir, 'direct_training.json');
+    const setting = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    setting.StageSetting = { ...setting.StageSetting, StageCode: code };
     this.end('training');
-    writeAtomic(path.join(this.modDir, 'sc6probe_training.txt'), 'training\n');
+    writeAtomic(jsonPath, JSON.stringify(setting, null, 1));
+    writeAtomic(this.overridePath, text);
+    const file = path.join(this.modDir, 'sc6probe_practice.txt');
+    writeAtomic(file, 'practice\n');
     this.trainingMode = { since: Date.now(), open: false };
     const t = this.trainingMode;
     t.timer = setTimeout(() => {
       if (this.trainingMode !== t || t.open) return;
       this.trainingMode = null;
-      try { fs.rmSync(path.join(this.modDir, 'sc6probe_training.txt'), { force: true }); } catch {}
-      this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
+      for (const f of [file, this.overridePath]) { try { fs.rmSync(f, { force: true }); } catch {} }
+      if (this.gameState() === 'training') {
+        // stuck on the hidden training setup scene: show the game so the player can back out with the controller
+        this.setWindow('show');
+        this.toUi({ t: 'error', text: 'Training did not start. The game is shown: press B to go back to its main menu, then try again.' });
+      } else this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
     }, this.startTimeoutMs);
-    this.log("bridge: opening the game's Training mode");
+    this.log(`bridge: starting Training (${left} vs ${right} on ${code})`);
   }
 
   /** Launcher Character creator: the game's own Character Creation (mainmenu --"creation"--> creation). The game window
@@ -552,76 +575,61 @@ export class Agent {
     this.log("bridge: opening the game's Character Creation");
   }
 
-  // ---------- fighter portraits from the player's own game ----------
-  havePortraits() {
-    return GRID.every(t => fs.existsSync(path.join(this.portraitsDir, `${t.id}_icon.png`)));
-  }
-
   gameMessage(state = this.gameState(), scene = this.game.lastScene ?? null) {
     return { t: 'game', state, scene, launching: state === 'missing' && Date.now() - this.lastRelaunch < 90000,
-             portraits: this.trainingMode?.silent ? 'capturing' : undefined, ctype: this.ctype ?? null };   // ctype: ranked search
+             ctype: this.ctype ?? null };   // ctype: ranked search
   }
 
-  /** First boot after the player agreed to portraits and none exist yet: take them while the game is still hidden. */
-  silentPortraits() {
-    if (!this.portraitsAllowed || this.silentTried || this.match || this.trainingMode || this.portraitJob) return;
-    if (this.game.state !== 'ready' || this.havePortraits()) return;
-    this.silentTried = true;
-    writeAtomic(path.join(this.modDir, 'sc6probe_training.txt'), 'training\n');
-    const t = this.trainingMode = { since: Date.now(), open: false, silent: true };
-    t.timer = setTimeout(() => {
-      if (this.trainingMode !== t || t.open) return;
-      this.trainingMode = null;
-      try { fs.rmSync(path.join(this.modDir, 'sc6probe_training.txt'), { force: true }); } catch {}
-      this.toUi({ t: 'boot', step: 'done' });
-    }, this.startTimeoutMs);
-    this.log('bridge: taking fighter portraits from the game (hidden)');
-    this.toUi({ t: 'boot', step: 'portraits' });
+  // ---------- fighter and stage art from the player's own game files ----------
+  artMessage() { return { t: 'art', state: this.art.state, ...(this.art.text ? { text: this.art.text } : {}) }; }
+
+  setArt(state, extra = {}) { this.art = { ...this.art, state, text: undefined, ...extra }; this.toUi(this.artMessage()); }
+
+  /** Once the game is on its main menu (the mod has written the fighter code table): use the art cache if it matches
+   *  the game's files, else rebuild it in the background. One attempt per launcher run, so a failure is not retried in a loop. */
+  ensureArt() {
+    if (this.art.tried || this.art.job) return;
+    // the mod writes its fighter code table a moment after the main menu appears (or never, with an old mod):
+    // checked on every poll on the menu, given up after artTableWaitMs
+    const usable = () => {
+      let table; try { table = fs.readFileSync(path.join(this.modDir, 'sc6probe_charcodes.txt'), 'utf8'); } catch { return null; }
+      const byStyle = new Map(table.split(/\r?\n/).map(l => l.split('\t')).filter(([st, c]) => /^\d+$/.test(st ?? '') && /^[0-9A-Fa-f]{3}$/.test(c ?? '')).map(([st, c]) => [Number(st), c]));
+      const codes = {};
+      for (const [id, style] of STYLE_BY_CHAR) if (byStyle.has(style)) codes[id] = byStyle.get(style);
+      return Object.keys(codes).length >= 10 ? codes : null;   // a nearly empty table (game content not ready) is not used
+    };
+    const codes = usable();
+    if (!codes) {
+      this.art.waitSince ??= Date.now();
+      if (Date.now() - this.art.waitSince < this.artTableWaitMs) return;
+      this.art.tried = true;
+      return this.artFailed(new Error('the mod did not write the fighter code table'));
+    }
+    this.art.tried = true;
+    const stages = this.stagesList().map(st => st.code);
+    let stamp;
+    try { stamp = this.artStampFn(this.gameDir); } catch (e) { return this.artFailed(e); }
+    // the cache is valid for these game files AND this code table and stage list
+    const key = crypto.createHash('sha1').update(JSON.stringify([stamp, codes, stages])).digest('hex');
+    try {
+      const have = JSON.parse(fs.readFileSync(path.join(this.artDir, 'index.json'), 'utf8'));
+      if (have.stamp === stamp && have.key === key) return this.setArt('ready', { manifest: have });
+    } catch {}
+    this.log('bridge: building the fighter and stage art from the game files');
+    this.art.job = true;
+    Promise.resolve().then(() => this.extractArtFn({ gameDir: this.gameDir, outDir: this.artDir, codes, stages })).then(manifest => {
+      manifest.key = key;
+      try { fs.writeFileSync(path.join(this.artDir, 'index.json'), JSON.stringify(manifest, null, 1)); } catch {}
+      this.log(`bridge: art ready (${Object.keys(manifest.fighters).length} fighters, ${Object.keys(manifest.stages).length} stages${manifest.missing.length ? '; no art for ' + manifest.missing.join(', ') : ''})`);
+      try { fs.rmSync(this.legacyPortraitsDir, { recursive: true, force: true }); } catch {}
+      this.art.job = false;
+      this.setArt('ready', { manifest });
+    }, e => { this.art.job = false; this.artFailed(e); });
   }
 
-  setPortraitsAllowed(allow) {
-    this.portraitsAllowed = allow;
-    if (allow) { this.silentPortraits(); return; }
-    // the player said no: remove portraits captured earlier
-    try { for (const f of fs.readdirSync(this.portraitsDir)) if (/^[a-z0-9]+_icon\.png$/.test(f)) fs.rmSync(path.join(this.portraitsDir, f), { force: true }); } catch {}
-  }
-
-  /** At the game's character select (Training): the game takes its own screenshot (mod: sc6probe_shot.txt -> UE4 "shot
-   *  showui"); the new file in its Screenshots folder is cropped into portraits and deleted. */
-  capturePortraits(onDone = null) {
-    if (this.portraitJob || !this.portraitsAllowed || this.havePortraits()) { onDone?.(); return; }
-    const job = this.portraitJob = { timers: [] };
-    const finish = msg => { for (const t of job.timers) clearTimeout(t); this.portraitJob = null; if (msg) this.toUi(msg); onDone?.(); };
-    job.timers.push(setTimeout(() => {
-      if (this.game.state !== 'training') return finish();
-      const since = Date.now() - 1000;
-      let before = new Set(); try { before = new Set(fs.readdirSync(this.screenshotDir)); } catch {}
-      writeAtomic(path.join(this.modDir, 'sc6probe_shot.txt'), 'shot\n');
-      const deadline = Date.now() + 20000;
-      const look = async () => {
-        let found = null;
-        try {
-          for (const f of fs.readdirSync(this.screenshotDir)) {
-            const full = path.join(this.screenshotDir, f);
-            if (/\.png$/i.test(f) && !before.has(f) && fs.statSync(full).mtimeMs >= since) found = full;
-          }
-        } catch {}
-        if (found) {
-          await new Promise(r => setTimeout(r, 500));              // let the game finish writing the file
-          try {
-            const r = await this.cropPortraits(found, this.portraitsDir);
-            this.log(`bridge: portraits captured from the game (${r.saved.length}, rejected ${r.rejected.length}); screenshot deleted`);
-            return finish({ t: 'portraits', state: 'captured', saved: r.saved, rejected: r.rejected });
-          } catch (e) {
-            try { fs.rmSync(found, { force: true }); } catch {}
-            return finish({ t: 'portraits', state: 'failed', text: e.message });
-          }
-        }
-        if (Date.now() > deadline) return finish({ t: 'portraits', state: 'failed', text: 'the game did not save a screenshot' });
-        job.timers.push(setTimeout(look, 250));
-      };
-      look();
-    }, this.portraitDelayMs));
+  artFailed(e) {
+    this.log('bridge: could not build the art from the game files: ' + e.message);
+    this.setArt('failed', { text: e.message });
   }
 
   /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */
@@ -645,9 +653,11 @@ export class Agent {
     this.end('new match');
     this.endSpectate('new match');
     this.hideOffer();
+    // a match wins over a Practice / Training / Character Creation request the mod has not picked up yet
+    for (const f of ['sc6probe_practice.txt', 'sc6probe_training.txt', 'sc6probe_creation.txt']) { try { fs.rmSync(path.join(this.modDir, f), { force: true }); } catch {} }
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
-    if (this.trainingMode && !this.trainingMode.silent) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
+    if (this.trainingMode) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
     if (this.creationMode) { clearTimeout(this.creationMode.timer); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);

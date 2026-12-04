@@ -167,7 +167,6 @@
         <button class="btn" type="button" id="opt-logout">Log out</button>
       </div>
       <div class="tab-panel" data-panel="advanced" hidden>
-        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-portraits"><span>Fighter portraits from my game<small>Captured from its character select screen, kept on this PC only.</small></span></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
         <p class="hint" id="opt-game"></p>
         <p class="hint" id="opt-server-cur"></p>
@@ -297,12 +296,12 @@
   <section class="screen cs" id="screen-select" hidden>
     <div class="cs-side p1"><div class="cs-portrait" id="cs-p1-art"></div><div class="cs-who" id="cs-p1-who"></div><div class="cs-name" id="cs-p1-name"></div><div class="cs-state" id="cs-p1-state"></div></div>
     <div class="cs-center">
-      <div class="cs-top"><span id="cs-mode"></span><span class="cs-timer" id="cs-timer"></span></div>
+      <div class="cs-top"><span id="cs-mode"></span><span class="cs-step" id="cs-step"></span><span class="cs-art-note" id="cs-art-note" hidden>Preparing art…</span><span class="cs-timer" id="cs-timer"></span></div>
+      <div class="cs-stage" id="cs-stage" hidden><div class="cs-stage-art" id="cs-stage-art"></div><div class="cs-name" id="cs-stage-name"></div></div>
       <div class="cs-grid-wrap">
-        <svg class="cs-ring" aria-hidden="true"><use href="#astrolabe"/></svg>
         <div class="cs-grid" id="cs-grid" role="grid" aria-label="Choose your fighter"></div>
       </div>
-      <div class="cs-actions"><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
+      <div class="cs-actions"><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
     </div>
     <div class="cs-side p2"><div class="cs-portrait" id="cs-p2-art"></div><div class="cs-who" id="cs-p2-who"></div><div class="cs-name" id="cs-p2-name"></div><div class="cs-state" id="cs-p2-state"></div></div>
   </section>
@@ -340,15 +339,6 @@
     <label>What happened? (optional)<textarea id="report-note" maxlength="2000" rows="3"></textarea></label>
     <p class="hint" id="report-status"></p>
     <div class="row end"><button class="btn" type="button" id="report-cancel">Cancel</button><button class="btn btn-gilt" type="button" id="report-send">Send</button></div>
-  </dialog>
-  <dialog class="frame" id="portraits-dialog">
-    <h3>Fighter portraits</h3>
-    <p>The launcher can show each fighter's portrait on the character select. To do that, it has SOULCALIBUR VI take one
-      screenshot of its own character select screen (the grid of fighter faces) the next time you open Practice, and
-      cuts the portraits out of it.</p>
-    <p>Only the game's own picture is captured - no other windows, overlays or your desktop. The screenshot is deleted
-      right away; only the portraits are kept, on this PC. Nothing is uploaded. You can change this in Options.</p>
-    <div class="row end"><button class="btn" id="portraits-no">No, show names only</button><button class="btn btn-gilt" id="portraits-yes">Yes, use portraits</button></div>
   </dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR 6 Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="tn-call-dialog"><h3>Match call</h3><p id="tn-call-text"></p><p class="hint" id="tn-call-time"></p><div class="row end"><button class="btn" id="tn-call-later">Later</button><button class="btn btn-gilt" id="tn-call-ready">Ready</button></div></dialog>

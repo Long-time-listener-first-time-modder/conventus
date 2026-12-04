@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor } from '../../ui/select-layout.js';
+
+const MAN = { stamp: 's', fighters: { kilik: { full: 'fighters/kilik.png', tile: 'tiles/kilik.png' } },
+  stages: { STG003: 'stages/STG003.png' }, random: 'random.png', missing: [] };
+
+test('gridRows: three balanced rows, growing past the row limit instead of adding a fourth', () => {
+  assert.deepEqual(gridRows(29), [10, 10, 9]);
+  assert.deepEqual(gridRows(33), [11, 11, 11]);
+  assert.deepEqual(gridRows(34), [12, 11, 11]);
+  assert.deepEqual(gridRows(5), [5]);
+  assert.deepEqual(gridRows(0), []);
+});
+
+test('selectSteps: online is one step, practice is fighter, dummy, stage', () => {
+  assert.deepEqual(selectSteps('online').map(s => s.id), ['fighter']);
+  assert.deepEqual(selectSteps('training').map(s => [s.id, s.title]), [
+    ['fighter', 'Choose your fighter'], ['dummy', 'Choose the training dummy'], ['stage', 'Choose the stage']]);
+});
+
+test('sideArt / tileArt / stageArt: urls from the manifest, null when there is no art', () => {
+  assert.equal(sideArt(MAN, 'kilik'), '/art/fighters/kilik.png');
+  assert.equal(tileArt(MAN, 'kilik'), '/art/tiles/kilik.png');
+  assert.equal(sideArt(MAN, 'random'), null);
+  assert.equal(sideArt(MAN, 'nobody'), null);
+  assert.equal(sideArt(null, 'kilik'), null);
+  assert.equal(stageArt(MAN, 'STG003'), '/art/stages/STG003.png');
+  assert.equal(stageArt(MAN, 'STG099'), null);
+});
+
+test('moveCursor: left/right wrap, up/down keep the column across uneven rows, locked tiles are skipped', () => {
+  const rows = [10, 10, 9], none = () => false;
+  assert.equal(moveCursor(0, 'left', rows, none), 28);
+  assert.equal(moveCursor(28, 'right', rows, none), 0);
+  assert.equal(moveCursor(3, 'down', rows, none), 13);
+  assert.equal(moveCursor(19, 'down', rows, none), 28, 'last row is shorter: lands on its last tile');
+  assert.equal(moveCursor(23, 'up', rows, none), 13);
+  assert.equal(moveCursor(2, 'up', rows, none), 22, 'up from the top row wraps to the bottom row');
+  assert.equal(moveCursor(3, 'right', rows, i => i === 4), 5);
+});
