@@ -1,0 +1,115 @@
+// The launcher's art cache, made on this PC from the player's own SOULCALIBUR VI files: each fighter's full-body art,
+// a square tile cut from it, Random's art and the stage previews. The pak key is found in the game's exe each time the
+// cache is rebuilt and never written anywhere. Nothing here is uploaded or shipped.
+import fs from 'node:fs';
+import path from 'node:path';
+import { openPak, pakIndexHead, validKey } from './pak.js';
+import { decodeTexture } from './texture.js';
+import { encodePng } from './png.js';
+
+const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
+const PAKS = path.join('Content', 'Paks');
+const TILE = 160;
+// square tile = a crop of the full-body art around the face, as fractions of the art's width (x, y: top-left corner)
+const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
+export const TILE_CROP = {};
+
+const pakFiles = gameDir => fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort();
+
+/** Pak names with size and mtime, plus the exe's: the cache is rebuilt when this changes (a game update). */
+export function artStamp(gameDir) {
+  const parts = [EXE, ...pakFiles(gameDir).map(f => path.join(PAKS, f))].map(rel => {
+    const st = fs.statSync(path.join(gameDir, rel)); return `${path.basename(rel)}:${st.size}:${Math.round(st.mtimeMs)}`;
+  });
+  return parts.join('|');
+}
+
+/** The pak AES key from the exe: a 64-hex, 44-char base64 or 32-char text string, or eight `mov [rcx+N], imm32`. */
+export function findKey(exe, head) {
+  const tryKey = k => (k.length === 32 && validKey(k, head) ? k : null);
+  for (let i = 0; i < exe.length - 60; i++) {           // mov dword [rcx], imm32; mov dword [rcx+4..0x1C], imm32
+    if (exe[i] !== 0xC7 || exe[i + 1] !== 0x01) continue;
+    const k = Buffer.alloc(32); exe.copy(k, 0, i + 2, i + 6);
+    let j = i + 6, ok = true;
+    for (let n = 1; n < 8 && ok; n++, j += 7) {
+      if (exe[j] !== 0xC7 || exe[j + 1] !== 0x41 || exe[j + 2] !== n * 4) ok = false; else exe.copy(k, n * 4, j + 3, j + 7);
+    }
+    if (ok && tryKey(k)) return k;
+  }
+  const printable = b => b >= 0x20 && b < 0x7f;
+  for (let i = 0, s = -1; i <= exe.length; i++) {
+    if (i < exe.length && printable(exe[i])) { if (s < 0) s = i; continue; }
+    if (s >= 0 && i - s >= 32) {
+      const str = exe.subarray(s, i).toString('latin1');
+      if (/^[0-9a-fA-F]{64}$/.test(str)) { const k = tryKey(Buffer.from(str, 'hex')); if (k) return k; }
+      for (const m of str.matchAll(/[A-Za-z0-9+/]{43}=/g)) { const k = tryKey(Buffer.from(m[0], 'base64')); if (k) return k; }
+      if (str.length <= 96) for (let o = 0; o + 32 <= str.length; o++) { const k = tryKey(Buffer.from(str.slice(o, o + 32), 'latin1')); if (k) return k; }
+    }
+    s = -1;
+  }
+  return null;
+}
+
+/** Box-filtered crop of an RGBA image to an out x out square. */
+function cropScale(img, box, out) {
+  const side = Math.max(1, Math.round(box.s * img.w));
+  const x0 = Math.min(Math.max(0, Math.round(box.x * img.w)), img.w - side), y0 = Math.min(Math.max(0, Math.round(box.y * img.w)), img.h - side);
+  const rgba = Buffer.alloc(out * out * 4);
+  for (let y = 0; y < out; y++) for (let x = 0; x < out; x++) {
+    const sx0 = x0 + Math.floor(x * side / out), sx1 = x0 + Math.max(Math.floor((x + 1) * side / out), Math.floor(x * side / out) + 1);
+    const sy0 = y0 + Math.floor(y * side / out), sy1 = y0 + Math.max(Math.floor((y + 1) * side / out), Math.floor(y * side / out) + 1);
+    const acc = [0, 0, 0, 0]; let n = 0;
+    for (let yy = sy0; yy < Math.min(sy1, img.h); yy++) for (let xx = sx0; xx < Math.min(sx1, img.w); xx++, n++)
+      for (let c = 0; c < 4; c++) acc[c] += img.rgba[(yy * img.w + xx) * 4 + c];
+    for (let c = 0; c < 4; c++) rgba[(y * out + x) * 4 + c] = n ? Math.round(acc[c] / n) : 0;
+  }
+  return rgba;
+}
+
+/**
+ * codes: { fighterId: CharaCode } (e.g. { astaroth: '012' }); stages: ['STG003', 'STG014_V', ...].
+ * Writes outDir/{fighters,tiles,stages}/*.png, random.png and index.json; returns the manifest.
+ */
+export async function extractArt({ gameDir, outDir, codes, stages }) {
+  const paks = pakFiles(gameDir).map(f => path.join(gameDir, PAKS, f));
+  if (!paks.length) throw new Error('no pak files in ' + path.join(gameDir, PAKS));
+  let head = null;
+  for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
+  const key = head && findKey(fs.readFileSync(path.join(gameDir, EXE)), head);
+  if (!key) throw new Error('pak key not found in the game exe');
+  const opened = [];
+  try {
+    // a pak that can't be read (other version or key, not a pak) only loses its own files
+    for (const p of paks) { try { opened.push(openPak(p, key)); } catch {} }
+    if (!opened.length) throw new Error('none of the game pak files could be read');
+    const byBase = new Map();                              // "ui_chara_2d_012.uexp" -> [pak, entry name]
+    for (const pk of [...opened].reverse()) for (const name of pk.entries.keys()) {   // a later (patch) pak wins
+      const base = name.slice(name.lastIndexOf('/') + 1).toLowerCase();
+      if (!byBase.has(base)) byBase.set(base, [pk, name]);
+    }
+    // one texture that can't be read (new format, damaged) only loses that art
+    const tex = base => { const hit = byBase.get(base.toLowerCase() + '.uexp'); try { return hit ? decodeTexture(hit[0].read(hit[1])) : null; } catch { return null; } };
+    for (const d of ['fighters', 'tiles', 'stages']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
+    const manifest = { stamp: artStamp(gameDir), fighters: {}, stages: {}, random: null, missing: [] };
+    for (const [id, code] of Object.entries(codes)) {
+      const img = tex(`UI_Chara_2D_${code}`);
+      if (!img) { manifest.missing.push(id); continue; }
+      fs.writeFileSync(path.join(outDir, 'fighters', `${id}.png`), encodePng(img.w, img.h, img.rgba));
+      fs.writeFileSync(path.join(outDir, 'tiles', `${id}.png`), encodePng(TILE, TILE, cropScale(img, TILE_CROP[id] ?? TILE_DEFAULT, TILE)));
+      manifest.fighters[id] = { full: `fighters/${id}.png`, tile: `tiles/${id}.png` };
+    }
+    const rnd = tex('UI_Chara_2D_random');
+    if (rnd) { fs.writeFileSync(path.join(outDir, 'random.png'), encodePng(rnd.w, rnd.h, rnd.rgba)); manifest.random = 'random.png'; }
+    for (const code of stages) {
+      const img = tex(`UI_SS_Stage_Preview_${code.replace(/^STG/, '')}`);
+      if (!img) { manifest.missing.push(code); continue; }
+      fs.writeFileSync(path.join(outDir, 'stages', `${code}.png`), encodePng(img.w, img.h, img.rgba));
+      manifest.stages[code] = `stages/${code}.png`;
+    }
+    fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(manifest, null, 1));
+    return manifest;
+  } finally {
+    for (const pk of opened) pk.close();
+    key.fill(0);
+  }
+}

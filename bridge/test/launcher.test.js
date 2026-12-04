@@ -243,21 +243,57 @@ test('quit from the launcher UI calls onQuit (only in launcher mode)', async () 
   } finally { await s.done(); }
 });
 
-test('practice = the game\'s Training mode: trigger, window shown in training, back to launcher at the main menu', async () => {
+const TRAIN = { t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' };
+test('practice = Training started directly: fighters, stage, request file; the game shows only in the battle', async () => {
   const s = await setup();
   try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' }, PlayerLeft: [{ CharaCode: '001' }], PlayerRight: [{ CharaCode: '001' }] }, null, 1));
     s.scene('MainMenuScene_C_0');
     await s.ui.until(m => m.t === 'game' && m.state === 'ready');
-    s.ui.send({ t: 'training' });
-    await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
+    s.ui.send(TRAIN);
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    assert.match(s.file('override.txt'), /^left=0\r?\nright=8\r?\nseed=-?\d+/);
+    assert.equal(JSON.parse(s.file('direct_training.json')).StageSetting.StageCode, 'STG003');
+    assert.equal(s.file('sc6probe_training.txt'), null, 'the old request (the game\'s own select) is never used');
     s.scene('TrainingBattleSetupScene_C_0');
+    await sleep(200);
+    assert.notEqual(s.file('sc6hook_window.txt'), 'show', 'the training setup scene stays hidden');
+    assert.equal(s.ui.inbox.some(m => m.t === 'training' && m.state === 'open'), false);
+    s.scene('TrainingBattleScene_C_0');
     await s.ui.until(m => m.t === 'training' && m.state === 'open');
     assert.equal(s.file('sc6hook_window.txt'), 'show');
-    s.scene('TrainingBattleScene_C_0');
-    await s.ui.until(m => m.t === 'game' && m.state === 'training');
     s.scene('MainMenuScene_C_1');
     await s.ui.until(m => m.t === 'training' && m.state === 'ended');
     assert.equal(s.file('sc6hook_window.txt'), 'hide');
+  } finally { await s.done(); }
+});
+
+test('practice: a random stage is resolved from the stage list; a missing fighter is refused', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_stages.txt'), 'STG005\tKunpaetku Temple\n');
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training', right: 'kilik', stage: 'STG003' });
+    const e = await s.ui.until(m => m.t === 'error');
+    assert.match(e.text, /fighter/i);
+    assert.equal(s.file('sc6probe_practice.txt'), null);
+    s.ui.send({ ...TRAIN, stage: 'random' });
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    assert.equal(JSON.parse(s.file('direct_training.json')).StageSetting.StageCode, 'STG005');
+  } finally { await s.done(); }
+});
+
+test('practice: if Training never opens, the request is withdrawn with an error', async () => {
+  const s = await setup({ startTimeoutMs: 200 });
+  try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send(TRAIN);
+    await s.ui.until(m => m.t === 'error' && /Training/.test(m.text), 3000);
+    assert.equal(s.file('sc6probe_practice.txt'), null);
   } finally { await s.done(); }
 });
 
@@ -359,56 +395,99 @@ test('training needs the game on its main menu', async () => {
   try {
     s.proc.value = null;
     await s.ui.until(m => m.t === 'game' && m.state === 'missing');
-    s.ui.send({ t: 'training' });
+    s.ui.send({ t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
     const e = await s.ui.until(m => m.t === 'error');
     assert.match(e.text, /not running|main menu/);
-    assert.equal(s.file('sc6probe_training.txt'), null);
+    assert.equal(s.file('sc6probe_practice.txt'), null);
   } finally { await s.done(); }
 });
 
-// ---------- portraits captured from the player's own game (only with consent) ----------
-async function portraitSetup() {
-  const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6shots-'));
-  const pdir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6portraits-'));
-  const crops = [];
-  const s = await setup({ screenshotDir: shots, portraitsDir: pdir, portraitDelayMs: 50,
-    cropPortraits: async (src, out) => { crops.push(src); fs.writeFileSync(path.join(out, 'kilik_icon.png'), 'png'); fs.rmSync(src); return { saved: ['kilik'], rejected: [] }; } });
-  const openTraining = async () => {
-    s.scene('MainMenuScene_C_0'); await s.ui.until(m => m.t === 'game' && m.state === 'ready');
-    s.ui.send({ t: 'training' }); await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
-    s.scene('TrainingBattleSetupScene_C_0'); await s.ui.until(m => m.t === 'training' && m.state === 'open');
-  };
-  return { ...s, shots, pdir, crops, openTraining, done2: async () => { await s.done(); fs.rmSync(shots, { recursive: true, force: true }); fs.rmSync(pdir, { recursive: true, force: true }); } };
+// ---------- art cache from the player's own game files ----------
+async function artSetup(extractArt, opts = {}) {
+  const art = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6art-'));
+  const legacy = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6portraits-'));
+  fs.writeFileSync(path.join(legacy, 'kilik_icon.png'), 'old');
+  const calls = [];
+  const s = await setup({ artDir: art, legacyPortraitsDir: legacy, gameDir: 'G:/fake-game', artStamp: () => 'S1',
+    extractArt: async a => { calls.push(a); return extractArt(a); }, ...opts });
+  return { ...s, art, legacy, calls, done2: async () => { await s.done(); fs.rmSync(art, { recursive: true, force: true }); fs.rmSync(legacy, { recursive: true, force: true }); } };
 }
+const fakeExtract = async ({ outDir, codes }) => {
+  fs.mkdirSync(path.join(outDir, 'fighters'), { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'fighters', 'kilik.png'), 'png');
+  const m = { stamp: 'S1', fighters: { kilik: { full: 'fighters/kilik.png', tile: 'tiles/kilik.png' } }, stages: {}, random: null, missing: Object.keys(codes).filter(id => id !== 'kilik') };
+  fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m));
+  return m;
+};
+const FULL_TABLE = [[0,'001'],[1,'002'],[2,'003'],[3,'004'],[4,'005'],[5,'006'],[6,'007'],[7,'00B'],[8,'00C'],[9,'00D'],[10,'00F'],[12,'012']].map(([a, b]) => a + '\t' + b).join('\n');
 
-test('portraits: with consent, the game screenshot at the training select is cropped and deleted', async () => {
-  const s = await portraitSetup();
+test('art: built in the background from the code table once the game is on its menu; served at /art', async () => {
+  const s = await artSetup(fakeExtract);
   try {
-    s.ui.send({ t: 'portraits', allow: true });
-    await s.openTraining();
-    await s.ui.until(() => s.file('sc6probe_shot.txt') !== null);
-    const shot = path.join(s.shots, 'ScreenShot00000.png'); fs.writeFileSync(shot, 'fake');      // what the game writes
-    const done = await s.ui.until(m => m.t === 'portraits' && m.state === 'captured', 5000);
-    assert.deepEqual(done.saved, ['kilik']);
-    assert.deepEqual(s.crops, [shot]);
-    assert.equal(fs.existsSync(shot), false, 'full screenshot deleted');
-    assert.deepEqual(JSON.parse((await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/index.json`)).body), ['kilik']);
-    const img = await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/kilik_icon.png`);
-    assert.equal(img.status, 200);
-    assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/portraits/..%2Fconfig.json`)).status, 404);
+    await s.ui.until(m => m.t === 'art' && m.state === 'preparing');
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_charcodes.txt'), FULL_TABLE);
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_stages.txt'), 'STG003\tWindswept Plains\n');
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'art' && m.state === 'ready', 3000);
+    assert.equal(s.calls.length, 1);
+    assert.equal(s.calls[0].codes.kilik, '00C'); assert.equal(s.calls[0].codes.astaroth, '012');
+    assert.deepEqual(s.calls[0].stages, ['STG003']);
+    assert.equal(s.calls[0].gameDir, 'G:/fake-game');
+    const base = `http://127.0.0.1:${s.agent.wsPort}`;
+    assert.equal(JSON.parse((await get(`${base}/art/index.json`)).body).fighters.kilik.full, 'fighters/kilik.png');
+    assert.equal((await get(`${base}/art/fighters/kilik.png`)).status, 200);
+    assert.equal((await get(`${base}/art/fighters/..%2F..%2Fconfig.json`)).status, 404);
+    assert.equal((await get(`${base}/art/tiles/nobody.png`)).status, 404);
+    assert.equal(fs.existsSync(path.join(s.legacy, 'kilik_icon.png')), false, 'old screenshot portraits removed');
   } finally { await s.done2(); }
 });
 
-test('portraits: without consent nothing is captured; revoking deletes them', async () => {
-  const s = await portraitSetup();
+test('art: an extraction failure is reported once and does not stop the launcher', async () => {
+  const s = await artSetup(async () => { throw new Error('pak key not found in the game exe'); });
   try {
-    fs.writeFileSync(path.join(s.pdir, 'kilik_icon.png'), 'old');
-    await s.openTraining();
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_charcodes.txt'), FULL_TABLE);
+    s.scene('MainMenuScene_C_0');
+    const f = await s.ui.until(m => m.t === 'art' && m.state === 'failed', 3000);
+    assert.match(f.text, /key not found/);
+    await sleep(200);
+    assert.equal(s.calls.length, 1, 'not retried in a loop');
+    assert.equal(JSON.parse((await get(`http://127.0.0.1:${s.agent.wsPort}/art/index.json`)).body).state, 'failed');
+  } finally { await s.done2(); }
+});
+
+test('art: an up-to-date cache is used as it is (no extraction)', async () => {
+  const first = await artSetup(fakeExtract);
+  fs.writeFileSync(path.join(first.dir, 'sc6probe_charcodes.txt'), FULL_TABLE);
+  first.scene('MainMenuScene_C_0');
+  await first.ui.until(m => m.t === 'art' && m.state === 'ready', 3000);
+  await first.done();
+  const s = await artSetup(fakeExtract, { artDir: first.art });
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_charcodes.txt'), FULL_TABLE);
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'art' && m.state === 'ready', 3000);
+    assert.equal(s.calls.length, 0);
+  } finally { await s.done2(); fs.rmSync(first.art, { recursive: true, force: true }); }
+});
+
+test('stages.json: the stage list for the launcher (from the mod)', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_stages.txt'), 'STG003\tWindswept Plains\nSTG001\tCloud Sanctuary\n');
+    const r = await get(`http://127.0.0.1:${s.agent.wsPort}/stages.json`);
+    assert.deepEqual(JSON.parse(r.body), [{ code: 'STG003', name: 'Windswept Plains' }, { code: 'STG001', name: 'Cloud Sanctuary' }]);
+  } finally { await s.done(); }
+});
+
+test('art: the old portraits message is ignored and nothing opens Training on its own', async () => {
+  const s = await artSetup(fakeExtract);
+  try {
+    s.ui.send({ t: 'portraits', allow: true });
+    s.scene('MainMenuScene_C_0');
     await sleep(300);
-    assert.equal(s.file('sc6probe_shot.txt'), null, 'no screenshot without consent');
-    s.ui.send({ t: 'portraits', allow: false });
-    await sleep(150);
-    assert.equal(fs.existsSync(path.join(s.pdir, 'kilik_icon.png')), false, 'portraits removed when the player says no');
+    assert.equal(s.file('sc6probe_training.txt'), null);
+    assert.equal(s.file('sc6probe_practice.txt'), null);
+    assert.equal(s.ui.inbox.some(m => m.t === 'boot' && m.step === 'portraits'), false);
   } finally { await s.done2(); }
 });
 
@@ -420,25 +499,6 @@ test('boot progress: scene changes are reported to the launcher', async () => {
     s.scene('TitleScene_C_0');
     await s.ui.until(m => m.t === 'game' && m.scene === 'TitleScene_C_0' && m.state === 'starting');
   } finally { await s.done(); }
-});
-
-test('portraits: captured silently while the game boots (consent given, none yet), window never shown', async () => {
-  const s = await portraitSetup();
-  try {
-    s.ui.send({ t: 'portraits', allow: true });
-    s.scene('MainMenuScene_C_0');
-    await s.ui.until(m => m.t === 'boot' && m.step === 'portraits');
-    await s.ui.until(() => s.file('sc6probe_training.txt') !== null);
-    s.scene('TrainingBattleSetupScene_C_0');
-    await s.ui.until(() => s.file('sc6probe_shot.txt') !== null);
-    fs.writeFileSync(path.join(s.shots, 'ScreenShot00001.png'), 'fake');
-    await s.ui.until(m => m.t === 'portraits' && m.state === 'captured', 5000);
-    await s.ui.until(() => s.file('sc6probe_menu.txt') !== null);
-    assert.notEqual(s.file('sc6hook_window.txt'), 'show', 'the game stays hidden');
-    assert.equal(s.ui.inbox.some(m => m.t === 'training'), false, 'not shown as Practice');
-    s.scene('MainMenuScene_C_1');
-    await s.ui.until(m => m.t === 'boot' && m.step === 'done');
-  } finally { await s.done2(); }
 });
 
 // ---------- disconnects mid-match ----------
@@ -809,20 +869,16 @@ test('an exiting launcher never starts the game again', async () => {
   assert.equal(launched, 0);
 });
 
-test('boot cover: stays on during start and the silent portrait capture, comes off only after a delay', async () => {
+test('boot cover: stays on during start, comes off only after a delay', async () => {
   const { Agent } = await import('../src/agent.js');
   const calls = [];
   const a = Object.assign(Object.create(Agent.prototype), { onBootCover: on => calls.push(on), lastRelaunch: 0, coverOffMs: 80, log() {} });
   a.updateBootCover('starting');
   assert.deepEqual(calls, [true]);
-  a.trainingMode = { silent: true };
-  a.updateBootCover('training');
-  assert.deepEqual(calls, [true, true], 'portraits are taken under the cover');
-  a.trainingMode = null;
   a.updateBootCover('ready');
-  assert.deepEqual(calls, [true, true], 'not off at once (the game window hides a moment later)');
+  assert.deepEqual(calls, [true], 'not off at once (the game window hides a moment later)');
   await new Promise(r => setTimeout(r, 150));
-  assert.deepEqual(calls, [true, true, false]);
+  assert.deepEqual(calls, [true, false]);
 });
 
 test('orphaned: the launcher window closed and did not come back for 15 s (and no match runs)', async () => {
@@ -836,4 +892,108 @@ test('orphaned: the launcher window closed and did not come back for 15 s (and n
   assert.equal(a.orphaned(1_016_000), false, 'never in the middle of a match');
   a.match = null; a.ui = {};
   assert.equal(a.orphaned(1_016_000), false, 'window back');
+});
+
+// ---------- final review fixes ----------
+test('review 1: Practice removes override.txt once the Training battle is up (and on timeout)', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    await s.ui.until(() => s.file('override.txt') !== null);
+    s.scene('TrainingBattleScene_C_0');
+    await s.ui.until(m => m.t === 'training' && m.state === 'open');
+    assert.equal(s.file('override.txt'), null, 'the game\'s own pause-menu Character Select must not be overridden');
+  } finally { await s.done(); }
+  const t = await setup({ startTimeoutMs: 200 });
+  try {
+    fs.writeFileSync(path.join(t.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    t.scene('MainMenuScene_C_0');
+    await t.ui.until(m => m.t === 'game' && m.state === 'ready');
+    t.ui.send({ t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    await t.ui.until(m => m.t === 'error' && /Training/.test(m.text), 3000);
+    assert.equal(t.file('override.txt'), null);
+  } finally { await t.done(); }
+});
+
+test('review 2: a match found while Practice loads keeps the game hidden when Training opens', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    s.scene('TrainingBattleSetupScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'training');
+    s.ui.send({ t: 'window', state: 'hide' });            // what the UI sends on mm.found
+    await sleep(100);
+    s.scene('TrainingBattleScene_C_0');
+    await sleep(300);
+    assert.equal(s.file('sc6hook_window.txt'), 'hide', 'the online select stays in front');
+  } finally { await s.done(); }
+});
+
+test('review 3: the art waits for the code table on the menu, and gives up cleanly when it never comes', async () => {
+  const s = await artSetup(fakeExtract, { artTableWaitMs: 300 });
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    await sleep(100);
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_charcodes.txt'), Object.entries({ 0: '001', 1: '002', 2: '003', 3: '004', 4: '005', 5: '006', 6: '007', 7: '00B', 8: '00C', 9: '00D', 10: '00F', 12: '012' }).map(([a, b]) => a + '\t' + b).join('\n'));
+    await s.ui.until(m => m.t === 'art' && m.state === 'ready', 3000);
+    assert.equal(s.calls.length, 1, 'the table written after the menu appeared is still used');
+  } finally { await s.done2(); }
+  const t = await artSetup(fakeExtract, { artTableWaitMs: 300 });
+  try {
+    t.scene('MainMenuScene_C_0');
+    const f = await t.ui.until(m => m.t === 'art' && m.state === 'failed', 3000);
+    assert.match(f.text, /code table/);
+  } finally { await t.done2(); }
+});
+
+test('review 4: a nearly empty code table is not cached; a changed table rebuilds the cache', async () => {
+  const s = await artSetup(fakeExtract, { artTableWaitMs: 400 });
+  try {
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_charcodes.txt'), '8\t00C\n');
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'art' && m.state === 'failed', 3000);
+    assert.equal(s.calls.length, 0, 'one code is not a usable table');
+  } finally { await s.done2(); }
+  const full = Object.entries({ 0: '001', 1: '002', 2: '003', 3: '004', 4: '005', 5: '006', 6: '007', 7: '00B', 8: '00C', 9: '00D', 10: '00F', 12: '012' }).map(([a, b]) => a + '\t' + b).join('\n');
+  const t = await artSetup(fakeExtract);
+  try {
+    fs.writeFileSync(path.join(t.art, 'index.json'), JSON.stringify({ stamp: 'S1', key: 'old', fighters: {}, stages: {}, random: null, missing: [] }));
+    fs.writeFileSync(path.join(t.dir, 'sc6probe_charcodes.txt'), full);
+    t.scene('MainMenuScene_C_0');
+    await t.ui.until(m => m.t === 'art' && m.state === 'ready', 3000);
+    assert.equal(t.calls.length, 1, 'same game files but a different table: rebuilt');
+  } finally { await t.done2(); }
+});
+
+test('review 6: Practice that stalls on the hidden setup scene shows the game so the player can back out', async () => {
+  const s = await setup({ startTimeoutMs: 300 });
+  try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    s.scene('TrainingBattleSetupScene_C_0');
+    const e = await s.ui.until(m => m.t === 'error', 3000);
+    assert.match(e.text, /did not start|back/i);
+    assert.equal(s.file('sc6hook_window.txt'), 'show');
+  } finally { await s.done(); }
+});
+
+test('review 7: a match start withdraws pending Practice / Training / Creation requests', async () => {
+  const s = await setup();
+  try {
+    for (const f of ['sc6probe_practice.txt', 'sc6probe_training.txt', 'sc6probe_creation.txt']) fs.writeFileSync(path.join(s.dir, f), 'x');
+    s.ui.send(START);
+    await s.ui.until(() => s.file('sc6probe_direct.txt') !== null);
+    for (const f of ['sc6probe_practice.txt', 'sc6probe_training.txt', 'sc6probe_creation.txt']) assert.equal(s.file(f), null, f);
+  } finally { await s.done(); }
 });

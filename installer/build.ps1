@@ -47,6 +47,7 @@ Copy-Item (Join-Path $root 'bridge\node_modules\ws') (Join-Path $app 'bridge\nod
 Copy-Item (Join-Path $root 'ui') (Join-Path $app 'ui') -Recurse
 Copy-Item (Join-Path $root 'server\src\roster.js') (Join-Path $app 'server\src')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_training.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
 # Options > Help > Test match: the scripted GGPO opponent and its relay (bridge\src\practice.js)
 $peer = Join-Path $root 'hook\out\test_ggpo.exe'
 if (-not (Test-Path $peer)) { throw 'hook\out\test_ggpo.exe is missing: run hook\build.bat first' }
@@ -73,6 +74,7 @@ $probe = Join-Path $mods 'SC6NetplayProbe'
 New-Item -ItemType Directory -Force (Join-Path $probe 'Scripts') | Out-Null
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-Path $probe 'Scripts')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') $probe
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_training.json') $probe
 Copy-Item (Join-Path $root 'hook\out\sc6hook.dll') $probe
 Get-ChildItem $game -Recurse -Include *.log, *.bak*, imgui.ini | Remove-Item -Force
 

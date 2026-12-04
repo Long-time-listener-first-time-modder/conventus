@@ -1224,3 +1224,22 @@ Privacy Policy screen (the user's call).
   Bridge state `creation` = /^Creation\w*Scene_C/; the launcher stayed on its Creation panel through the test battle, came
   back on the main menu (user-checked). Practice/Training unchanged (checked 09:57).
 - Harness note: the launcher window reconnects and replaces any other UI websocket, so a test client must send right on open.
+
+## ✅ Launcher-only character select, art from the game's files, Practice straight into Training (2026-12-03/04)
+Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, plan `docs/superpowers/plans/2026-12-03-launcher-character-select.md`.
+- **Art cache** (`bridge/src/gameart/`): the pak index is AES-256 encrypted; the key is a 64-hex string in the exe and is
+  found again on each rebuild (never written to disk or the repo). Pak v4 reader (zlib blocks at absolute offsets),
+  DXT1/DXT5/BGRA8 decoder, PNG writer. Assets: `UI_Chara_2D_<CharaCode>` (724x980 full art), `UI_SS_Stage_Preview_<n>`
+  (582x582). The mod writes `sc6probe_charcodes.txt` (style -> CharaCode) at the main menu. Cache in
+  `%LOCALAPPDATA%\SC6Netplay\art`, rebuilt when the pak/exe stamp changes: 28 fighters + 22 stages in ~3 s; cold boot
+  art ready at 39 s (boot_test PASS). Screenshot portraits, their dialog and option removed.
+- **Select screen**: big art per side behind a 3-row strip of square tiles; the opponent is a silhouette until they
+  confirm; Practice = fighter -> dummy -> stage (preview), Esc steps back. `/stages.json`, `/art/*` served by the bridge.
+- **Practice direct start**: `sc6probe_practice.txt` + `direct_training.json` (copied over direct_versus.json by the mod);
+  main menu -> training setup -> Setup + Start -> battle, the game's select never shown. Training rules recorded from
+  the game's own Training start: after Setup it calls ChangeBattleVersusType(1), ChangeBattleRounds(0),
+  ChangeBattleTime(0); the DLL now does the same for a TRAINING setup, intros set to NOTHING -> straight into the fight,
+  infinite timer (live). `training_select_skip_setup` is not reachable from the main menu (unused).
+  training_test PASS (Training battle 19 s, back to the launcher).
+- **Clouds** (crimson theme): banded ellipses replaced by wispy fog banks (domain-warped tileable fBm, painted once,
+  ~0.1 s) with open sky between them.

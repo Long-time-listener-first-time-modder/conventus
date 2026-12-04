@@ -116,8 +116,14 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
         memcpy(setup + oa, parse + orr, (size_t)rs);
         pe((void *)(uintptr_t)g_dla, (void *)(uintptr_t)fs->addr, setup);
         hlog("direct: Setup done");
+        /* Versus: 3 rounds of 60 s (the game's default round time). Training (launcher Practice, setup JSON with
+         * BATTLE_RULE_BATTLETYPE_TRAINING): what the game's own Training select calls after Setup (recorded
+         * 2026-12-03): versus type 1, rounds 0, time 0 */
+        int training = strstr(js, "BATTLE_RULE_BATTLETYPE_TRAINING") != NULL;
         struct { const char *key, *param; int32_t value; } sets[] = {
-            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", 0 }, { "rounds", "InBattleRounds", 3 }, { "time", "InBattleTime", 60 } };   /* 60 s: the game's default round time (0 = infinite) */
+            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", training ? 1 : 0 }, { "rounds", "InBattleRounds", training ? 0 : 3 },
+            { "time", "InBattleTime", training ? 0 : 60 } };
+        if (training) hlog("direct: Training rules (versus type 1, rounds 0, time 0)");
         for (int i = 0; i < 4; i++) {
             DirectFn *d = dfn(sets[i].key); int sz = 0, o = dprop(d, sets[i].param, &sz);
             if (!d || o < 0) { hlog("direct: %s skipped (no %s)", sets[i].key, sets[i].param); continue; }

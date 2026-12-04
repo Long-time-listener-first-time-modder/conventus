@@ -1,6 +1,7 @@
 // SOUL CALIBUR 6 Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor } from './select-layout.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -232,7 +233,6 @@ function go(name) {
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') renderOptions();
-  if (name === 'home') setTimeout(askPortraits, 400);
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
@@ -497,38 +497,54 @@ Object.assign(H, {
 });
 
 // ---------- character select ----------
-const gridCols = () => getComputedStyle($('#cs-grid')).gridTemplateColumns.split(' ').length || 8;
+// Online (one step, your fighter) and Practice (your fighter, the training dummy, the stage). Art comes from the art
+// cache the launcher builds from this PC's own game files (/art/index.json); names are shown where there is none.
+const isTraining = () => S.match?.mode === 'training';
+const stepOf = () => isTraining() ? selectSteps('training')[S.match.step] : selectSteps('online')[0];
 function gridItems() {
+  if (stepOf().id === 'stage') return [...(S.stages ?? []).map(st => ({ id: st.code, name: st.name, stage: true })), { id: 'random', name: 'Random stage', stage: true }];
   return [...S.roster, { id: 'random', name: 'Random' }];
 }
-function initials(name) { return name === 'Random' ? '?' : name.replace(/[^A-Za-zØø0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2); }
+function initials(name) { return /^Random/.test(name) ? '?' : name.replace(/[^A-Za-zØø0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2); }
 
 /** Why the player can't pick this fighter here (null = allowed): the mod can't load it yet, Purist bans Inferno,
  *  or a DLC fighter this PC doesn't own. The server checks the same rules. */
 function lockReason(c) {
-  if (!c || c.id === 'random') return null;
+  if (!c || c.id === 'random' || c.stage) return null;
   if (c.gameId == null) return 'Not playable online yet.';
   if (S.match?.mode === 'ranked' && (S.match.ladder ?? 'purist') === 'purist' && c.id === 'inferno') return 'Inferno is not allowed in Purist Ranked.';
   if (c.dlc && S.owned?.known && !S.owned.ids.includes(c.id)) return "You don't own this fighter's DLC.";
   return null;
 }
 const isLocked = i => !!lockReason(gridItems()[i]);
+function tileHtml(c, i) {
+  const lock = lockReason(c);
+  const url = c.stage ? stageArt(S.art, c.id) : tileArt(S.art, c.id);
+  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
+      <span class="ini">${esc(initials(c.name))}</span>
+      ${url ? `<img src="${url}" alt="" onerror="this.remove()">` : ''}
+      <span class="lbl">${esc(c.name)}</span>
+    </button>`;
+}
 function buildGrid() {
   const items = gridItems();
-  if (isLocked(S.cursor)) S.cursor = items.findIndex((_, i) => !isLocked(i));
-  $('#cs-grid').innerHTML = items.map((c, i) => `
-    <button class="tile${c.id === 'random' ? ' random' : ''}${lockReason(c) ? ' locked' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lockReason(c) ? ' (locked)' : ''}"${lockReason(c) ? ` title="${esc(lockReason(c))}"` : ''}>
-      <span class="ini">${esc(initials(c.name))}</span>
-      ${c.id !== 'random' && (!CONFIG?.launcher || portraitsPref() === 'yes') ? `<img src="/portraits/${c.id}_icon.png" alt="" onerror="this.remove()">` : ''}
-      <span class="lbl">${esc(c.name)}</span>
-    </button>`).join('');
+  if (isLocked(S.cursor) || S.cursor >= items.length) S.cursor = Math.max(0, items.findIndex((_, i) => !isLocked(i)));
+  S.gridRows = gridRows(items.length);
+  let i = 0;
+  $('#cs-grid').innerHTML = S.gridRows.map(n => `<div class="cs-row">${items.slice(i, i += n).map((c, k) => tileHtml(c, i - n + k)).join('')}</div>`).join('');
+  $('#cs-grid').setAttribute('aria-label', stepOf().title);
   $('#screen-select').classList.toggle('spectating', !S.match);
-  $('#cs-lock').textContent = 'Confirm fighter';
+  $('#screen-select').classList.toggle('stage-step', stepOf().id === 'stage');
+  $('#cs-step').textContent = isTraining() ? stepOf().title : '';
+  $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : 'Confirm fighter';
+  $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';
+  renderArtNote();
 }
+function renderArtNote() { $('#cs-art-note').hidden = !(CONFIG?.launcher && S.artState === 'preparing'); }
 
 $('#cs-grid').onclick = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match) return;
-  if (S.locked) return;
+  if (S.locked || Date.now() - (S.stepAt ?? 0) < 300) return;      // the Enter that confirmed a step also clicks the focused tile
   if (isLocked(Number(t.dataset.i))) { toast(lockReason(gridItems()[Number(t.dataset.i)])); return; }
   S.cursor = Number(t.dataset.i); hover();
   if (e.detail >= 2) lock();
@@ -540,11 +556,13 @@ $('#cs-grid').onmouseover = e => {
 $('#cs-lock').onclick = () => S.locked ? unlock() : lock();
 function hover() {
   if (S.match.mode === 'practice') { renderPracticeSelect(); markCursor(); return; }
+  if (isTraining()) { renderTrainingSelect(); markCursor(); return; }
   send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor();
 }
 function lock() {
   if (isLocked(S.cursor)) { toast(lockReason(gridItems()[S.cursor])); return; }
   if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
+  if (isTraining()) return trainingNext();
   S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id, owned: ownedList() }); $('#cs-lock').textContent = 'Change fighter';
 }
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
@@ -552,46 +570,112 @@ function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine',
 
 document.addEventListener('keydown', e => {
   if (S.screen !== 'select' || !S.match) return;
-  const n = gridItems().length;
-  const cols = gridCols();
-  const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
-  if (mv && !S.locked) {   // the cursor skips locked fighters, in the direction pressed
-    e.preventDefault();
-    let c = S.cursor;
-    for (let k = 0; k < n; k++) { c = (c + mv + n) % n; if (!isLocked(c)) break; }
-    S.cursor = c; hover();
-  }
-  else if (e.key === 'Enter') { e.preventDefault(); S.locked ? null : lock(); }
+  const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+  if (dir && !S.locked) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isLocked); hover(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && !S.locked) lock(); }   // a held Enter must not run through the Practice steps
+  else if (e.key === 'Escape' && isTraining()) { e.preventDefault(); trainingBack(); }
   else if (e.key === 'Escape' && S.match.mode === 'practice') { e.preventDefault(); S.match = null; go('casual'); }
   else if (e.key === 'Escape' && S.locked) { e.preventDefault(); unlock(); }
 });
 
 function nameOf(id) { if (!id) return ''; if (id === 'random') return 'Random'; return S.roster.find(r => r.id === id)?.name ?? id; }
 
+/** One side's big art: the fighter's full-body art, or a silhouette (Random, nobody yet, the opponent still choosing). */
+function renderSideArt(el, charId) {
+  const key = charId ?? '';
+  if (el.dataset.char === key && el.dataset.art === String(!!S.art)) return;
+  el.dataset.char = key; el.dataset.art = String(!!S.art);
+  const url = charId && charId !== 'random' ? sideArt(S.art, charId) : null;
+  const silhouette = !charId || charId === 'random';
+  el.classList.toggle('silhouette', silhouette);
+  el.style.backgroundImage = url ? `url(${url})` : silhouette && S.art?.random ? `url(/art/${S.art.random})` : '';
+  el.innerHTML = silhouette ? '' : url ? '' : `<span class="mono">${esc(initials(nameOf(charId)))}</span>`;
+}
+
 function renderSelect(m) {
+  S.lastSelect = m;
   $('#cs-mode').textContent = (m.mode === 'ranked' && S.match?.ladder ? LADDER_NAME[S.match.ladder] : MODE_NAME[m.mode]) + (m.spectating ? ' · spectating' : '');
   const tEl = $('#cs-timer'); tEl.textContent = m.phase === 'select' ? m.secondsLeft : ''; tEl.classList.toggle('low', m.secondsLeft <= 10);
   $$('.tile').forEach(t => t.classList.remove('c1', 'c2', 'l1', 'l2'));
   for (const p of m.players) {
     const k = 'p' + p.side;
-    const charId = p.pick ?? p.hover;
-    $(`#cs-${k}-who`).innerHTML = `<b>${esc(p.username)}</b> · ${esc(p.tier)} ${p.rating}${p.id === S.me.id ? ' · you' : ''}`;
+    // your own side follows your cursor; the opponent's shows only once they confirm (spectators see both cursors)
+    const charId = p.local || m.spectating || p.id === S.me?.id ? (p.pick ?? p.hover) : p.pick;
+    $(`#cs-${k}-who`).innerHTML = `<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
     $(`#cs-${k}-name`).textContent = nameOf(charId);
-    const st = $(`#cs-${k}-state`); st.textContent = p.pick ? 'Ready' : 'Choosing…'; st.classList.toggle('locked', !!p.pick);
-    const art = $(`#cs-${k}-art`);
-    if (art.dataset.char !== charId) {
-      art.dataset.char = charId ?? '';
-      art.innerHTML = charId && charId !== 'random' ? `<span class="mono">${esc(initials(nameOf(charId)))}</span>` : '';
-      art.style.backgroundImage = charId && charId !== 'random' ? `url(/portraits/${charId}.png)` : '';
-    }
-    const idx = gridItems().findIndex(c => c.id === charId);
+    const st = $(`#cs-${k}-state`); st.textContent = p.pick ? 'Ready' : p.waiting ?? 'Choosing…'; st.classList.toggle('locked', !!p.pick);
+    renderSideArt($(`#cs-${k}-art`), charId);
+    if (stepOf().id === 'stage') continue;
+    const idx = gridItems().findIndex(c => c.id === (p.pick ?? p.hover));
     const tile = $$('.tile')[idx];
-    if (tile) tile.classList.add('c' + p.side, ...(p.pick ? ['l' + p.side] : []));
+    if (tile && (p.local || p.id === S.me?.id || p.pick || m.spectating)) tile.classList.add('c' + p.side, ...(p.pick ? ['l' + p.side] : []));
   }
 }
 
+// ---------- Practice: the game's Training mode, set up here (fighter, dummy, stage), then straight into the battle ----------
+async function openTraining() {
+  if (!CONFIG?.launcher) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
+  const why = gameProblem(); if (why) { toast(why); return; }
+  if (S.game !== 'ready') { toast('SOULCALIBUR VI is still starting. Try again in a moment.'); return; }
+  if (!S.roster.length) { toast('Waiting for the fighter list from the server…'); return; }
+  S.match = { id: 'training', mode: 'training', side: 1, step: 0, picks: {} };
+  S.locked = false; S.start = null; S.cursor = 0;
+  go('select'); buildGrid(); renderTrainingSelect(); markCursor();
+  try { S.stages = await (await fetch('/stages.json', { cache: 'no-store' })).json(); } catch { S.stages = []; }
+}
+function renderTrainingSelect() {
+  const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
+  const { step, picks } = S.match, cur = gridItems()[S.cursor]?.id;
+  renderSelect({ mode: 'training', phase: 'training', players: [
+    { side: 1, local: true, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: step === 0 ? cur : picks.fighter, pick: step > 0 ? picks.fighter : null },
+    { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: step === 1 ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…' }] });
+  const stageStep = step === 2;
+  $('#cs-stage').hidden = !stageStep;
+  if (stageStep) {
+    const st = gridItems()[S.cursor];
+    const url = st && st.id !== 'random' ? stageArt(S.art, st.id) : null;
+    $('#cs-stage-art').style.backgroundImage = url ? `url(${url})` : '';
+    $('#cs-stage-art').classList.toggle('silhouette', !url);
+    $('#cs-stage-name').textContent = st?.name ?? '';
+  }
+}
+function trainingNext() {
+  const { step } = S.match, item = gridItems()[S.cursor];
+  if (!item) return;
+  S.match.picks[selectSteps('training')[step].id] = item.id;
+  if (step < 2) { S.match.step++; S.cursor = 0; S.stepAt = Date.now(); buildGrid(); renderTrainingSelect(); markCursor(); return; }
+  const real = S.roster.filter(c => !lockReason(c) && Number.isInteger(c.gameId));
+  const anyone = () => real[Math.floor(Math.random() * real.length)].id;
+  const { fighter, dummy, stage } = S.match.picks;
+  const stages = S.stages ?? [];
+  const msg = { t: 'training', left: fighter === 'random' ? anyone() : fighter, right: dummy === 'random' ? anyone() : dummy,
+    stage: stage === 'random' && stages.length ? stages[Math.floor(Math.random() * stages.length)].code : stage };
+  S.match = null;
+  S.bridge.send(msg);
+  go('casual');
+  toast('Opening Training mode in the game…');
+}
+function trainingBack() {
+  if (S.match.step === 0) { S.match = null; go('casual'); return; }
+  S.match.step--; S.stepAt = Date.now(); S.cursor = Math.max(0, gridItems().findIndex(c => c.id === S.match.picks[selectSteps('training')[S.match.step].id]));
+  buildGrid(); renderTrainingSelect(); markCursor();
+}
+
+// ---------- the art cache (launcher) ----------
+async function onArt(m) {
+  const was = S.artState; S.artState = m.state;
+  if (m.state === 'ready') { try { S.art = await (await fetch('/art/index.json', { cache: 'no-store' })).json(); } catch { S.art = null; } }
+  if (m.state === 'failed' && was !== 'failed') toast("Couldn't read the fighter art from your game, so names are shown instead.");
+  if (S.screen === 'select' && S.match) {
+    buildGrid();
+    if (isTraining()) renderTrainingSelect(); else if (S.match.mode === 'practice') renderPracticeSelect(); else if (S.lastSelect) renderSelect(S.lastSelect);
+    markCursor();
+  }
+  else renderArtNote();
+}
+
 // ---------- versus / match ----------
-const MODE_NAME = { ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
+const MODE_NAME = { training: 'Practice', ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
 function renderVersus() {
   const st = S.start;
   if (!st) return;
@@ -685,13 +769,8 @@ function onBridge(m) {
   }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
-  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; if (m.portraits === 'capturing') S.bootPortraits = true; renderGame(); bootUpdate(); return; }
-  if (m.t === 'boot') { S.bootPortraits = m.step === 'portraits'; bootUpdate(); renderGame(); return; }
-  if (m.t === 'portraits') {
-    if (m.state === 'captured') { toast(`Fighter portraits saved from your game (${m.saved.length}).`); }
-    if (m.state === 'failed') toast('Could not capture the fighter portraits this time: ' + (m.text ?? '') + '. Names are shown instead.');
-    return;
-  }
+  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); return; }
+  if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
@@ -757,7 +836,6 @@ function openLauncherBridge() {
   const ws = new WebSocket(BRIDGE_URL);
   ws.onopen = () => {
     S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
-    S.bridge.send({ t: 'portraits', allow: portraitsPref() === 'yes' });
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     renderGame();
   };
@@ -808,7 +886,7 @@ function gameProblem() {
   if (S.game === 'creation') return "Character Creation is open in the game. Go back to the game's main menu first.";
   return null;
 }
-function gameText() { return !S.bridge?.live ? 'Launcher bridge offline' : S.bootPortraits ? 'Game: preparing…' : (GAME_TEXT[S.game] ?? 'Game: …'); }
+function gameText() { return !S.bridge?.live ? 'Launcher bridge offline' : (GAME_TEXT[S.game] ?? 'Game: …'); }
 function renderGame() {
   const chip = $('#game-chip');
   chip.hidden = !CONFIG?.launcher;
@@ -861,7 +939,6 @@ function renderOptions() {
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'crimson';
   $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
-  $('#opt-portraits').disabled = !CONFIG?.launcher; $('#opt-portraits').checked = portraitsPref() === 'yes';
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
     : `Conventus mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
@@ -889,14 +966,6 @@ function openPractice() {
   go('select'); buildGrid(); S.cursor = 0; renderPracticeSelect(); markCursor();
 }
 $('#test-opponent-btn').onclick = openPractice;
-// Practice = the game's own Training mode (the bridge opens it; the game window comes forward)
-function openTraining() {
-  if (!CONFIG?.launcher) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
-  const why = gameProblem(); if (why) { toast(why); return; }
-  if (S.game !== 'ready') { toast('SOULCALIBUR VI is still starting. Try again in a moment.'); return; }
-  S.bridge.send({ t: 'training' });
-  toast('Opening Training mode in the game…');
-}
 $('#practice-btn').onclick = openTraining;
 // Character creator = the game's own Character Creation (the bridge opens it; the game window comes forward)
 function openCreator() {
@@ -997,7 +1066,7 @@ document.addEventListener('keydown', e => {
     const i = list.indexOf(el);
     list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus();
   }
-  if (e.key === 'Escape' && !inField) {
+  if (e.key === 'Escape' && !inField && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
     if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
     const back = $(`#screen-${S.screen} .back`);
     if (back) { e.preventDefault(); back.click(); }
@@ -1048,22 +1117,6 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); }
 
-// ---------- fighter portraits (launcher; only with the player's consent) ----------
-function portraitsPref() { return localStorage.getItem('sc6.portraits'); }          // 'yes' | 'no' | null (not asked yet)
-function setPortraits(yes) {
-  localStorage.setItem('sc6.portraits', yes ? 'yes' : 'no');
-  S.bridge?.send?.({ t: 'portraits', allow: yes });
-  if (S.screen === 'options') renderOptions();
-}
-function askPortraits() {
-  if (!CONFIG?.launcher || portraitsPref() || $('dialog[open]')) return;
-  const d = $('#portraits-dialog'); d.showModal(); $('#portraits-no').focus();
-}
-$('#portraits-yes').onclick = () => { $('#portraits-dialog').close(); setPortraits(true); toast('Portraits will be taken from your game the next time you open Practice.'); };
-$('#portraits-no').onclick = () => { $('#portraits-dialog').close(); setPortraits(false); };
-$('#portraits-dialog').addEventListener('cancel', () => setPortraits(false));      // Esc / B = no
-$('#opt-portraits').onchange = e => { setPortraits(e.target.checked); if (e.target.checked) toast('Portraits will be taken from your game the next time you open Practice.'); else toast('Portraits removed; names are shown.'); };
-
 // ---------- exit (launcher) ----------
 $('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('#exit-no').focus(); };
 $('#exit-no').onclick = () => $('#exit-dialog').close();
@@ -1075,19 +1128,17 @@ $('#exit-yes').onclick = () => {
 
 // ---------- game boot progress (launcher) ----------
 // Follows the game's real boot steps (scene names from the mod); inside a step the bar eases forward using the times
-// measured on 2026-11-25 (engine ~8 s, logos skipped in ~4 s, title loading ~15 s, portraits ~14 s once).
+// measured on 2026-11-25 (engine ~8 s, logos skipped in ~4 s, title loading ~15 s).
 const BOOT = {
   launch:    { from: 0,  to: 8,  secs: 4,  text: 'Starting SOULCALIBUR VI' },
   engine:    { from: 8,  to: 30, secs: 8,  text: 'Loading the game engine' },
   load:      { from: 30, to: 44, secs: 3,  text: 'Loading the game' },
   logos:     { from: 44, to: 52, secs: 4,  text: 'Skipping the intro' },
   title:     { from: 52, to: 92, secs: 15, text: 'Loading save data and menus' },
-  portraits: { from: 92, to: 99, secs: 14, text: 'Taking fighter portraits from your game' },
 };
 let bootPhase = null, bootSince = 0, bootTimer = null;
 function bootPhaseNow() {
   if (!CONFIG?.launcher || !S.bridge?.live) return 'off';
-  if (S.bootPortraits) return 'portraits';
   if (S.game === 'missing') return S.launching ? 'launch' : 'off';
   if (S.game !== 'starting') return 'done';
   const sc = S.scene ?? '';

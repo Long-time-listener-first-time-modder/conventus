@@ -181,80 +181,74 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .chat-input { display: flex; gap: var(--s2); padding: var(--s3); border-top: 1px solid rgba(184,145,74,.3); }
 
 /* ---------- character select: the one loud screen ---------- */
-.cs { max-width: none; display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr); gap: var(--s5); padding: var(--s5) var(--s5) var(--s4); align-items: stretch; overflow: hidden; }
-.cs-side { position: relative; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--s5); min-height: 520px; }
-.cs-side.p1 { background: linear-gradient(100deg, rgba(61,123,224,.35), transparent 75%); border-left: 4px solid var(--p1); }
-.cs-side.p2 { background: linear-gradient(260deg, rgba(200,50,59,.35), transparent 75%); border-right: 4px solid var(--p2); text-align: right; }
-.cs-portrait { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: .9;
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 95%); mask-image: linear-gradient(180deg, #000 55%, transparent 95%); }
-.cs-portrait .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
-.cs-who, .cs-name, .cs-state { position: relative; }
-.cs-who { font-size: 16px; color: var(--vellum-dim); }
-.cs-who b { color: var(--vellum); font-family: var(--display); }
-.cs-name { font-family: var(--display); font-weight: 900; font-size: clamp(36px, calc(var(--vw) * 4.4), 68px); line-height: 1; letter-spacing: .02em; color: #fff;
-  text-shadow: 0 0 24px rgba(0,0,0,.8), 0 3px 0 rgba(0,0,0,.6); min-height: 1em; }
-.p1 .cs-name { text-shadow: 0 0 30px rgba(61,123,224,.7), 0 3px 0 rgba(0,0,0,.6); }
-.p2 .cs-name { text-shadow: 0 0 30px rgba(200,50,59,.7), 0 3px 0 rgba(0,0,0,.6); }
-.cs-state { margin-top: var(--s2); font-family: var(--display); color: var(--gilt); min-height: 1.5em; }
-.cs-state.locked::before { content: '✦ '; }
-
-.cs-center { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
-.cs-top { display: flex; align-items: center; gap: var(--s5); font-family: var(--display); color: var(--vellum-dim); }
+/* character select: big art of each side's fighter above a centred strip of square portrait tiles (3 rows), over the
+   launcher's own scene; art comes from the player's game files (/art), names where there is none */
+.cs { max-width: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  column-gap: var(--s5); row-gap: var(--s3); padding: var(--s4) var(--s5) var(--s4); overflow: hidden; height: 100%; }
+.cs-center { display: contents; }
+.cs-top { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: var(--s5); font-family: var(--display); color: var(--vellum-dim); }
+.cs-step { color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill; font-size: 22px; text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
+.cs-art-note { font-size: 13px; font-style: italic; color: var(--vellum-dim); }
 .cs-timer { font-size: 44px; font-weight: 900; color: var(--gilt); width: 2.2ch; text-align: center; }
 .cs-timer.low { color: #ff6b6b; }
-.cs-grid-wrap { position: relative; padding: var(--s4); }
-.cs-ring { position: absolute; width: 760px; height: 760px; left: 50%; top: 50%; translate: -50% -50%; color: rgba(230,195,111,.13); pointer-events: none; }
-.cs-grid { position: relative; display: grid; grid-template-columns: repeat(8, 64px); gap: 6px; }
+.cs-side { grid-row: 2; position: relative; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--s4) var(--s5); min-height: 0; transition: opacity .25s; }
+.cs-side.p1 { grid-column: 1; background: radial-gradient(ellipse at 30% 100%, rgba(61,123,224,.22), transparent 65%); }
+.cs-side.p2 { grid-column: 2; background: radial-gradient(ellipse at 70% 100%, rgba(200,50,59,.22), transparent 65%); text-align: right; }
+.cs-portrait { position: absolute; inset: -14% 0 -78% 0; z-index: 0; background-size: contain; background-repeat: no-repeat; opacity: .95; pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 62%, transparent 96%); mask-image: linear-gradient(180deg, #000 62%, transparent 96%);
+  filter: drop-shadow(0 0 22px rgba(230,195,111,.18)); transition: opacity .2s; }
+.p1 .cs-portrait { background-position: left 8% top; }
+.p2 .cs-portrait { background-position: left 8% top; transform: scaleX(-1); }
+.cs-portrait.silhouette { filter: brightness(0) drop-shadow(0 0 14px rgba(230,195,111,.45)); opacity: .7; }
+.cs-side:has(.cs-portrait.silhouette)::after { content: '?'; position: absolute; top: 38%; translate: 0 -50%; font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 16), 180px);
+  color: #fff; -webkit-text-stroke: 3px #e6c36f; paint-order: stroke fill; text-shadow: 0 0 18px rgba(255,220,150,.35); pointer-events: none; }
+.cs-side.p1:has(.cs-portrait.silhouette)::after { left: 28%; }
+.cs-side.p2:has(.cs-portrait.silhouette)::after { right: 28%; }
+.cs-portrait .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
+.cs-who, .cs-name, .cs-state { position: relative; z-index: 1; }
+.cs-who { font-size: 16px; color: var(--vellum-dim); }
+.cs-who b { color: var(--vellum); font-family: var(--display); }
+.cs-name { font-family: var(--display); font-weight: 900; font-size: clamp(36px, calc(var(--vw) * 4.4), 68px); line-height: 1; letter-spacing: .02em; min-height: 1em;
+  color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill; text-shadow: 0 0 8px rgba(255,255,255,.3), 0 0 22px rgba(255,220,150,.22), 0 3px 0 rgba(0,0,0,.6); }
+.cs-state { margin-top: var(--s2); font-family: var(--display); color: var(--gilt); min-height: 1.5em; }
+.cs-state.locked::before { content: '✦ '; }
+/* Practice, stage step: the highlighted stage's preview in the middle, the two fighters dimmed behind it */
+.cs-stage { grid-column: 1 / -1; grid-row: 2; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); min-height: 0; }
+.cs-stage[hidden] { display: none; }
+.cs-stage-art { height: min(100%, 420px); aspect-ratio: 1; border-radius: 50%; background: #0b0d18 center / cover no-repeat;
+  border: 2px solid #c9a14a; box-shadow: 0 0 0 6px rgba(201,161,74,.15), 0 0 40px rgba(230,195,111,.3); }
+.cs-stage-art.silhouette { background-image: radial-gradient(circle, #1a1d30, #07080f) !important; }
+.cs-stage .cs-name { font-size: clamp(24px, calc(var(--vw) * 2.6), 40px); text-align: center; }
+.cs.stage-step .cs-side { opacity: .3; }
+.cs-grid-wrap { grid-column: 1 / -1; grid-row: 3; position: relative; z-index: 2; display: flex; justify-content: center; }
+.cs-grid { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cs-row { display: flex; justify-content: center; gap: 6px; }
 .tile {
-  position: relative; width: 64px; height: 76px; padding: 0; cursor: pointer; overflow: hidden;
-  background: linear-gradient(180deg, #2a3150, #151a2c); border: 1px solid rgba(184,145,74,.5);
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  --t: clamp(48px, min(calc(var(--vw) * 5.4), calc(var(--vh) * 8.4)), 92px);
+  position: relative; width: var(--t); height: var(--t); padding: 0; cursor: pointer; overflow: hidden;
+  background: linear-gradient(180deg, #2a1420, #10080d); border: 1px solid rgba(201,161,74,.6);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.6);
 }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.tile .ini { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 24px; color: rgba(236,227,204,.75); }
-.tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.3; text-align: center; background: rgba(4,5,12,.75); color: var(--vellum-dim); white-space: nowrap; overflow: hidden; }
-.tile.random .ini { color: var(--gilt); }
-.tile:hover { border-color: var(--gilt); }
-.tile.c1 { box-shadow: inset 0 0 0 3px var(--p1); }
-.tile.c2 { box-shadow: inset 0 0 0 3px var(--p2); }
+.tile .ini { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: calc(var(--t) * .34); color: rgba(236,227,204,.75); }
+.tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.4; text-align: center; background: rgba(4,5,12,.72); color: var(--vellum-dim); white-space: nowrap; overflow: hidden; opacity: 0; transition: opacity .15s; }
+.tile:has(img) .lbl { opacity: 0; }
+.tile:not(:has(img)) .lbl, .tile.mine .lbl, .tile:hover .lbl { opacity: 1; }
+.tile.random .ini { color: #fff; -webkit-text-stroke: 1px #e6c36f; paint-order: stroke fill; }
+.tile:hover, .tile.mine { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a, 0 0 16px rgba(240,212,138,.55); z-index: 1; }
+.tile.mine { transform: scale(1.08); }
+.tile.c1 { box-shadow: inset 0 0 0 3px var(--p1), 0 0 14px rgba(61,123,224,.5); }
+.tile.c2 { box-shadow: inset 0 0 0 3px var(--p2), 0 0 14px rgba(200,50,59,.5); }
 .tile.c1.c2 { box-shadow: inset 3px 3px 0 0 var(--p1), inset -3px -3px 0 0 var(--p2); }
 .tile.l1::after, .tile.l2::after { content: ''; position: absolute; inset: 0; background: rgba(230,195,111,.18); }
-.cs-actions { display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.cs-actions { grid-column: 1 / -1; grid-row: 4; position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
 .cs-actions .btn { padding: var(--s3) var(--s6); font-size: 18px; }
 .cs.spectating .cs-actions .btn { display: none; }
-
-/* ---------- versus / match ---------- */
-#screen-match { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s6); }
-.versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s6); width: 100%; }
-.vs-side { display: flex; flex-direction: column; }
-.vs-side.p2 { text-align: right; }
-.vs-char { font-family: var(--display); font-weight: 900; font-size: clamp(40px, calc(var(--vw) * 6), 84px); line-height: 1; }
-.vs-side.p1 .vs-char { color: #b9d1ff; text-shadow: 0 0 30px var(--p1); }
-.vs-side.p2 .vs-char { color: #ffc0c0; text-shadow: 0 0 30px var(--p2); }
-.vs-player { color: var(--vellum-dim); font-size: 18px; }
-.vs-mid { font-family: var(--display); font-weight: 900; font-size: 64px; color: var(--gilt); }
-.match-panel { min-width: min(560px, calc(var(--vw) * 92)); text-align: center; }
-#match-actions { display: flex; gap: var(--s3); justify-content: center; flex-wrap: wrap; margin-top: var(--s4); }
-.delta-up { color: #8be08b; } .delta-down { color: #ff8a80; }
-
-/* ---------- searching / toast ---------- */
-.searching { position: fixed; right: var(--s5); bottom: var(--s5); display: flex; align-items: center; gap: var(--s4);
-  background: var(--lacquer-2); border: 1px solid var(--gilt); padding: var(--s3) var(--s4); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
-.searching b { display: block; font-family: var(--display); color: var(--gilt); }
-.searching span { font-size: 14px; color: var(--vellum-dim); }
-.spin { width: 40px; height: 40px; color: var(--gilt); animation: turn 6s linear infinite; }
-.toast { position: fixed; left: 50%; top: var(--s5); translate: -50% 0; background: var(--lacquer-2); border: 1px solid var(--bronze); padding: var(--s2) var(--s5); z-index: 10; }
-
 @keyframes turn { to { rotate: 360deg; } }
 /* the large background rings are static: slowly rotating them repainted ~760 px of SVG every frame (a full CPU core in the launcher, 2026-11-25) */
 @media (prefers-reduced-motion: reduce) { .spin, .press-start { animation: none; } }
 
 @media (max-width: 1150px) and (min-width: 901px) {
-  .cs { grid-template-columns: minmax(140px, 1fr) auto minmax(140px, 1fr); gap: var(--s3); padding: var(--s4) var(--s3); }
-  .cs-grid { grid-template-columns: repeat(8, 46px); gap: 5px; }
-  .tile { width: 46px; height: 56px; }
-  .tile .ini { font-size: 18px; }
-  .tile .lbl { font-size: 8px; }
   .cs-side { padding: var(--s3); }
   .cs-name { font-size: clamp(26px, calc(var(--vw) * 3.4), 44px); overflow-wrap: anywhere; }
 }
@@ -264,11 +258,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
   .login-ring { width: 340px; height: 340px; left: -60px; }
   .lobby-grid { grid-template-columns: 1fr; height: auto; }
   .chat { height: calc(var(--vh) * 60); }
-  .cs { grid-template-columns: 1fr 1fr; }
-  .cs-center { grid-column: 1 / -1; order: -1; }
   .cs-side { min-height: 200px; }
-  .cs-grid { grid-template-columns: repeat(6, 52px); }
-  .tile { width: 52px; height: 62px; }
   .screen { padding: var(--s4); }
   .topbar { padding: var(--s3) var(--s4); }
 }
@@ -302,17 +292,6 @@ body.launcher #screen-match .vs-char { font-size: clamp(40px, calc(var(--vw) * 6
 .cs { max-width: 1760px; margin: 0 auto; }
 .topbar { max-width: 1760px; width: 100%; margin: 0 auto; }
 
-/* ---------- readable character select: bigger tiles, full names, portraits when the player has them ---------- */
-@media (min-width: 1151px) {
-  .cs-grid { grid-template-columns: repeat(8, 86px); gap: 8px; }
-  .tile { width: 86px; height: 118px; }
-  .tile img { inset: 2px 2px auto 2px; width: 82px; height: 82px; border-radius: 50%; }
-  .tile .ini { inset: 0 0 32px 0; font-size: 30px; }
-  .tile .lbl { height: 32px; display: flex; align-items: center; justify-content: center; padding: 0 2px; white-space: normal;
-    font-family: var(--display); font-weight: 700; font-size: 12px; line-height: 1.05; letter-spacing: .02em; color: var(--vellum); background: rgba(4,5,12,.88); }
-  .tile.mine .lbl, .tile:hover .lbl { color: var(--gilt); }
-}
-#portraits-dialog { max-width: 560px; }
 .options select { margin-top: var(--s1); }
 #portraits-dialog p { margin: 0 0 var(--s3); line-height: 1.45; }
 
