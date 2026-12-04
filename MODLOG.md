@@ -1243,3 +1243,13 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   training_test PASS (Training battle 19 s, back to the launcher).
 - **Clouds** (crimson theme): banded ellipses replaced by wispy fog banks (domain-warped tileable fBm, painted once,
   ~0.1 s) with open sky between them.
+
+## ✅ After-match returns, select sides, pad/keyboard search cancel (2026-12-04)
+- After a match the launcher returns to the mode's own menu (`ui/mode-nav.js`): Ranked -> Ranked (Search again keeps
+  the ladder and filters), Casual/Practice -> Casual, lobby -> its room (or the lobby browser), tournament -> bracket.
+- Opponent gone (left during select, aborted, forfeit win, no contest) -> straight back to the mode menu with a note.
+- Character select: you are always the left panel (blue), the opponent the right; spectators see game sides.
+- Searching: B / Esc stops the search; a ranked match offer focuses Accept (A) and B declines; the d-pad reaches the
+  search bar. Rule going forward: every launcher function works with mouse, keyboard and pad.
+- Live (local server + scripted opponent, browser launcher UI): Casual and Ranked NHB Search again, opponent leaving in
+  select and mid-fight, sides as player 2, search cancel, offer focus/decline. Bridge tests 168/168.

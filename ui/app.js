@@ -1,7 +1,8 @@
 // SOUL CALIBUR 6 Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
-import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor } from './select-layout.js';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
+import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -171,6 +172,11 @@ const H = {
       }
       S.series = null;                    // disputed / forfeit / no contest: no rematch on top of that; show it (the bridge
     }                                     // ends the match below; the opponent's bridge sees the link go and ends too)
+    if (leavesForMenu(m.reason, won)) {
+      // the opponent is gone: nothing left to choose here, back to the mode's menu with the result as a note
+      S.bridge?.send?.({ t: 'end', shown: txt.replace(/<[^>]+>/g, '') });
+      return toModeMenu(txt.replace(/<[^>]+>/g, ''));
+    }
     setStatus(txt, true);
     renderMatchActions('done');
     // a result that was not counted: the game shows why for a moment instead of a hard cut to the launcher
@@ -204,9 +210,9 @@ const H = {
   },
   'match.aborted'(m) {
     const why = { opponent_left: 'Your opponent left.', connect_timeout: 'Could not link with your opponent in time.' }[m.reason] ?? 'Match cancelled.';
-    if (S.screen === 'select' || S.screen === 'match') { go('match'); renderVersus(); setStatus(why); renderMatchActions('done'); }
-    else toast(why);
     S.bridge?.send?.({ t: 'end' });
+    if (S.screen === 'select' || S.screen === 'match') toModeMenu(why);
+    else toast(why);
   },
   leaderboard(m) {
     if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
@@ -466,6 +472,7 @@ function renderOffer() {
   $('#offer-text').innerHTML = `${esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${p.reliability}%`}<br>`
     + `${o.ping} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
   $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
+  if (!o.answered && !o.focused) { o.focused = true; setTimeout(() => $('#offer-yes').focus({ preventScroll: true }), 0); }   // A accepts
 }
 function answerOffer(accept, fromGame = false) {
   const o = S.offer; if (!o || o.answered) return;
@@ -598,7 +605,7 @@ function renderSelect(m) {
   const tEl = $('#cs-timer'); tEl.textContent = m.phase === 'select' ? m.secondsLeft : ''; tEl.classList.toggle('low', m.secondsLeft <= 10);
   $$('.tile').forEach(t => t.classList.remove('c1', 'c2', 'l1', 'l2'));
   for (const p of m.players) {
-    const k = 'p' + p.side;
+    const slot = panelSlot(p, S.me?.id, m.spectating), k = 'p' + slot;   // you on the left whichever game side you are
     // your own side follows your cursor; the opponent's shows only once they confirm (spectators see both cursors)
     const charId = p.local || m.spectating || p.id === S.me?.id ? (p.pick ?? p.hover) : p.pick;
     $(`#cs-${k}-who`).innerHTML = `<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
@@ -608,7 +615,7 @@ function renderSelect(m) {
     if (stepOf().id === 'stage') continue;
     const idx = gridItems().findIndex(c => c.id === (p.pick ?? p.hover));
     const tile = $$('.tile')[idx];
-    if (tile && (p.local || p.id === S.me?.id || p.pick || m.spectating)) tile.classList.add('c' + p.side, ...(p.pick ? ['l' + p.side] : []));
+    if (tile && (p.local || p.id === S.me?.id || p.pick || m.spectating)) tile.classList.add('c' + slot, ...(p.pick ? ['l' + slot] : []));
   }
 }
 
@@ -695,8 +702,8 @@ function endSeries(who, reason) {
   else if (reason === 'restart' && S.series?.prev) send({ t: 'match.rematch_cancel', matchId: S.series.prev });
   else if (S.series && S.start && S.series.menu === S.start.matchId) S.leftSeries = S.start.matchId;   // its result: a toast
   S.series = null; S.match = null; S.start = null;
-  go(mode === 'ranked' ? 'ranked' : mode === 'casual' ? 'casual' : mode === 'tournament' ? 'tournament' : 'home');
-  const back = 'Back to ' + (mode === 'ranked' ? 'Ranked.' : mode === 'tournament' ? 'the bracket.' : 'Casual.');
+  goMode(mode);
+  const back = modeBackText(mode, !!S.lobby);
   if (reason === 'timeout') toast(`Time ran out. ${back}`);
   else if (reason === 'refused' || reason === 'unconfirmed') toast(`The server could not start that rematch. ${back}`);
   else if (reason === 'game') toast(`SOULCALIBUR VI closed after the fight. ${back}`);
@@ -708,7 +715,19 @@ function leaveMatch() {
   const mode = S.match?.mode ?? S.start?.mode;
   S.bridge?.send?.({ t: 'end' });
   S.match = null; S.start = null;
-  go(mode === 'practice' ? 'casual' : mode === 'tournament' ? 'tournament' : 'home');
+  goMode(mode);
+}
+/** The match is over without anything to choose (opponent gone): back to the mode's menu with a note. */
+function toModeMenu(why) {
+  const mode = S.start?.mode ?? S.match?.mode;
+  S.series = null; S.match = null; S.start = null;
+  goMode(mode);
+  toast(`${why} ${modeBackText(mode, !!S.lobby)}`);
+}
+/** Back to the menu of the mode the match was played in (a lobby match: its room, if still in it). */
+function goMode(mode) {
+  go(modeScreen(mode, !!S.lobby));
+  if (S.screen === 'lobby') renderLobby();
 }
 function renderMatchActions(phase) {
   const box = $('#match-actions');
@@ -718,10 +737,12 @@ function renderMatchActions(phase) {
     box.innerHTML = `<button class="btn btn-gilt" id="m-again">${again}</button><button class="btn" id="m-menu">Main menu</button>`;
     setTimeout(() => $('#m-again')?.focus(), 0);
     $('#m-again').onclick = () => {
-      const mode = S.match?.mode; S.match = null; S.start = null;
+      const mode = S.match?.mode, ladder = S.match?.ladder ?? S.start?.ladder; S.match = null; S.start = null;
       if (mode === 'practice') return openPractice();
-      if (mode === 'tournament') return go('tournament');
-      if (mode === 'lobby' && S.lobby) { go('lobby'); renderLobby(); } else { go('home'); if (mode) send({ t: 'mm.queue', mode }); }
+      goMode(mode);
+      // search again from the mode's own menu, with the same ranked ladder and filters
+      if (mode === 'ranked') rankedSearch(ladder);
+      else if (mode === 'casual') { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
     return;
@@ -1027,7 +1048,10 @@ function renderHints() {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (el?.tagName === 'SELECT' || el?.type === 'range') h.push([HINT.LR, 'Change']);
     h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : 'Select']);
-    if ($(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
+    const sa = searchBackAction(S.search, S.offer);
+    if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
+    else if (sa === 'decline') h.push([HINT.B, 'Decline']);
+    else if ($(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
   }
   const html = h.map(([k, t]) => `<span>${k}${t}</span>`).join('');
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -1038,7 +1062,9 @@ setInterval(renderHints, 400);            // dialogs opening / closing, lock sta
 // ---------- keyboard / gamepad navigation ----------
 function focusables() {
   const scr = $(`#screen-${S.screen}`);
-  return scr ? [...scr.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href]')].filter(el => el.offsetParent !== null) : [];
+  const sel = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href]';
+  // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
+  return [...(scr ? scr.querySelectorAll(sel) : []), ...$('#searching').querySelectorAll(sel)].filter(el => el.offsetParent !== null);
 }
 document.addEventListener('keydown', e => {
   const dlg = $('dialog[open]');
@@ -1067,6 +1093,9 @@ document.addEventListener('keydown', e => {
     list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus();
   }
   if (e.key === 'Escape' && !inField && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
+    // searching: B / Esc stops the search (or declines a match offer) before it goes Back
+    const sa = searchBackAction(S.search, S.offer);
+    if (sa) { e.preventDefault(); if (sa === 'cancel') send({ t: 'mm.cancel' }); else if (sa === 'decline') answerOffer(false); return; }
     if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
     const back = $(`#screen-${S.screen} .back`);
     if (back) { e.preventDefault(); back.click(); }

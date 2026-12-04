@@ -35,3 +35,9 @@ export function moveCursor(i, dir, rows, locked) {
   for (let k = 0; k < n; k++) { c = step(c); if (!locked(c)) return c; }
   return i;
 }
+
+/** Select-screen panel for a player: 1 = left (you), 2 = right (the opponent). Spectators see the game's sides. */
+export function panelSlot(p, meId, spectating) {
+  if (spectating) return p.side;
+  return p.local || p.id === meId ? 1 : 2;
+}
