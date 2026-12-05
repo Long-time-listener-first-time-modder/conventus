@@ -16,3 +16,7 @@ Changes for sc6-netplay (inside a game process an assertion must never end the p
   (`_local_connect_status[queue].last_frame`), used to start both PCs on the same frame 0.
 - `sync.cpp` `SetLastConfirmedFrame`: discards are clamped to the current frame count, so a host waiting at frame 0
   (start barrier) does not lose frame 0 inputs (assertion `requested_frame >= _inputs[_tail].frame`).
+- `network/udp_proto.cpp` (pre-alpha review 2026-12): the opponent controls every datagram. `OnMsg` drops a datagram
+  shorter than its header + payload; `OnInput` drops an Input message whose input size exceeds `GameInput`, whose start
+  frame is above 2^24, or whose bit stream runs past `num_bits` or names a button past the input size (out-of-bounds
+  read/write and a two-billion-frame queue pad before; `hook/test_ggpo_hostile.c`).
