@@ -31,7 +31,7 @@ function openWindow(url) {
   fs.mkdirSync(PROFILE, { recursive: true });
   // borderless full screen by default (F11 toggles, Alt+F4 closes); SC6_WINDOWED=1 for a normal 1280x760 window
   const mode = process.env.SC6_WINDOWED === '1' ? ['--window-size=1280,760'] : ['--start-fullscreen'];
-  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, ...mode, '--no-first-run'], { detached: true, stdio: 'ignore' }).unref();
+  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, ...mode, '--no-first-run', '--autoplay-policy=no-user-gesture-required'], { detached: true, stdio: 'ignore' }).unref();
 }
 
 /** A launcher already serving on this port (e.g. its window was closed but it kept running)? */
@@ -56,6 +56,7 @@ const agent = new Agent({
   netcode: process.env.SC6_NETCODE === 'lockstep' ? 'lockstep' : 'ggpo',
   direct: true,
   launch: noGame || fake ? null : launchGame,
+  music: !fake,
   uiDir: path.join(ROOT, 'ui'),
   lobbyUrl: loadConfig(ROOT).lobby,               // installed builds: app/config.json; SC6_LOBBY wins
   gameProcess: fake ? () => fake.process() : gameProcess,

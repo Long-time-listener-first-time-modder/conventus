@@ -402,6 +402,53 @@ test('training needs the game on its main menu', async () => {
   } finally { await s.done(); }
 });
 
+// ---------- menu music from the player's own game files ----------
+test('window: the launcher is told when the game is shown or hidden (music crossfade)', async () => {
+  const s = await setup();
+  try {
+    s.ui.send(START);
+    await s.ui.until(m => m.t === 'window' && m.state === 'hide');
+    s.scene('VersusBattleSetupScene_C_1');
+    await s.ui.until(m => m.t === 'game' && m.state === 'loading');
+    s.scene('VersusBattleScene_C_1');
+    await s.ui.until(m => m.t === 'window' && m.state === 'show');
+  } finally { await s.done(); }
+});
+
+test('music: decoded once at start, served at /music; an up-to-date cache is reused; failures are reported', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6music-'));
+  const calls = [];
+  const extractMusic = async ({ outDir }) => {
+    calls.push(outDir); fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'menu.wav'), 'RIFF....');
+    fs.mkdirSync(path.join(outDir, 'sfx'), { recursive: true }); fs.writeFileSync(path.join(outDir, 'sfx', 'move.wav'), 'RIFFmove');
+    const m = { stamp: 'M1', file: 'menu.wav', cue: '001_Main_Menu', sampleRate: 48000, loopStart: 6.3, loopEnd: 118.5 };
+    fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m)); return m;
+  };
+  try {
+    const s = await setup({ music: true, musicDir: dir, gameDir: 'G:/fake-game', musicStamp: () => 'M1', extractMusic });
+    try {
+      await s.ui.until(m => m.t === 'music' && m.state === 'ready', 3000);
+      const base = `http://127.0.0.1:${s.agent.wsPort}`;
+      assert.equal(JSON.parse((await get(`${base}/music/index.json`)).body).loopEnd, 118.5);
+      const wav = await get(`${base}/music/menu.wav`);
+      assert.equal(wav.status, 200); assert.equal(wav.body, 'RIFF....');
+      assert.equal((await get(`${base}/music/..%2Fconfig.json`)).status, 404);
+      assert.equal((await get(`${base}/music/sfx/move.wav`)).body, 'RIFFmove');
+      assert.equal((await get(`${base}/music/sfx/nope.wav`)).status, 404);
+      assert.equal((await get(`${base}/music/sfx/..%2Fmenu.wav`)).status, 404);
+    } finally { await s.done(); }
+    const again = await setup({ music: true, musicDir: dir, gameDir: 'G:/fake-game', musicStamp: () => 'M1', extractMusic });
+    try { await again.ui.until(m => m.t === 'music' && m.state === 'ready', 3000); assert.equal(calls.length, 1, 'cache reused'); } finally { await again.done(); }
+    const bad = await setup({ music: true, musicDir: dir, gameDir: 'G:/fake-game', musicStamp: () => 'M2', extractMusic: async () => { throw new Error('no main menu music in BGM.acb'); } });
+    try {
+      const f = await bad.ui.until(m => m.t === 'music' && m.state === 'failed', 3000);
+      assert.match(f.text, /no main menu music/);
+      assert.equal(JSON.parse((await get(`http://127.0.0.1:${bad.agent.wsPort}/music/index.json`)).body).state, 'failed');
+      assert.equal((await get(`http://127.0.0.1:${bad.agent.wsPort}/music/menu.wav`)).status, 404);
+    } finally { await bad.done(); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ---------- art cache from the player's own game files ----------
 async function artSetup(extractArt, opts = {}) {
   const art = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6art-'));

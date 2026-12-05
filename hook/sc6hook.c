@@ -533,8 +533,8 @@ static BOOL CALLBACK window_enum(HWND h, LPARAM lp) {
     *(HWND *)lp = h;
     return FALSE;
 }
-/* Mute / unmute this process's own audio sessions (Windows per-app volume; nothing else on the PC is touched).
- * Returns the number of sessions changed. Sessions appear while the game boots, so the caller re-applies. */
+/* This process's own audio sessions (Windows per-app volume; nothing else on the PC is touched).
+ * Sessions appear while the game boots, so the volume is re-applied. */
 #include <mmdeviceapi.h>
 #include <audiopolicy.h>
 #pragma comment(lib, "ole32.lib")
@@ -543,9 +543,13 @@ static const GUID SC6_IID_IMMDeviceEnumerator = { 0xA95664D2, 0x9614, 0x4F35, { 
 static const GUID SC6_IID_IAudioSessionManager2 = { 0x77AA99A0, 0x1BD6, 0x484F, { 0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F } };
 static const GUID SC6_IID_IAudioSessionControl2 = { 0xBFB7FF88, 0x7239, 0x4FC9, { 0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D } };
 static const GUID SC6_IID_ISimpleAudioVolume = { 0x87CE5498, 0x68D6, 0x44E5, { 0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8 } };
-static int audio_mute(BOOL mute) {
-    static int com;
-    if (!com) { CoInitializeEx(NULL, COINIT_MULTITHREADED); com = 1; }
+/* Game sound follows the launcher: hidden -> master volume ramps to 0, shown -> ramps up to the Options volume
+ * (sc6hook_volume.txt, 0-100) over AUD_FADE_MS, so the game's music crossfades with the launcher's instead of cutting in.
+ * One thread owns this process's session volume (no SetMute, no second writer): it steps every 30 ms while a ramp
+ * runs and re-applies every 2 s otherwise, since the game opens its audio sessions while it loads. */
+#define AUD_FADE_MS 1500.0f
+static volatile LONG g_aud_hide = -1;     /* -1 unknown yet, 0 shown, 1 hidden by the launcher */
+static int aud_apply(float want) {        /* sets every session of this process to want; returns sessions changed */
     IMMDeviceEnumerator *en = NULL; IMMDevice *dev = NULL; IAudioSessionManager2 *mgr = NULL; IAudioSessionEnumerator *se = NULL;
     int n = 0, hit = 0;
     if (FAILED(CoCreateInstance(&SC6_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &SC6_IID_IMMDeviceEnumerator, (void **)&en))) return 0;
@@ -558,8 +562,10 @@ static int audio_mute(BOOL mute) {
             if (SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_IAudioSessionControl2, (void **)&c2)) &&
                 SUCCEEDED(c2->lpVtbl->GetProcessId(c2, &pid)) && pid == GetCurrentProcessId() &&
                 SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_ISimpleAudioVolume, (void **)&v))) {
-                BOOL was = FALSE; v->lpVtbl->GetMute(v, &was);
-                if (was != mute) { v->lpVtbl->SetMute(v, mute, NULL); hit++; }
+                BOOL m = FALSE; v->lpVtbl->GetMute(v, &m);
+                if (m) v->lpVtbl->SetMute(v, FALSE, NULL);           /* undo a mute from an older build */
+                float cur = -1; v->lpVtbl->GetMasterVolume(v, &cur);
+                if (cur < want - 0.002f || cur > want + 0.002f) { v->lpVtbl->SetMasterVolume(v, want, NULL); hit++; }
             }
             if (v) v->lpVtbl->Release(v);
             if (c2) c2->lpVtbl->Release(c2);
@@ -572,56 +578,51 @@ static int audio_mute(BOOL mute) {
     en->lpVtbl->Release(en);
     return hit;
 }
-/* hidden by the launcher -> muted; shown (battle, Training) or launcher gone -> sound back. Re-applied every ~2 s. */
-/* Game volume from the launcher's Options (sc6hook_volume.txt, 0-100): the master volume of this process's audio
- * sessions. Re-applied every 2 s, since the game opens its audio sessions while it loads. */
-static void volume_poll(void) {
-    static ULONGLONG last; static int applied = -1;
-    ULONGLONG now = GetTickCount64();
-    if (now - last < 2000) return;
-    last = now;
+static int aud_read_pct(void) {
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_volume.txt", g_dir);
-    FILE *f = _wfopen(p, L"r"); if (!f) return;
+    FILE *f = _wfopen(p, L"r"); if (!f) return -1;
     int pct = -1; if (fscanf(f, "%d", &pct) != 1) pct = -1; fclose(f);
-    if (pct < 0 || pct > 100) return;
-    static int com; if (!com) { CoInitializeEx(NULL, COINIT_MULTITHREADED); com = 1; }
-    IMMDeviceEnumerator *en = NULL; IMMDevice *dev = NULL; IAudioSessionManager2 *mgr = NULL; IAudioSessionEnumerator *se = NULL;
-    int n = 0, hit = 0; float want = pct / 100.0f;
-    if (FAILED(CoCreateInstance(&SC6_CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &SC6_IID_IMMDeviceEnumerator, (void **)&en))) return;
-    if (SUCCEEDED(en->lpVtbl->GetDefaultAudioEndpoint(en, eRender, eMultimedia, &dev)) &&
-        SUCCEEDED(dev->lpVtbl->Activate(dev, &SC6_IID_IAudioSessionManager2, CLSCTX_ALL, NULL, (void **)&mgr)) &&
-        SUCCEEDED(mgr->lpVtbl->GetSessionEnumerator(mgr, &se)) && SUCCEEDED(se->lpVtbl->GetCount(se, &n))) {
-        for (int i = 0; i < n; i++) {
-            IAudioSessionControl *c = NULL; IAudioSessionControl2 *c2 = NULL; ISimpleAudioVolume *v = NULL; DWORD pid = 0;
-            if (FAILED(se->lpVtbl->GetSession(se, i, &c))) continue;
-            if (SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_IAudioSessionControl2, (void **)&c2)) &&
-                SUCCEEDED(c2->lpVtbl->GetProcessId(c2, &pid)) && pid == GetCurrentProcessId() &&
-                SUCCEEDED(c->lpVtbl->QueryInterface(c, &SC6_IID_ISimpleAudioVolume, (void **)&v))) {
-                float cur = -1; v->lpVtbl->GetMasterVolume(v, &cur);
-                if (cur < want - 0.005f || cur > want + 0.005f) { v->lpVtbl->SetMasterVolume(v, want, NULL); hit++; }
-            }
-            if (v) v->lpVtbl->Release(v);
-            if (c2) c2->lpVtbl->Release(c2);
-            c->lpVtbl->Release(c);
+    return pct < 0 || pct > 100 ? -1 : pct;
+}
+static DWORD WINAPI audio_thread(LPVOID unused) {
+    (void)unused;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    float fade = -1;                       /* 0 silent .. 1 full; -1 until the launcher's state is known */
+    int pct = -1, logged_pct = -2, owned = 0, was_ramping = 0;
+    ULONGLONG last_read = 0, last_apply = 0, prev = GetTickCount64(), ramp_start = 0;
+    while (g_installed) {
+        ULONGLONG now = GetTickCount64(); float dt = (float)(now - prev); prev = now;
+        if (dt > 40) dt = 40;                  /* a ramp starts after an idle 250 ms poll: don't count that wait */
+        if (now - last_read >= 2000 || !last_read) { pct = aud_read_pct(); last_read = now; }
+        int hide = (int)g_aud_hide, moved = 0;
+        if (hide >= 0) {
+            float target = hide ? 0.0f : 1.0f, was = fade;
+            if (fade < 0) fade = target;                               /* first state: no ramp from nothing */
+            else if (fade < target) { fade += dt / AUD_FADE_MS; if (fade > target) fade = target; }
+            else if (fade > target) { fade -= dt / AUD_FADE_MS; if (fade < target) fade = target; }
+            moved = fade != was;
+            if (hide) owned = 1;
         }
+        int ramping = fade >= 0 && fade != (hide > 0 ? 0.0f : 1.0f);
+        if (ramping && !was_ramping) { ramp_start = now; hlog("audio: game fading %s", hide ? "out (window hidden by the launcher)" : "in"); }
+        if (!ramping && was_ramping) hlog("audio: game faded %s (%llu ms)", hide ? "out" : "in", now - ramp_start);
+        was_ramping = ramping;
+        /* leave the game's audio alone unless the launcher set a volume or has hidden the game at some point */
+        if ((pct >= 0 || owned) && fade >= 0 && (moved || now - last_apply >= 2000)) {
+            float level = (pct >= 0 ? pct : 100) / 100.0f;
+            int hit = aud_apply(level * fade * fade);                  /* squared: an even-sounding fade */
+            last_apply = now;
+            if (pct != logged_pct) {
+                if (pct >= 0) hlog("audio: game volume %d%% (%d session(s) set)", pct, hit);
+                else hlog("audio: no launcher volume set: full volume (%d session(s) set)", hit);
+                logged_pct = pct;
+            }
+        }
+        Sleep(ramping ? 30 : 250);
     }
-    if (se) se->lpVtbl->Release(se);
-    if (mgr) mgr->lpVtbl->Release(mgr);
-    if (dev) dev->lpVtbl->Release(dev);
-    en->lpVtbl->Release(en);
-    if (hit || pct != applied) { hlog("audio: game volume %d%% (%d session(s) set)", pct, hit); applied = pct; }
+    return 0;
 }
-
-static void audio_poll(int want_mute) {
-    static int muted = -1; static ULONGLONG last;
-    if (!want_mute && muted != 1) { muted = 0; return; }        /* never muted by us: leave the game's audio alone */
-    ULONGLONG now = GetTickCount64();
-    if (want_mute == muted && now - last < 2000) return;
-    last = now;
-    int changed = audio_mute(want_mute ? TRUE : FALSE);
-    if (want_mute != muted || changed) hlog("audio: game %s (%d session(s) changed)", want_mute ? "muted (window hidden by the launcher)" : "sound on", changed);
-    muted = want_mute;
-}
+static void audio_poll(int want_hide) { InterlockedExchange(&g_aud_hide, want_hide ? 1 : 0); }
 
 /* DWM cloak: hides / shows the window at the compositor right away, from any thread. ShowWindow has to wait for the
  * game's window thread, which is busy loading during boot (the window stayed visible ~1.3 s, 2026-11-25). The system
@@ -803,6 +804,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     ov_init();
     tick_init();
     ev_init();
+    CloseHandle(CreateThread(NULL, 0, audio_thread, NULL, 0, NULL));
     scene_hook_init();
     transition_hook_init();
     LONG64 last_calls0 = 0, last_calls1 = 0, last_inj = 0;
@@ -810,7 +812,6 @@ static DWORD WINAPI worker(LPVOID arg) {
     while (g_installed) {
         read_ctl();
         window_poll();
-        volume_poll();
         dlc_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);

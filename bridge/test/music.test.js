@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMusic, FADE } from '../../ui/music.js';
+
+function fakeAudio() {
+  const log = { ramps: [], started: 0, fetched: [] };
+  class Param { constructor() { this.value = 0; } cancelScheduledValues() {} setValueAtTime(v) { this.value = v; } linearRampToValueAtTime(v, t) { log.ramps.push([v, t]); this.value = v; } }
+  class Ctx {
+    constructor() { this.currentTime = 10; this.state = 'running'; this.destination = {}; }
+    createGain() { return { gain: new Param(), connect() {} }; }
+    createBufferSource() { return { connect() {}, start() { log.started++; } }; }
+    async decodeAudioData() { return { duration: 120 }; }
+  }
+  const fetchFn = async url => { log.fetched.push(url); return { arrayBuffer: async () => new ArrayBuffer(8) }; };
+  return { log, Ctx, fetchFn };
+}
+const settle = () => new Promise(r => setTimeout(r, 10));
+
+test('menu music: loops at the manifest points, fades over FADE s, out while the game is shown, in when hidden', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: true, volume: 50 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setReady({ file: 'menu.wav', loopStart: 6.3, loopEnd: 200 });
+  await settle();
+  assert.deepEqual(a.log.fetched, ['/music/menu.wav']); assert.equal(a.log.started, 1);
+  assert.deepEqual(a.log.ramps.at(-1), [0.25, 10 + FADE]);
+  m.setGameShown(true); assert.deepEqual(a.log.ramps.at(-1), [0, 10 + FADE]);
+  m.setGameShown(false); assert.deepEqual(a.log.ramps.at(-1), [0.25, 10 + FADE]);
+  m.setPrefs({ volume: 100 }); assert.equal(a.log.ramps.at(-1)[0], 1);
+  m.setPrefs({ on: false }); assert.equal(a.log.ramps.at(-1)[0], 0);
+});
+
+test('menu music: switched off, nothing is fetched until it is switched on', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: false, volume: 60 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setReady({ file: 'menu.wav', loopStart: 0, loopEnd: 10 });
+  await settle();
+  assert.equal(a.log.fetched.length, 0);
+  m.setPrefs({ on: true }); await settle();
+  assert.equal(a.log.started, 1);
+});
+
+test('menu music: a repeated state does not restart the fade', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: true, volume: 60 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setReady({ file: 'menu.wav', loopStart: 0, loopEnd: 10 }); await settle();
+  const n = a.log.ramps.length;
+  m.setGameShown(false); m.setGameShown(false);
+  assert.equal(a.log.ramps.length, n);
+  m.setGameShown(true); m.setGameShown(true);
+  assert.equal(a.log.ramps.length, n + 1);
+});

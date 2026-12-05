@@ -1,0 +1,82 @@
+// The launcher's menu music and interface sounds, made on this PC from the player's own SOULCALIBUR VI files: the game's main menu cue
+// (CriWare HCA in Sound/_resource/BGM/BGM.acb) decoded to a WAV with its loop points. As with the art cache, the pak
+// key (and the decoder's IMDCT window) are read from the game's exe each time, kept in memory only and never written.
+// Nothing here is uploaded or shipped.
+import fs from 'node:fs';
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import { openPak, pakIndexHead } from '../gameart/pak.js';
+import { findKey, artStamp } from '../gameart/extract.js';
+import { parseAcb } from './acb.js';
+import { decodeHca, findHcaWindow, encodeWav } from './hca.js';
+
+const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
+const PAKS = path.join('Content', 'Paks');
+const BGM = /\/Content\/Sound\/_resource\/BGM\/BGM\.acb$/i;
+const SYSTEM = /\/Content\/Sound\/_resource\/SE\/System\/System\.acb$/i;
+const MENU_CUE = /(^|_)Main_Menu$/;
+// the launcher's interface sounds: the game's own menu sound effects (cue names in System.acb)
+export const SFX_CUES = { move: 'Menu_General_Select_V', decide: 'Menu_General_Decide', cancel: 'Menu_General_Cancel',
+  tab: 'Menu_CHR_Select_H', tick: 'Menu_CharaSelect_TimeCount' };
+/** Cache stamp: the game files' stamp plus this cache's layout version (v2: + sound effects). */
+export const musicStamp = gameDir => artStamp(gameDir) + '|v2';
+
+/** Decodes the main menu music into outDir/menu.wav and the menu sound effects into outDir/sfx/*.wav, + index.json
+ *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names] }). */
+export function extractMusic({ gameDir, outDir }) {
+  const paks = fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort().map(f => path.join(gameDir, PAKS, f));
+  if (!paks.length) throw new Error('no pak files in ' + path.join(gameDir, PAKS));
+  const exe = fs.readFileSync(path.join(gameDir, EXE));
+  let head = null;
+  for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
+  const key = head && findKey(exe, head);
+  if (!key) throw new Error('pak key not found in the game exe');
+  const found = { bgm: null, system: null };
+  try {
+    for (const p of [...paks].reverse()) {                // a later (patch) pak wins
+      let pk; try { pk = openPak(p, key); } catch { continue; }
+      try {
+        for (const [k, re] of [['bgm', BGM], ['system', SYSTEM]]) {
+          if (found[k]) continue;
+          const name = [...pk.entries.keys()].find(n => re.test(n)); if (name) found[k] = pk.read(name);
+        }
+      } finally { pk.close(); }
+      if (found.bgm && found.system) break;
+    }
+  } finally { key.fill(0); }
+  if (!found.bgm) throw new Error('the game files have no BGM.acb');
+  const cue = [...parseAcb(found.bgm).cues].find(([name]) => MENU_CUE.test(name));
+  const wave = cue?.[1].find(w => w.data && w.encodeType === 2);      // the first layer of the menu cue (HCA)
+  if (!wave) throw new Error('no main menu music in BGM.acb');
+  const window = findHcaWindow(exe);
+  if (!window) throw new Error('the HCA decoder tables were not found in the game exe');
+  const r = decodeHca(wave.data, { window });
+  fs.mkdirSync(path.join(outDir, 'sfx'), { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'menu.wav'), encodeWav(r));
+  // sound effects: one that is missing or can't be decoded only loses that sound (the launcher synthesizes it)
+  const sfx = {}, sfxMissing = [];
+  let cues = new Map(); try { if (found.system) cues = parseAcb(found.system).cues; } catch {}
+  for (const [name, cueName] of Object.entries(SFX_CUES)) {
+    try {
+      const w = cues.get(cueName)?.find(x => x.data && x.encodeType === 2);
+      if (!w) throw new Error('missing');
+      fs.writeFileSync(path.join(outDir, 'sfx', name + '.wav'), encodeWav(decodeHca(w.data, { window })));
+      sfx[name] = `sfx/${name}.wav`;
+    } catch { sfxMissing.push(name); }
+  }
+  const manifest = { stamp: musicStamp(gameDir), file: 'menu.wav', cue: cue[0], sampleRate: r.sampleRate,
+    loopStart: r.loop ? r.loop.start / r.sampleRate : 0, loopEnd: r.loop ? r.loop.end / r.sampleRate : r.pcm.length / r.channels / r.sampleRate,
+    sfx, sfxMissing };
+  fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(manifest, null, 1));
+  return manifest;
+}
+
+/** extractMusic on a worker thread, so the bridge keeps serving while it decodes (a few seconds). */
+export function extractMusicAsync(opts) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL('./worker.js', import.meta.url), { workerData: opts });
+    w.once('message', m => (m.error ? reject(new Error(m.error)) : resolve(m.manifest)));
+    w.once('error', reject);
+    w.once('exit', code => { if (code) reject(new Error('music worker exited with code ' + code)); });
+  });
+}
