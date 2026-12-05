@@ -254,33 +254,7 @@ local function str(v)
   return "<" .. t .. ">"
 end
 
-local function hudProbe(tag)
-  local la = FindFirstOf("LuxUIBattleLauncher")
-  if not valid(la) then log("hud probe " .. tag .. ": no LuxUIBattleLauncher instance"); return end
-  log("hud probe " .. tag .. ": launcher " .. la:GetFullName())
-  for side = 0, 1 do
-    local ps = safe(function() return side == 0 and la.PlayerLeft or la.PlayerRight end)
-    log(string.format("  side %d launcher.Player: %s style=%s", side,
-      valid(ps) and ps:GetFName():ToString() or "invalid", tostring(valid(ps) and safe(function() return ps:GetFightStyle() end))))
-    local okC, code = pcall(function() return la:GetBattleCharaCode(side, 0) end)
-    local okN, name = pcall(function() return la:GetBattleCharaName(side, 0) end)
-    log(string.format("  side %d GetBattleCharaCode=%s (%s) GetBattleCharaName=%s (%s)", side,
-      str(code), okC and "ok" or tostring(code), str(name), okN and "ok" or tostring(name)))
-  end
-  local gc = FindFirstOf("LuxUIGameContent") or StaticFindObject("/Script/LuxorGame.Default__LuxUIGameContent")
-  if valid(gc) then
-    for _, st in ipairs({11, 12, 17, 30}) do
-      local ok, code = pcall(function() return gc:GetCharaCodeByFightStyle(st) end)
-      log(string.format("  GetCharaCodeByFightStyle(%d)=%s (%s)", st, str(code), ok and "ok" or tostring(code)))
-    end
-  else
-    log("  no LuxUIGameContent")
-  end
-end
-
--- HUD nameplates read ULuxUIBattleLauncher:GetBattleCharaCode/GetBattleCharaName(side, index), which come from
--- the launcher's per-side UI setting (3-digit CharaCode, e.g. Cervantes '014'), not from the battle setup.
--- While an override is active, replace their results with the overridden character's code and name.
+-- Character code and name per fight style, from the game's LuxUIGameContent (cached: object lookups are costly).
 local function gameContent()
   local gc = FindFirstOf("LuxUIGameContent")
   if valid(gc) then return gc end
@@ -302,49 +276,6 @@ local function nameForStyle(style)
   local name = code and valid(gc) and safe(function() return gc:GetCharaNameByCharaCode(code, 0):ToString() end)
   if name and name ~= "" then nameCache[style] = name end
   return name
-end
-
-local function wantedStyleForSide(side)
-  local o = readOverride()
-  if not o then return nil end
-  if side == 0 then return o.left elseif side == 1 then return o.right end
-  return nil
-end
-
-local hudReplaced = {}
-local hudDiag = 0
-local function readParam(p)
-  if p == nil then return nil, "nil" end
-  local t = type(p)
-  if t == "number" then return p, "number" end
-  local ok, v = pcall(function() return p:get() end)
-  if ok then
-    if type(v) == "number" then return v, t .. ":get()=number" end
-    for _, try in ipairs({
-      {"get():get()", function() return v:get() end},
-      {"get():GetValue()", function() return v:GetValue() end},
-      {"get().Value", function() return v.Value end},
-      {"tonumber(tostring(get()))", function() return tonumber(tostring(v)) end},
-    }) do
-      local ok2, v2 = pcall(try[2])
-      if ok2 and type(v2) == "number" then return v2, t .. ":" .. try[1] end
-    end
-    return nil, t .. ":get()=" .. type(v) .. " tostring=" .. tostring(v)
-  end
-  return nil, t .. " get() failed: " .. tostring(v)
-end
-local function hudOverride(fnName, sideParam)
-  local side, how = readParam(sideParam)
-  if hudDiag < 4 then hudDiag = hudDiag + 1; log(string.format("hud diag %s side param: %s -> %s", fnName, how, tostring(side))) end
-  local style = wantedStyleForSide(side)
-  if style == nil then return nil end
-  local value = (fnName == "GetBattleCharaCode") and codeForStyle(style) or nameForStyle(style)
-  local key = fnName .. tostring(side) .. tostring(value)
-  if not hudReplaced[key] then
-    hudReplaced[key] = true
-    log(string.format("hud override %s(side %s) -> %s", fnName, tostring(side), tostring(value)))
-  end
-  return value
 end
 
 -- (GetBattleCharaCode/Name post-hooks removed: diagnostics only; the HUD fix sets the nameplate widgets directly)

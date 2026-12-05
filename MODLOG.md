@@ -1331,3 +1331,26 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   choice carries over). A theme's music / sounds replace the game's (music.js setOverride, sfx.js setOverrides).
 - Checked: bridge 212/212 (incl. themes.test.js, themestore.test.js, the /themes HTTP test), server 151/151; live in the browser pane on a
   bridge at port 7480 (game font loaded, Default and Dark, editor save, delete, install by the file input).
+
+## Pre-alpha review: security and robustness fixes (2026-12-05, branch prealpha-review)
+- Findings, ranked, with file:line and failure scenarios: docs/review/2026-12-prealpha-findings.md (fixed and open items).
+- Lobby server (Rust core, so the Node facade gets the same):
+  - a challenge must be open to be accepted, only by the player who was challenged, and only while both are free
+    (before, anyone could force a match on anyone);
+  - login and register: 5 tries per connection per 30 s ("slow_down"), and 10 wrong passwords in 10 min lock the
+    account for the rest of the window ("locked");
+  - Log out now ends the session (the saved token no longer resumes); at most 10 sessions per player;
+  - tournament chat and lobby challenges share the lobby chat limit (8 per 10 s);
+  - expired matchmaking blocks and link results are forgotten; a WebSocket client that stops reading is dropped
+    instead of buffered (bounded 1024-message queue), and a send the client does not take within 10 s ends the
+    connection (so the hub sees it go offline);
+  - a challenge ends when its challenger or target leaves the lobby or starts another lobby match; an accept refused
+    as busy keeps it open.
+- Bridge: peer-link control packets only from the opponent's address, match.peer over UDP only from the lobby server,
+  only lockstep inputs (S6 type 2) reach the DLL from the opponent, theme changes only from the launcher's own origin,
+  after-battle hold capped at 64 ahead.
+- Hook: GGPO drops short or malformed Input packets (crafted packets could crash or hang the game); the overlay's view
+  parser cannot spin on a stray } or ]. New tests hook/test_ggpo_hostile.c and hook/test_overlay_safety.c in build.bat.
+- Open for a decision: the account lock can be triggered by anyone who knows a username (findings R3).
+- Checked: server and bridge npm test, cargo test --workspace, hook build.bat, hook/run_ggpo_test.py (offline two-instance
+  rollback with latency, jitter, loss). Not yet checked live: the two-launcher match (tools/two_launchers.js --overlay).

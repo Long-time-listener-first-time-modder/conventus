@@ -1035,7 +1035,6 @@ export class Agent {
     this.toUi({ t: 'pb-done', result: r.done.result, setup: r.done.setup });
   }
 
-  /** The server confirmed the rematch: netplay on for the new battle, the battle restarts in place with the agreed seed. */
   /** Confirmed inputs of a tournament game -> the lobby server, which passes them on to spectators. Sent from the
    *  match's UDP socket to the rendezvous address; never to the opponent, never waited on. */
   specInputs(buf) {
@@ -1127,6 +1126,7 @@ export class Agent {
     this.log(`bridge: spectating ${sp.id} ended (${reason})`);
   }
 
+  /** The server confirmed the rematch: netplay on for the new battle, the battle restarts in place with the agreed seed. */
   rematchGo(m, newMatchId) {
     m.specId = newMatchId; m.specRecent = [];          // spectators: the new game's inputs go to the new match
     try { fs.rmSync(this.resultPath, { force: true }); } catch {}   // the finished battle's result
