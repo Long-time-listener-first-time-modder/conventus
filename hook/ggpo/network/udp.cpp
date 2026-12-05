@@ -17,7 +17,9 @@ CreateSocket(uint16 bind_port, int retries)
    int optval = 1;
 
    s = socket(AF_INET, SOCK_DGRAM, 0);
-   setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&optval, sizeof optval);
+   // sc6-netplay: no SO_REUSEADDR (on Windows it lets the socket share a port another program holds) and loopback
+   // only: GGPO's one peer is the bridge on this PC (see PATCHES.md)
+   setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&optval, sizeof optval);
    setsockopt(s, SOL_SOCKET, SO_DONTLINGER, (const char *)&optval, sizeof optval);
 
    // non-blocking...
@@ -25,7 +27,7 @@ CreateSocket(uint16 bind_port, int retries)
    ioctlsocket(s, FIONBIO, &iMode);
 
    sin.sin_family = AF_INET;
-   sin.sin_addr.s_addr = htonl(INADDR_ANY);
+   sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
    for (port = bind_port; port <= bind_port + retries; port++) {
       sin.sin_port = htons(port);
       if (bind(s, (sockaddr *)&sin, sizeof sin) != SOCKET_ERROR) {
@@ -51,7 +53,7 @@ Udp::~Udp(void)
    }
 }
 
-void
+bool
 Udp::Init(uint16 port, Poll *poll, Callbacks *callbacks)
 {
    _callbacks = callbacks;
@@ -61,6 +63,8 @@ Udp::Init(uint16 port, Poll *poll, Callbacks *callbacks)
 
    Log("binding udp socket to port %d.\n", port);
    _socket = CreateSocket(port, 0);
+   if (_socket == INVALID_SOCKET) Log("could not bind udp port %d.\n", port);
+   return _socket != INVALID_SOCKET;   // sc6-netplay: a session without its port fails to start
 }
 
 void

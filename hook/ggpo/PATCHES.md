@@ -20,3 +20,8 @@ Changes for sc6-netplay (inside a game process an assertion must never end the p
   shorter than its header + payload; `OnInput` drops an Input message whose input size exceeds `GameInput`, whose start
   frame is above 2^24, or whose bit stream runs past `num_bits` or names a button past the input size (out-of-bounds
   read/write and a two-billion-frame queue pad before; `hook/test_ggpo_hostile.c`).
+- `network/udp.cpp`, `udp.h`, `backends/p2p.*`, `main.cpp` (pre-alpha review 2026-12): the socket binds 127.0.0.1 only
+  (its one peer is the bridge on this PC; a `ghost=` other than loopback no longer works) with SO_EXCLUSIVEADDRUSE
+  instead of SO_REUSEADDR (which let it share a port another socket held). `Udp::Init` returns whether the port was
+  bound, and `ggpo_start_session` fails with GGPO_ERRORCODE_GENERAL_FAILURE when it was not (the session used to start
+  deaf and time out 30-150 s later; `hook/test_ggpo_bind.c`).

@@ -19,6 +19,7 @@ class Peer2PeerBackend : public IQuarkBackend, IPollSink, Udp::Callbacks {
 public:
    Peer2PeerBackend(GGPOSessionCallbacks *cb, const char *gamename, uint16 localport, int num_players, int input_size);
    virtual ~Peer2PeerBackend();
+   bool UdpOk() const { return _udp_ok; }   // sc6-netplay
 
 
 public:
@@ -65,6 +66,7 @@ protected:
    int                   _input_size;
 
    bool                  _synchronizing;
+   bool                  _udp_ok;          // sc6-netplay: false = the UDP port could not be bound
    int                   _num_players;
    int                   _next_recommended_sleep;
 

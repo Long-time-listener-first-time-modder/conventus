@@ -48,11 +48,17 @@ ggpo_start_session(GGPOSession **session,
 #if !defined(GGPO_SHARED_LIB)
    srand(Platform::GetCurrentTimeMS() + Platform::GetProcessID());   /* sc6-netplay: was in DllMain */
 #endif
-   *session= (GGPOSession *)new Peer2PeerBackend(cb,
+   Peer2PeerBackend *p2p = new Peer2PeerBackend(cb,
                                                  game,
                                                  localport,
                                                  num_players,
                                                  input_size);
+   if (!p2p->UdpOk()) {   // sc6-netplay: the port is taken - fail now instead of waiting for a peer that never answers
+      delete p2p;
+      *session = NULL;
+      return GGPO_ERRORCODE_GENERAL_FAILURE;
+   }
+   *session = (GGPOSession *)p2p;
    return GGPO_OK;
 }
 

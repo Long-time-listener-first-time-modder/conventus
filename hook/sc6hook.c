@@ -690,6 +690,8 @@ static void window_poll(void) {
     strcpy(applied, s); applied_h = h;
 }
 
+#include "ctlkey.inc.c"
+
 static void read_ctl(void) {
     static char last[512];
     wchar_t path[MAX_PATH];
@@ -712,7 +714,7 @@ static void read_ctl(void) {
     }
     const char *v;
     if ((v = strstr(buf, "side="))) InterlockedExchange(&g_side, atoi(v + 5) == 2 ? 2 : 1);
-    if ((v = strstr(buf, "delay="))) { int d = atoi(v + 6); InterlockedExchange(&g_delay, d < 0 ? 0 : d > 30 ? 30 : d); }
+    if ((v = ctl_key(buf, "delay="))) { int d = atoi(v); InterlockedExchange(&g_delay, d < 0 ? 0 : d > 30 ? 30 : d); }
     if ((v = strstr(buf, "bridge="))) InterlockedExchange(&g_bridge_port, atoi(v + 7));
     if ((v = strstr(buf, "timeout="))) InterlockedExchange(&g_timeout_ms, atoi(v + 8));
     InterlockedExchange(&g_trace, strstr(buf, "trace=1") != NULL);
