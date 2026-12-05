@@ -1,0 +1,123 @@
+// Pre-alpha review (docs/review/2026-12-prealpha-findings.md): the peer link and the launcher's local server must not
+// trust packets from anyone but the opponent / the launcher page.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import dgram from 'node:dgram';
+import { fileURLToPath } from 'node:url';
+import { Agent } from '../src/agent.js';
+
+const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const PEER = 'SC6-CCCC-DDDD';
+
+/** An agent with a match whose peer is known (127.0.0.1:peerPort) but not linked yet; nothing listens. */
+async function matchSetup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = new Agent({ modDir: dir, log: () => {}, netcode: 'ggpo' });
+  const udp = dgram.createSocket('udp4');
+  await new Promise(r => udp.bind(0, '127.0.0.1', r));
+  const m = { id: 'm1', me: 'SC6-AAAA-BBBB', side: 1, key: 'k', timers: [], udp, linked: false, series: true, phase: 'menu', round: 0,
+    rendezvous: { host: '127.0.0.1', port: 7461 } };
+  agent.match = m;
+  const pkt = obj => Buffer.from(JSON.stringify({ matchId: 'm1', from: PEER, ...obj }));
+  const done = () => { for (const t of m.timers) { clearInterval(t); clearTimeout(t); } agent.match = null; try { udp.close(); } catch {} fs.rmSync(dir, { recursive: true, force: true }); };
+  return { agent, m, pkt, done };
+}
+
+test('B1 punch-ack from an address that is not the peer does not take over the link', async () => {
+  const s = await matchSetup();
+  try {
+    s.agent.setPeer({ address: '127.0.0.1', port: 40000 }, PEER);
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch-ack', ts: Date.now() }), { address: '10.9.9.9', port: 5555 });
+    assert.equal(s.m.linked, false, 'a stranger who knows the match id and the peer id must not link');
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch-ack', ts: Date.now() }), { address: '127.0.0.1', port: 40001 });   // NAT may change the port
+    assert.equal(s.m.linked, true);
+    assert.deepEqual(s.m.peerAddr, { address: '127.0.0.1', port: 40001 });
+  } finally { s.done(); }
+});
+
+test('B1 a punch-ack from the peer\'s LAN address links too', async () => {
+  const s = await matchSetup();
+  try {
+    s.agent.setPeer({ address: '203.0.113.7', port: 40000, local: { address: '192.168.1.20', port: 50000 } }, PEER);
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch-ack', ts: Date.now() }), { address: '192.168.1.20', port: 50000 });
+    assert.equal(s.m.linked, true);
+  } finally { s.done(); }
+});
+
+test('B1 once linked, control packets from anywhere but the peer address are ignored', async () => {
+  const s = await matchSetup();
+  let ended = 0;
+  s.agent.seriesEnd = () => { ended++; };
+  try {
+    s.agent.setPeer({ address: '127.0.0.1', port: 40000 }, PEER);
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch-ack', ts: Date.now() }), { address: '127.0.0.1', port: 40000 });
+    s.agent.onUdp(s.m, s.pkt({ t: 'leave', reason: 'left' }), { address: '127.0.0.1', port: 40999 });
+    s.agent.onUdp(s.m, s.pkt({ t: 'ka', ct: 'Spoof' }), { address: '127.0.0.1', port: 40999 });
+    assert.equal(ended, 0, 'a spoofed leave does not end the series');
+    assert.equal(s.m.peerCtype, undefined);
+    s.agent.onUdp(s.m, s.pkt({ t: 'leave', reason: 'left' }), { address: '127.0.0.1', port: 40000 });
+    assert.equal(ended, 1);
+  } finally { s.done(); }
+});
+
+test('B1 match.peer over UDP is only taken from the rendezvous server', async () => {
+  const s = await matchSetup();
+  try {
+    s.m.rendezvousAddr = '127.0.0.1';
+    const mp = { t: 'match.peer', peer: { address: '10.0.0.66', port: 1234 }, peerId: PEER };
+    s.agent.onUdp(s.m, s.pkt(mp), { address: '10.0.0.66', port: 1234 });
+    assert.equal(s.m.peer, undefined, 'anyone could otherwise choose our peer');
+    s.agent.onUdp(s.m, s.pkt(mp), { address: '127.0.0.1', port: 7461 });
+    assert.equal(s.m.peer.address, '10.0.0.66');
+  } finally { s.done(); }
+});
+
+test('B2 only lockstep input packets (S6 type 2) cross from the opponent to our DLL', async () => {
+  const s = await matchSetup();
+  const dll = dgram.createSocket('udp4'), got = [];
+  dll.on('message', b => got.push(b[3]));
+  await new Promise(r => dll.bind(0, '127.0.0.1', r));
+  const dllSock = dgram.createSocket('udp4');
+  await new Promise(r => dllSock.bind(0, '127.0.0.1', r));
+  Object.assign(s.agent, { dll: { address: '127.0.0.1', port: dll.address().port }, dllSock });
+  try {
+    Object.assign(s.m, { linked: true, peer: { id: PEER }, peerAddr: { address: '127.0.0.1', port: 40000 } });
+    const from = { address: '127.0.0.1', port: 40000 };
+    for (const type of [4, 5, 8, 2]) s.agent.onUdp(s.m, Buffer.from([0x53, 0x36, 1, type, 0, 0, 0, 0]), from);
+    await sleep(150);
+    assert.deepEqual(got, [2], 'an opponent must not draw our overlay, take our pad or feed the replay');
+  } finally { dll.close(); dllSock.close(); s.done(); }
+});
+
+test('B4 overlay messages far ahead of the last one in order are not held', async () => {
+  const s = await matchSetup();
+  try {
+    s.m.peerAddr = { address: '127.0.0.1', port: 40000 };
+    for (let i = 0; i < 2000; i++) s.agent.recvPb(s.m, { t: 'pb', r: 0, seq: 1000 + i });
+    assert.ok(s.m.pbHold.size <= 64, `held ${s.m.pbHold.size}`);
+  } finally { s.done(); }
+});
+
+function request(url, { method = 'GET', body = null, headers = {} } = {}) {
+  return new Promise((res, rej) => {
+    const r = http.request(url, { method, headers }, resp => { const b = []; resp.on('data', d => b.push(d)); resp.on('end', () => res({ status: resp.statusCode })); });
+    r.on('error', rej); if (body) r.write(body); r.end();
+  });
+}
+
+test('B3 theme changes refuse a DNS-rebound page (its Origin matches its own Host)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-')), themesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-th-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://example:1/ws', themesDir }).listen();
+  try {
+    const port = agent.wsPort, url = `http://127.0.0.1:${port}/themes/x/delete`;
+    const rebound = await request(url, { method: 'POST', body: '{}', headers: { Host: `evil.example:${port}`, Origin: `http://evil.example:${port}` } });
+    assert.equal(rebound.status, 403);
+    const own = await request(url, { method: 'POST', body: '{}', headers: { Origin: `http://127.0.0.1:${port}` } });
+    assert.notEqual(own.status, 403);
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(themesDir, { recursive: true, force: true }); }
+});

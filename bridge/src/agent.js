@@ -29,6 +29,7 @@ import { readOwned, pickable, ownedChange } from './dlc.js';
 import { PostBattle } from './postbattle.js';
 import { collectReport, systemInfo } from './report.js';
 import zlib from 'node:zlib';
+import dns from 'node:dns';
 
 // the overlay's stage list: the 24 regular stages the game reports (ULuxUIGameContent.GetStageCodes, 2026-11-25)
 export const OVERLAY_STAGES = ['STG001', 'STG002', 'STG003', 'STG004', 'STG005', 'STG006', 'STG008', 'STG009', 'STG010',
@@ -59,6 +60,7 @@ export function toInt32(n) { return (Number(n) | 0); }
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
 const SPEC_RECENT = 4;            // a player's last inputs batches (~4 s), resent every second
+const PB_HOLD_AHEAD = 64;         // overlay messages held while an earlier one is missing (the opponent's overlay is never further ahead)
 
 // Tournament spectating: a batch of confirmed frames, S6 type 7 (DLL -> bridge, a player's game) or type 8
 // (bridge -> DLL, a spectator's replay): 'S','6',1,type | u32 first frame | u8 count | count x (u16 in1, u16 in2) |
@@ -452,7 +454,7 @@ export class Agent {
       res.writeHead(404); return res.end();
     }
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-    if (req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'only the launcher may change themes' });
+    if (!this.ownOrigins().includes(req.headers.origin)) return json(403, { error: 'only the launcher may change themes' });
     const chunks = []; let size = 0;
     req.on('data', d => { size += d.length; if (size > THEME_POST_MAX) { req.destroy(); return; } chunks.push(d); });
     req.on('end', () => {
@@ -529,8 +531,7 @@ export class Agent {
       this.http = http.createServer((req, res) => this.serveUi(req, res));
       await new Promise((res, rej) => { this.http.once('error', rej); this.http.listen(this.wsPort, this.wsHost, () => { this.http.off('error', rej); res(); }); });
       // only the launcher page itself may drive the bridge (any open website could reach ws://127.0.0.1 otherwise)
-      const own = () => [`http://127.0.0.1:${this.wsPort}`, `http://localhost:${this.wsPort}`];
-      this.wss = new WebSocketServer({ server: this.http, verifyClient: ({ origin }) => !origin || own().includes(origin) });
+      this.wss = new WebSocketServer({ server: this.http, verifyClient: ({ origin }) => !origin || this.ownOrigins().includes(origin) });
       this.wsPort = this.http.address().port;
     } else {
       this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
@@ -563,6 +564,9 @@ export class Agent {
     this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, game DLL socket udp 127.0.0.1:${this.dllPort}, mod folder ${this.modDir}`);
     return this;
   }
+
+  /** The launcher page's own origins (the UI and the WebSocket share wsPort). */
+  ownOrigins() { return [`http://127.0.0.1:${this.wsPort}`, `http://localhost:${this.wsPort}`]; }
 
   /** {t:'owned', ids, known}: the DLC fighters this PC's game owns (hook/dlc.inc.c -> sc6hook_dlc.txt). */
   ownedMessage() { return { t: 'owned', ...readOwned(this.modDir, ROSTER) }; }
@@ -976,7 +980,7 @@ export class Agent {
   recvPb(m, pkt) {
     if (pkt.r !== m.round || !Number.isInteger(pkt.seq)) return;
     m.pbIn ??= 0; m.pbHold ??= new Map();
-    if (pkt.seq > m.pbIn) m.pbHold.set(pkt.seq, pkt);
+    if (pkt.seq > m.pbIn && pkt.seq <= m.pbIn + PB_HOLD_AHEAD) m.pbHold.set(pkt.seq, pkt);
     while (m.pbHold.has(m.pbIn + 1)) {
       const next = m.pbHold.get(m.pbIn + 1); m.pbHold.delete(++m.pbIn);
       if (m.pb) this.pbOut(m, m.pb.peer(next));
@@ -1277,6 +1281,8 @@ export class Agent {
     const m = this.match;
     const udp = dgram.createSocket('udp4');
     m.udp = udp;
+    // the server's address: match.peer over UDP is only taken from there (else anyone could pick our peer)
+    dns.promises.lookup(m.rendezvous.host, { family: 4 }).then(r => { m.rendezvousAddr = r.address; }, () => {});
     await new Promise(res => udp.bind(0, res));
     const local = { address: lanAddress(), port: udp.address().port };
     udp.on('message', (buf, rinfo) => this.onUdp(m, buf, rinfo));
@@ -1327,16 +1333,28 @@ export class Agent {
       return;
     }
     if (buf.length >= 4 && buf[0] === 0x53 && buf[1] === 0x36) {
-      // game input from the opponent's DLL: only accept it from the linked peer, pass it to our DLL
-      if (m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port && this.dll) {
+      // game input from the opponent's DLL (lockstep INPUT, type 2 only: views, HUD, replay frames are ours alone):
+      // only accept it from the linked peer, pass it to our DLL
+      if (buf[3] === 2 && m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port && this.dll) {
         this.dllSock.send(buf, this.dll.port, this.dll.address);
         this.relayed.toDll++;
       }
       return;
     }
     let pkt; try { pkt = JSON.parse(buf.toString()); } catch { return; }
-    if (pkt.t === 'match.peer' && pkt.matchId === m.id) return this.setPeer(pkt.peer, pkt.peerId);
+    if (pkt.t === 'match.peer' && pkt.matchId === m.id) {
+      if (rinfo.address === m.rendezvousAddr && rinfo.port === m.rendezvous?.port) this.setPeer(pkt.peer, pkt.peerId);
+      return;
+    }
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
+    if (pkt.t === 'punch') {                                 // harmless: answered wherever it came from (NAT)
+      m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
+      return;
+    }
+    // everything else only from the opponent: once linked its exact address, before that one of its known IPs
+    // (public or LAN; NAT may change the port). The match id and player ids are no secret.
+    if (m.linked ? !(m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port)
+      : ![m.peer.address, m.peer.local?.address].includes(rinfo.address)) return;
     if (pkt.t === 'ka') {                                    // keep-alive (lastPeerSeen already updated)
       if (typeof pkt.ct === 'string') m.peerCtype = pkt.ct.slice(0, 8);
       if (Array.isArray(pkt.fi)) m.peerFighters = pkt.fi.filter(x => typeof x === 'string');
@@ -1356,9 +1374,7 @@ export class Agent {
       if (!(m.phase === 'menu' || m.phase === 'picked')) return this.linkLost(m, 'opponent', 'left');   // they quit a confirmed fight
       return this.seriesEnd(m, 'opponent', pkt.reason === 'timeout' ? 'timeout' : 'left');
     }
-    if (pkt.t === 'punch') {
-      m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
-    } else if (pkt.t === 'punch-ack' && !m.linked) {
+    if (pkt.t === 'punch-ack' && !m.linked) {
       m.linked = true;
       m.peerAddr = { address: rinfo.address, port: rinfo.port };
       m.lastPeerSeen = Date.now();
