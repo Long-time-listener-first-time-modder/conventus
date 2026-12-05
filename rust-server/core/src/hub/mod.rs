@@ -32,6 +32,8 @@ pub(crate) const MATCH_MAX_MS: f64 = 30.0 * 60_000.0;
 pub(crate) const RANKED_RATED_ROUNDS: f64 = 3.0;
 pub(crate) const CHAT_WINDOW_MS: f64 = 10_000.0;
 pub(crate) const CHAT_MAX_IN_WINDOW: usize = 8;
+/// lobby challenges per connection per CHAT_WINDOW_MS (each posts a system line to the whole lobby)
+pub(crate) const CHALLENGE_MAX_IN_WINDOW: usize = 4;
 /// login / register attempts per connection (each costs a scrypt hash under the hub lock)
 pub(crate) const AUTH_WINDOW_MS: f64 = 30_000.0;
 pub(crate) const AUTH_MAX_IN_WINDOW: usize = 5;
@@ -51,6 +53,8 @@ pub struct Conn {
     pub auth_times: Vec<f64>,
     /// the session token this connection logged in with (revoked by logout)
     pub token: Option<String>,
+    /// times of this connection's lobby challenges (CHALLENGE_MAX_IN_WINDOW per CHAT_WINDOW_MS)
+    pub challenge_times: Vec<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -60,7 +64,23 @@ pub enum Out {
     /// A UDP datagram for an endpoint `{ address, port }`.
     Udp(Value, Value),
     Log(String),
+    /// Password work (scrypt) for a connection, to run outside the hub's lock; finish with `Hub::auth_done`.
+    /// Only with `HubOpts::defer_auth`.
+    Auth(u64, AuthJob),
 }
+
+/// Password hashing a login or register needs (see Out::Auth).
+#[derive(Debug, Clone)]
+pub enum AuthJob {
+    /// verify `msg.password` against `rec` (None: no such name)
+    Login { msg: Value, rec: Option<Value> },
+    /// hash `msg.password` for a new account
+    Register { msg: Value },
+}
+
+/// The outcome of an AuthJob: whether the password matched, or the new password record.
+#[derive(Debug, Clone)]
+pub enum AuthResult { Login(bool), Register(Value) }
 
 #[derive(Debug, Clone)]
 pub struct HubErr { pub code: String, pub message: String }
@@ -76,6 +96,8 @@ pub struct HubOpts {
     pub offer_ms: Option<f64>,
     /// Tests: a fixed value for every Math.random() call. None = real randomness.
     pub fixed_random: Option<f64>,
+    /// The lobby server: login / register hand their scrypt work out (Out::Auth) instead of hashing under the lock.
+    pub defer_auth: bool,
 }
 
 #[derive(Default)]
@@ -91,6 +113,7 @@ pub struct Hub {
     pub download_url: Option<String>,
     pub offer_ms: f64,
     pub fixed_random: Option<f64>,
+    pub defer_auth: bool,
     /// The clock for the call in progress (set by every entry point).
     pub now: f64,
     pub conns: IndexMap<u64, Conn>,
@@ -107,6 +130,8 @@ pub struct Hub {
     pub tournaments: IndexMap<String, Value>,
     /// lower-case username -> times of recent wrong passwords (LOGIN_FAIL_WINDOW_MS)
     pub login_fails: HashMap<String, Vec<f64>>,
+    /// stats changed since the last tick (broadcast_stats)
+    pub stats_due: bool,
     pub out: Vec<Out>,
 }
 
@@ -114,10 +139,10 @@ impl Hub {
     pub fn new(accounts: AccountStore, o: HubOpts) -> Hub {
         Hub {
             accounts, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url,
-            offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, now: 0.0,
+            offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), stats_due: false, out: Vec::new(),
         }
     }
 
@@ -135,7 +160,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None });
+        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![] });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -181,8 +206,30 @@ impl Hub {
         let name = tt.replacen('.', "_", 1);
         match name.as_str() {
             "ping" => { self.send(cid, json!({ "t": "pong", "ts": opt(m.get("ts")) })); Ok(()) }
-            "register" => { if self.version_ok(cid, m) { self.auth_slow(cid)?; let r = self.accounts.register(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
-            "login" => { if self.version_ok(cid, m) { self.auth_slow(cid)?; let r = self.checked_login(m)?; self.authed(cid, r); } Ok(()) }
+            "register" => {
+                if !self.version_ok(cid, m) { return Ok(()); }
+                self.auth_slow(cid)?;
+                self.accounts.register_check(&m["username"], &m["password"])?;
+                if self.defer_auth { self.out.push(Out::Auth(cid, AuthJob::Register { msg: m.clone() })); return Ok(()); }
+                let r = self.accounts.register(&m["username"], &m["password"])?;
+                self.authed(cid, r);
+                Ok(())
+            }
+            "login" => {
+                if !self.version_ok(cid, m) { return Ok(()); }
+                self.auth_slow(cid)?;
+                self.login_unlocked(cid, m)?;
+                if self.defer_auth {
+                    let rec = self.accounts.pw_record(&m["username"]);
+                    self.out.push(Out::Auth(cid, AuthJob::Login { msg: m.clone(), rec }));
+                    return Ok(());
+                }
+                let ok = match (self.accounts.pw_record(&m["username"]), m["password"].as_str()) {
+                    (Some(r), Some(pw)) => crate::accounts::verify_password(pw, &r), _ => false };
+                let r = self.login_finish(cid, m, ok)?;
+                self.authed(cid, r);
+                Ok(())
+            }
             "resume" => { if self.version_ok(cid, m) { let r = self.accounts.resume(&m["token"])?; self.authed(cid, r); } Ok(()) }
             "logout" => {
                 if let Some(tok) = self.conns.get_mut(&cid).and_then(|c| c.token.take()) { self.accounts.logout(&tok); }
@@ -248,17 +295,52 @@ impl Hub {
         Ok(())
     }
 
-    /// Login, refused while the account has had LOGIN_FAIL_MAX wrong passwords within LOGIN_FAIL_WINDOW_MS.
-    fn checked_login(&mut self, m: &Value) -> Result<(Value, String), HubErr> {
+    /// Wrong passwords are counted per name and client address: a guesser locks only itself out of that name
+    /// (behind Caddy the address comes from X-Forwarded-For, see the server's ws_upgrade).
+    fn login_fail_key(&self, cid: u64, m: &Value) -> String {
+        let name = m["username"].as_str().map(str::to_lowercase).unwrap_or_default();
+        let addr = self.conns.get(&cid).and_then(|c| c.remote["address"].as_str()).unwrap_or("");
+        // IPv6: one /64 is one subscriber (addresses inside it are free to rotate), so it counts as one address
+        let addr = match addr.parse::<std::net::Ipv6Addr>() {
+            Ok(a) if a.to_ipv4_mapped().is_none() => { let s = a.segments(); format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3]) }
+            Ok(a) => a.to_canonical().to_string(),
+            Err(_) => addr.to_string(),
+        };
+        format!("{name}|{addr}")
+    }
+
+    /// Refused while this name has had LOGIN_FAIL_MAX wrong passwords from this address within LOGIN_FAIL_WINDOW_MS.
+    fn login_unlocked(&mut self, cid: u64, m: &Value) -> HR {
         let now = self.now;
-        let key = m["username"].as_str().map(str::to_lowercase).unwrap_or_default();
+        let key = self.login_fail_key(cid, m);
         if let Some(f) = self.login_fails.get_mut(&key) {
             f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS);
             if f.len() >= LOGIN_FAIL_MAX { return Err(herr("locked", "Too many wrong passwords for this name. Try again in a few minutes.")); }
         }
-        let r = self.accounts.login(&m["username"], &m["password"]);
-        if r.is_err() && self.accounts.by_name.contains_key(&key) { self.login_fails.entry(key).or_default().push(now); }
+        Ok(())
+    }
+
+    /// Ends a login whose password check gave `ok`: a wrong password for an existing name is counted.
+    fn login_finish(&mut self, cid: u64, m: &Value, ok: bool) -> Result<(Value, String), HubErr> {
+        let r = self.accounts.login_verified(&m["username"], ok);
+        if r.is_err() && self.accounts.pw_record(&m["username"]).is_some() {
+            let key = self.login_fail_key(cid, m);
+            self.login_fails.entry(key).or_default().push(self.now);
+        }
         Ok(r?)
+    }
+
+    /// Finishes a login / register whose password work (Out::Auth) is done. Ignored if the connection is gone.
+    pub fn auth_done(&mut self, cid: u64, job: &AuthJob, res: AuthResult, now: f64) {
+        self.now = now;
+        if !self.conns.contains_key(&cid) { return; }
+        let (msg, r) = match (job, res) {
+            (AuthJob::Login { msg, .. }, AuthResult::Login(ok)) => (msg, self.login_finish(cid, msg, ok)),
+            (AuthJob::Register { msg }, AuthResult::Register(pw)) =>
+                (msg, self.accounts.register_hashed(&msg["username"], &msg["password"], pw).map_err(HubErr::from)),
+            (j, _) => { let msg = match j { AuthJob::Login { msg, .. } | AuthJob::Register { msg } => msg }; (msg, Err(herr("server", "Server error."))) }
+        };
+        match r { Ok(r) => self.authed(cid, r), Err(e) => self.err(cid, &e.code, &e.message, msg) }
     }
 
     /// Forgets wrong-password records that are out of the window (every matchmaking tick).
@@ -267,7 +349,17 @@ impl Hub {
         self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
     }
 
-    /// Shared flood limit for everything a player broadcasts to others: lobby chat, challenges, tournament chat.
+    /// Flood limit for lobby challenges (each one posts a system line to the whole lobby).
+    pub(crate) fn challenge_slow(&mut self, cid: u64) -> HR {
+        let now = self.now;
+        let c = self.conns.get_mut(&cid).unwrap();
+        c.challenge_times.retain(|t| now - t < CHAT_WINDOW_MS);
+        if c.challenge_times.len() >= CHALLENGE_MAX_IN_WINDOW { return Err(herr("slow_down", "You are sending challenges too fast.")); }
+        c.challenge_times.push(now);
+        Ok(())
+    }
+
+    /// Shared flood limit for chat a player broadcasts to others: lobby chat, tournament chat.
     pub(crate) fn chat_slow(&mut self, cid: u64) -> HR {
         let now = self.now;
         let c = self.conns.get_mut(&cid).unwrap();
@@ -370,7 +462,12 @@ impl Hub {
         self.send(cid, json!({ "t": "leaderboard", "ladder": ladder, "top": top }));
     }
 
-    pub(crate) fn broadcast_stats(&mut self) {
+    /// The counts changed: they go out with the next matchmaking tick (at most once a second, not per change).
+    pub(crate) fn broadcast_stats(&mut self) { self.stats_due = true; }
+
+    /// Sends the online / lobby / queue / match counts to every logged-in player, if they changed since the last tick.
+    pub(crate) fn flush_stats(&mut self) {
+        if !std::mem::take(&mut self.stats_due) { return; }
         let in_match = self.matches.values().filter(|m| m["phase"] != "done").count();
         let stats = json!({ "t": "stats", "online": self.online.len(), "lobbies": self.lobbies.len(),
             "queued": { "casual": self.queues.casual.len(), "ranked": self.queues.ranked.len(),

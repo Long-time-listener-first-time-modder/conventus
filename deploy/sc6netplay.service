@@ -9,6 +9,9 @@ User=sc6
 WorkingDirectory=/opt/sc6netplay
 ExecStart=/opt/sc6netplay/conventus-server
 Environment=SC6_PORT=7460
+# HTTP + WebSocket only through Caddy (TLS); the UDP rendezvous must stay reachable from the internet
+Environment=SC6_BIND=127.0.0.1
+Environment=SC6_UDP_BIND=0.0.0.0
 Environment=SC6_UDP_PORT=7461
 Environment=SC6_DATA=/var/lib/sc6netplay/accounts.json
 Environment=SC6_REPORTS=/var/lib/sc6netplay/reports

@@ -31,7 +31,8 @@ to the program (copy `conventus-server.example.toml`). Flags win over environmen
 |---|---|---|---|
 | `--port` | `SC6_PORT` | 7460 | TCP port (HTTP + WebSocket `/ws`) |
 | `--udp-port` | `SC6_UDP_PORT` | 7461 | UDP rendezvous port. The launcher uses 7461, so keep it unless you know why. |
-| `--bind` | `SC6_BIND` | 0.0.0.0 | address to listen on (`127.0.0.1` behind a reverse proxy, but UDP must still be public) |
+| `--bind` | `SC6_BIND` | 0.0.0.0 | address for HTTP + WebSocket (`127.0.0.1` behind a reverse proxy) |
+| `--udp-bind` | `SC6_UDP_BIND` | the `--bind` address | address for the UDP rendezvous (keep it public: `0.0.0.0`) |
 | `--data` | `SC6_DATA` | `data/accounts.json` next to the program | every account, rating and session |
 | `--reports` | `SC6_REPORTS` | `reports/` next to the accounts file | tester reports (`POST /report`) |
 | `--min-version` | `SC6_MIN_VERSION` | (any) | launchers older than this are turned away... |

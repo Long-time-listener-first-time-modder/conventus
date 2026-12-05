@@ -67,7 +67,9 @@ impl Hub {
         let Some(l) = self.lobbies.get(&lid) else { return Err(herr("no_lobby", "That lobby no longer exists.")) };
         if incl_s(&l["members"], &pid) { self.push_lobby(&lid); return Ok(()); }
         if arr(&l["members"]).len() as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
-        if t(&l["password"]) && l["password"] != *m.get("password").unwrap_or(&undef()) { return Err(herr("bad_password", "Wrong lobby password.")); }
+        // the stored password is cut to 32 characters at create: cut the offered one the same way
+        let offered = match m.get("password") { Some(Value::String(s)) => json!(js_slice(s, 32)), Some(v) => v.clone(), None => undef() };
+        if t(&l["password"]) && l["password"] != offered { return Err(herr("bad_password", "Wrong lobby password.")); }
         if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); }
         self.leave_queue(&pid);
         let l = self.lobbies.get_mut(&lid).unwrap();
@@ -175,7 +177,7 @@ impl Hub {
         if !incl(&l["members"], &target) || target.as_str() == Some(&pid) { return Err(herr("bad_target", "Player is not here.")); }
         if t(&l["matchId"]) { return Err(herr("busy", "A match is already running in this lobby.")); }
         let tp = target.as_str().unwrap_or("").to_string();
-        self.chat_slow(cid)?;
+        self.challenge_slow(cid)?;
         // remembered so only the challenged player can accept, and only this challenge (lobby.answer)
         let l = self.lobbies.get_mut(&lid).unwrap();
         if !l["challenges"].is_object() { l["challenges"] = json!({}); }

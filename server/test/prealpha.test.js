@@ -10,9 +10,9 @@ function setup() {
   const hub = new Hub(new AccountStore(null), { now: clock.now, random: () => 0.9 });
   hub.udpSend = () => {};
   let n = 0;
-  const client = () => {
+  const client = (remote = {}) => {
     const id = ++n, inbox = [];
-    hub.connect(id, m => inbox.push(m));
+    hub.connect(id, m => inbox.push(m), remote);
     return { id, inbox, send: m => hub.handle(id, m), last: t => [...inbox].reverse().find(m => m.t === t), all: t => inbox.filter(m => m.t === t) };
   };
   const player = name => { const c = client(); c.send({ t: 'register', username: name, password: 'hunter22' }); c.player = c.last('welcome').player; c.token = c.last('welcome').token; return c; };
@@ -57,7 +57,7 @@ test('F1 a declined challenge cannot be accepted afterwards', () => {
   assert.equal(a.last('mm.found'), undefined);
 });
 
-test('F4 lobby.challenge counts against the chat limit (no system-chat flood)', () => {
+test('F4 lobby.challenge is rate limited (no system-chat flood)', () => {
   const env = setup();
   const { a, b } = lobbyOf3(env);
   for (let i = 0; i < 20; i++) a.send({ t: 'lobby.challenge', playerId: b.player.id });
@@ -163,4 +163,54 @@ test('F1 starting a lobby match ends the players\' other open challenges', () =>
   assert.ok(a.last('mm.found'));
   b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
   assert.equal(b.last('error')?.code, 'bad_target', 'a\'s challenge to b ended when a started playing c');
+});
+
+test('R3 wrong passwords from one address do not lock the player out from another', () => {
+  const env = setup();
+  env.player('Victim');
+  for (let k = 0; k < 4; k++) {
+    const c = env.client({ address: '203.0.113.5' });
+    for (let i = 0; i < 4; i++) c.send({ t: 'login', username: 'victim', password: 'guess' });
+  }
+  const attacker = env.client({ address: '203.0.113.5' });
+  attacker.send({ t: 'login', username: 'victim', password: 'hunter22' });
+  assert.equal(attacker.last('error')?.code, 'locked', 'the guessing address is locked out of this name');
+  const owner = env.client({ address: '198.51.100.7' });
+  owner.send({ t: 'login', username: 'victim', password: 'hunter22' });
+  assert.ok(owner.last('welcome'), 'the owner, from their own address, still gets in');
+});
+
+test('R5 chatting does not use up the challenge limit, and its error says what is limited', () => {
+  const env = setup();
+  const { a, b } = lobbyOf3(env);
+  for (let i = 0; i < 8; i++) a.send({ t: 'lobby.chat', text: 'hi ' + i });
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  assert.ok(b.last('lobby.challenged'), 'a challenge right after chatting goes through');
+  for (let i = 0; i < 10; i++) a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  assert.match(a.last('error')?.message ?? '', /challeng/i);
+});
+
+test('L10 a lobby password longer than 32 characters still lets people join', () => {
+  const env = setup();
+  const a = env.player('Hosta'), b = env.player('Bravo');
+  const pw = 'x'.repeat(40);
+  a.send({ t: 'lobby.create', name: 'x', password: pw });
+  b.send({ t: 'lobby.join', lobbyId: a.last('lobby.state').lobby.id, password: pw });
+  assert.equal(b.last('error'), undefined);
+  assert.ok(b.last('lobby.state'));
+});
+
+test('R3 IPv6 guesses count per /64 network (rotating addresses inside one network does not reset them)', () => {
+  const env = setup();
+  env.player('Victim');
+  for (let k = 0; k < 4; k++) {
+    const c = env.client({ address: `2001:db8:1:2::${k + 1}` });
+    for (let i = 0; i < 4; i++) c.send({ t: 'login', username: 'victim', password: 'guess' });
+  }
+  const again = env.client({ address: '2001:db8:1:2:ffff::9' });
+  again.send({ t: 'login', username: 'victim', password: 'hunter22' });
+  assert.equal(again.last('error')?.code, 'locked');
+  const other = env.client({ address: '2001:db8:1:3::1' });
+  other.send({ t: 'login', username: 'victim', password: 'hunter22' });
+  assert.ok(other.last('welcome'), 'another network is not affected');
 });

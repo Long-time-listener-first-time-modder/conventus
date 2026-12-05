@@ -143,17 +143,31 @@ impl AccountStore {
     fn save_now(&mut self) { let _ = self.save(); }
 
     pub fn register(&mut self, username: &Value, password: &Value) -> R<(Value, String)> {
+        self.register_check(username, password)?;
+        let pw = hash_password(password.as_str().unwrap_or(""));
+        self.register_hashed(username, password, pw)
+    }
+
+    /// The cheap part of register: name and password rules, name free. (The lobby server runs it before hashing.)
+    pub fn register_check(&self, username: &Value, password: &Value) -> R<()> {
         let Some(username) = username.as_str().filter(|u| valid_username(u)) else {
             return Err(aerr("bad_username", "Name must be 3-16 letters, digits, _ or -."));
         };
-        let Some(password) = password.as_str().filter(|p| { let n = p.encode_utf16().count(); (6..=128).contains(&n) }) else {
+        if password.as_str().filter(|p| { let n = p.encode_utf16().count(); (6..=128).contains(&n) }).is_none() {
             return Err(aerr("bad_password", "Password must be 6-128 characters."));
-        };
+        }
         if self.by_name.contains_key(&username.to_lowercase()) { return Err(aerr("name_taken", "That name is already taken.")); }
+        Ok(())
+    }
+
+    /// Register with a password record already hashed (hash_password, run outside the server's lock).
+    pub fn register_hashed(&mut self, username: &Value, password: &Value, pw: Value) -> R<(Value, String)> {
+        self.register_check(username, password)?;             // again: the name may have been taken meanwhile
+        let username = username.as_str().unwrap_or("");
         let mut id = random_id();
         while self.players.contains_key(&id) { id = random_id(); }
         let mut rec = json!({
-            "id": id, "username": username, "pw": hash_password(password), "created": num(wall_ms()),
+            "id": id, "username": username, "pw": pw, "created": num(wall_ms()),
             "wins": 0, "losses": 0, "casualGames": 0, "title": "Wandering Soul",
             "ladders": { "purist": crate::ladders::default_ladder(), "nhb": crate::ladders::default_ladder() },
         });
@@ -166,13 +180,20 @@ impl AccountStore {
     }
 
     pub fn login(&mut self, username: &Value, password: &Value) -> R<(Value, String)> {
+        let ok = match (self.pw_record(username), password.as_str()) { (Some(r), Some(pw)) => verify_password(pw, &r), _ => false };
+        self.login_verified(username, ok)
+    }
+
+    /// The stored password record of a name, if it exists (the lobby server verifies it outside its lock).
+    pub fn pw_record(&self, username: &Value) -> Option<Value> {
+        let id = username.as_str().and_then(|u| self.by_name.get(&u.to_lowercase()))?;
+        self.players.get(id).map(|r| r["pw"].clone())
+    }
+
+    /// Finishes a login whose password check (`ok`) was done by the caller.
+    pub fn login_verified(&mut self, username: &Value, ok: bool) -> R<(Value, String)> {
         let id = username.as_str().and_then(|u| self.by_name.get(&u.to_lowercase())).cloned();
-        let ok = match (&id, password.as_str()) {
-            (Some(id), Some(pw)) => self.players.get(id).map(|r| verify_password(pw, &r["pw"])).unwrap_or(false),
-            _ => false,
-        };
-        if !ok { return Err(aerr("bad_login", "Wrong name or password.")); }
-        let id = id.unwrap();
+        let Some(id) = id.filter(|_| ok) else { return Err(aerr("bad_login", "Wrong name or password.")) };
         let token = self.new_session(&id);
         self.save_soon();
         Ok((self.public_profile(&id), token))
