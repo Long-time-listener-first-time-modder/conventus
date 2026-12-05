@@ -1367,6 +1367,7 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   - `hook/build.bat` always rebuilds ggpo.lib.
   - Lua: no nil errors in the battle poll or the object logs, and one game-content lookup per charcodes pass. Not
     yet run in the game.
-- Open for a decision: ranked results still trust the clients (findings O2).
+- Ranked: a lost-link report from one side against an opponent who is still connected to the lobby is now a no contest
+  (it used to be a forfeit win for the reporter after 20 s). Findings O2, option (a).
 - Checked: server and bridge npm test, cargo test --workspace, hook build.bat, hook/run_ggpo_test.py (offline two-instance
   rollback with latency, jitter, loss). Not yet checked live: the two-launcher match (tools/two_launchers.js --overlay).
