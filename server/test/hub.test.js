@@ -264,15 +264,20 @@ test('both sides lose each other: no contest, ratings unchanged', () => {
   assert.equal(L(env.hub, r.a.player.id).rating, 1500);
 });
 
-test('one side loses the opponent, the other stays silent 20 s: silent side forfeits (ranked) / no contest (casual)', () => {
+test('one side loses the opponent, the other stays connected but silent 20 s: no contest (a one-sided claim wins nothing)', () => {
+  // O2 (pre-alpha review, decided 2026-12-05): an honest opponent's bridge never reports a lost link while its link is
+  // fine, so a lone claim against a player still connected to the lobby must not give a forfeit win. A player whose
+  // lobby connection drops forfeits at once (go_offline -> opponent_left).
   const env = setup();
   const r = playing(env, 'ranked', ['QuietA', 'QuietB']);
   r.a.send({ t: 'match.disconnect', matchId: r.matchId, who: 'opponent' });
   env.clock.advance(19_000); env.hub.tickMatchmaking();
   assert.equal(r.a.last('match.result'), undefined);
   env.clock.advance(2_000); env.hub.tickMatchmaking();
-  assert.equal(r.a.last('match.result').reason, 'forfeit');
-  assert.equal(r.a.last('match.result').winner, r.a.player.id);
+  assert.equal(r.a.last('match.result').reason, 'no_contest');
+  assert.equal(r.a.last('match.result').winner, null);
+  assert.equal(L(env.hub, r.a.player.id).rating, 1500);
+  assert.equal(L(env.hub, r.b.player.id).rating, 1500);
   const c = playing(env, 'casual', ['QuietC', 'QuietD']);
   c.a.send({ t: 'match.disconnect', matchId: c.matchId, who: 'opponent' });
   env.clock.advance(21_000); env.hub.tickMatchmaking();

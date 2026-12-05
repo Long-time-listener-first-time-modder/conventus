@@ -522,8 +522,13 @@ impl Hub {
             } else if phase == "connecting" && now >= numf(&m["deadline"], f64::NAN) {
                 self.abort_match(&mid, "connect_timeout", None);
             } else if phase == "playing" && dl("lostDeadline") {
+                // one side says the link is lost, the other said nothing. The silent player is still connected to
+                // the lobby (a dropped lobby connection forfeits at once, go_offline), so the claim stands alone:
+                // no contest, never a forfeit win on one player's word (findings O2, decided 2026-12-05).
                 let reporter = m["lost"].as_object().and_then(|o| o.keys().next().cloned());
-                if m["mode"] == "ranked" { self.finish_match(&mid, reporter.as_deref(), "forfeit"); } else { self.finish_match(&mid, None, "no_contest"); }
+                let accused = reporter.as_deref().and_then(|r| other(&m["players"], r));
+                let accused_gone = accused.as_deref().map(|p| !self.online.contains_key(p)).unwrap_or(false);
+                if m["mode"] == "ranked" && accused_gone { self.finish_match(&mid, reporter.as_deref(), "forfeit"); } else { self.finish_match(&mid, None, "no_contest"); }
             } else if phase == "playing" && (dl("reportDeadline") || dl("playDeadline")) {
                 self.finish_match(&mid, None, "no_contest");
             }

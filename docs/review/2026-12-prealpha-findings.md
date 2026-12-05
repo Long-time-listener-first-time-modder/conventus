@@ -166,7 +166,7 @@ Related: `deploy/sc6netplay.service` binds `0.0.0.0:7460` while Caddy proxies `1
 closes 7460, clients can bypass Caddy and TLS. `SC6_BIND=127.0.0.1` would fix it, but UDP 7461 must stay public and
 both share one `bind` setting today.
 
-### O2. Open, needs a decision: ranked results trust the clients.
+### O2. Partly fixed (decided 2026-12-05, option a): ranked results trust the clients.
 `hub/matches.rs:267-284, 524-526`.
 - **One-sided "lost link".** A player can send `match.disconnect` (not `self`) while the opponent is still connected.
   If the opponent does not also report a lost link within 20 s, the reporter wins by forfeit. An honest opponent's
@@ -282,15 +282,13 @@ Each fix had a failing test first, except where the item says otherwise.
   game run.
 - **L5 left on purpose.** Retrying `directMatch` after an error could ask the game for a scene change twice. Without a
   game run, the old stop-on-first-error stays.
-- **O2 still needs a decision.** Both rules are pinned by existing tests as designed behaviour:
-  - "the silent side forfeits after 20 s";
-  - "one result in, the other silent 90 s -> no contest".
-
-  Changing them changes ranked results. Options:
-  - (a) a one-sided lost link counts as a forfeit only if the accused player's lobby connection is gone, and is a no
-    contest otherwise;
-  - (b) a single report stands when the other side stays silent;
-  - (c) keep it as it is, and count dodges toward the reliability score.
+- **O2, decided: option (a).**
+  - A one-sided lost-link claim counts as a forfeit only if the accused player's lobby connection is gone. Otherwise the
+    match is a no contest, with no rating change.
+  - A dropped lobby connection already forfeits at once (go_offline).
+  - Test: `hub.test.js` "one side loses the opponent, the other stays connected but silent 20 s".
+  - Still as before: a loser who withholds their result gets a no contest after 90 s, and disputes are void. Counting
+    dodges toward the reliability score is a possible follow-up.
 
 ## Not confirmed
 
