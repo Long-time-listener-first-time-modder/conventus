@@ -261,7 +261,9 @@ try {
   log('waiting for game A to be parked on its main menu (up to 150 s)…');
   await pa.bridge.wait(m => m.t === 'game' && m.state === 'ready', 150000, 'game A ready');
   await pb.bridge.wait(m => m.t === 'game' && m.state === 'ready', 10000, 'game B ready');
-  const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc && !(MODE === 'ranked' && LADDER === 'purist' && c.id === 'inferno')).map(c => c.id);
+  // never Talim in automatic fights (the user's rule); nor Zasalamel, whose "next fighter" in the overlay's character
+  // change round (overlayRounds) is Talim
+  const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc && !['talim', 'zasalamel'].includes(c.id) && !(MODE === 'ranked' && LADDER === 'purist' && c.id === 'inferno')).map(c => c.id);
   const pick = () => real[crypto.randomInt(real.length)];
   for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE, ...(MODE === 'ranked' ? { ladder: LADDER, owned: [] } : {}), ctype: 'wired', hubRtt: 1 });
   const t0 = Date.now();
