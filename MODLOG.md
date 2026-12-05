@@ -1302,7 +1302,7 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   a double thin gold border (two 1 px lines at 1080p with a gap, 55%). Text, icons, the selected gold button and the
   signal bars stay solid; text has a dark outline like the game's titles.
 - Font: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names). The launcher copies it from
-  the player's game files to %LOCALAPPDATA%\SC6Netplayrt\overlay-font.otf when it starts (gameart/extract.js
+  the player's game files to %LOCALAPPDATA%\SC6Netplay\art\overlay-font.otf when it starts (gameart/extract.js
   extractFont, 0.7 s, then reused while the game files match; never shipped); the DLL loads it privately at game start
   and checks the face it got, else Segoe UI. The stage list's current-stage arrow stays Segoe UI (the serif has none).
 - In-fight HUD: 30 px tall at 1080p (was 42), sized to its content instead of a fixed 560 px. "Wired" / "Wi-Fi" became
