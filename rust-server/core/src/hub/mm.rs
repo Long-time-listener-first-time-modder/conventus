@@ -75,6 +75,9 @@ impl Hub {
     pub(crate) fn tick_matchmaking_inner(&mut self) {
         let now = self.now;
         self.prune_login_fails();
+        // a long-running lobby: forget pair blocks that are over and link results past their cache time
+        self.blocks.retain(|_, until| *until > now);
+        self.pair_info.retain(|_, i| now - numf(&i["at"], f64::NAN) < PAIR_CACHE_MS);
         while self.queues.casual.len() >= 2 {
             let ab: Vec<Value> = self.queues.casual.drain(0..2).collect();
             self.start_match(vec![js_string(&ab[0]["playerId"]), js_string(&ab[1]["playerId"])], "casual", None, None);
