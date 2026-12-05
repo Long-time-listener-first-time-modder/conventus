@@ -12,6 +12,12 @@ const TN_CHAT_KEEP: usize = 50;
 const SP_CHUNK: usize = 120;
 const SP_PEND_MAX: usize = 4000;
 const SP_LATE_FRAMES: usize = 600;
+/// most frames kept per spectated game: a 30-minute game (MATCH_MAX_MS) is about 108,000 (findings PA-2)
+const SP_LOG_MAX: usize = 120_000;
+/// frames a spectator subscription may be sent per second, and at once. An sp.sub comes over UDP, whose source
+/// address can be forged: without a budget one small packet sent a whole game's log to that address (PA-1).
+const SP_SUB_RATE: f64 = 600.0;
+const SP_SUB_BURST: f64 = 600.0;
 pub const ORGANIZER_OPTIONS: [&str; 7] = ["Manual seeding", "Kick player", "Edit result", "Private / invite only", "Custom rules",
     "Rated tournament", "Multi-day tournament"];
 
@@ -341,6 +347,7 @@ impl Hub {
         let pkey = js_string(&pv);
         if packet["t"] == "sp.in" {
             if !incl(&m["players"], &pv) || m["keys"].get(&pkey).cloned().unwrap_or_else(undef) != *packet.get("key").unwrap_or(&undef()) { return; }
+            if !t(&m["tournamentId"]) { return; }                 // only tournament games have spectators
             let (Some(inputs), true) = (packet["inputs"].as_array(), is_integer(&packet["from"]) && packet["from"].as_f64().unwrap() >= 0.0) else { return };
             let from = packet["from"].as_f64().unwrap() as i64;
             if m.get("inputLog").map(Value::is_null).unwrap_or(true) { m["inputLog"] = json!([]); }
@@ -348,7 +355,7 @@ impl Hub {
             let log = m["inputLog"].as_array_mut().unwrap();
             for (k, x) in inputs.iter().enumerate() {
                 let f = from + k as i64;
-                if f >= log.len() as i64 && pend.len() < SP_PEND_MAX {
+                if f >= log.len() as i64 && f < SP_LOG_MAX as i64 && pend.len() < SP_PEND_MAX {
                     if let Some(xa) = x.as_array() {
                         let a = to_int32(xa.first().unwrap_or(&undef())) & 0xffff;
                         let b = to_int32(xa.get(1).unwrap_or(&undef())) & 0xffff;
@@ -357,7 +364,10 @@ impl Hub {
                 }
             }
             while let Some(v) = pend.remove(&(log.len() as i64)) { log.push(v); }
-            if let Some(sum) = packet["sum"].as_str() {
+            // a checksum is kept only for a frame near the log's end (not for any frame number a player names)
+            let last = from + inputs.len() as i64 - 1;
+            let near = last >= 0 && last < SP_LOG_MAX as i64 && last < (log.len() + SP_PEND_MAX) as i64;
+            if let Some(sum) = packet["sum"].as_str().filter(|s| near && s.len() <= 16) {
                 if m.get("inputSums").map(Value::is_null).unwrap_or(true) { m["inputSums"] = json!({}); }
                 let k = (from + inputs.len() as i64 - 1).to_string();
                 m["inputSums"][k.as_str()] = json!(sum);
@@ -381,6 +391,7 @@ impl Hub {
     }
 
     fn sp_flush(&mut self, mid: &str) {
+        let now = self.now;
         let Some(m) = self.matches.get_mut(mid) else { return };
         // the subscriptions are taken out for the loop so the log and sums can be read in place (no copy per packet)
         let Some(mut subs) = m.get_mut("specSubs").filter(|s| s.is_object()).map(std::mem::take) else { return };
@@ -390,13 +401,20 @@ impl Hub {
         let mut out = vec![];
         {
             for sub in subs.as_object_mut().unwrap().values_mut() {
+                // send budget in frames (SP_SUB_RATE a second, at most SP_SUB_BURST): a chunk goes only when it fits
+                let at = numf(&sub["at"], f64::NAN);
+                let mut tok = if at.is_nan() { SP_SUB_BURST } else { (numf(&sub["tok"], 0.0) + (now - at).max(0.0) / 1000.0 * SP_SUB_RATE).min(SP_SUB_BURST) };
+                sub["at"] = num(now);
                 while t(&sub["ep"]) && (numf(&sub["sent"], 0.0) as usize) < log.len() {
                     let sent = numf(&sub["sent"], 0.0) as usize;
                     let end = log.len().min(sent + SP_CHUNK);
+                    if tok < (end - sent) as f64 { break; }
+                    tok -= (end - sent) as f64;
                     let sum = sums.get((end - 1).to_string()).cloned().unwrap_or(Value::Null);
                     out.push((sub["ep"].clone(), json!({ "t": "sp.in", "matchId": mid, "from": sent, "inputs": log[sent..end], "sum": sum })));
                     sub["sent"] = json!(end);
                 }
+                sub["tok"] = num(tok);
             }
         }
         m["specSubs"] = subs;

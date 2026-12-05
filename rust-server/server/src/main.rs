@@ -34,6 +34,8 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 /// password checks (scrypt, ~16 MB each) running at once, and waiting; past that a login is told to retry
 const AUTH_WORKERS: usize = 4;
 const AUTH_QUEUE: usize = 256;
+/// report uploads handled at once (each holds up to 2 MB of body and 32 MB unzipped; findings PA-3)
+const REPORT_WORKERS: usize = 2;
 
 pub struct App {
     hub: Mutex<Hub>,
@@ -43,6 +45,8 @@ pub struct App {
     cfg: config::Config,
     /// login / register password work, done off the hub lock (Out::Auth)
     auth: tokio::sync::mpsc::Sender<(u64, AuthJob)>,
+    /// POST /report slots (REPORT_WORKERS)
+    reports: Arc<tokio::sync::Semaphore>,
 }
 
 /// println! that never panics (stdout may be closed when the server runs detached).
@@ -148,6 +152,11 @@ fn client_ip(addr: SocketAddr, headers: &HeaderMap) -> String {
     addr.ip().to_canonical().to_string()
 }
 
+/// A free report slot, or None when REPORT_WORKERS reports are already being handled.
+fn report_slot(slots: &Arc<tokio::sync::Semaphore>) -> Option<tokio::sync::OwnedSemaphorePermit> {
+    slots.clone().try_acquire_owned().ok()
+}
+
 /// Sends one message to a WebSocket client. False when the socket failed or did not take it within `limit` (a
 /// client that stopped reading): the connection loop then ends and the hub hears of the disconnect.
 async fn send_timed<S: futures_util::Sink<Message> + Unpin>(sink: &mut S, msg: Message, limit: Duration) -> bool {
@@ -175,7 +184,8 @@ async fn main() {
         Err(e) => { warn!("could not open TCP port {}: {e}", cfg.port); std::process::exit(1); }
     };
     let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel::<(u64, AuthJob)>(AUTH_QUEUE);
-    let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx });
+    let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx,
+        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)) });
 
     // password checks: scrypt on blocking threads (at most AUTH_WORKERS at once), then the hub finishes the login
     let a = app.clone();
@@ -273,6 +283,7 @@ async fn report(State(app): State<Arc<App>>, method: Method, headers: HeaderMap,
     let auth = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
     let pid = { let h = app.hub(); reports::auth_player(auth, &h.accounts) };
     let Some(pid) = pid else { return json_reply(401, json!({ "error": "Log in first." })) };
+    let Some(_slot) = report_slot(&app.reports) else { return json_reply(503, json!({ "error": "The server is busy. Try again in a minute." })) };
     let Ok(bytes) = axum::body::to_bytes(body, reports::MAX_REPORT_BYTES).await else {
         return json_reply(413, json!({ "error": "Report too large." }));
     };
@@ -365,6 +376,17 @@ mod tests {
         fn start_send(self: std::pin::Pin<&mut Self>, _: Message) -> Result<(), ()> { Ok(()) }
         fn poll_flush(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), ()>> { std::task::Poll::Pending }
         fn poll_close(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), ()>> { std::task::Poll::Pending }
+    }
+
+    /// PA-3: each report upload holds up to 2 MB of body and 32 MB of unzipped text in memory before its daily limit is
+    /// checked; only REPORT_WORKERS run at once, the next is told to retry.
+    #[test]
+    fn only_a_few_reports_are_handled_at_once() {
+        let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS));
+        let held: Vec<_> = (0..REPORT_WORKERS).map(|_| report_slot(&slots).expect("a free slot")).collect();
+        assert!(report_slot(&slots).is_none(), "no slot past REPORT_WORKERS");
+        drop(held);
+        assert!(report_slot(&slots).is_some(), "slots come back");
     }
 
     /// A send to a stuck socket gives up (so the connection loop ends and the hub hears of the disconnect).
