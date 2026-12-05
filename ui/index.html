@@ -156,6 +156,11 @@
       </div>
       <div class="tab-panel" data-panel="launcher" hidden>
         <label class="opt-row">Background theme<select id="opt-theme"></select></label>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-music-on"><span>Menu music<small>The game's main menu theme, played by the launcher.</small></span></label>
+        <label class="opt-row">Music volume <output id="opt-music-vol-out"></output><input type="range" id="opt-music-vol" min="0" max="100" step="5"></label>
+        <p class="hint" id="opt-music-status"></p>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-sfx-on"><span>Interface sounds<small>The game's menu sounds for moves, selects, tabs and the match-found countdown.</small></span></label>
+        <label class="opt-row">Sound effects volume <output id="opt-sfx-vol-out"></output><input type="range" id="opt-sfx-vol" min="0" max="100" step="5"></label>
       </div>
       <div class="tab-panel" data-panel="help" hidden>
         <button class="btn btn-gilt" type="button" id="report-btn">Send report</button>

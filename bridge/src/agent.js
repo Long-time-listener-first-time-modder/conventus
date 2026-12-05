@@ -22,6 +22,7 @@ import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { extractArt as realExtractArt, artStamp as realArtStamp } from './gameart/extract.js';
+import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
 import { PostBattle } from './postbattle.js';
@@ -47,6 +48,7 @@ export function connectionType() {
 const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map(c => [c.id, c.gameId]));
 
 export const DEFAULT_ART_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
+export const DEFAULT_MUSIC_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'music');
 const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'portraits');
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
@@ -201,7 +203,8 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000 } = {}) {
+                artStamp = realArtStamp, artTableWaitMs = 20000, music = false, musicDir = DEFAULT_MUSIC_DIR,
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -214,6 +217,8 @@ export class Agent {
     // (default: five levels above the mod folder)
     Object.assign(this, { artDir, legacyPortraitsDir, extractArtFn: extractArt, artStampFn: artStamp, artTableWaitMs,
       gameDir: gameDir ?? path.resolve(modDir, '..', '..', '..', '..', '..'), art: { state: 'preparing' } });
+    // the launcher's menu music, decoded from the same game files (gameaudio/extract.js); music: build it (launcher)
+    Object.assign(this, { musicOn: music, musicDir, extractMusicFn: extractMusic, musicStampFn: musicStamp, music: { state: music ? 'preparing' : 'off' } });
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -242,6 +247,7 @@ export class Agent {
   // it on every game poll (heartbeat) and removes it on close: a game started later without the launcher is never hidden.
   setWindow(state) {
     if (!this.windowControl) return;
+    if (state !== this.windowState) this.toUi({ t: 'window', state });   // the launcher fades its music against the game's
     this.windowState = state;
     try { writeAtomic(this.windowPath, state); } catch (e) { this.log('bridge: could not write the window file: ' + e.message); }
   }
@@ -372,6 +378,24 @@ export class Agent {
       });
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
+    if (url.pathname === '/music/index.json') {          // the menu music's manifest, or its state while there is none
+      const body = this.music.state === 'ready' && this.music.manifest ? this.music.manifest : { state: this.music.state, text: this.music.text };
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
+    }
+    if (url.pathname === '/music/menu.wav' && this.music.state === 'ready') {
+      return fs.readFile(path.join(this.musicDir, 'menu.wav'), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+    const sm = url.pathname.match(/^\/music\/sfx\/([a-z]+)\.wav$/);
+    if (sm && this.music.state === 'ready') {                // interface sounds from the same cache
+      return fs.readFile(path.join(this.musicDir, 'sfx', sm[1] + '.wav'), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+    if (url.pathname.startsWith('/music/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
@@ -463,6 +487,8 @@ export class Agent {
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));
+      ws.send(JSON.stringify(this.musicMessage()));
+      if (this.windowState) ws.send(JSON.stringify({ t: 'window', state: this.windowState }));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
@@ -472,6 +498,7 @@ export class Agent {
     });
     await this.openDllSocket();
     this.writeCtl('mode=off\n');
+    this.ensureMusic();
     this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, game DLL socket udp 127.0.0.1:${this.dllPort}, mod folder ${this.modDir}`);
     return this;
   }
@@ -625,6 +652,34 @@ export class Agent {
       this.art.job = false;
       this.setArt('ready', { manifest });
     }, e => { this.art.job = false; this.artFailed(e); });
+  }
+
+  // ---------- the launcher's menu music from the player's own game files ----------
+  musicMessage() { return { t: 'music', state: this.music.state, ...(this.music.text ? { text: this.music.text } : {}) }; }
+
+  setMusic(state, extra = {}) { this.music = { ...this.music, state, text: undefined, ...extra }; this.toUi(this.musicMessage()); }
+
+  /** At launcher start: use the music cache if it matches the game's files, else decode it on a worker thread. Once per run. */
+  ensureMusic() {
+    if (!this.musicOn || this.music.job || this.music.state !== 'preparing') return;
+    let stamp;
+    try { stamp = this.musicStampFn(this.gameDir); } catch (e) { return this.musicFailed(e); }
+    try {
+      const have = JSON.parse(fs.readFileSync(path.join(this.musicDir, 'index.json'), 'utf8'));
+      if (have.stamp === stamp && fs.existsSync(path.join(this.musicDir, 'menu.wav'))) return this.setMusic('ready', { manifest: have });
+    } catch {}
+    this.log('bridge: decoding the menu music from the game files');
+    this.music.job = true;
+    Promise.resolve().then(() => this.extractMusicFn({ gameDir: this.gameDir, outDir: this.musicDir })).then(manifest => {
+      this.music.job = false;
+      this.log(`bridge: menu music ready (${manifest.cue}, loop ${manifest.loopStart.toFixed(2)}-${manifest.loopEnd.toFixed(2)} s)`);
+      this.setMusic('ready', { manifest });
+    }, e => { this.music.job = false; this.musicFailed(e); });
+  }
+
+  musicFailed(e) {
+    this.log('bridge: could not make the menu music from the game files: ' + e.message);
+    this.setMusic('failed', { text: e.message });
   }
 
   artFailed(e) {

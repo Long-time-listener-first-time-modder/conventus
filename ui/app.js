@@ -3,6 +3,8 @@
 import { installTournament } from './tournament.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
+import { createMusic } from './music.js';
+import { createSfx } from './sfx.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -476,7 +478,7 @@ function renderOffer() {
 }
 function answerOffer(accept, fromGame = false) {
   const o = S.offer; if (!o || o.answered) return;
-  o.answered = true;
+  o.answered = true; sfx.stopCountdown();
   send({ t: 'mm.answer', offerId: o.offerId, accept });
   if (!fromGame) S.bridge?.send?.({ t: 'offer-answered', offerId: o.offerId, accept });   // the in-game overlay shows the same answer
   renderOffer();
@@ -492,10 +494,10 @@ Object.assign(H, {
   },
   'probe.peer'(m) { S.bridge?.send?.({ t: 'probe-peer', peer: m.peer }); },
   'mm.probe_end'() { S.bridge?.send?.({ t: 'probe-end' }); },
-  'mm.offer'(m) { S.offer = { ...m }; renderOffer(); S.bridge?.send?.({ ...m, t: 'offer' }); },
+  'mm.offer'(m) { S.offer = { ...m }; renderOffer(); S.bridge?.send?.({ ...m, t: 'offer' }); if (m.ms > 0) sfx.countdown(m.ms); },   // tick / tock over its last 5 s
   'mm.offer_end'(m) {
     const answered = S.offer?.offerId === m.offerId && S.offer.answered;
-    if (S.offer?.offerId === m.offerId) { S.offer = null; renderOffer(); }
+    if (S.offer?.offerId === m.offerId) { S.offer = null; renderOffer(); sfx.stopCountdown(); }
     if (m.result === 'timeout' && answered) toast("Your opponent didn't answer in time. Searching again…");
     S.bridge?.send?.({ t: 'offer-end', offerId: m.offerId });
     if (m.result === 'declined') toast('The match was declined. Searching again…');
@@ -567,6 +569,7 @@ function hover() {
   send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor();
 }
 function lock() {
+  sfx.play('decide');
   if (isLocked(S.cursor)) { toast(lockReason(gridItems()[S.cursor])); return; }
   if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
   if (isTraining()) return trainingNext();
@@ -669,6 +672,53 @@ function trainingBack() {
 }
 
 // ---------- the art cache (launcher) ----------
+// ---------- menu music: the game's own main menu track, decoded by the bridge from the player's game files ----------
+const musicPrefs = () => ({ on: localStorage.getItem('sc6.musicOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.musicVolume') ?? 60))) });
+const music = createMusic(musicPrefs());
+async function onMusic(m) {
+  S.musicState = m.state; S.musicText = m.text ?? null;
+  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); music.setReady(man); sfx.load(man); } catch {} }
+  if (S.screen === 'options') renderMusicOptions();
+}
+function renderMusicOptions() {
+  const p = musicPrefs();
+  $('#opt-music-on').checked = p.on; $('#opt-music-vol').value = p.volume; $('#opt-music-vol-out').textContent = p.volume + '%';
+  $('#opt-music-vol').disabled = !p.on;
+  const q = sfxPrefs();
+  $('#opt-sfx-on').checked = q.on; $('#opt-sfx-vol').value = q.volume; $('#opt-sfx-vol-out').textContent = q.volume + '%'; $('#opt-sfx-vol').disabled = !q.on;
+  $('#opt-music-status').textContent = S.musicState === 'failed' ? `The menu music couldn't be read from your game files (${S.musicText ?? 'unknown error'}).`
+    : S.musicState === 'preparing' ? 'Preparing the menu music from your game files…'
+    : S.musicState === 'ready' ? 'The main menu theme from your own copy of the game. It fades out while the game is on screen.' : 'Menu music plays when the launcher runs the game.';
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.unlock(), { capture: true });
+
+// ---------- interface sounds: the game's own menu sound effects (synthesized where the game files don't give one) ----------
+const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
+const sfx = createSfx(sfxPrefs());
+sfx.load(null);                                   // synthesized until the bridge has the game's sounds
+// focus moves (keys, Tab, d-pad, mouse hover) -> move; clicks / Enter / A -> decide (back buttons: cancel); tabs -> tab.
+// lastSfxEl: the element the last move sound was for, so a hover and the focus it causes (or a pad press under a
+// resting mouse) sound once.
+let lastKeyAt = -1e9, lastInputAt = -1e9, lastSfxEl = null;
+addEventListener('keydown', () => { lastKeyAt = lastInputAt = performance.now(); }, { capture: true });
+addEventListener('pointerdown', () => { lastInputAt = performance.now(); }, { capture: true });
+const SFX_FOCUSABLE = 'button, input, select, summary, a[href], .tile';
+document.addEventListener('focusin', e => {
+  const el = e.target, fresh = el !== lastSfxEl; lastSfxEl = el;
+  if (fresh && performance.now() - lastInputAt < 400) sfx.play('move');      // focus moved by the player, not by a screen opening
+});
+document.addEventListener('pointerover', e => {
+  if (e.pointerType && e.pointerType !== 'mouse') return;
+  const el = e.target.closest?.(SFX_FOCUSABLE);
+  if (!el || el === lastSfxEl || el.disabled || performance.now() - lastKeyAt < 250) return;   // layout moved under a still mouse
+  lastSfxEl = el; sfx.play('move');
+});
+document.addEventListener('click', e => {
+  const el = e.target.closest?.('button, summary, a[href], input[type=checkbox]');
+  if (!el || el.disabled) return;
+  sfx.play(el.classList.contains('tab') ? 'tab' : el.matches('.back, #offer-no, #exit-no, [data-sfx=cancel]') ? 'cancel' : 'decide');
+}, true);
+
 async function onArt(m) {
   const was = S.artState; S.artState = m.state;
   if (m.state === 'ready') { try { S.art = await (await fetch('/art/index.json', { cache: 'no-store' })).json(); } catch { S.art = null; } }
@@ -792,6 +842,8 @@ function onBridge(m) {
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
   if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); return; }
   if (m.t === 'art') { onArt(m); return; }
+  if (m.t === 'music') { onMusic(m); return; }
+  if (m.t === 'window') { music.setGameShown(m.state === 'show'); return; }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
@@ -926,7 +978,7 @@ function renderTitle() {
   else if (S.me) parts.push(`Signed in as ${S.me.username}`);
   t.textContent = parts.join(' · ');
 }
-function leaveTitle() { go(S.me ? 'home' : 'login'); }
+function leaveTitle() { sfx.play('decide'); go(S.me ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
 
 // ---------- the game's graphics settings (written to its settings file; the game restarts to apply them) ----------
@@ -957,6 +1009,7 @@ function renderOptions() {
   $('#game-gfx').hidden = !CONFIG?.launcher;
   if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
   renderGameVolume();
+  renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'crimson';
   $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
@@ -974,6 +1027,11 @@ $('#options-form').onsubmit = e => {
 };
 // background themes (scene.js): the choice is kept on this PC
 $('#opt-theme').onchange = e => { localStorage.setItem('sc6.theme', e.target.value); dispatchEvent(new CustomEvent('sc6-theme')); };
+$('#opt-music-on').onchange = e => { localStorage.setItem('sc6.musicOn', e.target.checked ? '1' : '0'); music.setPrefs(musicPrefs()); renderMusicOptions(); };
+$('#opt-music-vol').oninput = e => { localStorage.setItem('sc6.musicVolume', e.target.value); music.setPrefs(musicPrefs()); renderMusicOptions(); };
+$('#opt-sfx-on').onchange = e => { localStorage.setItem('sc6.sfxOn', e.target.checked ? '1' : '0'); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
+$('#opt-sfx-vol').onchange = () => sfx.play('move');          // a sample at the new level (mouse release)
+$('#opt-sfx-vol').oninput = e => { localStorage.setItem('sc6.sfxVolume', e.target.value); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
 $('#opt-show-game').onchange = e => S.bridge?.send?.({ t: 'window', state: e.target.checked ? 'show' : 'hide' });
 $('#opt-logout').onclick = () => logout();
 
@@ -1099,11 +1157,12 @@ document.addEventListener('keydown', e => {
     if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
     const back = $(`#screen-${S.screen} .back`);
     if (back) { e.preventDefault(); back.click(); }
-    else if (S.screen === 'login') go('title');
+    else if (S.screen === 'login') { e.preventDefault(); go('title'); }
   }
 });
 /** A dropdown or slider moved one step (d-pad left / right, or A on a dropdown): the native list is not usable with a pad. */
 function stepControl(el, dir) {
+  sfx.play('move');
   if (el.tagName === 'SELECT') {
     const n = el.options.length; if (!n) return;
     el.selectedIndex = (el.selectedIndex + dir + n) % n;
@@ -1113,6 +1172,8 @@ function stepControl(el, dir) {
     el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 }
+// B / Esc that went back or cancelled something: the cancel sound (a Back button's click already made it)
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.defaultPrevented || $('dialog[open]'))) sfx.play('cancel'); });
 // Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter, LB / RB = tabs.
 const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter', 4: 'TabPrev', 5: 'TabNext' };
 const padPrev = {};
