@@ -28,6 +28,8 @@ const WS_MAX_PAYLOAD: usize = 16 * 1024;
 const UDP_MAX: usize = 1024;
 /// messages waiting for one WebSocket client; a client that falls this far behind is dropped
 const OUT_QUEUE: usize = 1024;
+/// a WebSocket frame that the client has not taken within this time ends the connection
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct App {
     hub: Mutex<Hub>,
@@ -113,6 +115,12 @@ impl App {
 fn queue_text(conns: &mut HashMap<u64, Sender<String>>, cid: u64, text: String) {
     let full = matches!(conns.get(&cid).map(|tx| tx.try_send(text)), Some(Err(TrySendError::Full(_))));
     if full { conns.remove(&cid); warn!("[{}] connection {} dropped: it stopped reading", ts(), cid); }
+}
+
+/// Sends one message to a WebSocket client. False when the socket failed or did not take it within `limit` (a
+/// client that stopped reading): the connection loop then ends and the hub hears of the disconnect.
+async fn send_timed<S: futures_util::Sink<Message> + Unpin>(sink: &mut S, msg: Message, limit: Duration) -> bool {
+    matches!(tokio::time::timeout(limit, sink.send(msg)).await, Ok(Ok(())))
 }
 
 #[tokio::main]
@@ -244,7 +252,7 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, addr: SocketAddr) {
         tokio::select! {
             out = rx.recv() => {
                 let Some(text) = out else { break };
-                if sink.send(Message::Text(text.into())).await.is_err() { break; }
+                if !send_timed(&mut sink, Message::Text(text.into()), SEND_TIMEOUT).await { break; }
             }
             msg = stream.next() => {
                 let data = match msg {
@@ -260,7 +268,7 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, addr: SocketAddr) {
             _ = ping.tick() => {
                 if !alive { break; }
                 alive = false;
-                if sink.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
+                if !send_timed(&mut sink, Message::Ping(Vec::new().into()), SEND_TIMEOUT).await { break; }
             }
         }
     }
@@ -284,5 +292,23 @@ mod tests {
         assert_eq!(rx.try_recv().ok().as_deref(), Some("m0"));
         assert_eq!(rx.try_recv().ok().as_deref(), Some("m1"));
         assert!(matches!(rx.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+    }
+
+    /// A socket that never takes another frame (the client's TCP window stays full).
+    struct Stuck;
+    impl futures_util::Sink<Message> for Stuck {
+        type Error = ();
+        fn poll_ready(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), ()>> { std::task::Poll::Pending }
+        fn start_send(self: std::pin::Pin<&mut Self>, _: Message) -> Result<(), ()> { Ok(()) }
+        fn poll_flush(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), ()>> { std::task::Poll::Pending }
+        fn poll_close(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), ()>> { std::task::Poll::Pending }
+    }
+
+    /// A send to a stuck socket gives up (so the connection loop ends and the hub hears of the disconnect).
+    #[tokio::test]
+    async fn a_send_to_a_stuck_socket_gives_up() {
+        let limit = Duration::from_millis(50);
+        let r = tokio::time::timeout(limit * 20, send_timed(&mut Stuck, Message::Text("x".into()), limit)).await;
+        assert_eq!(r, Ok(false), "the send gave up within its timeout");
     }
 }
