@@ -126,3 +126,41 @@ test('F6 a player keeps at most 10 live sessions: the oldest token stops working
   const fresh = env.client(); fresh.send({ t: 'resume', token: tokens.at(-1) });
   assert.ok(fresh.last('welcome'));
 });
+
+test('F1 a challenge ends when the challenger leaves the lobby', () => {
+  const env = setup();
+  const { a, b } = lobbyOf3(env);
+  const lobbyId = a.last('lobby.state').lobby.id;
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  a.send({ t: 'lobby.leave' });
+  a.send({ t: 'lobby.join', lobbyId });
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });   // the old notice
+  assert.equal(a.last('mm.found'), undefined, 'no match from a challenge made before leaving');
+});
+
+test('F1 an accept refused as busy keeps the challenge open', () => {
+  const env = setup();
+  const { a, b, c } = lobbyOf3(env);
+  const d = env.player('Delta');
+  d.send({ t: 'lobby.join', lobbyId: a.last('lobby.state').lobby.id });
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  c.send({ t: 'lobby.challenge', playerId: d.player.id });               // c and d fight first: the lobby is busy
+  d.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
+  assert.ok(d.last('mm.found'));
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
+  assert.equal(b.last('error')?.code, 'busy');
+  b.inbox.length = 0;
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
+  assert.equal(b.last('error')?.code, 'busy', 'still the same challenge, still busy - not "no longer open"');
+});
+
+test('F1 starting a lobby match ends the players\' other open challenges', () => {
+  const env = setup();
+  const { a, b, c } = lobbyOf3(env);
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  c.send({ t: 'lobby.challenge', playerId: a.player.id });
+  a.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });     // a plays c instead
+  assert.ok(a.last('mm.found'));
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
+  assert.equal(b.last('error')?.code, 'bad_target', 'a\'s challenge to b ended when a started playing c');
+});

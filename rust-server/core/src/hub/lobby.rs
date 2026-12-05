@@ -90,6 +90,8 @@ impl Hub {
         let pv = pid.clone().map(Value::String).unwrap_or(Value::Null);
         l["members"] = Value::Array(arr(&l["members"]).iter().filter(|x| **x != pv).cloned().collect());
         l["queue"] = Value::Array(arr(&l["queue"]).iter().filter(|x| **x != pv).cloned().collect());
+        // challenges by or to the leaver end with their stay (an old notice must not start a match later)
+        if let Some(ch) = l["challenges"].as_object_mut() { ch.retain(|k, v| Value::String(k.clone()) != pv && *v != pv); }
         if arr(&l["members"]).is_empty() { self.lobbies.shift_remove(&lid); self.broadcast_stats(); return; }
         if l["host"] == pv {
             l["host"] = l["members"][0].clone();
@@ -194,8 +196,8 @@ impl Hub {
         if !incl(&l["members"], &target) || l["challenges"].get(&tp).and_then(Value::as_str) != Some(pid.as_str()) {
             return Err(herr("bad_target", "That challenge is no longer open."));
         }
-        l["challenges"].as_object_mut().unwrap().shift_remove(&tp);
         if !t(m.get("accept").unwrap_or(&Value::Null)) {
+            self.lobbies.get_mut(&lid).unwrap()["challenges"].as_object_mut().unwrap().shift_remove(&tp);
             let mv = self.member_view(Some(&pid));
             self.to_player(&tp, json!({ "t": "lobby.declined", "by": mv }));
             return Ok(());
@@ -204,6 +206,8 @@ impl Hub {
         if [&tp, &pid].iter().any(|p| self.in_active_match(p).is_some() || self.tn_busy(p).is_some()) {
             return Err(herr("busy", "One of you is playing elsewhere."));
         }
+        // both now play each other: their other open challenges end too
+        self.lobbies.get_mut(&lid).unwrap()["challenges"].as_object_mut().unwrap().retain(|k, _| *k != tp && *k != pid);
         self.start_match(vec![tp, pid], "lobby", Some(&lid), None);
         Ok(())
     }
