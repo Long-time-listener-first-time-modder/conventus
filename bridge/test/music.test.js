@@ -8,7 +8,7 @@ function fakeAudio() {
   class Ctx {
     constructor() { this.currentTime = 10; this.state = 'running'; this.destination = {}; }
     createGain() { return { gain: new Param(), connect() {} }; }
-    createBufferSource() { return { connect() {}, start() { log.started++; } }; }
+    createBufferSource() { return { connect() {}, start() { log.started++; }, stop() { log.stopped = (log.stopped ?? 0) + 1; } }; }
     async decodeAudioData() { return { duration: 120 }; }
   }
   const fetchFn = async url => { log.fetched.push(url); return { arrayBuffer: async () => new ArrayBuffer(8) }; };
@@ -48,4 +48,24 @@ test('menu music: a repeated state does not restart the fade', async () => {
   assert.equal(a.log.ramps.length, n);
   m.setGameShown(true); m.setGameShown(true);
   assert.equal(a.log.ramps.length, n + 1);
+});
+
+test('menu music: a theme track replaces the game track (looped whole) and clearing it brings the game track back', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: true, volume: 60 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setReady({ file: 'menu.wav', loopStart: 6, loopEnd: 100 }); await settle();
+  m.setOverride('/themes/sea/m.ogg'); await settle();
+  assert.deepEqual(a.log.fetched, ['/music/menu.wav', '/themes/sea/m.ogg']);
+  assert.equal(a.log.stopped, 1); assert.equal(a.log.started, 2);
+  m.setOverride('/themes/sea/m.ogg'); await settle();
+  assert.equal(a.log.started, 2);                                  // the same track keeps playing
+  m.setOverride(null); await settle();
+  assert.equal(a.log.fetched.at(-1), '/music/menu.wav'); assert.equal(a.log.started, 3);
+});
+
+test('menu music: a theme track plays even when the game track is not ready', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: true, volume: 60 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setOverride('/themes/sea/m.ogg'); await settle();
+  assert.deepEqual(a.log.fetched, ['/themes/sea/m.ogg']); assert.equal(a.log.started, 1);
 });

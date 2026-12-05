@@ -1055,3 +1055,41 @@ test('review 7: a match start withdraws pending Practice / Training / Creation r
     for (const f of ['sc6probe_practice.txt', 'sc6probe_training.txt', 'sc6probe_creation.txt']) assert.equal(s.file(f), null, f);
   } finally { await s.done(); }
 });
+
+function request(url, { method = 'GET', body = null, headers = {} } = {}) {
+  return new Promise((res, rej) => {
+    const r = http.request(url, { method, headers }, resp => { const b = []; resp.on('data', d => b.push(d)); resp.on('end', () => res({ status: resp.statusCode, type: resp.headers['content-type'], body: Buffer.concat(b) })); });
+    r.on('error', rej); if (body) r.write(body); r.end();
+  });
+}
+
+test('themes: install, list, serve files, export, delete; the game font; foreign pages may not post', async () => {
+  const { writeZip } = await import('../src/themes.js');
+  const artDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6art-')), themesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6th-'));
+  fs.writeFileSync(path.join(artDir, 'overlay-font.otf'), 'OTTO');
+  const s = await setup({ artDir, themesDir });
+  const base = `http://127.0.0.1:${s.agent.wsPort}`, own = { Origin: base };
+  try {
+    const zip = writeZip([{ name: 'theme.json', data: Buffer.from(JSON.stringify({ name: 'Sea', values: { background: 'bg.png' } })) },
+      { name: 'bg.png', data: Buffer.from('PNGDATA') }]);
+    assert.equal((await request(base + '/themes/install', { method: 'POST', body: zip, headers: { Origin: 'http://evil.example' } })).status, 403);
+    const ins = await request(base + '/themes/install', { method: 'POST', body: zip, headers: own });
+    assert.equal(ins.status, 200); assert.equal(JSON.parse(ins.body).id, 'sea');
+    assert.deepEqual(JSON.parse((await request(base + '/themes/index.json')).body).themes.map(t => t.id), ['sea']);
+    assert.equal(JSON.parse((await request(base + '/themes/sea/theme.json')).body).values.background, 'bg.png');
+    const bg = await request(base + '/themes/sea/bg.png');
+    assert.equal(bg.status, 200); assert.equal(bg.type, 'image/png'); assert.equal(bg.body.toString(), 'PNGDATA');
+    assert.equal((await request(base + '/themes/sea/..%2F..%2Fx.png')).status, 404);
+    const exp = await request(base + '/themes/sea.sc6theme');
+    assert.equal(exp.status, 200); assert.equal(exp.body.readUInt32LE(0), 0x04034b50);
+    const saved = await request(base + '/themes/save', { method: 'POST', headers: { ...own, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'sea', theme: { name: 'Sea', values: { background: 'bg.png', panel: '#000000' } }, assets: {} }) });
+    assert.equal(saved.status, 200);
+    const bad = await request(base + '/themes/install', { method: 'POST', body: Buffer.from('nope'), headers: own });
+    assert.equal(bad.status, 400); assert.ok(JSON.parse(bad.body).error);
+    assert.equal((await request(base + '/themes/sea/delete', { method: 'POST', headers: own })).status, 200);
+    assert.deepEqual(JSON.parse((await request(base + '/themes/index.json')).body).themes, []);
+    const font = await request(base + '/art/overlay-font.otf');
+    assert.equal(font.status, 200); assert.equal(font.type, 'font/otf');
+  } finally { await s.done(); fs.rmSync(artDir, { recursive: true, force: true }); fs.rmSync(themesDir, { recursive: true, force: true }); }
+});

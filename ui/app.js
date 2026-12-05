@@ -5,6 +5,7 @@ import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlo
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
+import { createLook } from './look.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -695,6 +696,9 @@ for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.un
 // ---------- interface sounds: the game's own menu sound effects (synthesized where the game files don't give one) ----------
 const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
 const sfx = createSfx(sfxPrefs());
+// launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
+const look = createLook({ onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
+look.start();
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
 // focus moves (keys, Tab, d-pad, mouse hover) -> move; clicks / Enter / A -> decide (back buttons: cancel); tabs -> tab.
 // lastSfxEl: the element the last move sound was for, so a hover and the focus it causes (or a pad press under a
@@ -1011,8 +1015,7 @@ function renderOptions() {
   renderGameVolume();
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
-  const themes = window.SC6_THEMES ?? {}, cur = localStorage.getItem('sc6.theme') ?? 'crimson';
-  $('#opt-theme').innerHTML = Object.entries(themes).map(([id, t]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+  look.render();
   $('#opt-game').textContent = !CONFIG?.launcher ? 'Game window options need the launcher (npm run launcher).'
     : CONFIG.modDirOk ? `${gameText()} · mod folder ${CONFIG.modDir}`
     : `Conventus mod not found at ${CONFIG.modDir}. Install the mod, or start the launcher with SC6_MOD_DIR set to its folder.`;
@@ -1025,8 +1028,6 @@ $('#options-form').onsubmit = e => {
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); toast('Server saved. Reconnecting…'); }
   else toast('Saved.');
 };
-// background themes (scene.js): the choice is kept on this PC
-$('#opt-theme').onchange = e => { localStorage.setItem('sc6.theme', e.target.value); dispatchEvent(new CustomEvent('sc6-theme')); };
 $('#opt-music-on').onchange = e => { localStorage.setItem('sc6.musicOn', e.target.checked ? '1' : '0'); music.setPrefs(musicPrefs()); renderMusicOptions(); };
 $('#opt-music-vol').oninput = e => { localStorage.setItem('sc6.musicVolume', e.target.value); music.setPrefs(musicPrefs()); renderMusicOptions(); };
 $('#opt-sfx-on').onchange = e => { localStorage.setItem('sc6.sfxOn', e.target.checked ? '1' : '0'); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
@@ -1099,7 +1100,7 @@ function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
   const dlg = $('dialog[open]');
-  if (dlg) h.push([HINT.A, 'Confirm'], [HINT.B, 'Cancel']);
+  if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
@@ -1127,8 +1128,21 @@ function focusables() {
 document.addEventListener('keydown', e => {
   const dlg = $('dialog[open]');
   if (dlg) {   // arrows / d-pad move between the dialog's buttons (Enter = A clicks, Esc = B closes)
+    const del = document.activeElement;
+    if (dlg.dataset.nav === 'all' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && dlg.contains(del)
+        && (del.tagName === 'SELECT' || del.type === 'range' || del.type === 'color')) {   // the theme editor: change the value
+      e.preventDefault(); const dir = e.key === 'ArrowRight' ? 1 : -1;
+      if (del.type === 'color') look.stepColor(del, dir); else stepControl(del, dir);
+      return;
+    }
     if (/^Arrow/.test(e.key)) {
-      const b = [...dlg.querySelectorAll('button')]; const i = b.indexOf(document.activeElement);
+      // dialogs with fields (the theme editor) move through every control, the rest through their buttons
+      const inText = (del?.tagName === 'INPUT' && del.type === 'text') || del?.tagName === 'TEXTAREA';
+      if (dlg.dataset.nav === 'all' && inText && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+      const b = dlg.dataset.nav === 'all'
+        ? [...dlg.querySelectorAll('button:not([disabled]), input:not([type=file]):not([disabled]), select')].filter(x => x.offsetParent !== null)
+        : [...dlg.querySelectorAll('button')];
+      const i = b.indexOf(document.activeElement);
       e.preventDefault(); b[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus();
     }
     if (e.key === 'Escape' && !e.isTrusted) dlg.close();
@@ -1180,7 +1194,7 @@ const padPrev = {};
 function padKey(key) {
   const el = document.activeElement;
   if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
-  if (key === 'Enter' && el?.tagName === 'INPUT' && el.type === 'range') return;
+  if (key === 'Enter' && el?.tagName === 'INPUT' && (el.type === 'range' || el.type === 'color')) return;   // ◀▶ change these
   if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
