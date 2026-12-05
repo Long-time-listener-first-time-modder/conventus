@@ -21,14 +21,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::sync::mpsc::{channel, Sender};
 
 const WS_MAX_PAYLOAD: usize = 16 * 1024;
 const UDP_MAX: usize = 1024;
+/// messages waiting for one WebSocket client; a client that falls this far behind is dropped
+const OUT_QUEUE: usize = 1024;
 
 pub struct App {
     hub: Mutex<Hub>,
-    conns: Mutex<HashMap<u64, UnboundedSender<String>>>,
+    conns: Mutex<HashMap<u64, Sender<String>>>,
     udp: Arc<UdpSocket>,
     next_conn: AtomicU64,
     cfg: config::Config,
@@ -89,10 +92,10 @@ impl App {
     }
 
     fn deliver(&self, outs: Vec<Out>) {
-        let conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
         for o in outs {
             match o {
-                Out::Ws(cid, m) => { if let Some(tx) = conns.get(&cid) { let _ = tx.send(m.to_string()); } }
+                Out::Ws(cid, m) => queue_text(&mut conns, cid, m.to_string()),
                 Out::Udp(ep, m) => {
                     let (Some(addr), Some(port)) = (ep["address"].as_str(), ep["port"].as_u64()) else { continue };
                     if let Ok(ip) = addr.trim_start_matches("::ffff:").parse::<std::net::IpAddr>() {
@@ -103,6 +106,13 @@ impl App {
             }
         }
     }
+}
+
+/// Queues a message for a WebSocket client. A client whose queue is full stops reading (stalled or hostile): its
+/// sender is dropped, which ends its connection loop, instead of buffering without end.
+fn queue_text(conns: &mut HashMap<u64, Sender<String>>, cid: u64, text: String) {
+    let full = matches!(conns.get(&cid).map(|tx| tx.try_send(text)), Some(Err(TrySendError::Full(_))));
+    if full { conns.remove(&cid); warn!("[{}] connection {} dropped: it stopped reading", ts(), cid); }
 }
 
 #[tokio::main]
@@ -222,7 +232,7 @@ async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<
 
 async fn ws_conn(app: Arc<App>, socket: WebSocket, addr: SocketAddr) {
     let cid = app.next_conn.fetch_add(1, Ordering::Relaxed);
-    let (tx, mut rx) = unbounded_channel::<String>();
+    let (tx, mut rx) = channel::<String>(OUT_QUEUE);
     app.conns.lock().unwrap_or_else(|e| e.into_inner()).insert(cid, tx);
     let remote = json!({ "address": addr.ip().to_string() });
     app.with_hub(|h| h.connect(cid, remote, wall_ms()));
@@ -256,4 +266,23 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, addr: SocketAddr) {
     }
     app.conns.lock().unwrap_or_else(|e| e.into_inner()).remove(&cid);
     app.with_hub(|h| h.disconnect(cid, wall_ms()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A client that stops reading (a stalled or hostile socket) must not make the server buffer without end:
+    /// past OUT_QUEUE waiting messages it is dropped, which ends its connection.
+    #[test]
+    fn a_client_that_stops_reading_is_dropped_not_buffered() {
+        let (tx, mut rx) = channel::<String>(2);
+        let mut conns = HashMap::new();
+        conns.insert(7u64, tx);
+        for i in 0..3 { queue_text(&mut conns, 7, format!("m{i}")); }
+        assert!(!conns.contains_key(&7), "the full connection is dropped");
+        assert_eq!(rx.try_recv().ok().as_deref(), Some("m0"));
+        assert_eq!(rx.try_recv().ok().as_deref(), Some("m1"));
+        assert!(matches!(rx.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+    }
 }
