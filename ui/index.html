@@ -10,6 +10,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- the chosen launcher theme before the first paint (ui/look.js keeps this cache): no flash of the other look -->
+<script>(function () { var b = document.body, c = null; try { c = JSON.parse(localStorage.getItem('sc6.lookCache')); } catch (e) {}
+  if (!c || (c.look !== 'game' && c.look !== 'dark')) c = { look: 'game', scene: 'crimson', vars: {} };
+  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson';
+  for (var k in c.vars || {}) if (/^--t-[A-Za-z]+$/.test(k)) b.style.setProperty(k, c.vars[k]); })();</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <!-- Original ornament: a compass-rose astrolabe ring used behind the select grid and as the logo mark. -->
@@ -155,7 +160,18 @@
         </div>
       </div>
       <div class="tab-panel" data-panel="launcher" hidden>
-        <label class="opt-row">Background theme<select id="opt-theme"></select></label>
+        <div class="theme-row">
+          <label class="opt-row">Theme<select id="opt-theme"></select></label>
+          <div class="theme-btns">
+            <button class="btn" type="button" id="theme-install">Install theme</button>
+            <button class="btn" type="button" id="theme-edit">Make theme</button>
+            <button class="btn" type="button" id="theme-export" hidden>Export</button>
+            <button class="btn" type="button" id="theme-delete" hidden>Delete</button>
+          </div>
+        </div>
+        <input type="file" id="theme-file" accept=".sc6theme" hidden>
+        <p class="hint" id="theme-hint"></p>
+        <label class="opt-row">Background<select id="opt-scene"><option value="">The theme's own</option><option value="crimson">Crimson moon</option><option value="campfire">Moonlit campfire</option></select></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-music-on"><span>Menu music<small>The game's main menu theme, played by the launcher.</small></span></label>
         <label class="opt-row">Music volume <output id="opt-music-vol-out"></output><input type="range" id="opt-music-vol" min="0" max="100" step="5"></label>
         <p class="hint" id="opt-music-status"></p>
@@ -345,6 +361,13 @@
     <p class="hint" id="report-status"></p>
     <div class="row end"><button class="btn" type="button" id="report-cancel">Cancel</button><button class="btn btn-gilt" type="button" id="report-send">Send</button></div>
   </dialog>
+  <dialog class="frame" id="theme-editor" data-nav="all">
+    <h3 id="te-title">Make theme</h3>
+    <div class="te-rows" id="te-rows"></div>
+    <p class="hint" id="te-hint">Changes show behind this window. Pictures and sounds must be your own.</p>
+    <div class="row end"><button class="btn" type="button" id="te-cancel">Cancel</button><button class="btn" type="button" id="te-export">Save and export</button><button class="btn btn-gilt" type="button" id="te-save">Save</button></div>
+  </dialog>
+  <dialog class="frame" id="theme-delete-dialog"><p id="theme-delete-text"></p><div class="row end"><button class="btn" id="theme-delete-no">Cancel</button><button class="btn btn-gilt" id="theme-delete-yes">Delete</button></div></dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR 6 Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="tn-call-dialog"><h3>Match call</h3><p id="tn-call-text"></p><p class="hint" id="tn-call-time"></p><div class="row end"><button class="btn" id="tn-call-later">Later</button><button class="btn btn-gilt" id="tn-call-ready">Ready</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>

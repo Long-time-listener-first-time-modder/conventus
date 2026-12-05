@@ -384,7 +384,7 @@ function placeCrimsonEmbers() {
 }
 function clearCanvas(id) { const c = document.getElementById(id); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
-// ---------- themes (Options > Background theme; kept in localStorage 'sc6.theme') ----------
+// ---------- background scenes (a launcher theme's "scene" value, ui/themes.js; app.js sets body[data-scene]) ----------
 // Each theme paints the three layers (back / mid / front) and says whether the fire embers belong to it.
 export const THEMES = {
   crimson: { name: 'Crimson moon', paint() { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'));
@@ -393,10 +393,15 @@ export const THEMES = {
     paintFront(document.getElementById('bg-front')); placeEmbers(); }, embers: true },
 };
 window.SC6_THEMES = THEMES;
-export function currentTheme() { const id = localStorage.getItem('sc6.theme'); return THEMES[id] ? id : 'crimson'; }
+export function currentTheme() { const id = document.body.dataset.scene; return THEMES[id] ? id : 'crimson'; }
 
 export function paintScene() {
   const t0 = performance.now();
+  if (['image', 'none'].includes(document.body.dataset.scene)) {        // the theme's own picture, or no scene: CSS only
+    for (const c of ['bg-back', 'bg-clouds', 'bg-mid', 'bg-front']) clearCanvas(c);
+    document.body.dataset.theme = ''; document.getElementById('fire-embers').hidden = true;
+    return Math.round(performance.now() - t0);
+  }
   const id = currentTheme();
   document.body.dataset.theme = id;
   document.getElementById('fire-embers').hidden = !THEMES[id].embers;

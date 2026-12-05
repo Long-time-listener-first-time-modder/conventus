@@ -1310,3 +1310,24 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Checked: hook/test_overlay.exe, and live matches through tools/two_launchers.js --overlay (first run PASS; later
   runs timed out in long fights with Talim against the scripted opponent, not in the overlay). Bridge 191/191,
   server 151/151.
+
+## ✅ Launcher themes: the overlay style is the new default, the old look is "Dark", players make and share themes (2026-12-04, branch launcher-themes)
+- Default theme = the in-game overlay's style across the whole launcher (ui/style.css body[data-look="game"]): see-through
+  panels RGB(103,92,65) 37%, buttons RGB(62,55,38) 47%, a double thin gold border RGB(146,130,95) 55% (3px double =
+  two 1 px lines with a 1 px gap of panel fill), off-white text RGB(236,230,214) with a dark 1 px outline, gold titles and
+  a solid gold selected item RGB(196,156,72) with dark text RGB(18,14,22). Font: the game's FOT-Fontaine, served from the
+  player's own art folder (/art/overlay-font.otf, extractFont) through @font-face; a system serif when it is missing.
+- "Dark" = the previous look (crimson moon, white text with a gold outline and glow): body[data-look="dark"] adds no rule,
+  so the old stylesheet applies unchanged. The theme is applied before the first paint (cached in localStorage).
+- Themes (design: docs/superpowers/specs/2026-12-04-launcher-themes-design.md): a .sc6theme is a zip of theme.json plus
+  the maker's own pictures and sounds. ui/themes.js = the named values (colours, outline, glow, font, scene, darkening,
+  background picture, menu music, five interface sounds) and the checks (no code or CSS, known values only, file types
+  and sizes capped). bridge/src/themes.js = zip reader / writer on Node's zlib, store in %LOCALAPPDATA%\SC6Netplay\themes
+  (.sc6theme files dropped there are listed: the gamepad install path), /themes routes; changes only from the launcher's
+  own page (Origin check).
+- Options > Launcher: Theme dropdown (Default, Dark, installed), Install theme (file picker), Make / Edit theme (editor
+  dialog with live preview: colour + opacity, font, background, files; d-pad moves, left/right changes, colours step
+  through swatches), Export, Delete (asks first). "Background" overrides the theme's scene (the old Background theme
+  choice carries over). A theme's music / sounds replace the game's (music.js setOverride, sfx.js setOverrides).
+- Checked: bridge 212/212 (incl. themes.test.js, themestore.test.js, the /themes HTTP test), server 151/151; live in the browser pane on a
+  bridge at port 7480 (game font loaded, Default and Dark, editor save, delete, install by the file input).

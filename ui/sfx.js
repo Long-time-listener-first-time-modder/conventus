@@ -19,6 +19,7 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
                                    setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) } = {}) {
   let ctx = null, out = null, last = -Infinity, timers = [];
   const bufs = {}, from = {};                      // name -> AudioBuffer; name -> 'game' | 'synth'
+  let over = {};                                   // a launcher theme's own sounds: name -> AudioBuffer
   const audio = () => {
     if (!ctx && Ctx) { ctx = new Ctx(); out = ctx.createGain(); out.connect(ctx.destination); }
     if (out) out.gain.value = prefs.on ? (prefs.volume / 100) ** 2 : 0;
@@ -32,8 +33,9 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
     if (!audio()) return false;
     synthAll();
     last = t;
-    const gameTock = name === 'tock' && from.tick === 'game';           // the game has one clock sound: tock = it, lower
-    const buf = gameTock ? bufs.tick : bufs[name]; if (!buf) return false;
+    const tickBuf = over.tick ?? (from.tick === 'game' ? bufs.tick : null);
+    const gameTock = name === 'tock' && !!tickBuf;                      // the game has one clock sound: tock = it, lower
+    const buf = gameTock ? tickBuf : over[name] ?? bufs[name]; if (!buf) return false;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buf; if (gameTock) src.playbackRate.value = 0.84;
     g.gain.value = TRIM[name] ?? 0.5;
@@ -51,6 +53,14 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
       synthAll();
     },
     play,
+    /** A launcher theme's sounds { name: url }; names it leaves out use the game's (or synthesized) sounds. */
+    async setOverrides(urls) {
+      const next = {};
+      if (audio()) await Promise.all(Object.entries(urls ?? {}).map(async ([n, url]) => {
+        try { next[n] = await ctx.decodeAudioData(await (await fetchFn(url)).arrayBuffer()); } catch {}
+      }));
+      over = next;
+    },
     /** Tick / tock once a second over the last 5 s of a countdown that ends msLeft from now (5, 4, ... 0). */
     countdown(msLeft) {
       stopCountdown();
@@ -62,6 +72,6 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
     },
     stopCountdown,
     setPrefs(p) { prefs = { ...prefs, ...p }; if (out) out.gain.value = prefs.on ? (prefs.volume / 100) ** 2 : 0; },
-    source: name => from[name] ?? null,
+    source: name => (over[name] ? 'theme' : from[name] ?? null),
   };
 }

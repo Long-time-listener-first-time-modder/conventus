@@ -494,3 +494,104 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 .tn-organizer #tn-organizer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .tn-organizer button small { opacity: .7; margin-left: 6px; }
 #tn-entrants .ok { color: var(--gilt); }
+
+/* ======================================================================================================================
+   Launcher themes (ui/themes.js): body[data-look="game"] is the default theme, the in-game overlay's style (see-through
+   gold-brown panels, a double thin gold border, off-white text in the game's own title serif with a dark outline, gold
+   titles, a solid gold selected item); its colours are the --t-* values a theme sets. body[data-look="dark"] adds
+   nothing: the rules above, unchanged, are the Dark theme.
+   ====================================================================================================================== */
+/* the game's title serif, copied from the player's own game files by the bridge (gameart/extract.js extractFont);
+   never shipped. Loaded only while a theme uses it; a system serif when the file is missing. */
+@font-face { font-family: 'SC6 Game Serif'; src: url('/art/overlay-font.otf') format('opentype'); font-display: swap; }
+:root {
+  --t-panel: rgba(103,92,65,0.37); --t-button: rgba(62,55,38,0.47); --t-buttonHover: rgba(103,92,65,0.62);
+  --t-selected: rgba(196,156,72,1); --t-selectedText: rgba(18,14,22,1); --t-border: rgba(146,130,95,0.55);
+  --t-text: rgba(236,230,214,1); --t-muted: rgba(236,230,214,0.68); --t-title: rgba(196,156,72,1);
+  --t-outline: rgba(12,9,14,0.9); --t-glow: rgba(255,220,150,0); --t-dim: 0;
+  --t-font: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif;
+}
+body[data-look="game"] {
+  --gilt: var(--t-title); --bronze: var(--t-border); --vellum: var(--t-text); --vellum-dim: var(--t-muted);
+  --lacquer-3: var(--t-button); --display: var(--t-font); --body: var(--t-font);
+  --ol: 1px 0 0 var(--t-outline), -1px 0 0 var(--t-outline), 0 1px 0 var(--t-outline), 0 -1px 0 var(--t-outline);
+  --rule: 3px double var(--t-border);          /* two 1 px lines with a 1 px gap of panel fill between them */
+}
+body[data-look="game"] #app { text-shadow: var(--ol); }
+body[data-look="game"] :focus-visible { outline-color: var(--t-selected); }
+/* background: the theme's picture or nothing instead of the painted scene, and an optional darkening */
+body[data-look="game"] .bg::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,var(--t-dim)); }
+body[data-scene="image"] .bg { background: #000 var(--t-bgimage, none) center / cover no-repeat; }
+body[data-scene="none"] .bg { background: var(--lacquer); }
+body[data-scene="image"] .bg > *, body[data-scene="none"] .bg > * { display: none !important; }
+
+/* lettering: titles gold, headings and menu words off-white, all with the dark outline and the theme's glow */
+body[data-look="game"] :is(.title, h2, .press-start, dialog h3, .cs-step, .cs-timer) { color: var(--t-title); }
+body[data-look="game"] :is(.menu-item b, .cs-name, .toggle-row span, .cs-side:has(.cs-portrait.silhouette)::after) { color: var(--t-text); }
+body[data-look="game"] :is(.title, h2, .menu-item b, .press-start, dialog h3, .cs-step, .cs-name, .cs-side:has(.cs-portrait.silhouette)::after, .tile.random .ini) {
+  -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill; text-shadow: 0 0 12px var(--t-glow), 0 2px 0 rgba(0,0,0,.45); }
+body[data-look="game"] .title { -webkit-text-stroke-width: 3px; filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 16px var(--t-glow)); }
+body[data-look="game"] h3 { color: var(--t-title); }
+body[data-look="game"] .title-sub { color: var(--t-text); }
+
+/* panels and frames: see-through fill, double thin border, no corner brackets */
+body[data-look="game"] .frame { background: var(--t-panel); border: var(--rule); }
+body[data-look="game"] .frame::before, body[data-look="game"] .frame::after { display: none; }
+body[data-look="game"] dialog.frame { background: var(--t-panel); backdrop-filter: blur(6px); }
+body[data-look="game"] .topbar { background: var(--t-panel); border-bottom: var(--rule); }
+body[data-look="game"] :is(.plate, .pill, .game-chip, .pick-badges, .tn-set) { border: 1px solid var(--t-border); }
+body[data-look="game"] .tabs { border-bottom: 1px solid var(--t-border); }
+body[data-look="game"] .tab.is-on { background: var(--t-selected); color: var(--t-selectedText); box-shadow: none; text-shadow: none; }
+body[data-look="game"] :is(.lobbies th, .lobbies td, .member, .chat-input) { border-color: var(--t-border); }
+body[data-look="game"] .lobbies tbody tr:hover { background: var(--t-buttonHover); }
+
+/* buttons and menu items: dark see-through bars; the pointed-at / focused one turns solid gold with dark text */
+body[data-look="game"] .btn { background: var(--t-button); border: var(--rule); color: var(--t-text); clip-path: none; }
+body[data-look="game"] .btn:hover { background: var(--t-buttonHover); }
+body[data-look="game"] :is(.btn-gilt, .btn-gilt:hover, .btn:focus-visible) { background: var(--t-selected); color: var(--t-selectedText); text-shadow: none; outline: none; }
+body[data-look="game"] .menu-item { background: var(--t-button); border-left: 0; }
+body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
+body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) :is(b, span) { color: var(--t-selectedText); -webkit-text-stroke: 0; text-shadow: none; }
+body[data-look="game"] .toggle-row { background: var(--t-button); border-left: 0; }
+body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-selectedText); text-shadow: none; }
+body[data-look="game"] .menu-item.is-soon:hover { background: var(--t-button); }
+body[data-look="game"] .menu-item.is-soon:hover b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
+body[data-look="game"] .back:hover { color: var(--t-selected); }
+
+/* fields */
+body[data-look="game"] :is(input, select, textarea) { background: var(--t-button); border: 1px solid var(--t-border); color: var(--t-text); }
+body[data-look="game"] :is(input, textarea):focus { border-color: var(--t-selected); }
+body[data-look="game"] select option { background: #26211a; }
+body[data-look="game"] input.toggle { background: var(--t-button); border-color: var(--t-border); }
+body[data-look="game"] input.toggle::after { background: var(--t-muted); }
+body[data-look="game"] input.toggle:checked { background: var(--t-selected); border-color: var(--t-selected); }
+body[data-look="game"] input.toggle:checked::after { background: var(--t-selectedText); }
+body[data-look="game"] .toggle-row:focus-within input.toggle:checked { border-color: var(--t-selectedText); }
+body[data-look="game"] input[type=range]::-webkit-slider-runnable-track { background: var(--t-selected); border-color: var(--t-border); }
+body[data-look="game"] input[type=range]::-webkit-slider-thumb { background: var(--t-selectedText); border-color: var(--t-selected); box-shadow: none; }
+body[data-look="game"] .boot-bar { border-color: var(--t-border); background: var(--t-button); }
+body[data-look="game"] :is(.boot-bar i, .boot-mini i) { background: var(--t-selected); box-shadow: none; }
+
+/* character select */
+body[data-look="game"] .tile { background: var(--t-button); border: 1px solid var(--t-border); }
+body[data-look="game"] :is(.tile:hover, .tile.mine) { border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
+body[data-look="game"] .tile .lbl { text-shadow: none; }
+body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
+body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
+
+/* Options > Launcher > Theme */
+.theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: end; }
+.theme-btns { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.theme-btns .btn { font-size: 13px; padding: var(--s1) var(--s3); }
+/* theme editor (a dialog): one row per setting */
+#theme-editor { max-width: 640px; }
+#theme-editor::backdrop { background: rgba(4,5,12,.15); }   /* the live preview stays visible behind the editor */
+#theme-editor .te-rows { display: grid; gap: 6px; max-height: calc(var(--vh) * 58); overflow-y: auto; padding-right: var(--s2); scrollbar-width: thin; }
+.te-row { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: var(--s3); align-items: center; font-size: 15px; margin: 0; color: var(--vellum); }
+.te-row > span { color: var(--vellum-dim); }
+.te-ctl { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
+.te-ctl input[type=color] { width: 44px; height: 30px; padding: 0 2px; flex: none; }
+.te-ctl input[type=range] { margin: 0; }
+.te-ctl .te-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--vellum-dim); }
+.te-ctl .btn { font-size: 12px; padding: 2px var(--s2); flex: none; }
+#theme-editor .row { margin-top: var(--s4); }

@@ -21,6 +21,7 @@ import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { createThemeStore } from './themes.js';
 import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
@@ -49,6 +50,7 @@ const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map
 
 export const DEFAULT_ART_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
 export const DEFAULT_MUSIC_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'music');
+export const DEFAULT_THEMES_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'themes');
 const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'portraits');
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
@@ -191,6 +193,10 @@ function steamLibraryFiles() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
+const THEME_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
+const THEME_POST_MAX = 60 << 20;           // a 40 MB theme as base64 JSON from the editor
+
 function writeAtomic(file, text) {
   fs.writeFileSync(file + '.tmp', text);
   fs.renameSync(file + '.tmp', file);
@@ -203,7 +209,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, music = false, musicDir = DEFAULT_MUSIC_DIR,
+                artStamp = realArtStamp, artTableWaitMs = 20000, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
@@ -221,6 +227,7 @@ export class Agent {
     Object.assign(this, { musicOn: music, musicDir, extractMusicFn: extractMusic, musicStampFn: musicStamp, music: { state: music ? 'preparing' : 'off' } });
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
+    this.themes = createThemeStore(themesDir);
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -379,7 +386,14 @@ export class Agent {
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=3600' }); res.end(data);
       });
     }
+    if (url.pathname === '/art/overlay-font.otf') {      // the game's title serif (extractFont), the default theme's font
+      return fs.readFile(path.join(this.artDir, 'overlay-font.otf'), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'font/otf', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
+    if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
     if (url.pathname === '/music/index.json') {          // the menu music's manifest, or its state while there is none
       const body = this.music.state === 'ready' && this.music.manifest ? this.music.manifest : { state: this.music.state, text: this.music.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
@@ -410,6 +424,50 @@ export class Agent {
       if (err) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
       res.end(data);
+    });
+  }
+
+  /** Launcher themes (themes.js): list, files, export (GET); install, save, delete (POST, only from the launcher's own page). */
+  serveThemes(req, res, url) {
+    const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+    const p = url.pathname;
+    if (req.method === 'GET') {
+      if (p === '/themes/index.json') return json(200, { themes: this.themes.list(), dir: this.themes.dir });
+      let m = p.match(/^\/themes\/([a-z0-9-]+)\.sc6theme$/);
+      if (m) {
+        try { const zip = this.themes.exportZip(m[1]); res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${m[1]}.sc6theme"` }); return res.end(zip); }
+        catch { return json(404, { error: 'no such theme' }); }
+      }
+      m = p.match(/^\/themes\/([a-z0-9-]+)\/([^/]+)$/);
+      if (m) {
+        let name; try { name = decodeURIComponent(m[2]); } catch { return json(400, { error: 'bad name' }); }
+        if (name === 'theme.json') { const t = this.themes.get(m[1]); return t ? json(200, t) : json(404, { error: 'no such theme' }); }
+        const file = this.themes.file(m[1], name);
+        if (!file) { res.writeHead(404); return res.end(); }
+        return fs.readFile(file, (err, data) => {
+          if (err) { res.writeHead(404); return res.end(); }
+          res.writeHead(200, { 'Content-Type': THEME_MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
+        });
+      }
+      res.writeHead(404); return res.end();
+    }
+    if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+    if (req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'only the launcher may change themes' });
+    const chunks = []; let size = 0;
+    req.on('data', d => { size += d.length; if (size > THEME_POST_MAX) { req.destroy(); return; } chunks.push(d); });
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      try {
+        if (p === '/themes/install') return json(200, this.themes.install(body));
+        if (p === '/themes/save') {
+          const { id = null, theme, assets = {} } = JSON.parse(body.toString('utf8'));
+          const bufs = Object.fromEntries(Object.entries(assets).map(([n, b64]) => [n, Buffer.from(String(b64), 'base64')]));
+          return json(200, this.themes.save({ id, theme, assets: bufs }));
+        }
+        const m = p.match(/^\/themes\/([a-z0-9-]+)\/delete$/);
+        if (m) { this.themes.remove(m[1]); return json(200, { ok: true }); }
+        json(404, { error: 'unknown theme request' });
+      } catch (e) { json(400, { error: e.message }); }
     });
   }
 

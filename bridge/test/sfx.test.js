@@ -48,3 +48,15 @@ test('sfx: countdown ticks / tocks at 5..0 s left and stops at once', async () =
   s.countdown(2500);                                       // offer arrived late: only the seconds still ahead
   assert.deepEqual([...timers.values()].map(([ms]) => ms), [500, 1500, 2500]);
 });
+
+test('sfx: a theme replaces the sounds it has; clearing it brings the game ones back', async () => {
+  const a = fakeAudio(); let t = 0;
+  const s = createSfx({ on: true, volume: 60 }, { Ctx: a.Ctx, fetchFn: a.fetchFn, now: () => (t += 100) });
+  await s.load({ sfx: { move: 'sfx/move.wav' } });
+  await s.setOverrides({ move: '/themes/sea/move.ogg', tick: '/themes/sea/tick.ogg' });
+  assert.ok(a.log.fetched.includes('/themes/sea/move.ogg'));
+  assert.equal(s.source('move'), 'theme'); assert.equal(s.source('tick'), 'theme'); assert.equal(s.source('decide'), 'synth');
+  assert.ok(s.play('tock')); assert.ok(a.log.played.at(-1).rate < 1);
+  await s.setOverrides({});
+  assert.equal(s.source('move'), 'game'); assert.equal(s.source('tick'), 'synth');
+});
