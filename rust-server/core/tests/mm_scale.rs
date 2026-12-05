@@ -25,7 +25,7 @@ fn a_ranked_tick_with_many_searchers_is_quick() {
 fn spectator_relay_cost_does_not_grow_with_the_game() {
     let mut h = Hub::new(AccountStore::new(None).unwrap(), HubOpts::default());
     h.matches.insert("M1".into(), json!({ "id": "M1", "players": ["A", "B"], "keys": { "A": "ka", "B": "kb" }, "phase": "playing",
-        "specKeys": { "W": "kw" } }));
+        "tournamentId": "T1", "specKeys": { "W": "kw" } }));
     let ep = json!({ "address": "127.0.0.1", "port": 9 });
     h.on_udp(&json!({ "t": "sp.sub", "matchId": "M1", "playerId": "W", "key": "kw", "have": 0 }), &ep, 0.0);
     let frames = 20_000;

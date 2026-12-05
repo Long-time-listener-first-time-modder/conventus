@@ -40,6 +40,9 @@ pub(crate) const AUTH_MAX_IN_WINDOW: usize = 5;
 /// wrong passwords per account before it is locked for the rest of the window (brute force, from any connection)
 pub(crate) const LOGIN_FAIL_WINDOW_MS: f64 = 10.0 * 60_000.0;
 pub(crate) const LOGIN_FAIL_MAX: usize = 10;
+/// new accounts per client address per REGISTER_WINDOW_MS (each one rewrites the accounts file; findings PA-4)
+pub(crate) const REGISTER_WINDOW_MS: f64 = 60.0 * 60_000.0;
+pub(crate) const REGISTER_MAX_PER_ADDR: usize = 5;
 pub const OFFER_MS: f64 = 15_000.0;
 pub(crate) const PROBE_MS: f64 = 2_000.0;
 pub(crate) const PROBE_LINK_MS: f64 = 5_000.0;
@@ -130,6 +133,10 @@ pub struct Hub {
     pub tournaments: IndexMap<String, Value>,
     /// lower-case username -> times of recent wrong passwords (LOGIN_FAIL_WINDOW_MS)
     pub login_fails: HashMap<String, Vec<f64>>,
+    /// client address -> times of accounts registered from it (REGISTER_WINDOW_MS)
+    pub register_times: HashMap<String, Vec<f64>>,
+    /// player id -> (chat times, challenge times) kept while offline, so reconnecting does not reset the flood limits
+    pub floods: HashMap<String, (Vec<f64>, Vec<f64>)>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
     pub out: Vec<Out>,
@@ -142,7 +149,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), stats_due: false, out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), stats_due: false, out: Vec::new(),
         }
     }
 
@@ -183,7 +190,12 @@ impl Hub {
             else if inm && t(&m["rematchDeadline"]) && !t(&m["next"]) && !t(&m["rematchOff"]) { self.rematch_off(&id, "left", Some(&pid)); }
         }
         if self.online.get(&pid) == Some(&cid) { self.online.shift_remove(&pid); }
-        if let Some(c) = self.conns.get_mut(&cid) { c.player_id = None; }
+        if let Some(c) = self.conns.get_mut(&cid) {
+            c.player_id = None;
+            // the flood limits belong to the player: kept for their next connection (findings PA-5)
+            let times = (std::mem::take(&mut c.chat_times), std::mem::take(&mut c.challenge_times));
+            self.floods.insert(pid.clone(), times);
+        }
         self.broadcast_stats();
     }
 
@@ -210,6 +222,7 @@ impl Hub {
                 if !self.version_ok(cid, m) { return Ok(()); }
                 self.auth_slow(cid)?;
                 self.accounts.register_check(&m["username"], &m["password"])?;
+                self.register_slow(cid)?;
                 if self.defer_auth { self.out.push(Out::Auth(cid, AuthJob::Register { msg: m.clone() })); return Ok(()); }
                 let r = self.accounts.register(&m["username"], &m["password"])?;
                 self.authed(cid, r);
@@ -299,14 +312,32 @@ impl Hub {
     /// (behind Caddy the address comes from X-Forwarded-For, see the server's ws_upgrade).
     fn login_fail_key(&self, cid: u64, m: &Value) -> String {
         let name = m["username"].as_str().map(str::to_lowercase).unwrap_or_default();
+        format!("{name}|{}", self.addr_key(cid))
+    }
+
+    /// The connection's client address as a limit key. IPv6: one /64 is one subscriber (addresses inside it are free
+    /// to rotate), so it counts as one address.
+    fn addr_key(&self, cid: u64) -> String {
         let addr = self.conns.get(&cid).and_then(|c| c.remote["address"].as_str()).unwrap_or("");
-        // IPv6: one /64 is one subscriber (addresses inside it are free to rotate), so it counts as one address
-        let addr = match addr.parse::<std::net::Ipv6Addr>() {
+        match addr.parse::<std::net::Ipv6Addr>() {
             Ok(a) if a.to_ipv4_mapped().is_none() => { let s = a.segments(); format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3]) }
             Ok(a) => a.to_canonical().to_string(),
             Err(_) => addr.to_string(),
-        };
-        format!("{name}|{addr}")
+        }
+    }
+
+    /// At most REGISTER_MAX_PER_ADDR new accounts per client address per REGISTER_WINDOW_MS. A connection with no
+    /// address, or a loopback one (a server run on this PC without the proxy: development, tests), is not limited.
+    fn register_slow(&mut self, cid: u64) -> HR {
+        let addr = self.addr_key(cid);
+        let local = addr.is_empty() || addr.parse::<std::net::IpAddr>().map(|a| a.is_loopback()).unwrap_or(false);
+        if local { return Ok(()); }
+        let now = self.now;
+        let times = self.register_times.entry(addr).or_default();
+        times.retain(|t| now - t < REGISTER_WINDOW_MS);
+        if times.len() >= REGISTER_MAX_PER_ADDR { return Err(herr("slow_down", "Too many new accounts from this network. Try again later.")); }
+        times.push(now);
+        Ok(())
     }
 
     /// Refused while this name has had LOGIN_FAIL_MAX wrong passwords from this address within LOGIN_FAIL_WINDOW_MS.
@@ -347,6 +378,8 @@ impl Hub {
     pub(crate) fn prune_login_fails(&mut self) {
         let now = self.now;
         self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
+        self.register_times.retain(|_, f| { f.retain(|t| now - t < REGISTER_WINDOW_MS); !f.is_empty() });
+        self.floods.retain(|_, (c, k)| c.iter().chain(k.iter()).any(|t| now - t < CHAT_WINDOW_MS));
     }
 
     /// Flood limit for lobby challenges (each one posts a system line to the whole lobby).
@@ -386,9 +419,11 @@ impl Hub {
                 self.go_offline(prev);
             }
         }
+        let floods = self.floods.remove(&pid);
         let c = self.conns.get_mut(&cid).unwrap();
         c.player_id = Some(pid.clone());
         c.token = Some(token.clone());
+        if let Some((chat, chal)) = floods { c.chat_times = chat; c.challenge_times = chal; }
         self.online.insert(pid.clone(), cid);
         let filters = opt(self.accounts.players.get(&pid).and_then(|p| p.get("filters")));
         let prof = self.profile(&pid);
