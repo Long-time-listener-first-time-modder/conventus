@@ -332,6 +332,14 @@ UdpProtocol::OnMsg(UdpMsg *msg, int len)
       }
    }
 
+   // sc6-netplay: the opponent controls these bytes (relayed by the bridge): a datagram shorter than its own
+   // header and payload is dropped before anything reads it (see PATCHES.md)
+   if (len < (int)sizeof(msg->hdr) ||
+       (msg->hdr.type >= UdpMsg::SyncRequest && msg->hdr.type <= UdpMsg::InputAck && len < msg->PacketSize())) {
+      Log("dropping short packet (len:%d)\n", len);
+      return;
+   }
+
    _next_recv_seq = seq;
    LogMsg("recv", msg);
    if (msg->hdr.type >= ARRAY_SIZE(table)) {
@@ -513,9 +521,38 @@ UdpProtocol::OnSyncReply(UdpMsg *msg, int len)
    return true;
 }
 
+/*
+ * sc6-netplay: true if an Input message is safe to decode: input size within GameInput, a sane start frame, and every
+ * button change within the announced bits and the input size (a dry run of the decoder below).
+ */
+static bool
+InputMsgValid(UdpMsg *msg)
+{
+   int size = msg->u.input.input_size, numBits = msg->u.input.num_bits;
+   if (size > GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS || msg->u.input.start_frame > (1u << 24)) {
+      return false;
+   }
+   uint8 *bits = (uint8 *)msg->u.input.bits;
+   int offset = 0;
+   while (offset < numBits) {
+      for (;;) {
+         if (offset >= numBits) return false;
+         if (!BitVector_ReadBit(bits, &offset)) break;
+         if (offset + 1 + BITVECTOR_NIBBLE_SIZE > numBits) return false;
+         BitVector_ReadBit(bits, &offset);
+         if (BitVector_ReadNibblet(bits, &offset) >= size * 8) return false;
+      }
+   }
+   return true;
+}
+
 bool
 UdpProtocol::OnInput(UdpMsg *msg, int len)
 {
+   if (!InputMsgValid(msg)) {
+      Log("dropping malformed input packet.\n");
+      return false;
+   }
    /*
     * If a disconnect is requested, go ahead and disconnect now.
     */

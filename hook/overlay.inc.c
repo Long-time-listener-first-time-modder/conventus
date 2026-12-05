@@ -78,6 +78,7 @@ static void js_skip(Js *j) {
     if (*j->p == '"') js_str(j, NULL, 0);
     else if (*j->p == '{') js_skip_to(j, '{', '}');
     else if (*j->p == '[') js_skip_to(j, '[', ']');
+    else if (*j->p == '}' || *j->p == ']') j->p++;           /* a stray closer: step over it (else callers spin) */
     else while (j->p < j->e && *j->p != ',' && *j->p != '}' && *j->p != ']') j->p++;
 }
 static int js_bool(Js *j) { js_ws(j); int t = j->p < j->e && *j->p == 't'; js_skip(j); return t; }
