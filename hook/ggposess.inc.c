@@ -483,7 +483,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
          * round is then found here (rollback request <= rf0 at F = rf0: nothing to re-simulate, old round = KO pause)
          * and no later rollback reaches the round's first frame, whose snapshot can't be a base (see gg_commit). */
         ULONGLONG w0 = GetTickCount64(); int last = -1;
-        while (GGPO_SUCCEEDED(ggpo_get_last_frame(g_gg, g_gg_remote, &last)) && last < g_gg_F) {
+        while (!g_gg_dead && GGPO_SUCCEEDED(ggpo_get_last_frame(g_gg, g_gg_remote, &last)) && last < g_gg_F) {   /* a dead link: stop waiting */
             if (GetTickCount64() - w0 > 5000) { hlog("ggpo: round barrier timed out at frame %d", g_gg_F); break; }
             ggpo_idle(g_gg, 1);
         }
