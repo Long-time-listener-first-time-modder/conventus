@@ -157,7 +157,7 @@ Fix: only messages up to 64 ahead are held.
 
 Test: B4.
 
-### O1. Open: scrypt still runs inside the hub lock.
+### O1. Fixed (third pass): scrypt ran inside the hub lock.
 H3 limits how often it runs. A burst of logins from many connections still serialises the lobby behind scrypt.
 Proper fix: verify the password outside the lock. Read the hash record under the lock, run `verify_password` in
 `spawn_blocking`, then re-enter the hub with the result. This restructures the server, so it is left for review.
@@ -166,7 +166,7 @@ Related: `deploy/sc6netplay.service` binds `0.0.0.0:7460` while Caddy proxies `1
 closes 7460, clients can bypass Caddy and TLS. `SC6_BIND=127.0.0.1` would fix it, but UDP 7461 must stay public and
 both share one `bind` setting today.
 
-### O2. Open: ranked results trust the clients.
+### O2. Open, needs a decision: ranked results trust the clients.
 `hub/matches.rs:267-284, 524-526`.
 - **One-sided "lost link".** A player can send `match.disconnect` (not `self`) while the opponent is still connected.
   If the opponent does not also report a lost link within 20 s, the reporter wins by forfeit. An honest opponent's
@@ -177,13 +177,13 @@ both share one `bind` setting today.
 These are design questions for P2P ranked, for example asking the accused bridge to confirm, or counting dodges toward
 the reliability score. They were not changed.
 
-### O3. Open: the CLI bridge (`node bridge/src/agent.js`) has no WebSocket origin check.
+### O3. Fixed (third pass): the CLI bridge (`node bridge/src/agent.js`) had no WebSocket origin check.
 `agent.js:536`. Any website can drive it. It can start matches against an attacker's rendezvous, write game settings,
 or upload the player's logs to a server it names (`report` takes the lobby URL from the message). The shipped launcher
 (`launcher.js`, `uiDir` set) checks the origin. The CLI path is dev-only, and its UI is served by the lobby server
 from any origin. Suggested fix: allow localhost plus the configured lobby origin, or drop the CLI UI path.
 
-### O4. Open: a GGPO UDP bind failure is silent.
+### O4. Fixed (third pass): a GGPO UDP bind failure was silent.
 `hook/ggpo/network/udp.cpp:54-64`. `Udp::Init` ignores `INVALID_SOCKET`, so `ggpo_start_session` reports success.
 Failure scenario: port 7472 is still held by a stale process. The battle waits 30-150 s, then reports
 `lost never-connected`.
@@ -191,7 +191,7 @@ Failure scenario: port 7472 is still held by a stale process. The battle waits 3
 The socket also uses `SO_REUSEADDR` and binds `INADDR_ANY`. Suggested fix: bind loopback, drop `SO_REUSEADDR`, and
 return an error. This changes vendored GGPO's socket setup, so it needs the live test.
 
-### O5. Open: periodic `FindFirstOf` in the Lua mod.
+### O5. Fixed (third pass, not run in the game): periodic `FindFirstOf` in the Lua mod.
 `game/ue4ss/SC6NetplayProbe/Scripts/main.lua:1044-1046`. On the main menu, the charcodes loop calls `codeForStyle` for
 81 styles every second. Each uncached style runs `FindFirstOf("LuxUIGameContent")`. This is the object-table walk
 pattern that the file's own header (lines 15-18) records as a crash cause. Suggested fix: resolve `gameContent()` once
@@ -199,27 +199,27 @@ per tick. It needs the game to test.
 
 ## Low
 
-- **L1. Open.** `hook/ggposess.inc.c:486-489`: the round barrier waits the full 5 s even when the session is already
+- **L1. Fixed (third pass, no unit test: covered by run_ggpo_test only).** `hook/ggposess.inc.c:486-489`: the round barrier waits the full 5 s even when the session is already
   dead. Fix: add `&& !g_gg_dead`.
-- **L2. Open.** `hook/sc6hook.c:715`: `strstr(buf, "delay=")` also matches `gdelay=`. This is harmless today, since in
+- **L2. Fixed (third pass, `hook/test_ctl.c`).** `hook/sc6hook.c:715`: `strstr(buf, "delay=")` also matches `gdelay=`. This is harmless today, since in
   GGPO mode `g_delay` takes `gdelay`.
-- **L3. Open.** `main.lua:158, 161`: `GetFullName()` can return nil for an object under construction, and the
+- **L3. Fixed (third pass, not run in the game).** `main.lua:158, 161`: `GetFullName()` can return nil for an object under construction, and the
   concatenation then throws inside `NotifyOnNewObject`.
-- **L4. Open.** `main.lua:474-475`: `tick.InputRound` is not guarded. A nil `BattleTickInfo` would make `poll` throw
+- **L4. Fixed (third pass, not run in the game).** `main.lua:474-475`: `tick.InputRound` is not guarded. A nil `BattleTickInfo` would make `poll` throw
   every 250 ms.
-- **L5. Open.** `main.lua:879`: any error in `directMatch` sets `directDone = true` until a new request arrives.
-- **L6. Open.** `rust-server/core/src/hub/mm.rs:106-138`: `pair_ranked` is O(n³) per second, because of a linear
+- **L5. Open (left on purpose).** `main.lua:879`: any error in `directMatch` sets `directDone = true` until a new request arrives.
+- **L6. Fixed (third pass, `core/tests/mm_scale.rs`: 800 searchers 48 s -> under 1 s a tick).** `rust-server/core/src/hub/mm.rs:106-138`: `pair_ranked` is O(n³) per second, because of a linear
   `ranked_entry` lookup inside the O(n²) pair loop, and it clones each entry. This is fine for tens of searchers, not
   for hundreds.
-- **L7. Open.** `tourney.rs:384`: `sp_flush` clones a match's whole input log on every spectator packet, which is
+- **L7. Fixed (third pass, `mm_scale.rs`: 20,000 packets 31 s -> under 1 s).** `tourney.rs:384`: `sp_flush` clones a match's whole input log on every spectator packet, which is
   O(n²) per game. This is fine for game lengths seen so far.
-- **L8. Open.** `hub/mod.rs:316`: `broadcast_stats` goes to every online player on every login, queue, match and lobby
+- **L8. Fixed (third pass, `mm_scale.rs`: stats go out once per tick, only when changed).** `hub/mod.rs:316`: `broadcast_stats` goes to every online player on every login, queue, match and lobby
   change, which is O(n²) traffic at scale. A 1 s debounce would bound it.
-- **L9. Open.** `reports.rs:40-66`: two concurrent reports can both pass the 10-per-day check. The window is tiny and
+- **L9. Fixed (third pass, `core/tests/reports_race.rs`).** `reports.rs:40-66`: two concurrent reports can both pass the 10-per-day check. The window is tiny and
   the global byte cap still holds.
-- **L10. Open.** `lobby.rs:50, 70`: a lobby password longer than 32 characters is stored cut to 32 but compared in
+- **L10. Fixed (third pass, server test L10).** `lobby.rs:50, 70`: a lobby password longer than 32 characters is stored cut to 32 but compared in
   full, so nobody can join.
-- **L11. Open.** `hook/build.bat:6` builds `ggpo.lib` only when it is missing. After a GGPO source change, a stale
+- **L11. Fixed (third pass): build.bat always rebuilds ggpo.lib.** `hook/build.bat:6` builds `ggpo.lib` only when it is missing. After a GGPO source change, a stale
   library is linked unless `out\ggpo.lib` is deleted first.
 
 ## Second pass: review of this branch's own fixes
@@ -238,7 +238,7 @@ A high-effort code review of `master...prealpha-review` found these issues in th
     lost.
   - Every WebSocket send now gives up after 10 s, which ends the loop.
   - Test: `a_send_to_a_stuck_socket_gives_up`.
-- **R3. Open, needs a decision.** The H3 account lock can be used to lock any player out.
+- **R3. Fixed (third pass): wrong passwords now count per name and client address (IPv6: per /64). Was:** The H3 account lock can be used to lock any player out.
   - Ten wrong passwords for a public username, sent from any connections, lock that name for 10 min. Repeating this
     keeps the player out; a saved token (resume) still works.
   - Behind Caddy every client is 127.0.0.1, so the lock cannot be scoped per IP.
@@ -246,12 +246,51 @@ A high-effort code review of `master...prealpha-review` found these issues in th
     1. Pass `X-Forwarded-For` from Caddy and count failures per (name, IP).
     2. Replace the hard lock with a per-name delay that grows with each failure.
     3. Accept the trade-off for pre-alpha.
-- **R4. Open (nit).** `bridge/src/agent.js` openUdp: the rendezvous address used to filter UDP `match.peer` comes from a
+- **R4. Fixed (third pass).** `bridge/src/agent.js` openUdp: the rendezvous address used to filter UDP `match.peer` comes from a
   DNS lookup that is not awaited. If the lookup fails, or the server answers from another IP, only the WebSocket copy of
   `match.peer` is used. This is still fine, because the UI forwards it.
-- **R5. Open (nit).** `lobby.challenge` shares the 8-per-10 s chat budget, and the error says "sending messages too fast".
-- **R6. Open (nit).** A `punch` is still answered to any source address: a roughly 1:1 reflector, and only for someone who
+- **R5. Fixed (third pass): challenges have their own limit, 4 per 10 s. Was:** `lobby.challenge` shares the 8-per-10 s chat budget, and the error says "sending messages too fast".
+- **R6. Fixed (third pass): punches are answered only to the peer's known IPs. Was:** A `punch` is still answered to any source address: a roughly 1:1 reflector, and only for someone who
   knows the match id and player id.
+
+## Third pass (2026-12-05): the open items
+
+Each fix had a failing test first, except where the item says otherwise.
+- **O1.** The lobby server (`HubOpts::defer_auth`) runs every cheap check under the lock: version, rate limit, account
+  lock, name and password rules. It then hands the scrypt work to at most 4 blocking threads (`Out::Auth`,
+  `main.rs` run_auth) and finishes the login in `Hub::auth_done`. A full queue (256) answers "busy". The JS facade
+  still hashes inline.
+  - Tests: `core/tests/auth_deferred.rs`.
+- **R3.**
+  - Behind Caddy the client address comes from the last X-Forwarded-For entry, trusted only from loopback
+    (`client_ip`).
+  - Login failures count per (name, address), and per /64 for IPv6. A guesser now only locks itself out.
+  - Tests: R3 (two tests) and `the_client_address_behind_the_proxy_comes_from_x_forwarded_for`.
+- **Deploy.** New `--udp-bind` / `SC6_UDP_BIND`. The service now runs with `SC6_BIND=127.0.0.1` (WebSocket only through
+  Caddy) and `SC6_UDP_BIND=0.0.0.0`.
+  - Test: `udp_bind_defaults_to_bind_and_can_differ`.
+  - Re-check the firewall when deploying.
+- **O3, R4, R6.** Fixed in the bridge.
+  - The CLI bridge accepts pages from localhost or the lobby server's host only.
+  - The rendezvous address is resolved before the hello is sent, and a lookup failure is logged.
+  - Punches are answered only to the peer's IPs.
+  - Tests: bridge O3, R4, R6.
+- **O4 (GGPO).**
+  - The socket binds 127.0.0.1 with SO_EXCLUSIVEADDRUSE, and `ggpo_start_session` fails if the port is taken.
+  - Tests: `hook/test_ggpo_bind.c` and the offline two-instance run (`run_ggpo_test.py`, all 1488 checksums equal).
+- **O5, L3, L4 (Lua).** There is no Lua interpreter on this PC: only `tools/luacheck_strings.py` was run. These need a
+  game run.
+- **L5 left on purpose.** Retrying `directMatch` after an error could ask the game for a scene change twice. Without a
+  game run, the old stop-on-first-error stays.
+- **O2 still needs a decision.** Both rules are pinned by existing tests as designed behaviour:
+  - "the silent side forfeits after 20 s";
+  - "one result in, the other silent 90 s -> no contest".
+
+  Changing them changes ranked results. Options:
+  - (a) a one-sided lost link counts as a forfeit only if the accused player's lobby connection is gone, and is a no
+    contest otherwise;
+  - (b) a single report stands when the other side stays silent;
+  - (c) keep it as it is, and count dodges toward the reliability score.
 
 ## Not confirmed
 
