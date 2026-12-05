@@ -534,7 +534,8 @@ export class Agent {
       this.wss = new WebSocketServer({ server: this.http, verifyClient: ({ origin }) => !origin || this.ownOrigins().includes(origin) });
       this.wsPort = this.http.address().port;
     } else {
-      this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort });
+      // CLI / dev: the UI comes from the lobby server or a local dev server; other web pages may not drive the bridge
+      this.wss = new WebSocketServer({ host: this.wsHost, port: this.wsPort, verifyClient: ({ origin }) => !origin || this.cliOriginOk(origin) });
       await new Promise((res, rej) => { this.wss.once('listening', res); this.wss.once('error', rej); });
       this.wsPort = this.wss.address().port;
     }
@@ -563,6 +564,13 @@ export class Agent {
     this.ensureFont();
     this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, game DLL socket udp 127.0.0.1:${this.dllPort}, mod folder ${this.modDir}`);
     return this;
+  }
+
+  /** CLI mode: pages on this PC (any port) or on the lobby server may connect. */
+  cliOriginOk(origin) {
+    let u; try { u = new URL(origin); } catch { return false; }
+    if (['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return true;
+    try { return u.host === new URL(this.lobbyUrl.replace(/^ws/, 'http')).host; } catch { return false; }
   }
 
   /** The launcher page's own origins (the UI and the WebSocket share wsPort). */
@@ -1282,7 +1290,8 @@ export class Agent {
     const udp = dgram.createSocket('udp4');
     m.udp = udp;
     // the server's address: match.peer over UDP is only taken from there (else anyone could pick our peer)
-    dns.promises.lookup(m.rendezvous.host, { family: 4 }).then(r => { m.rendezvousAddr = r.address; }, () => {});
+    try { m.rendezvousAddr = (await dns.promises.lookup(m.rendezvous.host, { family: 4 })).address; }
+    catch (e) { this.log(`bridge: cannot resolve ${m.rendezvous.host} (${e.code ?? e.message}); the peer comes over the lobby WebSocket only`); }
     await new Promise(res => udp.bind(0, res));
     const local = { address: lanAddress(), port: udp.address().port };
     udp.on('message', (buf, rinfo) => this.onUdp(m, buf, rinfo));
@@ -1347,7 +1356,8 @@ export class Agent {
       return;
     }
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
-    if (pkt.t === 'punch') {                                 // harmless: answered wherever it came from (NAT)
+    if (pkt.t === 'punch') {                                 // answered to the peer's known IPs only (any port: NAT)
+      if (![m.peer.address, m.peer.local?.address].includes(rinfo.address)) return;
       m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
       return;
     }
