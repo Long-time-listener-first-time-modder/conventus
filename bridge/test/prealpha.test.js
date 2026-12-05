@@ -121,3 +121,44 @@ test('B3 theme changes refuse a DNS-rebound page (its Origin matches its own Hos
     assert.notEqual(own.status, 403);
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(themesDir, { recursive: true, force: true }); }
 });
+
+test('R6 a punch is only answered to the peer\'s known addresses (no reflector)', async () => {
+  const s = await matchSetup();
+  const sent = [];
+  s.m.udp.send = (b, port, address) => sent.push(address);
+  try {
+    s.agent.setPeer({ address: '203.0.113.7', port: 40000, local: { address: '192.168.1.20', port: 50000 } }, PEER);
+    sent.length = 0;
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch', ts: 1 }), { address: '198.51.100.9', port: 7777 });
+    assert.deepEqual(sent, [], 'a spoofed punch is not answered');
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch', ts: 1 }), { address: '203.0.113.7', port: 41234 });   // NAT may change the port
+    s.agent.onUdp(s.m, s.pkt({ t: 'punch', ts: 1 }), { address: '192.168.1.20', port: 50000 });
+    assert.deepEqual(sent, ['203.0.113.7', '192.168.1.20']);
+  } finally { s.done(); }
+});
+
+test('R4 the rendezvous address is known once openUdp returns', async () => {
+  const s = await matchSetup();
+  try {
+    try { s.m.udp.close(); } catch {}
+    s.m.rendezvous = { host: 'localhost', port: 9 };
+    await s.agent.openUdp();
+    assert.equal(s.m.rendezvousAddr, '127.0.0.1');
+  } finally { try { s.m.udp.close(); } catch {} s.done(); }
+});
+
+test('O3 the CLI bridge (no launcher UI) refuses WebSockets from foreign web pages', async () => {
+  const { WebSocket } = await import('ws');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, lobbyUrl: 'wss://lobby.example:7460/ws' }).listen();
+  const open = origin => new Promise(res => {
+    const ws = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`, origin ? { headers: { Origin: origin } } : {});
+    ws.once('open', () => { ws.close(); res('open'); }); ws.once('error', () => res('refused')); ws.once('unexpected-response', () => res('refused'));
+  });
+  try {
+    assert.equal(await open('http://evil.example'), 'refused', 'any website could drive the bridge and upload the logs');
+    assert.equal(await open('https://lobby.example:7460'), 'open', 'the lobby server serves the CLI UI');
+    assert.equal(await open('http://localhost:7460'), 'open', 'a local dev server');
+    assert.equal(await open(null), 'open', 'tools without an Origin');
+  } finally { await agent.close?.(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
