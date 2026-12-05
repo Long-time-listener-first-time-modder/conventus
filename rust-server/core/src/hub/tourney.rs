@@ -382,11 +382,14 @@ impl Hub {
 
     fn sp_flush(&mut self, mid: &str) {
         let Some(m) = self.matches.get_mut(mid) else { return };
-        let log = m["inputLog"].as_array().cloned().unwrap_or_default();
-        let sums = m["inputSums"].clone();
+        // the subscriptions are taken out for the loop so the log and sums can be read in place (no copy per packet)
+        let Some(mut subs) = m.get_mut("specSubs").filter(|s| s.is_object()).map(std::mem::take) else { return };
+        let empty = vec![];
+        let log = m["inputLog"].as_array().unwrap_or(&empty);
+        let sums = &m["inputSums"];
         let mut out = vec![];
-        if let Some(subs) = m.get_mut("specSubs").and_then(Value::as_object_mut) {
-            for sub in subs.values_mut() {
+        {
+            for sub in subs.as_object_mut().unwrap().values_mut() {
                 while t(&sub["ep"]) && (numf(&sub["sent"], 0.0) as usize) < log.len() {
                     let sent = numf(&sub["sent"], 0.0) as usize;
                     let end = log.len().min(sent + SP_CHUNK);
@@ -396,6 +399,7 @@ impl Hub {
                 }
             }
         }
+        m["specSubs"] = subs;
         for (ep, msg) in out { self.udp_send(ep, msg); }
     }
 

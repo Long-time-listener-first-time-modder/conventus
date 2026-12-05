@@ -12,7 +12,8 @@ use axum::routing::{any, get};
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use sc6_core::accounts::{wall_ms, AccountStore};
-use sc6_core::hub::{Hub, HubOpts, Out};
+use sc6_core::accounts::{hash_password, verify_password};
+use sc6_core::hub::{AuthJob, AuthResult, Hub, HubOpts, Out};
 use sc6_core::reports;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -30,6 +31,9 @@ const UDP_MAX: usize = 1024;
 const OUT_QUEUE: usize = 1024;
 /// a WebSocket frame that the client has not taken within this time ends the connection
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// password checks (scrypt, ~16 MB each) running at once, and waiting; past that a login is told to retry
+const AUTH_WORKERS: usize = 4;
+const AUTH_QUEUE: usize = 256;
 
 pub struct App {
     hub: Mutex<Hub>,
@@ -37,6 +41,8 @@ pub struct App {
     udp: Arc<UdpSocket>,
     next_conn: AtomicU64,
     cfg: config::Config,
+    /// login / register password work, done off the hub lock (Out::Auth)
+    auth: tokio::sync::mpsc::Sender<(u64, AuthJob)>,
 }
 
 /// println! that never panics (stdout may be closed when the server runs detached).
@@ -105,6 +111,12 @@ impl App {
                     }
                 }
                 Out::Log(s) => say!("[{}] {}", ts(), s),
+                Out::Auth(cid, job) => {
+                    if self.auth.try_send((cid, job)).is_err() {
+                        let busy = json!({ "t": "error", "code": "slow_down", "message": "The server is busy. Try again in a moment." });
+                        queue_text(&mut conns, cid, busy.to_string());
+                    }
+                }
             }
         }
     }
@@ -115,6 +127,25 @@ impl App {
 fn queue_text(conns: &mut HashMap<u64, Sender<String>>, cid: u64, text: String) {
     let full = matches!(conns.get(&cid).map(|tx| tx.try_send(text)), Some(Err(TrySendError::Full(_))));
     if full { conns.remove(&cid); warn!("[{}] connection {} dropped: it stopped reading", ts(), cid); }
+}
+
+/// The password work of a login / register (scrypt): run on a blocking thread, never under the hub lock.
+fn run_auth(job: &AuthJob) -> AuthResult {
+    match job {
+        AuthJob::Login { msg, rec } => AuthResult::Login(match (rec, msg["password"].as_str()) { (Some(r), Some(pw)) => verify_password(pw, r), _ => false }),
+        AuthJob::Register { msg } => AuthResult::Register(hash_password(msg["password"].as_str().unwrap_or(""))),
+    }
+}
+
+/// The client's address. Behind the local reverse proxy (Caddy) every socket comes from 127.0.0.1, so the address
+/// is the last X-Forwarded-For entry (the one Caddy adds); from anyone else the header is ignored.
+fn client_ip(addr: SocketAddr, headers: &HeaderMap) -> String {
+    if addr.ip().is_loopback() {
+        let fwd = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit(',').next()).and_then(|s| s.trim().parse::<std::net::IpAddr>().ok());
+        if let Some(ip) = fwd { return ip.to_canonical().to_string(); }
+    }
+    addr.ip().to_canonical().to_string()
 }
 
 /// Sends one message to a WebSocket client. False when the socket failed or did not take it within `limit` (a
@@ -134,8 +165,8 @@ async fn main() {
         Ok(a) => a,
         Err(e) => { warn!("could not read the accounts file: {e}"); std::process::exit(1); }
     };
-    let hub = Hub::new(accounts, HubOpts { min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None });
-    let udp = match UdpSocket::bind((cfg.bind.as_str(), cfg.udp_port)).await {
+    let hub = Hub::new(accounts, HubOpts { min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
+    let udp = match UdpSocket::bind((cfg.udp_bind.as_str(), cfg.udp_port)).await {
         Ok(s) => Arc::new(s),
         Err(e) => { warn!("could not open UDP port {}: {e}", cfg.udp_port); std::process::exit(1); }
     };
@@ -143,7 +174,25 @@ async fn main() {
         Ok(l) => l,
         Err(e) => { warn!("could not open TCP port {}: {e}", cfg.port); std::process::exit(1); }
     };
-    let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone() });
+    let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel::<(u64, AuthJob)>(AUTH_QUEUE);
+    let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx });
+
+    // password checks: scrypt on blocking threads (at most AUTH_WORKERS at once), then the hub finishes the login
+    let a = app.clone();
+    tokio::spawn(async move {
+        let permits = Arc::new(tokio::sync::Semaphore::new(AUTH_WORKERS));
+        while let Some((cid, job)) = auth_rx.recv().await {
+            let Ok(permit) = permits.clone().acquire_owned().await else { break };
+            let a = a.clone();
+            tokio::spawn(async move {
+                let j = job.clone();
+                let res = tokio::task::spawn_blocking(move || run_auth(&j)).await;
+                drop(permit);
+                let res = res.unwrap_or(AuthResult::Login(false));
+                a.with_hub(|h| h.auth_done(cid, &job, res, wall_ms()));
+            });
+        }
+    });
 
     // UDP rendezvous
     let a = app.clone();
@@ -234,15 +283,16 @@ async fn report(State(app): State<Arc<App>>, method: Method, headers: HeaderMap,
     json_reply(status, reply)
 }
 
-async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> Response {
-    ws.max_message_size(WS_MAX_PAYLOAD).max_frame_size(WS_MAX_PAYLOAD).on_upgrade(move |s| ws_conn(app, s, addr))
+async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    let ip = client_ip(addr, &headers);
+    ws.max_message_size(WS_MAX_PAYLOAD).max_frame_size(WS_MAX_PAYLOAD).on_upgrade(move |s| ws_conn(app, s, ip))
 }
 
-async fn ws_conn(app: Arc<App>, socket: WebSocket, addr: SocketAddr) {
+async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String) {
     let cid = app.next_conn.fetch_add(1, Ordering::Relaxed);
     let (tx, mut rx) = channel::<String>(OUT_QUEUE);
     app.conns.lock().unwrap_or_else(|e| e.into_inner()).insert(cid, tx);
-    let remote = json!({ "address": addr.ip().to_string() });
+    let remote = json!({ "address": ip });
     app.with_hub(|h| h.connect(cid, remote, wall_ms()));
     let (mut sink, mut stream) = socket.split();
     let mut ping = tokio::time::interval(Duration::from_secs(15));
@@ -292,6 +342,19 @@ mod tests {
         assert_eq!(rx.try_recv().ok().as_deref(), Some("m0"));
         assert_eq!(rx.try_recv().ok().as_deref(), Some("m1"));
         assert!(matches!(rx.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+    }
+
+    /// Behind Caddy every socket comes from 127.0.0.1: the client is the last X-Forwarded-For entry (Caddy's own);
+    /// a direct client cannot pick its address with the header.
+    #[test]
+    fn the_client_address_behind_the_proxy_comes_from_x_forwarded_for() {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", "1.2.3.4, 203.0.113.9".parse().unwrap());
+        assert_eq!(client_ip("127.0.0.1:5000".parse().unwrap(), &h), "203.0.113.9");
+        assert_eq!(client_ip("198.51.100.1:5000".parse().unwrap(), &h), "198.51.100.1", "only a local proxy is trusted");
+        assert_eq!(client_ip("127.0.0.1:5000".parse().unwrap(), &HeaderMap::new()), "127.0.0.1");
+        h.insert("x-forwarded-for", "junk".parse().unwrap());
+        assert_eq!(client_ip("127.0.0.1:5000".parse().unwrap(), &h), "127.0.0.1");
     }
 
     /// A socket that never takes another frame (the client's TCP window stays full).

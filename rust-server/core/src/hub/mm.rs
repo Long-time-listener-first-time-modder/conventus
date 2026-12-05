@@ -89,6 +89,7 @@ impl Hub {
         self.pair_ranked(now);
         self.tick_matches(now);
         self.tick_tournaments(now);
+        self.flush_stats();
     }
 
     fn ranked_entry(&self, pid: &str) -> Option<&Value> { self.queues.ranked.iter().find(|x| x["playerId"].as_str() == Some(pid)) }
@@ -111,25 +112,31 @@ impl Hub {
         let mut sorted: Vec<(f64, String)> = self.queues.ranked.iter().map(|e| (numf(&e["since"], f64::NAN), js_string(&e["playerId"]))).collect();
         sorted.sort_by(|x, y| cmp_asc(x.0, y.0));
         let sorted: Vec<String> = sorted.into_iter().map(|x| x.1).collect();
+        // once per tick: each searcher's view (rating, filters) and queue position. Busy is read live (an offer or
+        // probe made earlier in this tick sets it). Before, both were looked up per pair: O(n^3) a tick.
+        let views: HashMap<String, Value> = self.queues.ranked.iter().map(|e| (js_string(&e["playerId"]), self.ranked_view(e))).collect();
+        let pos: HashMap<String, usize> = self.queues.ranked.iter().enumerate().map(|(i, e)| (js_string(&e["playerId"]), i)).collect();
+        let free = |h: &Hub, pid: &str| -> bool {
+            let e = pos.get(pid).and_then(|i| h.queues.ranked.get(*i)).filter(|e| e["playerId"].as_str() == Some(pid));
+            match e.or_else(|| h.ranked_entry(pid)) { Some(e) => !t(&e["busy"]), None => false }
+        };
         for ep in sorted.iter() {
-            let Some(e) = self.ranked_entry(ep) else { continue };
-            if t(&e["busy"]) { continue; }
-            let a = self.ranked_view(e);
+            if !free(self, ep) { continue; }
+            let Some(a) = views.get(ep) else { continue };
             struct Cand { o: String, cached: Option<Value>, order: f64, diff: f64 }
             let mut cands: Vec<Cand> = vec![];
             for op in sorted.iter() {
                 if op == ep { continue; }
-                let Some(o) = self.ranked_entry(op) else { continue };
-                if t(&o["busy"]) { continue; }
-                if crate::ladders::ladder_name(o.get("ladder")) != crate::ladders::ladder_name(e.get("ladder")) { continue; }
-                let b = self.ranked_view(o);
+                let Some(b) = views.get(op) else { continue };
+                if crate::ladders::ladder_name(b.get("ladder")) != crate::ladders::ladder_name(a.get("ladder")) { continue; }
+                if !free(self, op) { continue; }
                 let key = pair_key(ep, op);
-                if self.blocks.get(&key).copied().unwrap_or(0.0) > now || !static_pass(&a, &b) { continue; }
+                if self.blocks.get(&key).copied().unwrap_or(0.0) > now || !static_pass(a, b) { continue; }
                 let limits: Vec<f64> = [&a["filters"]["maxPing"], &b["filters"]["maxPing"]].iter().map(|x| to_number(x)).filter(|x| *x > 0.0).collect();
-                let lb = ping_lower_bound(&a, &b);
+                let lb = ping_lower_bound(a, b);
                 if !limits.is_empty() && lb > limits.iter().cloned().fold(f64::INFINITY, f64::min) { continue; }
                 let cached = self.fresh_pair(&key, now);
-                if let Some(c) = &cached { if !link_pass(&a, &b, c) { continue; } }
+                if let Some(c) = &cached { if !link_pass(a, b, c) { continue; } }
                 let order = match &cached { Some(c) => numf(&c["ping"], f64::NAN), None => lb };
                 let diff = (numf(&a["rating"], f64::NAN) - numf(&b["rating"], f64::NAN)).abs();
                 cands.push(Cand { o: op.clone(), cached, order, diff });

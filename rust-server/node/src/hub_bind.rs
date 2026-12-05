@@ -9,6 +9,8 @@ fn outs(v: Vec<Out>) -> Value {
         Out::Ws(c, m) => json!({ "k": "ws", "c": c, "m": m }),
         Out::Udp(ep, m) => json!({ "k": "udp", "ep": ep, "m": m }),
         Out::Log(s) => json!({ "k": "log", "s": s }),
+        // never here: the JS hub hashes inline (HubOpts::defer_auth stays false)
+        Out::Auth(c, _) => json!({ "k": "log", "s": format!("unexpected deferred auth for connection {c}") }),
     }).collect())
 }
 

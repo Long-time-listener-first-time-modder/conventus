@@ -11,6 +11,8 @@ pub const MAX_REPORT_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_REPORTS_PER_DAY: usize = 10;
 pub const MAX_DAY_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_UNZIPPED: u64 = 32 * 1024 * 1024;
+/// count-then-write must not interleave between reports arriving together (the limits would not hold)
+static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The player id for an `Authorization: Bearer <token>` header, if the session is live.
 pub fn auth_player(authorization: Option<&str>, accounts: &crate::accounts::AccountStore) -> Option<String> {
@@ -44,6 +46,7 @@ pub fn store_report(body: &[u8], player_id: &str, dir: &Path, now: f64, max_day_
     let valid = matches!(&report, Some(Value::Object(o)) if o.get("files").map(Value::is_array).unwrap_or(false));
     if !valid { return (400, json!({ "error": "Bad report." }), None); }
     let res = (|| -> std::io::Result<(u16, Value, Option<String>)> {
+        let _one_at_a_time = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let day = ymd(now);
         std::fs::create_dir_all(dir)?;
         let mut todays = vec![];

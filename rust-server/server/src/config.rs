@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone)]
 pub struct Config {
     pub bind: String,
+    pub udp_bind: String,
     pub port: u16,
     pub udp_port: u16,
     pub data: PathBuf,
@@ -22,7 +23,8 @@ Usage: conventus-server [options]
 
   --port <n>           TCP port for HTTP + WebSocket /ws        (SC6_PORT, default 7460)
   --udp-port <n>       UDP port for match rendezvous             (SC6_UDP_PORT, default 7461)
-  --bind <addr>        address to listen on                      (SC6_BIND, default 0.0.0.0)
+  --bind <addr>        address for HTTP + WebSocket              (SC6_BIND, default 0.0.0.0; 127.0.0.1 behind Caddy)
+  --udp-bind <addr>    address for the UDP rendezvous            (SC6_UDP_BIND, default: the --bind address)
   --data <file>        accounts file                             (SC6_DATA, default <exe dir>/data/accounts.json)
   --reports <dir>      where tester reports are stored           (SC6_REPORTS, default <data dir>/reports)
   --ui <dir>           serve the launcher UI from this folder    (SC6_UI, default: the copy built into the binary)
@@ -36,7 +38,7 @@ Usage: conventus-server [options]
 Settings file keys use the flag names with underscores, e.g.  port = 7460  udp_port = 7461  data = \"data/accounts.json\".
 Relative paths in the settings file are relative to the file itself.";
 
-const KEYS: [&str; 10] = ["port", "udp_port", "bind", "data", "reports", "ui", "portraits", "min_version", "download_url", "offer_ms"];
+const KEYS: [&str; 11] = ["port", "udp_port", "bind", "udp_bind", "data", "reports", "ui", "portraits", "min_version", "download_url", "offer_ms"];
 
 pub fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
@@ -91,8 +93,10 @@ pub fn load(args: &[String]) -> Result<Config, String> {
 
     let data = path("data").unwrap_or_else(|| exe_dir().join("data").join("accounts.json"));
     let reports = path("reports").unwrap_or_else(|| data.parent().map(Path::to_path_buf).unwrap_or_default().join("reports"));
+    let bind = get("bind").map(|x| x.0).unwrap_or_else(|| "0.0.0.0".into());
     Ok(Config {
-        bind: get("bind").map(|x| x.0).unwrap_or_else(|| "0.0.0.0".into()),
+        udp_bind: get("udp_bind").map(|x| x.0).unwrap_or_else(|| bind.clone()),
+        bind,
         port: port("port", 7460)?,
         udp_port: port("udp_port", 7461)?,
         data,
@@ -103,4 +107,22 @@ pub fn load(args: &[String]) -> Result<Config, String> {
         download_url: get("download_url").map(|x| x.0).filter(|s| !s.is_empty()),
         offer_ms: get("offer_ms").and_then(|x| x.0.trim().parse::<f64>().ok()).filter(|x| *x > 0.0),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn args(a: &[&str]) -> Vec<String> { a.iter().map(|s| s.to_string()).collect() }
+
+    /// Behind Caddy the WebSocket port must listen on 127.0.0.1 only (else clients bypass TLS), while the UDP
+    /// rendezvous stays public: two separate bind settings.
+    #[test]
+    fn udp_bind_defaults_to_bind_and_can_differ() {
+        let c = load(&args(&["--config", "Cargo.toml.missing-is-fine", "--bind", "127.0.0.1"])).err();
+        assert!(c.is_some(), "an explicit missing settings file is an error");
+        let c = load(&args(&["--bind", "127.0.0.1"])).unwrap();
+        assert_eq!(c.udp_bind, "127.0.0.1");
+        let c = load(&args(&["--bind", "127.0.0.1", "--udp-bind", "0.0.0.0"])).unwrap();
+        assert_eq!((c.bind.as_str(), c.udp_bind.as_str()), ("127.0.0.1", "0.0.0.0"));
+    }
 }
