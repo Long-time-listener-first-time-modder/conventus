@@ -14,3 +14,42 @@ __pycache__/
 *.pyc
 *.log
 dist/
+
+# ---- personal info: never upload ----
+# API keys, tokens and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+credentials*.json
+*token*.json
+# real player accounts, server databases and lobby data (test fixtures stay tracked)
+accounts.json
+players.json
+*.db
+*.sqlite
+*.sqlite3
+# launcher profile, art and music made from the player's own game files, crash/report bundles
+SC6Netplay/
+overlay-font.otf
+reports/
+*.dmp
+# game files and anything extracted from them
+*.ufont
+*.uexp
+*.ubulk
+*.acb
+*.awb
+# local editor / Claude settings
+.claude/settings.local.json
+.vscode/
+.idea/
+*.code-workspace
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store
