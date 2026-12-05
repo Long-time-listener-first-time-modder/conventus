@@ -121,11 +121,8 @@ impl Hub {
         let lid = self.my_lobby(cid)?;
         let text = clean(m.get("text"), CHAT_MAX);
         if text.is_empty() { return Ok(()); }
+        self.chat_slow(cid)?;
         let now = self.now;
-        let c = self.conns.get_mut(&cid).unwrap();
-        c.chat_times.retain(|t| now - t < CHAT_WINDOW_MS);
-        if c.chat_times.len() >= CHAT_MAX_IN_WINDOW { return Err(herr("slow_down", "You are sending messages too fast.")); }
-        c.chat_times.push(now);
         let pid = self.me(cid);
         let entry = json!({ "from": pid, "name": self.username(&pid), "text": text, "ts": crate::js::num(now) });
         self.add_chat(&lid, entry);
@@ -176,6 +173,11 @@ impl Hub {
         if !incl(&l["members"], &target) || target.as_str() == Some(&pid) { return Err(herr("bad_target", "Player is not here.")); }
         if t(&l["matchId"]) { return Err(herr("busy", "A match is already running in this lobby.")); }
         let tp = target.as_str().unwrap_or("").to_string();
+        self.chat_slow(cid)?;
+        // remembered so only the challenged player can accept, and only this challenge (lobby.answer)
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !l["challenges"].is_object() { l["challenges"] = json!({}); }
+        l["challenges"][pid.as_str()] = json!(tp);
         let mv = self.member_view(Some(&pid));
         self.to_player(&tp, json!({ "t": "lobby.challenged", "from": mv }));
         let text = format!("{} challenges {}!", self.uname_str(&pid), self.uname_str(&tp));
@@ -187,14 +189,21 @@ impl Hub {
         let lid = self.my_lobby(cid)?;
         let pid = self.me(cid);
         let target = m.get("playerId").cloned().unwrap_or_else(undef);
-        if !incl(&self.lobbies[&lid]["members"], &target) { return Err(herr("bad_target", "Challenger left.")); }
         let tp = target.as_str().unwrap_or("").to_string();
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !incl(&l["members"], &target) || l["challenges"].get(&tp).and_then(Value::as_str) != Some(pid.as_str()) {
+            return Err(herr("bad_target", "That challenge is no longer open."));
+        }
+        l["challenges"].as_object_mut().unwrap().shift_remove(&tp);
         if !t(m.get("accept").unwrap_or(&Value::Null)) {
             let mv = self.member_view(Some(&pid));
             self.to_player(&tp, json!({ "t": "lobby.declined", "by": mv }));
             return Ok(());
         }
         if t(&self.lobbies[&lid]["matchId"]) { return Err(herr("busy", "A match is already running in this lobby.")); }
+        if [&tp, &pid].iter().any(|p| self.in_active_match(p).is_some() || self.tn_busy(p).is_some()) {
+            return Err(herr("busy", "One of you is playing elsewhere."));
+        }
         self.start_match(vec![tp, pid], "lobby", Some(&lid), None);
         Ok(())
     }

@@ -15,6 +15,8 @@ use std::path::PathBuf;
 const ID_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SESSION_TTL_MS: f64 = 30.0 * 24.0 * 3600.0 * 1000.0;
 pub const SAVE_DEBOUNCE_MS: f64 = 500.0;
+/// live sessions kept per player (each login adds one; the oldest go)
+pub const MAX_SESSIONS_PER_PLAYER: usize = 10;
 
 #[derive(Debug, Clone)]
 pub struct AccountError { pub code: &'static str, pub message: &'static str }
@@ -196,6 +198,11 @@ impl AccountStore {
     }
 
     fn new_session(&mut self, player_id: &str) -> String {
+        // expired sessions go, and the player keeps only the newest MAX_SESSIONS_PER_PLAYER - 1 besides this one
+        let now = wall_ms();
+        self.sessions.retain(|_, s| f(s, "expires", 0.0) >= now);
+        let mine: Vec<String> = self.sessions.iter().filter(|(_, s)| s.get("playerId").and_then(Value::as_str) == Some(player_id)).map(|(k, _)| k.clone()).collect();
+        for k in mine.iter().take((mine.len() + 1).saturating_sub(MAX_SESSIONS_PER_PLAYER)) { self.sessions.shift_remove(k); }
         let mut b = [0u8; 24];
         rand::thread_rng().fill_bytes(&mut b);
         let token = URL_SAFE_NO_PAD.encode(b);

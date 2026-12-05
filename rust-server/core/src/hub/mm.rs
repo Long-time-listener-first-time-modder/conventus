@@ -74,6 +74,7 @@ impl Hub {
 
     pub(crate) fn tick_matchmaking_inner(&mut self) {
         let now = self.now;
+        self.prune_login_fails();
         while self.queues.casual.len() >= 2 {
             let ab: Vec<Value> = self.queues.casual.drain(0..2).collect();
             self.start_match(vec![js_string(&ab[0]["playerId"]), js_string(&ab[1]["playerId"])], "casual", None, None);

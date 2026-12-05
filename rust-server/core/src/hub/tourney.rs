@@ -251,6 +251,7 @@ impl Hub {
         let tid = self.tn(&m["id"])?;
         let text = clean(m.get("text"), 240);
         if text.is_empty() { return Ok(()); }
+        self.chat_slow(cid)?;
         let pid = self.me(cid);
         let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now) });
         let chat = self.tournaments.get_mut(&tid).unwrap()["hub"]["chat"].as_array_mut().unwrap();
