@@ -300,3 +300,173 @@ Each fix had a failing test first, except where the item says otherwise.
   `[A-Za-z0-9_-]`, and lobby, chat and tournament text is escaped where it is rendered.
 - **Protocol mismatches.** The DLL/bridge layouts match: INPUTS type 7/8, NEED type 9, PAD type 3, WARN type 6, the
   ctl-file keys and the battle file. The UI and server message names are covered by the e2e and hub tests.
+
+## Plugin audit pass (2026-12-05, branch `prealpha-audit`)
+
+Branch `prealpha-audit`, based on `prealpha-review` at `fbbff4b`. Line numbers refer to `fbbff4b`. Nothing above is
+reported again. O2 and L5 were not touched.
+
+**Plugins and how each was used**
+- **OWASP Security Audit** (`owasp-security-audit:security-audit`): static review of `rust-server/`, `server/` and the
+  bridge's local HTTP and WebSocket endpoints against the OWASP Top 10:2025. CWE labels below come from it.
+- **finecomb** (`finecomb:finecomb`): the per-object questions and the 47 root-cause facets over `rust-server/`,
+  `server/`, `bridge/src/` and `hook/` (lockstep receive, overlay socket, spectator replay feed). The facets that found
+  something: "Cost asymmetry", "Authenticity of identities and addresses", "What a limit is bound to".
+- **Claude Security** (`claude-security`): a whole-repository scan at medium effort, with the threat model of a public
+  lobby test and the repo's design docs as context. **Incomplete:** the account's 5-hour usage limit stopped 20 of its
+  23 researchers. Only the game-asset parsers, the UE4SS Lua mod and the loose files were read, and no candidate was
+  found there. The other components were not read by this plugin. Its run directory is
+  `G:\17 Claude Code\CLAUDE-SECURITY-20261205-175611` (no report was rendered from it). A fresh scan of this branch is
+  still to do.
+- **rust-analyzer-lsp**: installed for this pass (`rustup component add rust-analyzer clippy`, with the user's OK). It
+  was used for symbols and references in the hub. `cargo clippy` found no dead code. It found 95 `unwrap`/`expect` call sites in
+  the server crates' non-test code. Each was checked: none takes network input unchecked (see "Rejected").
+
+### Medium
+
+#### PA-1. The spectator relay was a UDP amplifier. **Fixed**
+`rust-server/core/src/hub/tourney.rs:368-381` (`sp.sub`) and `:383-404` (`sp_flush`). Found by: OWASP (A06, CWE-799),
+finecomb ("Cost asymmetry", "Authenticity of identities and addresses").
+
+An `sp.sub` sets the subscription's address to the UDP source address and resets `sent` to `have`. `sp_flush` then
+sent the whole input log from there, at once. A UDP source address can be forged.
+
+Failure scenario: any player watches a tournament set (`tn.watch` gives every logged-in player a spectator key). The
+attacker sends one 120-byte `sp.sub` with `have: 0` and a forged source address. The server sends the game's whole
+input log to that address: about 430 KB for a 10-minute game, over 3,000 times the request. Repeating the packet makes
+the lobby server a reflector for flooding a third party.
+
+Fix: each subscription has a send budget of 600 frames a second, at most 600 at once. A chunk goes out only when it
+fits the budget. A forged rewind now gets at most one burst of about 4 KB, then about 600 frames a second. A real
+spectator joins at most 600 frames behind (`SP_LATE_FRAMES`), so it still catches up at once.
+
+Tests: `core/tests/plugin_audit.rs` `a_spectator_subscription_is_not_a_traffic_amplifier` (failed before),
+`a_real_spectator_still_catches_up_and_follows` (no-regression guard).
+
+Remaining risk: with forged addresses, an attacker can still aim about 8 KB a second per spectator key at a victim.
+Getting more keys needs more accounts, which PA-4 limits.
+
+#### PA-2. A match player could grow the spectator input log without limit. **Fixed**
+`tourney.rs:337-366` (`sp.in`). Found by: finecomb ("Cost asymmetry"), OWASP (A06).
+
+`sp.in` was accepted for every match, in every phase, also for 10 minutes after the match ended. The log had no
+length limit. `inputSums` stored a checksum for any frame number the packet named.
+
+Failure scenario: two accounts start a casual lobby match. One player sends `sp.in` packets of about 150 frames each,
+as fast as UDP allows. The log grows by megabytes a second until the server runs out of memory. Packets with
+`from: 1e9 + k` and a `sum` add one map entry each.
+
+Fix:
+- Spectator inputs are kept only for tournament games, the only games that have spectators.
+- The log holds at most 120,000 frames (a 30-minute game is about 108,000).
+- A checksum is kept only for a frame near the log's end, and only up to 16 characters.
+
+Tests: `the_spectator_input_log_is_bounded`, `spectator_inputs_are_kept_only_for_tournament_games`. The fixture of the
+L7 test `mm_scale.rs` now has a `tournamentId`, as every spectated game has.
+
+#### PA-3. `POST /report` unzipped every upload before any per-player limit, with no limit on concurrent uploads. **Fixed**
+`rust-server/server/src/main.rs:271-284` and `core/src/reports.rs:306-311`. Found by: OWASP (A06, CWE-799), finecomb
+("Cost asymmetry").
+
+Failure scenario: the attacker registers a free account. They send 200 concurrent uploads, each a 2 MB gzip that
+unzips to 32 MB. Every request holds about 34 MB on a blocking thread before the daily limit is checked, and a bad
+report (400) is never counted. About 6.8 GB of memory is in use at once, and the server is killed.
+
+Fix: at most 2 reports are handled at once. Later uploads get 503 "The server is busy. Try again in a minute." The
+launcher already shows the server's error text.
+
+Test: `only_a_few_reports_are_handled_at_once` (`main.rs`).
+
+#### PA-4. Accounts could be created without limit. **Fixed**
+`rust-server/core/src/hub/mod.rs:209-216` and `accounts.rs:164-180`. Found by: OWASP (A06.2, CWE-799), finecomb ("What a
+limit is bound to").
+
+H3's limit is 5 attempts per connection, and a new connection resets it. `register_hashed` writes the whole accounts
+file (`save_now`) under the hub lock.
+
+Failure scenario: a script opens connections in a loop and registers about 80 accounts a second (4 scrypt workers).
+After 10 minutes there are about 50,000 accounts. Each new one rewrites a file of tens of MB under the lock, and the
+lobby stalls for every player.
+
+Fix: at most 5 new accounts per client address per hour (per /64 for IPv6; behind Caddy the address comes from
+X-Forwarded-For). A connection with no address or a loopback one is not limited: a local server without the proxy, and
+the tests.
+
+Test: `one_address_registers_only_a_few_accounts_an_hour`.
+
+#### PA-5. Reconnecting reset the chat and challenge flood limits. **Fixed**
+`mod.rs:50-58` (`Conn.chat_times`, `challenge_times`) and `:352-370`. Found by: finecomb ("What a limit is bound to"),
+OWASP (A06).
+
+The limits from M3 and R5 were kept per connection. `resume` with a saved token costs no scrypt.
+
+Failure scenario: a flooder reconnects, resumes, rejoins the lobby and sends 8 lines, over and over. Each round takes
+milliseconds. The 8 per 10 s limit does not hold, and every lobby member gets every line.
+
+Fix: the times move to the player when they go offline and come back on their next login. They are dropped once they
+are out of the window.
+
+Test: `reconnecting_does_not_reset_the_chat_limit`.
+
+### Low (open, for review)
+
+- **PA-6. No limit on WebSocket connections per address.** `main.rs:286-296`. Found by: OWASP (A06). Each connection
+  costs a `Conn` and a hello with the roster. After PA-4 and PA-5, the per-connection limits no longer depend on it.
+  What is left is plain volumetric load, which Caddy (`limits`, or a rate-limit module) or the firewall can cap.
+  Suggested: at most 16 connections per address, with loopback exempt.
+- **PA-7. No limit on lobby password guesses.** `lobby.rs:72`. Found by: OWASP (A07, CWE-307). A lobby password only
+  keeps strangers out of a casual room, so impact is low. A guess per connection per second would be enough.
+- **PA-8. The launcher's HTTP server answers GETs for any Host.** `bridge/src/agent.js:375-419`. Found by: OWASP (A01),
+  finecomb ("Where trust comes from"). A DNS-rebinding page can read `/config.json` (the mod folder path, which holds
+  the Windows user name), `/themes/index.json` and the art cache. Writes are already origin-checked (M6). Suggested:
+  answer only `Host: 127.0.0.1:<port>` or `localhost:<port>`.
+- **PA-9. The bridge's spectator socket takes `sp.in` from any source.** `agent.js:1096-1103`. Found by: finecomb
+  ("Authenticity of identities and addresses"). Someone who knows the spectator's IP, ephemeral port and the match id
+  can add frames to `sp.pend`, which has no size limit. Suggested: accept only from the resolved rendezvous address,
+  as H5 and R4 do for `match.peer`.
+- **PA-10. The ranked test link (probe.js) lacks H5 and R6's source checks.** `bridge/src/probe.js:57-66`. Found by:
+  finecomb (consistency across similar entry points). `probe.peer` is taken from any source. `pp` is answered to any
+  address that knows the probe id and peer id. Only the two players see the probe id, so impact is a skewed ping
+  result.
+- **PA-11. The rendezvous relays the `local` field as sent.** `matches.rs:186`, `mm.rs` probes. Found by: finecomb
+  ("Where trust comes from"). The opponent can name any LAN address and port, and the victim's bridge sends small
+  punch packets there for up to 20 s.
+
+### Informational
+
+- `login` for a name that does not exist skips scrypt, so it answers faster (`accounts.rs:183`, OWASP A07). Names are
+  public (leaderboard, lobbies), so this reveals nothing new.
+- Session tokens are stored in plain text in `accounts.json` (`accounts.rs:230`, OWASP A04). Anyone who can read that
+  file can already read everything else in it. Storing a SHA-256 of each token would remove the gap.
+- OWASP A03 (supply chain) was not assessed. `cargo audit` and `npm audit` need network lookups and a tool install,
+  which this pass did not do. Both lockfiles are committed.
+- OWASP A09 (logging): failed logins and lockouts are not logged. That makes an attack hard to see during the public
+  test. Suggested: one log line per lock (`locked`, `slow_down`), with the address.
+
+### Rejected (checked, not a problem)
+
+- **Unwraps on network input (rust-analyzer, clippy).** The 95 `unwrap`/`expect` sites in the server crates are on
+  state the server built itself, or come after a type check (for example `tourney.rs:344`, `from` after
+  `is_integer`). Every entry point runs under `catch_unwind` (`main.rs:94`, `hub/mod.rs:195`). serde_json caps nesting
+  at 128. No unwrap is a remote crash.
+- **Path traversal in static files** (`static_files.rs:362-389`). Paths are not URL-decoded, `..` is clamped at the
+  root, and `\` and `:` are refused.
+- **Zip slip in theme install** (`themes.js:47`, `ui/themes.js:68-70`). Entry and file names allow no separators and
+  no `..`, and only names a theme value uses are written.
+- **Cross-site WebSocket hijacking of the lobby `/ws`.** The session token travels in a message, not in a cookie, so a
+  foreign page has nothing to ride on.
+- **Lockstep receive `first + i` overflow** (`hook/sc6hook.c:373`). The slot index is `(uint32_t)gt % RING`, and the
+  tag comparison drops a wrapped frame. There is no out-of-bounds access.
+- **Spectator replay feed with a far frame number** (`hook/replay.inc.c:30-45`). A far frame would end the buffering
+  wait early (`g_rp_max`). But the feed comes only from the local bridge, which forwards whole runs of frames from its
+  own counter, never a far one. Not reachable.
+- **Spectator relay sums with cut chunks.** A budget-cut chunk can end on a frame without a checksum. The old 120-frame
+  chunks had the same property, and the
+  spectator's DLL does not read the checksum (`replay.inc.c` `rp_feed` stores only the inputs).
+
+### Checks run
+- `cargo test --workspace`: all green, including `core/tests/plugin_audit.rs` (6 tests) and the `main.rs` test.
+- `npm test` in `server/`: 167/167 pass. In `bridge/`: 222/222 pass, including the real-server e2e for lockstep and
+  GGPO.
+- `hook\build.bat`: BUILD OK, with all hook tests. No hook source changed, so the DLL is not rebuilt in this branch.
+- Not run: the live two-launcher test, and the Claude Security scan's remaining 20 components.

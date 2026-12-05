@@ -1371,3 +1371,16 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   (it used to be a forfeit win for the reporter after 20 s). Findings O2, option (a).
 - Checked: server and bridge npm test, cargo test --workspace, hook build.bat, hook/run_ggpo_test.py (offline two-instance
   rollback with latency, jitter, loss). Not yet checked live: the two-launcher match (tools/two_launchers.js --overlay).
+
+## Pre-alpha plugin audit (2026-12-05, branch prealpha-audit)
+- Findings: docs/review/2026-12-prealpha-findings.md, section "Plugin audit pass" (OWASP, finecomb, Claude Security
+  (partial: usage limit), rust-analyzer).
+- Lobby server:
+  - Tournament spectators get at most 600 frames a second each. One forged UDP packet could make the server send a
+    whole game's inputs to any address.
+  - Spectator inputs are kept only for tournament games, at most 120,000 frames.
+  - Bug reports: at most 2 are handled at once. Others get "The server is busy. Try again in a minute."
+  - At most 5 new accounts per address per hour.
+  - The chat and challenge limits stay with the player across reconnects.
+- Open Lows (PA-6 to PA-11) are listed for review. Checked: cargo test --workspace, server and bridge npm test, hook
+  build.bat.
