@@ -68,10 +68,10 @@ const agent = new Agent({
   restartGame: noGame || fake ? null : () => restartGame(),
   onBootCover: on => launcherTopmost(on),
 });
-agent.logsDir = path.dirname(sessionLog.path);
+agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit
 if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 5000).unref();
-agent.closeGameFn = noGame || fake ? null : () => closeGame();   // Options > game graphics: restart to apply   // Send report reads this session's logs
+agent.closeGameFn = noGame || fake ? null : () => closeGame();   // Options > game graphics: restart to apply
 
 // While the game starts, the launcher window is always-on-top: the game creates its window a moment before its mod can
 // hide it (2026-11-25), and this keeps even that moment behind the launcher. Released once the game is parked, so the
