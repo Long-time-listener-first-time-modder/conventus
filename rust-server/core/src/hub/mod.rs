@@ -32,6 +32,12 @@ pub(crate) const MATCH_MAX_MS: f64 = 30.0 * 60_000.0;
 pub(crate) const RANKED_RATED_ROUNDS: f64 = 3.0;
 pub(crate) const CHAT_WINDOW_MS: f64 = 10_000.0;
 pub(crate) const CHAT_MAX_IN_WINDOW: usize = 8;
+/// login / register attempts per connection (each costs a scrypt hash under the hub lock)
+pub(crate) const AUTH_WINDOW_MS: f64 = 30_000.0;
+pub(crate) const AUTH_MAX_IN_WINDOW: usize = 5;
+/// wrong passwords per account before it is locked for the rest of the window (brute force, from any connection)
+pub(crate) const LOGIN_FAIL_WINDOW_MS: f64 = 10.0 * 60_000.0;
+pub(crate) const LOGIN_FAIL_MAX: usize = 10;
 pub const OFFER_MS: f64 = 15_000.0;
 pub(crate) const PROBE_MS: f64 = 2_000.0;
 pub(crate) const PROBE_LINK_MS: f64 = 5_000.0;
@@ -39,7 +45,13 @@ pub(crate) const PROBE_SLACK_MS: f64 = 1_000.0;
 pub(crate) const PAIR_CACHE_MS: f64 = 600_000.0;
 pub(crate) const DECLINE_BLOCK_MS: f64 = 600_000.0;
 
-pub struct Conn { pub id: u64, pub player_id: Option<String>, pub lobby_id: Option<String>, pub chat_times: Vec<f64>, pub remote: Value }
+pub struct Conn {
+    pub id: u64, pub player_id: Option<String>, pub lobby_id: Option<String>, pub chat_times: Vec<f64>, pub remote: Value,
+    /// times of this connection's login / register attempts (AUTH_WINDOW_MS)
+    pub auth_times: Vec<f64>,
+    /// the session token this connection logged in with (revoked by logout)
+    pub token: Option<String>,
+}
 
 #[derive(Debug, Clone)]
 pub enum Out {
@@ -93,6 +105,8 @@ pub struct Hub {
     /// match id -> frames waiting for a gap to be filled (JS m.inputPend, a Map)
     pub input_pend: HashMap<String, BTreeMap<i64, Value>>,
     pub tournaments: IndexMap<String, Value>,
+    /// lower-case username -> times of recent wrong passwords (LOGIN_FAIL_WINDOW_MS)
+    pub login_fails: HashMap<String, Vec<f64>>,
     pub out: Vec<Out>,
 }
 
@@ -103,7 +117,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -121,7 +135,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote });
+        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -167,10 +181,12 @@ impl Hub {
         let name = tt.replacen('.', "_", 1);
         match name.as_str() {
             "ping" => { self.send(cid, json!({ "t": "pong", "ts": opt(m.get("ts")) })); Ok(()) }
-            "register" => { if self.version_ok(cid, m) { let r = self.accounts.register(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
-            "login" => { if self.version_ok(cid, m) { let r = self.accounts.login(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
+            "register" => { if self.version_ok(cid, m) { self.auth_slow(cid)?; let r = self.accounts.register(&m["username"], &m["password"])?; self.authed(cid, r); } Ok(()) }
+            "login" => { if self.version_ok(cid, m) { self.auth_slow(cid)?; let r = self.checked_login(m)?; self.authed(cid, r); } Ok(()) }
             "resume" => { if self.version_ok(cid, m) { let r = self.accounts.resume(&m["token"])?; self.authed(cid, r); } Ok(()) }
-            "logout" => { self.go_offline(cid); self.send(cid, json!({ "t": "logged_out" })); Ok(()) }
+            "logout" => {
+                if let Some(tok) = self.conns.get_mut(&cid).and_then(|c| c.token.take()) { self.accounts.logout(&tok); }
+                self.go_offline(cid); self.send(cid, json!({ "t": "logged_out" })); Ok(()) }
             "profile" => self.on_profile(cid, m),
             "profile_set" => self.on_profile_set(cid, m),
             "leaderboard" => { self.on_leaderboard(cid, m); Ok(()) }
@@ -222,6 +238,45 @@ impl Hub {
     }
 
     // ---------- auth ----------
+    /// At most AUTH_MAX_IN_WINDOW login / register attempts per connection per AUTH_WINDOW_MS.
+    fn auth_slow(&mut self, cid: u64) -> HR {
+        let now = self.now;
+        let c = self.conns.get_mut(&cid).unwrap();
+        c.auth_times.retain(|t| now - t < AUTH_WINDOW_MS);
+        if c.auth_times.len() >= AUTH_MAX_IN_WINDOW { return Err(herr("slow_down", "Too many attempts. Wait a moment, then try again.")); }
+        c.auth_times.push(now);
+        Ok(())
+    }
+
+    /// Login, refused while the account has had LOGIN_FAIL_MAX wrong passwords within LOGIN_FAIL_WINDOW_MS.
+    fn checked_login(&mut self, m: &Value) -> Result<(Value, String), HubErr> {
+        let now = self.now;
+        let key = m["username"].as_str().map(str::to_lowercase).unwrap_or_default();
+        if let Some(f) = self.login_fails.get_mut(&key) {
+            f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS);
+            if f.len() >= LOGIN_FAIL_MAX { return Err(herr("locked", "Too many wrong passwords for this name. Try again in a few minutes.")); }
+        }
+        let r = self.accounts.login(&m["username"], &m["password"]);
+        if r.is_err() && self.accounts.by_name.contains_key(&key) { self.login_fails.entry(key).or_default().push(now); }
+        Ok(r?)
+    }
+
+    /// Forgets wrong-password records that are out of the window (every matchmaking tick).
+    pub(crate) fn prune_login_fails(&mut self) {
+        let now = self.now;
+        self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
+    }
+
+    /// Shared flood limit for everything a player broadcasts to others: lobby chat, challenges, tournament chat.
+    pub(crate) fn chat_slow(&mut self, cid: u64) -> HR {
+        let now = self.now;
+        let c = self.conns.get_mut(&cid).unwrap();
+        c.chat_times.retain(|t| now - t < CHAT_WINDOW_MS);
+        if c.chat_times.len() >= CHAT_MAX_IN_WINDOW { return Err(herr("slow_down", "You are sending messages too fast.")); }
+        c.chat_times.push(now);
+        Ok(())
+    }
+
     fn version_ok(&mut self, cid: u64, m: &Value) -> bool {
         let Some(min) = self.min_version.clone() else { return true };
         if let Some(v) = m.get("version").and_then(Value::as_str) { if compare_versions(v, &min) >= 0 { return true; } }
@@ -239,7 +294,9 @@ impl Hub {
                 self.go_offline(prev);
             }
         }
-        self.conns.get_mut(&cid).unwrap().player_id = Some(pid.clone());
+        let c = self.conns.get_mut(&cid).unwrap();
+        c.player_id = Some(pid.clone());
+        c.token = Some(token.clone());
         self.online.insert(pid.clone(), cid);
         let filters = opt(self.accounts.players.get(&pid).and_then(|p| p.get("filters")));
         let prof = self.profile(&pid);
