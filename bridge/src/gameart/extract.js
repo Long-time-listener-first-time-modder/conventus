@@ -10,6 +10,7 @@ import { encodePng } from './png.js';
 const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
 const TILE = 160;
+const OVERLAY_FONT_SRC = 'fot-fontaine.ufont', OVERLAY_FONT = 'overlay-font.otf';   // sc6hook.dll loads it from the art folder
 // square tile = a crop of the full-body art around the face, as fractions of the art's width (x, y: top-left corner)
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
@@ -112,4 +113,37 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     for (const pk of opened) pk.close();
     key.fill(0);
   }
+}
+
+/**
+ * The game's title font (FOT-Fontaine: the serif of "REPLAY" and the fighter names) for the in-game overlay, copied to
+ * outDir/overlay-font.otf (sc6hook.dll loads it when the game starts). Done when the launcher starts, before the game
+ * runs, so even the first session's overlay has it; skipped while overlay-font.json's stamp matches the game files.
+ * Returns the font's path; throws when the game files hold no such font.
+ */
+export function extractFont({ gameDir, outDir }) {
+  const stamp = artStamp(gameDir), out = path.join(outDir, OVERLAY_FONT), stampFile = path.join(outDir, 'overlay-font.json');
+  try { if (JSON.parse(fs.readFileSync(stampFile, 'utf8')).stamp === stamp && fs.existsSync(out)) return out; } catch {}
+  const paks = pakFiles(gameDir).map(f => path.join(gameDir, PAKS, f));
+  let head = null;
+  for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
+  const key = head && findKey(fs.readFileSync(path.join(gameDir, EXE)), head);
+  if (!key) throw new Error('pak key not found in the game exe');
+  let font = null;
+  try {
+    for (const p of [...paks].reverse()) {                // a later (patch) pak wins
+      let pk; try { pk = openPak(p, key); } catch { continue; }
+      try {
+        for (const name of pk.entries.keys())
+          if (name.slice(name.lastIndexOf('/') + 1).toLowerCase() === OVERLAY_FONT_SRC) { try { font = pk.read(name); } catch {} break; }
+      } finally { pk.close(); }
+      if (font) break;
+    }
+  } finally { key.fill(0); }
+  const magic = font ? font.readUInt32BE(0) : 0;
+  if (![0x4F54544F, 0x00010000, 0x74727565].includes(magic)) throw new Error('the game title font was not found in the game files');   // OTTO, TrueType 1.0, 'true'
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(out, font);
+  fs.writeFileSync(stampFile, JSON.stringify({ stamp }));
+  return out;
 }

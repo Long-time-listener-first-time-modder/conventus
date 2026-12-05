@@ -57,6 +57,7 @@ const agent = new Agent({
   direct: true,
   launch: noGame || fake ? null : launchGame,
   music: !fake,
+  font: !fake,                                    // the in-game overlay font from the game files, before the game starts
   uiDir: path.join(ROOT, 'ui'),
   lobbyUrl: loadConfig(ROOT).lobby,               // installed builds: app/config.json; SC6_LOBBY wins
   gameProcess: fake ? () => fake.process() : gameProcess,

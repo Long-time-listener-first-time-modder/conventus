@@ -415,6 +415,17 @@ test('window: the launcher is told when the game is shown or hidden (music cross
   } finally { await s.done(); }
 });
 
+test('font: the overlay font is copied from the game files into the art folder when the launcher starts', async () => {
+  const calls = [];
+  const s = await setup({ font: true, gameDir: 'G:/fake-game', artDir: 'G:/fake-art', extractFont: o => { calls.push(o); return 'x'; } });
+  try {
+    for (let i = 0; i < 50 && !calls.length; i++) await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(calls, [{ gameDir: 'G:/fake-game', outDir: 'G:/fake-art' }]);
+  } finally { await s.done(); }
+  const off = await setup({ extractFont: o => { calls.push(o); return 'x'; } });   // tests and fake games: off
+  try { await new Promise(r => setTimeout(r, 100)); assert.equal(calls.length, 1); } finally { await off.done(); }
+});
+
 test('music: decoded once at start, served at /music; an up-to-date cache is reused; failures are reported', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6music-'));
   const calls = [];
