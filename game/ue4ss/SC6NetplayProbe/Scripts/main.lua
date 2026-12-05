@@ -155,10 +155,10 @@ hookLog("/Script/LuxorGame.LuxBattleManager:RestartBattle")
 local newSetups = 0
 pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleSetup", function(obj)
   newSetups = newSetups + 1
-  log("new LuxBattleSetup #" .. newSetups .. " " .. safe(function() return obj:GetFullName() end))
+  log("new LuxBattleSetup #" .. newSetups .. " " .. tostring(safe(function() return obj:GetFullName() end)))   -- nil while it is built
 end)
 pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxPortableBattle", function(obj)
-  log("new LuxPortableBattle " .. safe(function() return obj:GetFullName() end))
+  log("new LuxPortableBattle " .. tostring(safe(function() return obj:GetFullName() end)))
 end)
 
 
@@ -262,9 +262,9 @@ local function gameContent()
 end
 
 local codeCache, nameCache = {}, {}
-local function codeForStyle(style)
+local function codeForStyle(style, gc)              -- gc: the game content object, if the caller has it already
   if codeCache[style] then return codeCache[style] end
-  local gc = gameContent()
+  gc = gc or gameContent()
   local code = valid(gc) and safe(function() return gc:GetCharaCodeByFightStyle(style):ToString() end)
   if code and code ~= "" then codeCache[style] = code end
   return code
@@ -403,6 +403,7 @@ local function poll()
     end
   end
   local tick = bm.BattleTickInfo
+  if not tick then return end                          -- not set up yet (a nil index here threw every 250 ms)
   local mode, round = bm.BattleMode, tick.InputRound
   local decided = safe(function() return bm:IsMatchDecided() end) == true
   local setup = safe(function() return bm:GetBattleSetup() end)
@@ -972,8 +973,11 @@ gameLoop(1000, function()
   if codesWritten or not tostring(lastScene):find("^MainMenuScene") then return end
   local okC, errC = pcall(function()
     local lines = {}
+    -- one object lookup per pass, not one per uncached style (81 FindFirstOf a second; object walks crashed UE4SS)
+    local gc = gameContent()
+    if not valid(gc) then return end
     for style = 0, 80 do
-      local code = codeForStyle(style)
+      local code = codeForStyle(style, gc)
       if code and code:match("^%x%x%x$") then lines[#lines + 1] = style .. "\t" .. code end
     end
     if #lines < 10 then return end

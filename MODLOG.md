@@ -1351,6 +1351,22 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   after-battle hold capped at 64 ahead.
 - Hook: GGPO drops short or malformed Input packets (crafted packets could crash or hang the game); the overlay's view
   parser cannot spin on a stray } or ]. New tests hook/test_ggpo_hostile.c and hook/test_overlay_safety.c in build.bat.
-- Open for a decision: the account lock can be triggered by anyone who knows a username (findings R3).
+- Third pass (the open items):
+  - The lobby server checks passwords off its lock, on at most 4 threads.
+  - Wrong passwords lock only the guessing address (per /64 for IPv6; behind Caddy the address comes from
+    X-Forwarded-For).
+  - Challenges have their own limit of 4 per 10 s.
+  - Lobby passwords longer than 32 characters work.
+  - The report limit holds for reports that arrive at the same moment.
+  - Matchmaking, the spectator relay and the stats messages scale to hundreds of players.
+  - New setting `--udp-bind` / `SC6_UDP_BIND`. The systemd unit now listens on 127.0.0.1 for the WebSocket, through
+    Caddy, and keeps UDP public.
+  - The CLI bridge refuses foreign web pages.
+  - GGPO listens on 127.0.0.1 only and fails at once when its port is taken.
+  - `delay=` is no longer read out of `gdelay=`.
+  - `hook/build.bat` always rebuilds ggpo.lib.
+  - Lua: no nil errors in the battle poll or the object logs, and one game-content lookup per charcodes pass. Not
+    yet run in the game.
+- Open for a decision: ranked results still trust the clients (findings O2).
 - Checked: server and bridge npm test, cargo test --workspace, hook build.bat, hook/run_ggpo_test.py (offline two-instance
   rollback with latency, jitter, loss). Not yet checked live: the two-launcher match (tools/two_launchers.js --overlay).
