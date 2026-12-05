@@ -61,7 +61,7 @@ test('encodePng writes a PNG with the right size', () => {
 });
 
 // ---------- Task 2: key finder + art extractor ----------
-import { findKey, extractArt, artStamp } from '../src/gameart/extract.js';
+import { findKey, extractArt, artStamp, extractFont } from '../src/gameart/extract.js';
 import { pakIndexHead } from '../src/gameart/pak.js';
 
 function fakeGame(opts = {}) {
@@ -75,6 +75,7 @@ function fakeGame(opts = {}) {
     [T + '012.uasset']: Buffer.from('u'), [T + '012.uexp']: { data: tex, zlib: true },
     [T + 'random.uexp']: tex,
     'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Stage_Preview_003.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
+    ...(opts.noFont ? {} : { 'SoulcaliburVI/Content/Font/FOT-Fontaine.ufont': Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(60, 7)]) }),
   }, KEY);
   return root;
 }
@@ -97,6 +98,17 @@ test('extractArt writes full art, tiles, stage previews and a manifest; lists wh
     assert.ok(fs.existsSync(path.join(outDir, f)), f);
   const tile = fs.readFileSync(path.join(outDir, 'tiles/astaroth.png'));
   assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+});
+
+test('extractFont copies the game title font (FOT-Fontaine) for the overlay, reuses it while the game files match, fails without one', () => {
+  const gameDir = fakeGame(), outDir = tmp();
+  const out = extractFont({ gameDir, outDir });
+  assert.equal(out, path.join(outDir, 'overlay-font.otf'));
+  assert.equal(fs.readFileSync(out).subarray(0, 4).toString('latin1'), 'OTTO');
+  fs.writeFileSync(out, 'OTTOmarker');                       // a second call with the same game files leaves it alone
+  extractFont({ gameDir, outDir });
+  assert.equal(fs.readFileSync(out, 'utf8'), 'OTTOmarker');
+  assert.throws(() => extractFont({ gameDir: fakeGame({ noFont: true }), outDir: tmp() }), /title font was not found/);
 });
 
 test('extractArt fails clearly when the exe holds no key', async () => {

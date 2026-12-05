@@ -21,7 +21,7 @@ import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { extractArt as realExtractArt, artStamp as realArtStamp } from './gameart/extract.js';
+import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
@@ -204,7 +204,7 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, music = false, musicDir = DEFAULT_MUSIC_DIR,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -219,6 +219,8 @@ export class Agent {
       gameDir: gameDir ?? path.resolve(modDir, '..', '..', '..', '..', '..'), art: { state: 'preparing' } });
     // the launcher's menu music, decoded from the same game files (gameaudio/extract.js); music: build it (launcher)
     Object.assign(this, { musicOn: music, musicDir, extractMusicFn: extractMusic, musicStampFn: musicStamp, music: { state: music ? 'preparing' : 'off' } });
+    // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
+    Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -499,6 +501,7 @@ export class Agent {
     await this.openDllSocket();
     this.writeCtl('mode=off\n');
     this.ensureMusic();
+    this.ensureFont();
     this.log(`bridge: UI socket ws://${this.wsHost}:${this.wsPort}, game DLL socket udp 127.0.0.1:${this.dllPort}, mod folder ${this.modDir}`);
     return this;
   }
@@ -675,6 +678,18 @@ export class Agent {
       this.log(`bridge: menu music ready (${manifest.cue}, loop ${manifest.loopStart.toFixed(2)}-${manifest.loopEnd.toFixed(2)} s)`);
       this.setMusic('ready', { manifest });
     }, e => { this.music.job = false; this.musicFailed(e); });
+  }
+
+  /** The game's title font for the in-game overlay (gameart/extract.js extractFont), before the game starts: the DLL
+   *  loads it once, at game start. In the background; on failure the overlay keeps Segoe UI. */
+  ensureFont() {
+    if (!this.fontOn || this.fontJob) return;
+    this.fontJob = true;
+    setImmediate(() => {
+      try { this.extractFontFn({ gameDir: this.gameDir, outDir: this.artDir }); this.log('bridge: overlay font ready'); }
+      catch (e) { this.log('bridge: no overlay font from the game files (the overlay uses Segoe UI): ' + e.message); }
+      this.fontJob = false;
+    });
   }
 
   musicFailed(e) {

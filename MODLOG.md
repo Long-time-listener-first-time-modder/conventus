@@ -1294,3 +1294,19 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Live (browser launcher UI, real game files): all five effects from the game; hover, click, Tab, d-pad and LB each
   one sound; a fake lobby's 7 s offers gave tick/tock at 5..0 s left, and a Decline at 3.5 s stopped it at once.
   Tests: `sfx.test.js`, extract + `/music/sfx` route tests.
+
+## ✅ Slimmer in-fight HUD, see-through overlays in the game's own style (2026-12-04)
+- hook/overlay.inc.c draws into a 32-bit bitmap and shows it with per-pixel alpha (UpdateLayeredWindow) instead of a
+  colour key plus 94% window alpha. Look matched to the game's weapon icons beside the fighter names: panel fill
+  RGB(103,92,65) at 37% (measured from the icon over dark and blue backgrounds), buttons and unlit signal bars 47%,
+  a double thin gold border (two 1 px lines at 1080p with a gap, 55%). Text, icons, the selected gold button and the
+  signal bars stay solid; text has a dark outline like the game's titles.
+- Font: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names). The launcher copies it from
+  the player's game files to %LOCALAPPDATA%\SC6Netplayrt\overlay-font.otf when it starts (gameart/extract.js
+  extractFont, 0.7 s, then reused while the game files match; never shipped); the DLL loads it privately at game start
+  and checks the face it got, else Segoe UI. The stage list's current-stage arrow stays Segoe UI (the serif has none).
+- In-fight HUD: 30 px tall at 1080p (was 42), sized to its content instead of a fixed 560 px. "Wired" / "Wi-Fi" became
+  icons: a drawn Ethernet port, and the Wi-Fi glyph from Segoe MDL2 Assets ("?" text when unknown).
+- Checked: hook/test_overlay.exe, and live matches through tools/two_launchers.js --overlay (first run PASS; later
+  runs timed out in long fights with Talim against the scripted opponent, not in the overlay). Bridge 191/191,
+  server 151/151.

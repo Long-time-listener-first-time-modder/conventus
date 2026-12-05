@@ -153,14 +153,23 @@ static void ov_parse_hud(const char *s, int n) {
     }
 }
 
-/* ---------- drawing ---------- */
-#define OV_KEY RGB(255, 0, 255)
-#define OV_GOLD RGB(196, 156, 72)
-#define OV_PANEL RGB(16, 14, 22)
-#define OV_BOX RGB(38, 34, 50)
+/* ---------- drawing ----------
+ * Drawn with GDI into a 32-bit bitmap, then shown with per-pixel alpha (UpdateLayeredWindow): the panel and button
+ * backgrounds and the border are see-through so the fight stays visible, text and icons stay solid. Each see-through
+ * part has its own exact colour, which the alpha pass recognises (nothing else may use those colours). */
+#define OV_KEY RGB(255, 0, 255)          /* fully transparent */
+#define OV_GOLD RGB(196, 156, 72)        /* solid gold: titles, the selected button */
+#define OV_LINE RGB(146, 130, 95)        /* border gold, see-through (the game's weapon-icon frame) */
+#define OV_PANEL RGB(103, 92, 65)        /* panel background, see-through (the weapon-icon fill: dark gold-brown) */
+#define OV_BOX RGB(62, 55, 38)           /* button / unlit bar background, see-through */
+#define OV_SELTEXT RGB(18, 14, 22)       /* text on the selected (gold) button */
+#define OV_SHADOW RGB(0, 0, 0)           /* 1 px text shadow, keeps text legible over bright scenes */
 #define OV_TEXT RGB(236, 230, 214)
 #define OV_DIMTEXT RGB(110, 104, 96)
 #define OV_HOT RGB(232, 64, 56)
+#define OV_A_PANEL 94     /* 37%: measured from the game weapon icon over dark and blue backgrounds */
+#define OV_A_BOX 120
+#define OV_A_LINE 140
 
 static void ov_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
     RECT r = { x, y, x + w, y + h };
@@ -170,14 +179,64 @@ static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
     ov_fill(dc, x, y, w, t, c); ov_fill(dc, x, y + h - t, w, t, c);
     ov_fill(dc, x, y, t, h, c); ov_fill(dc, x + w - t, y, t, h, c);
 }
+/* the game's weapon-icon frame: two thin gold lines with a gap of panel between them; t = line width */
+static void ov_frame2(HDC dc, int x, int y, int w, int h, int t) {
+    ov_frame(dc, x, y, w, h, t, OV_LINE);
+    ov_frame(dc, x + 2 * t, y + 2 * t, w - 4 * t, h - 4 * t, t, OV_LINE);
+}
 static void ov_text(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c, UINT align) {
     RECT r = { x, y, x + w, y + h };
     SelectObject(dc, f); SetTextColor(dc, c); SetBkMode(dc, TRANSPARENT);
     DrawTextW(dc, s, -1, &r, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
-static HFONT ov_font(int px, int bold) {
-    return CreateFontW(-px, 0, 0, 0, bold ? FW_BOLD : FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                       CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+/* text over a see-through background: a 1 px dark shadow first */
+static void ov_text_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c, UINT align) {
+    static const int d[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 1, 2 } };   /* dark outline, like the game's titles */
+    for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, OV_SHADOW, align);
+    ov_text(dc, f, s, x, y, w, h, c, align);
+}
+/* the text face: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names), which the launcher
+ * copies from the player's game files into its art folder; Segoe UI when it is not there yet. Loaded privately (only
+ * this process sees it) and checked by asking GDI which face it really got. */
+static wchar_t g_ov_face[32] = L"Segoe UI";
+static int g_ov_game_font;
+static void ov_load_font(void) {
+    wchar_t p[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\SC6Netplay\\art\\overlay-font.otf", p, MAX_PATH)) return;
+    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES || AddFontResourceExW(p, FR_PRIVATE, 0) <= 0) { hlog("overlay: game font not found - Segoe UI"); return; }
+    HFONT f = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"FOTFontaine");
+    HDC dc = CreateCompatibleDC(NULL); wchar_t got[32] = L"";
+    HGDIOBJ o = SelectObject(dc, f); GetTextFaceW(dc, 32, got); SelectObject(dc, o); DeleteDC(dc); DeleteObject(f);
+    if (!wcscmp(got, L"FOTFontaine")) { wcscpy(g_ov_face, got); g_ov_game_font = 1; hlog("overlay: game font loaded"); }
+    else hlog("overlay: game font file did not load as FOTFontaine - Segoe UI");
+}
+static HFONT ov_font(int px, int bold) {                  /* the game serif has one weight: no synthetic bold */
+    return CreateFontW(-px, 0, 0, 0, g_ov_game_font ? FW_NORMAL : bold ? FW_BOLD : FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, g_ov_face);
+}
+static HFONT ov_icon_font(int px) {                       /* Windows 10/11 icon font: Ethernet U+E839, Wi-Fi U+E701 */
+    return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
+}
+static int ov_text_w(HDC dc, HFONT f, const wchar_t *s) {
+    SIZE z = { 0, 0 }; SelectObject(dc, f); GetTextExtentPoint32W(dc, s, (int)wcslen(s), &z); return z.cx;
+}
+/* the HUD's connection type as an icon: Ethernet / Wi-Fi glyph, or "?" text when unknown */
+static const wchar_t *ov_ct_icon(const wchar_t *ct) {
+    if (!_wcsicmp(ct, L"Wired")) return L"eth";                 /* drawn by ov_eth_icon */
+    if (!_wcsicmp(ct, L"Wi-Fi") || !_wcsicmp(ct, L"WiFi") || !_wcsicmp(ct, L"Wireless")) return L"\xE701";
+    return NULL;
+}
+/* an Ethernet (RJ45) port, z px square, solid OV_TEXT over a 1 px shadow; (x, y) top-left */
+static void ov_eth_icon(HDC dc, int x, int y, int z) {
+    int t = z / 8 > 1 ? z / 8 : 1, bh = z * 3 / 4, by = y + (z - bh) / 2, tw = z / 3, th = bh / 4, in = z - 2 * t - 2;
+    for (int o = 1; o >= 0; o--) {
+        COLORREF c = o ? OV_SHADOW : OV_TEXT;
+        ov_frame(dc, x + o, by + o, z, bh, t, c);                             /* port outline */
+        ov_fill(dc, x + (z - tw) / 2 + o, by + bh - t - th + o, tw, th, c);   /* latch tab */
+        for (int i = 0; i < 4; i++)                                           /* pins */
+            ov_fill(dc, x + t + 1 + (2 * i + 1) * in / 8 + o, by + t + 1 + o, t, bh / 4, c);
+    }
 }
 
 static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
@@ -188,20 +247,29 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
     int itemsh = v->list ? v->nitems * (rowh + (int)(6 * s)) : rowh + (int)(12 * s);
     int ph = pad + (int)(56 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
     int py = v->list ? (H - ph) / 2 : H - ph - (int)(H * 0.06);
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
     ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame(dc, px, py, pw, ph, (int)(3 * s) + 1, OV_GOLD);
+    ov_frame2(dc, px, py, pw, ph, bt);
     int y = py + pad;
-    ov_text(dc, big, v->title, px + pad, y, pw / 2, (int)(56 * s), OV_GOLD, DT_LEFT);
+    ov_text_sh(dc, big, v->title, px + pad, y, pw / 2, (int)(56 * s), OV_GOLD, DT_LEFT);
     wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer);
-    ov_text(dc, big, t, px + pw / 2, y, pw / 2 - pad, (int)(56 * s), v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
+    ov_text_sh(dc, big, t, px + pw / 2, y, pw / 2 - pad, (int)(56 * s), v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
     y += (int)(56 * s) + (int)(6 * s);
     if (v->list) {
         for (int i = 0; i < v->nitems; i++) {
             const OvItem *it = &v->items[i];
             int bx = px + pad, bw = pw - 2 * pad;
             ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_GOLD : OV_BOX);
-            wchar_t lab[72]; swprintf(lab, 72, L"%ls%ls", it->mark ? L"\x25B6 " : L"", it->label);
-            ov_text(dc, mid, lab, bx + pad, y, bw - 2 * pad, rowh, it->sel ? OV_PANEL : (it->dim ? OV_DIMTEXT : OV_TEXT), DT_LEFT);
+            int lx = bx + pad;
+            if (it->mark) {                               /* the current stage: a Segoe UI arrow (the game serif has none) */
+                HFONT ar = CreateFontW(-(int)(24 * s), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
+                int aw = ov_text_w(dc, ar, L"\x25B6 ");
+                if (it->sel) ov_text(dc, ar, L"\x25B6", lx, y, aw, rowh, OV_SELTEXT, DT_LEFT);
+                else ov_text_sh(dc, ar, L"\x25B6", lx, y, aw, rowh, it->dim ? OV_DIMTEXT : OV_TEXT, DT_LEFT);
+                DeleteObject(ar); lx += aw;
+            }
+            if (it->sel) ov_text(dc, mid, it->label, lx, y, bx + bw - pad - lx, rowh, OV_SELTEXT, DT_LEFT);
+            else ov_text_sh(dc, mid, it->label, lx, y, bx + bw - pad - lx, rowh, it->dim ? OV_DIMTEXT : OV_TEXT, DT_LEFT);
             y += rowh + (int)(6 * s);
         }
     } else if (v->nitems > 0) {
@@ -210,55 +278,93 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
             const OvItem *it = &v->items[i];
             int bx = px + pad + i * (bw + gap);
             ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_GOLD : OV_BOX);
-            ov_text(dc, mid, it->label, bx, y, bw, rowh, it->sel ? OV_PANEL : (it->dim ? OV_DIMTEXT : OV_TEXT), DT_CENTER);
+            if (it->sel) ov_text(dc, mid, it->label, bx, y, bw, rowh, OV_SELTEXT, DT_CENTER);
+            else ov_text_sh(dc, mid, it->label, bx, y, bw, rowh, it->dim ? OV_DIMTEXT : OV_TEXT, DT_CENTER);
         }
         y += rowh + (int)(12 * s);
     }
     y += pad / 2;
-    for (int i = 0; i < v->nlines; i++, y += lineh) ov_text(dc, smallf, v->lines[i], px + pad, y, pw - 2 * pad, lineh, OV_TEXT, DT_LEFT);
+    for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_sh(dc, smallf, v->lines[i], px + pad, y, pw - 2 * pad, lineh, OV_TEXT, DT_LEFT);
     DeleteObject(big); DeleteObject(mid); DeleteObject(smallf);
 }
 
+/* in-fight HUD: [signal bars] 84 ms  [icon] / [icon]  Rollback 1.2 - sized to its content, bottom centre */
 static void ov_draw_hud(HDC dc, int W, int H) {
     double s = H / 1080.0;
-    HFONT f = ov_font((int)(24 * s), 1);
-    int pw = (int)(560 * s), ph = (int)(42 * s), px = (W - pw) / 2, py = H - ph - (int)(14 * s);
+    HFONT f = ov_font((int)(19 * s), 1), ic = ov_icon_font((int)(18 * s));
+    int ez = (int)(17 * s);
+    wchar_t ping[24], rb[32];
+    swprintf(ping, 24, L"%d ms", g_ov_hud_ping);
+    swprintf(rb, 32, L"Rollback %.1f", g_ov_hud_rb);
+    const wchar_t *ime = ov_ct_icon(g_ov_ct_me), *iopp = ov_ct_icon(g_ov_ct_opp);
+    const wchar_t *tme = ime ? ime : g_ov_ct_me, *topp = iopp ? iopp : g_ov_ct_opp;
+    HFONT fme = ime ? ic : f, fopp = iopp ? ic : f;
+    int pad = (int)(10 * s), bw = (int)(5 * s), bg = (int)(2 * s), gap = (int)(12 * s), sg = (int)(5 * s);
+    if (bw < 2) bw = 2; if (bg < 1) bg = 1;
+    int barsw = 4 * bw + 3 * bg;
+    int eme = ime && !wcscmp(ime, L"eth"), eopp = iopp && !wcscmp(iopp, L"eth");
+    int wping = ov_text_w(dc, f, ping), wme = eme ? ez : ov_text_w(dc, fme, tme), wsl = ov_text_w(dc, f, L"/");
+    int wopp = eopp ? ez : ov_text_w(dc, fopp, topp), wrb = ov_text_w(dc, f, rb);
+    int pw = pad + barsw + gap + wping + gap + wme + sg + wsl + sg + wopp + gap + wrb + pad;
+    int ph = (int)(30 * s), px = (W - pw) / 2, py = H - ph - (int)(12 * s);
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
     ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame(dc, px, py, pw, ph, 1, OV_GOLD);
-    int bx = px + (int)(14 * s), bw = (int)(7 * s), base = py + ph - (int)(9 * s);
+    ov_frame2(dc, px, py, pw, ph, bt);
+    int x = px + pad, base = py + ph - (int)(7 * s);
     COLORREF on = g_ov_hud_bars >= 3 ? RGB(96, 200, 96) : g_ov_hud_bars == 2 ? RGB(230, 190, 60) : OV_HOT;
     for (int i = 0; i < 4; i++) {
-        int bh = (int)((7 + 5 * i) * s);
-        ov_fill(dc, bx + i * (bw + (int)(3 * s)), base - bh, bw, bh, i < g_ov_hud_bars ? on : OV_BOX);
+        int bh = (int)((5 + 4 * i) * s);
+        ov_fill(dc, x + i * (bw + bg), base - bh, bw, bh, i < g_ov_hud_bars ? on : OV_BOX);
     }
-    wchar_t t[128];
-    swprintf(t, 128, L"%d ms    %ls / %ls    Rollback %.1f", g_ov_hud_ping, g_ov_ct_me, g_ov_ct_opp, g_ov_hud_rb);
-    int tx = bx + 4 * (bw + (int)(3 * s)) + (int)(12 * s);
-    ov_text(dc, f, t, tx, py, px + pw - tx - (int)(10 * s), ph, OV_TEXT, DT_LEFT);
-    DeleteObject(f);
+    x += barsw + gap;
+    ov_text_sh(dc, f, ping, x, py, wping + 2, ph, OV_TEXT, DT_LEFT); x += wping + gap;
+    if (eme) ov_eth_icon(dc, x, py + (ph - ez) / 2, ez); else ov_text_sh(dc, fme, tme, x, py, wme + 2, ph, OV_TEXT, DT_LEFT);
+    x += wme + sg;
+    ov_text_sh(dc, f, L"/", x, py, wsl + 2, ph, OV_DIMTEXT, DT_LEFT); x += wsl + sg;
+    if (eopp) ov_eth_icon(dc, x, py + (ph - ez) / 2, ez); else ov_text_sh(dc, fopp, topp, x, py, wopp + 2, ph, OV_TEXT, DT_LEFT);
+    x += wopp + gap;
+    ov_text_sh(dc, f, rb, x, py, wrb + 2, ph, OV_TEXT, DT_LEFT);
+    DeleteObject(f); DeleteObject(ic);
+}
+
+/* GDI colour -> the matching 0x00RRGGBB pixel in a 32-bit DIB */
+#define OV_PX(c) (((uint32_t)GetRValue(c) << 16) | ((uint32_t)GetGValue(c) << 8) | (uint32_t)GetBValue(c))
+/* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
+static void ov_present(HWND w, int W, int H) {
+    if (W <= 0 || H <= 0) return;
+    BITMAPINFO bi; memset(&bi, 0, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    HDC scr = GetDC(NULL), mem = CreateCompatibleDC(scr);
+    uint32_t *px = NULL;
+    HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+    if (!bm || !px) { if (bm) DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr); return; }
+    HGDIOBJ old = SelectObject(mem, bm);
+    ov_fill(mem, 0, 0, W, H, OV_KEY);
+    EnterCriticalSection(&g_ov_cs);
+    OvView v = g_ov_view;
+    LeaveCriticalSection(&g_ov_cs);
+    if (v.shown) ov_draw_view(mem, W, H, &v);
+    else if (g_ov_hud_on) ov_draw_hud(mem, W, H);
+    GdiFlush();
+    const uint32_t key = OV_PX(OV_KEY), panel = OV_PX(OV_PANEL), box = OV_PX(OV_BOX), line = OV_PX(OV_LINE);
+    for (size_t i = 0, n = (size_t)W * H; i < n; i++) {
+        uint32_t c = px[i] & 0x00FFFFFF, a;
+        if (c == key) { px[i] = 0; continue; }
+        a = c == panel ? OV_A_PANEL : c == box ? OV_A_BOX : c == line ? OV_A_LINE : 255;
+        if (a == 255) { px[i] = c | 0xFF000000u; continue; }
+        px[i] = (a << 24) | ((((c >> 16) & 255) * a / 255) << 16) | ((((c >> 8) & 255) * a / 255) << 8) | ((c & 255) * a / 255);
+    }
+    SIZE sz = { W, H }; POINT src = { 0, 0 };
+    BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+    UpdateLayeredWindow(w, scr, NULL, &sz, mem, &src, 0, &bf, ULW_ALPHA);
+    SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr);
 }
 
 static LRESULT CALLBACK ov_wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCHITTEST) return HTTRANSPARENT;
     if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
     if (msg == WM_ERASEBKGND) return 1;
-    if (msg == WM_PAINT) {
-        PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps);
-        RECT r; GetClientRect(w, &r);
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bm = CreateCompatibleBitmap(dc, r.right, r.bottom);
-        HGDIOBJ old = SelectObject(mem, bm);
-        ov_fill(mem, 0, 0, r.right, r.bottom, OV_KEY);
-        EnterCriticalSection(&g_ov_cs);
-        OvView v = g_ov_view;
-        LeaveCriticalSection(&g_ov_cs);
-        if (v.shown) ov_draw_view(mem, r.right, r.bottom, &v);
-        else if (g_ov_hud_on) ov_draw_hud(mem, r.right, r.bottom);
-        BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem);
-        EndPaint(w, &ps);
-        return 0;
-    }
     return DefWindowProcW(w, msg, wp, lp);
 }
 
@@ -328,13 +434,13 @@ static int ov_hud_update(void) {
 
 static DWORD WINAPI ov_thread(LPVOID arg) {
     (void)arg;
+    ov_load_font();
     WNDCLASSW wc; memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = ov_wndproc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"SC6NetplayOverlay";
     RegisterClassW(&wc);
     g_ov_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                                wc.lpszClassName, L"", WS_POPUP, 0, 0, 16, 16, NULL, NULL, wc.hInstance, NULL);
     if (!g_ov_wnd) { hlog("overlay: window not created (%lu)", GetLastError()); return 0; }
-    SetLayeredWindowAttributes(g_ov_wnd, OV_KEY, 240, LWA_COLORKEY | LWA_ALPHA);
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     struct sockaddr_in me; memset(&me, 0, sizeof(me));
     me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -413,7 +519,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 }
             } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; }
         }
-        if (dirty && shown) InvalidateRect(g_ov_wnd, NULL, FALSE);
+        if (dirty && shown) ov_present(g_ov_wnd, placed.right - placed.left, placed.bottom - placed.top);
         Sleep(16);
     }
     return 0;
