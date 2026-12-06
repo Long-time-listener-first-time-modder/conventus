@@ -1439,4 +1439,8 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   menu. With none, the launcher neither starts the game hidden nor covers it, refuses matches / Practice / creator, and
   shows a guide: start the game, go through its first-start screens yourself, reach the main menu, quit, Check again.
   "Start the game" starts it through Steam shown, not parked. The launcher never answers the game's first screens.
-- Tests: bridge/test/launcherfix.test.js (13), bridge/test/firstrun.test.js (4). bridge and server npm test pass.
+- Pad in use: the mouse lets go of the launcher. A pad press hides the pointer, switches off every hover highlight
+  (:hover:not(.pad-nav *)) and stops the page reacting under the pointer; a real mouse move (over 6 px) or a click
+  brings it back. Only in the launcher page: while the game window is in front (battle, Training, Creation) the
+  launcher ignores the pad completely, so pad presses in the game no longer move the launcher's menus behind it.
+- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4). bridge and server npm test pass.

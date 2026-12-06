@@ -858,7 +858,7 @@ function onBridge(m) {
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
-  if (m.t === 'window') { music.setGameShown(m.state === 'show'); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); return; }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
@@ -1245,13 +1245,31 @@ function pollPads() {
     if (x < -0.6) down.ArrowLeft = true;
     if (x > 0.6) down.ArrowRight = true;
     const prev = padPrev[gp.index] ?? {};
-    for (const key of Object.keys(down)) if (!prev[key]) padKey(key);
     padPrev[gp.index] = down;
+    // the game window is in front (a battle, Training, Character Creation): the pad is the game's, not the launcher's
+    if (S.gameShown) continue;
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
+    const fresh = Object.keys(down).filter(key => !prev[key]);
+    if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);
+    for (const key of fresh) padKey(key);
     if (Math.abs(ry) > 0.25) padScroll(ry * 18);
   }
   requestAnimationFrame(pollPads);
 }
+/** Pad in use: the mouse lets go of the launcher (pointer hidden, nothing highlighted or moved under it) so only the
+ *  pad's selection shows; moving the mouse takes it back. The launcher page only: the game's own cursor is untouched. */
+let padNavAt = null;
+function setPadNav(on) {
+  if (on) padNavAt = null;
+  document.body.classList.toggle('pad-nav', on);
+}
+addEventListener('mousemove', e => {
+  if (!document.body.classList.contains('pad-nav')) return;
+  // a real move (a few pixels), not the jitter or the synthetic move a layout change can cause
+  padNavAt ??= { x: e.screenX, y: e.screenY };
+  if (Math.abs(e.screenX - padNavAt.x) + Math.abs(e.screenY - padNavAt.y) > 6) setPadNav(false);
+}, { capture: true });
+addEventListener('mousedown', () => setPadNav(false), { capture: true });
 /** The right stick scrolls the scrollable box nearest the focus (else the first one on screen or in the open dialog,
  *  else the page). */
 function padScroll(dy) {
