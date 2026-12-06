@@ -1460,5 +1460,7 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   varies in colour: bright at the top, deeper warm gold at the foot with a red cast, fire-warm on the left, silvered
   toward the moon on the right, a soft sheen; built from the theme's title colour (default) or white-gold (Dark). The
   outline is drawn with tight drop-shadows, since a text stroke covers a gradient-clipped fill in Chromium.
-- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (6). bridge
+  Every 11 s a soft silvery glint (and a faint ghost streak) rolls across the letters right to left, as if the moon
+  were reflecting off them (3 s sweep; still under reduced motion or software drawing).
+- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (7). bridge
   and server npm test pass.
