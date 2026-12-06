@@ -22,6 +22,7 @@ import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process'
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createThemeStore } from './themes.js';
+import { gameSaveFound, DEFAULT_SAVEGAMES_DIR } from './firstrun.js';
 import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
@@ -211,7 +212,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
+                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
@@ -230,6 +231,10 @@ export class Agent {
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     this.themes = createThemeStore(themesDir);
+    // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
+    // start, hide or cover it (its first-start screens are the player's to go through) and no match starts
+    this.saveGamesDir = saveGamesDir;
+    this.firstRunPending = !!firstRunCheck && !gameSaveFound(saveGamesDir);
     // direct: write the direct-match files so the game goes straight into the battle; launch: function that starts
     // the game if needed (launchGame in the CLI with SC6_AUTOLAUNCH=1)
     // netcode 'ggpo': the DLL runs a GGPO rollback session on UDP ggpoPort (127.0.0.1) whose remote is our DLL socket;
@@ -278,14 +283,20 @@ export class Agent {
   /** The launcher window was closed some other way than Exit (taskbar, Alt+F4, a crash) and has not come back: without it
    *  the background part must not keep the game running (it would reopen the game unseen whenever it closes). */
   orphaned(now = Date.now(), graceMs = 15000) {
-    return !!this.uiSeen && !this.ui && !this.match && this.uiLostAt != null && now - this.uiLostAt >= graceMs;
+    if (!this.uiSeen || this.ui || this.uiLostAt == null) return false;
+    // the page said it is closing (Alt+F4, the taskbar's Close: ui/app.js pagehide beacon): exit almost at once, even
+    // mid-match, so the game closes with the window (0.2.0-alpha test: Alt+F4 left the game running)
+    if (this.uiClosingAt != null && this.uiClosingAt >= this.uiLostAt - 5000) return now - this.uiLostAt >= (this.closingGraceMs ?? 1500);
+    return !this.match && now - this.uiLostAt >= graceMs;
   }
 
   /** Start the game (parked on its main menu) through `launch`; at most once per relaunchDebounceMs. */
   async relaunchGame() {
     if (this.quitting) return false;                       // launcher Exit: the game was just closed on purpose
+    if (this.firstRunPending) return false;                // first run: the player starts the game (firstRunStartGame)
     if (!this.launch || Date.now() - this.lastRelaunch < this.relaunchDebounceMs) return false;
     this.lastRelaunch = Date.now();
+    this.startedGame = true;                               // launcher Exit / Alt+F4 close a game the launcher started
     if (!fs.existsSync(this.modDir)) return false;
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
     await this.launch(this.log);
@@ -305,6 +316,11 @@ export class Agent {
       } catch {}
     }
     const state = proc ? stateForScene(scene) : 'missing';
+    if (this.firstRunPending) {                          // first run: report the state only; no hiding, cover or relaunch
+      if (state !== this.game.state || scene !== this.game.lastScene) this.toUi(this.gameMessage(state, scene));
+      this.game.state = state; this.game.scene = scene; this.game.lastScene = scene;
+      return;
+    }
     this.game.scene = scene;
     const m = this.match;
     const stateChanged = state !== this.game.state, sceneChanged = scene !== this.game.lastScene;
@@ -317,7 +333,8 @@ export class Agent {
       this.game.state = state;
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
       this.updateBootCover(state);
-      if (this.windowControl && !m && (state === 'busy' || (state === 'creation' && !this.creationMode))) this.setWindow('show');     // let the player get back to the menu
+      // (not while Character Creation is closing: its way out to the main menu stays hidden, see creationLeaving)
+      if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow('show');     // let the player get back to the menu
       if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
     }
     if (state === 'ready') this.ensureArt();
@@ -341,12 +358,22 @@ export class Agent {
       c.open = true; clearTimeout(c.timer);
       this.setWindow('show');
       this.toUi({ t: 'creation', state: 'open' });
+      this.watchCreation(c);
     } else if (c?.open && state === 'ready') {
+      this.creationLeaving(c);
+      clearInterval(c.watch);
       this.creationMode = null;
       this.setWindow('hide');
       this.toUi({ t: 'creation', state: 'ended' });
       this.log('bridge: Character Creation closed - back to the launcher');
-    } else if (c?.open && state === 'missing') { this.creationMode = null; this.toUi({ t: 'creation', state: 'ended' }); }
+    } else if (c?.open && state === 'missing') { clearInterval(c.watch); this.creationMode = null; this.toUi({ t: 'creation', state: 'ended' }); }
+    else if (c?.open && state !== 'creation') {
+      this.creationLeaving(c);                  // a scene on the way out (the poll saw it before the watch did)
+      if (state === 'busy' && Date.now() - c.leaving > 5000) {
+        // not back on the main menu: another game mode; show the game as for any other mode
+        this.creationMode = null; this.setWindow('show'); this.toUi({ t: 'creation', state: 'ended' });
+      }
+    }
     if (this.windowControl && this.windowState) this.setWindow(this.windowState);     // heartbeat
     if (state === 'missing' && this.windowControl) await this.relaunchGame();
     // leaving from the game's own menu (Main Menu / Character Selection / Select Stage): the battle scene is gone
@@ -416,6 +443,11 @@ export class Agent {
       });
     }
     if (url.pathname.startsWith('/music/')) { res.writeHead(404); return res.end(); }
+    if (url.pathname === '/closing') {                   // the launcher page is closing (navigator.sendBeacon on pagehide)
+      if (req.method !== 'POST' || (req.headers.origin && !this.ownOrigins().includes(req.headers.origin))) { res.writeHead(403); return res.end(); }
+      this.uiClosingAt = Date.now();
+      req.resume(); res.writeHead(204); return res.end();
+    }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
@@ -552,12 +584,13 @@ export class Agent {
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));
       ws.send(JSON.stringify(this.musicMessage()));
+      ws.send(JSON.stringify({ t: 'firstrun', needed: this.firstRunPending }));
       if (this.windowState) ws.send(JSON.stringify({ t: 'window', state: this.windowState }));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
       });
-      this.uiSeen = true; this.uiLostAt = null;
+      this.uiSeen = true; this.uiLostAt = null; this.uiClosingAt = null;
       ws.on('close', () => { if (this.ui === ws) { this.ui = null; this.uiLostAt = Date.now(); } });
     });
     await this.openDllSocket();
@@ -584,6 +617,10 @@ export class Agent {
   status(text) { this.log('bridge: ' + text); this.toUi({ t: 'status', text }); }
 
   async onUi(msg) {
+    if (msg.t === 'firstrun-check') return this.firstRunCheckAgain();
+    if (msg.t === 'firstrun-start-game') return this.firstRunStartGame();
+    if (this.firstRunPending && ['start', 'practice', 'training', 'creation', 'probe', 'ranked-search'].includes(msg.t))
+      throw new Error('Start SOULCALIBUR VI once by itself first: go through its first-start screens to its main menu, then quit it.');
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'spectate') return this.spectate(msg);
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
@@ -656,6 +693,55 @@ export class Agent {
       } else this.toUi({ t: 'error', text: 'The game did not open Training mode. Check that SOULCALIBUR VI is on its main menu, then try again.' });
     }, this.startTimeoutMs);
     this.log(`bridge: starting Training (${left} vs ${right} on ${code})`);
+  }
+
+  /** First run, "Check again": a GAME.sav now? Then the launcher works as usual (starts the game hidden if needed). */
+  async firstRunCheckAgain() {
+    const was = this.firstRunPending;
+    this.firstRunPending = was && !gameSaveFound(this.saveGamesDir);
+    this.toUi({ t: 'firstrun', needed: this.firstRunPending, checked: true });
+    if (was && !this.firstRunPending) {
+      this.log('bridge: first run done (the game has saved its data) - the launcher takes over the game');
+      this.game.state = null;                                // the next poll takes the game state afresh
+      if (this.windowControl && this.gameProcessFn && !(await this.gameProcessFn())) { this.setWindow('hide'); this.onBootCover?.(true); await this.relaunchGame(); }
+    }
+  }
+  /** First run, "Start the game": through Steam, shown and not parked (the player goes through its first screens). */
+  async firstRunStartGame() {
+    if (!this.firstRunPending) return;
+    for (const f of [this.windowPath, path.join(this.modDir, 'sc6probe_park.txt')]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    this.log('bridge: first run - starting the game for the player');
+    await (this.firstRunLaunch ?? this.launch)?.(this.log);
+  }
+
+  /** Character Creation is closing (its scene is gone): hide the game and put the launcher on top at once, before the
+   *  game's main menu can show (0.2.0-alpha test: the main menu flashed up before the launcher came back). */
+  creationLeaving(c = this.creationMode) {
+    if (!c?.open || c.leaving) return;
+    c.leaving = Date.now();
+    clearInterval(c.watch);
+    this.setWindow('hide');
+    this.coverBriefly();
+    this.log('bridge: leaving Character Creation - game hidden, launcher in front');
+  }
+  /** The launcher window on top for a moment (the game's window hides through a file its DLL polls: a short lag). */
+  coverBriefly(ms = this.coverOffMs ?? 2000) {
+    if (!this.onBootCover) return;
+    try { this.onBootCover(true); } catch {}
+    clearTimeout(this.briefCoverTimer);
+    this.briefCoverTimer = setTimeout(() => { if (!this.coverOn) try { this.onBootCover(false); } catch {} }, ms);
+    this.briefCoverTimer.unref?.();
+  }
+  /** While Character Creation is open, read the scene file often (the game poll is once a second): leaving it is
+   *  caught within ~0.1 s. */
+  watchCreation(c) {
+    clearInterval(c.watch);
+    c.watch = setInterval(() => {
+      if (this.creationMode !== c || c.leaving) return clearInterval(c.watch);
+      let scene = ''; try { scene = fs.readFileSync(this.scenePath, 'utf8').trim(); } catch { return; }
+      if (scene && !/^Creation\w*Scene_C/.test(scene)) this.creationLeaving(c);
+    }, this.creationWatchMs ?? 100);
+    c.watch.unref?.();
   }
 
   /** Launcher Character creator: the game's own Character Creation (mainmenu --"creation"--> creation). The game window
@@ -800,7 +886,7 @@ export class Agent {
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
     if (this.trainingMode) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
-    if (this.creationMode) { clearTimeout(this.creationMode.timer); this.creationMode = null; }   // a match takes over from Character Creation
+    if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const text = overrideText(msg);
     writeAtomic(this.overridePath, text);
@@ -881,6 +967,7 @@ export class Agent {
     this.endSpectate('agent closing');
     try { this.dllSock?.close(); } catch {}
     clearInterval(this.gameTimer);
+    clearInterval(this.creationMode?.watch); clearTimeout(this.briefCoverTimer);
     if (this.windowControl) { try { fs.rmSync(this.windowPath, { force: true }); } catch {} }
     for (const c of this.wss?.clients ?? []) c.terminate();          // an open UI would keep the server from closing
     await new Promise(r => this.wss ? this.wss.close(r) : r());

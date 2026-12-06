@@ -417,7 +417,7 @@ body.launcher .server-field { display: none; }
 .pb { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font-style: normal;
   font: 700 13px/1 var(--display); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.5); }
 .pb + .pb { margin-left: 2px; }
-.pb-a { background: #3a9a3a; } .pb-b { background: #c03a32; } .pb-sh { background: #444b5c; border-radius: 6px; font-size: 11px; }
+.pb-a { background: #3a9a3a; } .pb-b { background: #c03a32; } .pb-x { background: #2f62b8; } .pb-y { background: #b89a22; } .pb-sh { background: #444b5c; border-radius: 6px; font-size: 11px; }
 .pb-d { background: #444b5c; border-radius: 6px; font-size: 12px; }
 body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 /* Options: tabs, every tab fits without scrolling */
@@ -549,11 +549,17 @@ body[data-look="game"] .lobbies tbody tr:hover { background: var(--t-buttonHover
 body[data-look="game"] .btn { background: var(--t-button); border: var(--rule); color: var(--t-text); clip-path: none; }
 body[data-look="game"] .btn:hover { background: var(--t-buttonHover); }
 body[data-look="game"] :is(.btn-gilt, .btn-gilt:hover, .btn:focus-visible) { background: var(--t-selected); color: var(--t-selectedText); text-shadow: none; outline: none; }
+/* a gold button is gold already: when the pad / keys are on it, a light ring shows it (B back to "Join the queue") */
+body[data-look="game"] .btn-gilt:focus { outline: 2px solid var(--t-text); outline-offset: 2px; box-shadow: 0 0 0 4px var(--t-outline); }
 body[data-look="game"] .menu-item { background: var(--t-button); border-left: 0; }
 body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
-body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) :is(b, span) { color: var(--t-selectedText); -webkit-text-stroke: 0; text-shadow: none; }
+/* the highlighted item's words: off-white with the dark outline and a drop shadow, so they stand clear of the gold
+   (dark letters on the gold ran together at this letter spacing, 0.2.0-alpha test) */
+body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill;
+  text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 8px rgba(0,0,0,.5); }
+body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) span,
+body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-text); -webkit-text-stroke: 0; text-shadow: var(--ol), 0 1px 3px rgba(0,0,0,.7); }
 body[data-look="game"] .toggle-row { background: var(--t-button); border-left: 0; }
-body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-selectedText); text-shadow: none; }
 body[data-look="game"] .menu-item.is-soon:hover { background: var(--t-button); }
 body[data-look="game"] .menu-item.is-soon:hover b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
 body[data-look="game"] .back:hover { color: var(--t-selected); }
@@ -586,7 +592,7 @@ body[data-look="game"] .tile.locked::after { background: var(--t-selected); filt
 /* theme editor (a dialog): one row per setting */
 #theme-editor { max-width: 640px; }
 #theme-editor::backdrop { background: rgba(4,5,12,.15); }   /* the live preview stays visible behind the editor */
-#theme-editor .te-rows { display: grid; gap: 6px; max-height: calc(var(--vh) * 58); overflow-y: auto; padding-right: var(--s2); scrollbar-width: thin; }
+#theme-editor .te-rows { display: grid; gap: 6px; max-height: calc(var(--vh) * 58); overflow-y: auto; padding-right: var(--s2); }
 .te-row { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: var(--s3); align-items: center; font-size: 15px; margin: 0; color: var(--vellum); }
 .te-row > span { color: var(--vellum-dim); }
 .te-ctl { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
@@ -595,3 +601,36 @@ body[data-look="game"] .tile.locked::after { background: var(--t-selected); filt
 .te-ctl .te-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--vellum-dim); }
 .te-ctl .btn { font-size: 12px; padding: 2px var(--s2); flex: none; }
 #theme-editor .row { margin-top: var(--s4); }
+
+/* no scroll bars in any theme: lists, chat and dialogs still scroll by wheel, keys and pad (0.2.0-alpha test) */
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+/* the launcher is an app, not a page: no text dragging, no pinch zoom (ui/lockdown.js blocks the rest) */
+html { touch-action: pan-x pan-y; }
+body { -webkit-user-drag: none; }
+img, a { -webkit-user-drag: none; }
+
+/* ---------- on-screen keyboard (ui/osk.js): a controller types in any text field ---------- */
+dialog.osk { max-width: 760px; width: calc(var(--vw) * 94); margin: auto auto calc(var(--vh) * 5); padding: var(--s4) var(--s5); }
+dialog.osk::backdrop { background: rgba(4,5,12,.35); }
+.osk-head { display: flex; align-items: baseline; gap: var(--s3); margin-bottom: var(--s3); }
+.osk-label { font-family: var(--display); color: var(--gilt); white-space: nowrap; }
+.osk-text { flex: 1; min-height: 1.6em; padding: 2px var(--s2); border: 1px solid var(--bronze); background: rgba(4,5,12,.45); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-size: 19px; }
+.osk-caret { display: inline-block; width: 3px; height: 1.1em; margin: 0 -1px; vertical-align: -0.15em; background: var(--gilt); animation: osk-blink 1s steps(1) infinite; }
+@keyframes osk-blink { 50% { opacity: 0; } }
+.osk-keys { display: grid; gap: 6px; }
+.osk-row { display: flex; gap: 6px; }
+.osk-key { flex: 1 1 0; min-width: 0; padding: var(--s2) 0; font-size: 18px; text-transform: none; clip-path: none; }
+.osk-key.osk-fn { font-size: 14px; }
+.osk-key:focus, .osk-key:focus-visible, .osk-key.is-on:focus { background: var(--gilt); color: var(--lacquer); outline: none; text-shadow: none; }
+.osk-key.is-on { border-color: var(--gilt); color: var(--gilt); }
+.osk-help { margin: var(--s3) 0 0; font-size: 13px; color: var(--vellum-dim); text-align: center; }
+body[data-look="game"] .osk-key:focus { background: var(--t-selected); color: var(--t-text); -webkit-text-stroke: 1px var(--t-outline); paint-order: stroke fill; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+body[data-look="game"] .osk-text { border-color: var(--t-border); background: var(--t-button); }
+
+/* first run guide (#screen-firstrun) */
+.firstrun-screen { display: grid; place-items: center; min-height: calc(var(--vh) * 80); }
+.firstrun-card { max-width: 620px; }
+.firstrun-card ol { margin: var(--s3) 0; padding-left: 1.4em; }
+.firstrun-card li { margin: var(--s1) 0; }
+.firstrun-card .row { display: flex; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }

@@ -6,6 +6,9 @@ import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mod
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
 import { createLook } from './look.js';
+import { installLockdown } from './lockdown.js';
+import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
+import { createOsk, isTextField } from './osk.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
@@ -72,7 +75,7 @@ const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
     S.me = m.player; S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
-    $('.topbar').hidden = S.screen === 'title' || S.screen === 'login'; renderMe();
+    $('.topbar').hidden = S.screen === 'title' || S.screen === 'login' || S.screen === 'firstrun'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
     // reconnected while a Rematch pick waits for the server: ask again (the server answers with match.rematched)
@@ -244,8 +247,8 @@ function go(name) {
   if (name === 'options') renderOptions();
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
-  $('.topbar').hidden = !S.me || name === 'title' || name === 'login';
-  setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`)?.focus({ preventScroll: true }), 0);
+  $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
+  setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start, #screen-${name} [data-autofocus]`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
   renderHints();
 }
@@ -332,9 +335,14 @@ $('#lobby-filter').oninput = renderLobbies;
 $('#refresh-lobbies').onclick = () => send({ t: 'lobby.list' });
 $('#lobby-rows').onclick = e => {
   const b = e.target.closest('[data-join]'); if (!b) return;
-  const password = b.dataset.locked === 'true' ? prompt('Lobby password') : undefined;
-  if (password === null) return;
-  send({ t: 'lobby.join', lobbyId: b.dataset.join, password });
+  if (b.dataset.locked !== 'true') return send({ t: 'lobby.join', lobbyId: b.dataset.join });
+  // a locked lobby: its password in a dialog (the browser's own prompt can't be used with a controller)
+  const d = $('#join-dialog'); d.dataset.lobby = b.dataset.join; $('#join-form').reset(); d.showModal(); $('#join-form [name=password]').focus();
+};
+$('#join-dialog').onclose = () => {
+  const d = $('#join-dialog');
+  if (d.returnValue === 'ok') send({ t: 'lobby.join', lobbyId: d.dataset.lobby, password: $('#join-form [name=password]').value });
+  $('#join-form').reset();
 };
 $('#open-create').onclick = () => $('#create-dialog').showModal();
 $('#create-dialog').onclose = () => {
@@ -700,6 +708,8 @@ const sfx = createSfx(sfxPrefs());
 const look = createLook({ onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
+// the on-screen keyboard (osk.js): A on a text field opens it
+const osk = createOsk({ onSound: k => sfx.play(k) });
 // focus moves (keys, Tab, d-pad, mouse hover) -> move; clicks / Enter / A -> decide (back buttons: cancel); tabs -> tab.
 // lastSfxEl: the element the last move sound was for, so a hover and the focus it causes (or a pad press under a
 // resting mouse) sound once.
@@ -845,6 +855,7 @@ function onBridge(m) {
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
   if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); return; }
+  if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
   if (m.t === 'window') { music.setGameShown(m.state === 'show'); return; }
@@ -956,6 +967,7 @@ const GAME_TEXT = { missing: 'Game: not running', starting: 'Game: starting…',
 function gameProblem() {
   if (!CONFIG?.launcher) return null;
   if (!CONFIG.modDirOk) return `Conventus mod not found (${CONFIG.modDir}). See Options.`;
+  if (S.firstRun) return 'Start SOULCALIBUR VI once by itself first: go through its first-start screens to its main menu, then quit it.';
   if (!S.bridge?.live) return 'The launcher bridge is not running. Restart the launcher.';
   if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
   if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
@@ -984,6 +996,16 @@ function renderTitle() {
 }
 function leaveTitle() { sfx.play('decide'); go(S.me ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
+
+// ---------- first run: the game has never reached its main menu here (bridge/src/firstrun.js) ----------
+function onFirstRun(m) {
+  const was = S.firstRun; S.firstRun = !!m.needed;
+  if (S.firstRun) { if (S.screen !== 'firstrun') go('firstrun'); if (m.checked) $('#fr-status').textContent = 'No save data from the game yet. Reach its main menu once, quit it, then check again.'; }
+  else if (was) { $('#fr-status').textContent = ''; go('title'); bootUpdate(); toast('SOULCALIBUR VI is set up. The launcher starts it in the background now.'); }
+}
+$('#fr-start').onclick = () => { S.bridge?.send?.({ t: 'firstrun-start-game' }); $('#fr-status').textContent = 'Starting SOULCALIBUR VI through Steam…'; };
+$('#fr-check').onclick = () => { $('#fr-status').textContent = 'Checking…'; S.bridge?.send?.({ t: 'firstrun-check' }); };
+$('#fr-exit').onclick = () => $('#exit-btn').click();
 
 // ---------- the game's graphics settings (written to its settings file; the game restarts to apply them) ----------
 const RESOLUTIONS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
@@ -1095,22 +1117,23 @@ function switchTab(dir) {
 }
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
-const HINT = { A: '<i class="pb pb-a">A</i>', B: '<i class="pb pb-b">B</i>', LBRB: '<i class="pb pb-sh">LB</i><i class="pb pb-sh">RB</i>', DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
+const HINT = { A: '<i class="pb pb-a">A</i>', B: '<i class="pb pb-b">B</i>', X: '<i class="pb pb-x">X</i>', Y: '<i class="pb pb-y">Y</i>', START: '<i class="pb pb-sh">☰</i>', LBRB: '<i class="pb pb-sh">LB</i><i class="pb pb-sh">RB</i>', DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
 function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
-  const dlg = $('dialog[open]');
-  if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, 'Confirm'], [HINT.B, 'Cancel']); }
+  const dlg = $('dialog[open]:not(#osk)');
+  if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.START, 'Done']);
+  else if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (el?.tagName === 'SELECT' || el?.type === 'range') h.push([HINT.LR, 'Change']);
-    h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : 'Select']);
+    h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
     else if (sa === 'decline') h.push([HINT.B, 'Decline']);
-    else if ($(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
+    else if (backTarget(el) || $(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
   }
   const html = h.map(([k, t]) => `<span>${k}${t}</span>`).join('');
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -1119,36 +1142,42 @@ document.addEventListener('focusin', renderHints);
 setInterval(renderHints, 400);            // dialogs opening / closing, lock state
 
 // ---------- keyboard / gamepad navigation ----------
-function focusables() {
-  const scr = $(`#screen-${S.screen}`);
-  const sel = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href]';
+// d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc steps back one
+// level (a region's data-back-to control), and only at the top level of a screen does it leave the screen.
+function focusables(root = $(`#screen-${S.screen}`)) {
+  const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  return [...(scr ? scr.querySelectorAll(sel) : []), ...$('#searching').querySelectorAll(sel)].filter(el => el.offsetParent !== null);
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel)];
+  return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
+}
+/** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
+function moveFocus(list, dir) {
+  if (!list.length) return false;
+  const el = document.activeElement, cur = list.indexOf(el);
+  if (cur < 0) { list[0].focus(); return true; }
+  const i = nearestInDirection(el.getBoundingClientRect(), list.map((x, k) => (k === cur ? null : x.getBoundingClientRect())), dir);
+  if (i < 0) return false;
+  list[i].focus();
+  return true;
 }
 document.addEventListener('keydown', e => {
-  const dlg = $('dialog[open]');
-  if (dlg) {   // arrows / d-pad move between the dialog's buttons (Enter = A clicks, Esc = B closes)
-    const del = document.activeElement;
+  const dlg = $('dialog[open]:not(#osk)');
+  const del = document.activeElement;
+  // a text field: the keyboard's left / right move the text cursor, up / down (and the pad's d-pad) leave the field
+  const inText = isTextField(del);
+  const caretKey = inText && e.isTrusted && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || (del.tagName === 'TEXTAREA' && /^Arrow/.test(e.key)));
+  if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (dlg.dataset.nav === 'all' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && dlg.contains(del)
         && (del.tagName === 'SELECT' || del.type === 'range' || del.type === 'color')) {   // the theme editor: change the value
       e.preventDefault(); const dir = e.key === 'ArrowRight' ? 1 : -1;
       if (del.type === 'color') look.stepColor(del, dir); else stepControl(del, dir);
       return;
     }
-    if (/^Arrow/.test(e.key)) {
-      // dialogs with fields (the theme editor) move through every control, the rest through their buttons
-      const inText = (del?.tagName === 'INPUT' && del.type === 'text') || del?.tagName === 'TEXTAREA';
-      if (dlg.dataset.nav === 'all' && inText && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
-      const b = dlg.dataset.nav === 'all'
-        ? [...dlg.querySelectorAll('button:not([disabled]), input:not([type=file]):not([disabled]), select')].filter(x => x.offsetParent !== null)
-        : [...dlg.querySelectorAll('button')];
-      const i = b.indexOf(document.activeElement);
-      e.preventDefault(); b[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus();
-    }
+    if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }
     if (e.key === 'Escape' && !e.isTrusted) dlg.close();
     return;
   }
-  if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); leaveTitle(); return; }
+  if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
@@ -1157,14 +1186,14 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (el?.tagName === 'SELECT' || el?.type === 'range')) {
     e.preventDefault(); stepControl(el, e.key === 'ArrowRight' ? 1 : -1); return;
   }
-  const inField = (el?.tagName === 'INPUT' && !['checkbox', 'range'].includes(el.type)) || el?.tagName === 'TEXTAREA';
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !inField) {
-    const list = focusables(); if (!list.length) return;
-    e.preventDefault();
-    const i = list.indexOf(el);
-    list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus();
+  if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
+    if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
+    else if (DIRS[e.key] === 'up' || DIRS[e.key] === 'down') e.preventDefault();
   }
-  if (e.key === 'Escape' && !inField && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
+  if (e.key === 'Escape' && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
+    // one level up first: e.g. typing in the lobby chat, B goes back to the lobby's Join the queue
+    const up = backTarget(el);
+    if (up) { e.preventDefault(); up.focus(); return; }
     // searching: B / Esc stops the search (or declines a match offer) before it goes Back
     const sa = searchBackAction(S.search, S.offer);
     if (sa) { e.preventDefault(); if (sa === 'cancel') send({ t: 'mm.cancel' }); else if (sa === 'decline') answerOffer(false); return; }
@@ -1188,11 +1217,18 @@ function stepControl(el, dir) {
 }
 // B / Esc that went back or cancelled something: the cancel sound (a Back button's click already made it)
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.defaultPrevented || $('dialog[open]'))) sfx.play('cancel'); });
-// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, Start = Enter, LB / RB = tabs.
-const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 9: 'Enter', 4: 'TabPrev', 5: 'TabNext' };
+// Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, X / Y / Start (the on-screen
+// keyboard's delete / space / done; Start is Enter elsewhere), LB / RB = tabs.
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext' };
 const padPrev = {};
 function padKey(key) {
+  if (osk.isOpen()) { osk.padKey(key); return; }
+  if (key === 'PadX' || key === 'PadY') return;
   const el = document.activeElement;
+  // Start on a text field sends its form (the chat's Send, Log in), like Enter on a keyboard
+  if (key === 'PadStart' && isTextField(el) && el.form && el.form.getAttribute('method') !== 'dialog' && el.tagName !== 'TEXTAREA') { el.form.requestSubmit(); return; }
+  if (key === 'PadStart') key = 'Enter';
+  if (key === 'Enter' && isTextField(el)) { osk.open(el); return; }                          // A on a text field: type
   if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
   if (key === 'Enter' && el?.tagName === 'INPUT' && (el.type === 'range' || el.type === 'color')) return;   // ◀▶ change these
   if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
@@ -1211,8 +1247,21 @@ function pollPads() {
     const prev = padPrev[gp.index] ?? {};
     for (const key of Object.keys(down)) if (!prev[key]) padKey(key);
     padPrev[gp.index] = down;
+    const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
+    if (Math.abs(ry) > 0.25) padScroll(ry * 18);
   }
   requestAnimationFrame(pollPads);
+}
+/** The right stick scrolls the scrollable box nearest the focus (else the first one on screen or in the open dialog,
+ *  else the page). */
+function padScroll(dy) {
+  const root = $('dialog[open]:not(#osk)') ?? $(`#screen-${S.screen}`);
+  if (!root) return;
+  const canScroll = el => el && el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+  let el = document.activeElement;
+  while (el && el !== root && !canScroll(el)) el = el.parentElement;
+  if (!canScroll(el)) el = [root, ...root.querySelectorAll('*')].find(x => x.offsetParent !== null && canScroll(x));
+  if (el) el.scrollBy(0, dy); else window.scrollBy(0, dy);   // a long page (the leaderboard) scrolls as a whole
 }
 requestAnimationFrame(pollPads);
 
@@ -1298,7 +1347,13 @@ window.addEventListener('focus', () => {
     const r = await fetch('/config.json', { cache: 'no-store' });
     if (r.ok) { CONFIG = await r.json(); BRIDGE_URL = `ws://${location.host}`; }
   } catch {}
-  if (CONFIG?.launcher) { document.body.classList.add('launcher'); $('#exit-btn').hidden = false; $('#report-home').hidden = false; openLauncherBridge(); }
+  if (CONFIG?.launcher) {
+    document.body.classList.add('launcher'); $('#exit-btn').hidden = false; $('#report-home').hidden = false; openLauncherBridge();
+    installLockdown();                                     // an app window: no zoom, reload, dev tools, back, context menu...
+    // the window is closing (Alt+F4, the taskbar): the bridge closes the game right away instead of waiting to see
+    // whether the window comes back (bridge/src/agent.js orphaned)
+    addEventListener('pagehide', () => { try { navigator.sendBeacon('/closing', ''); } catch {} });
+  }
   S.configTried = true;
   renderGame(); go('title'); connect(); bootUpdate(); setTimeout(bootUpdate, 4100);   // Press Start: see bootUpdate
 })();
