@@ -408,6 +408,35 @@ are out of the window.
 
 Test: `reconnecting_does_not_reset_the_chat_limit`.
 
+#### PA-12. Cheap requests made the server send updates to many players, with no limit. **Fixed**
+Found by: a manual single-reviewer pass over `rust-server/` (2026-12-06), after the Claude Security scan hit the usage
+limit. Confirmed with a test before the fix: 100 `mm.queue` sent 100 `stats` messages to a player who was not involved,
+and 100 repeated `tn.checkin` sent 100 copies of the tournament state (66 KB) to one watcher.
+
+- `hub/mm.rs:8-55`: each `mm.queue` ran the whole once-a-second tick. That sent `stats` to every online player and the
+  select countdown to every match in character select, although `broadcast_stats` says the counts go out at most once a
+  second.
+- `hub/tourney.rs:181`, `:208`: repeating `tn.join` or `tn.checkin` changes nothing but sent the whole tournament to the
+  host, every entrant and every watcher.
+- `hub/lobby.rs:64`, `:164`, `hub/matches.rs:96`: rejoining a lobby you are in, toggling `lobby.queue` and `cs.hover` each
+  sent a state update to every lobby member, both players and every tournament watcher.
+
+Failure scenario: one logged-in player sends these requests as fast as the socket allows. The server sends one message
+per receiver for each one, so every player's queue fills up. A client whose queue reaches 1,024 messages is dropped
+(`main.rs:131`), and a player dropped during a ranked game loses it by forfeit (`go_offline`).
+
+Fix (`hub/mod.rs:403-415`, `mm.rs:90`):
+- `mm.queue` only pairs players (`pair_now`). The counts, select timers and tournaments wait for the tick.
+- A repeated `tn.join` or `tn.checkin`, or a `lobby.join` for a lobby you are already in, sends the state to the sender
+  only.
+- Requests that do send updates to others share one limit per player: 8 a second. Over the limit, `lobby.queue`,
+  `lobby.join`, `mm.queue`, `tn.join`, `tn.leave` and `tn.checkin` get `slow_down`. An over-limit `cs.hover` is still kept,
+  because it becomes the pick if the timer runs out, and the next tick shows it. Like PA-5, the limit stays with the
+  player across reconnects.
+
+Tests: `queueing_does_not_send_stats_to_everyone`, `queueing_still_pairs_at_once`,
+`repeated_tournament_requests_do_not_fan_out`, `broadcasting_requests_are_rate_limited`, `a_hover_over_the_limit_is_kept`.
+
 ### Low (open, for review)
 
 - **PA-6. No limit on WebSocket connections per address.** `main.rs:286-296`. Found by: OWASP (A06). Each connection
@@ -431,6 +460,12 @@ Test: `reconnecting_does_not_reset_the_chat_limit`.
 - **PA-11. The rendezvous relays the `local` field as sent.** `matches.rs:186`, `mm.rs` probes. Found by: finecomb
   ("Where trust comes from"). The opponent can name any LAN address and port, and the victim's bridge sends small
   punch packets there for up to 20 s.
+
+- **PA-13. Two requests do more work than they need, with no limit.** Found by: the manual pass. `profile.set`
+  (`hub/mod.rs:491`) removes duplicates from `shownBadges` by comparing every item with every other, on any list that
+  fits in a 16 KB message. `leaderboard` (`hub/mod.rs:505`) sorts every account on each request. Both run under the hub
+  lock. Each costs milliseconds, which is small next to PA-12. Suggested: keep only owned badges before removing
+  duplicates, and keep a cached top 50 per ladder.
 
 ### Informational
 
@@ -465,8 +500,10 @@ Test: `reconnecting_does_not_reset_the_chat_limit`.
   spectator's DLL does not read the checksum (`replay.inc.c` `rp_feed` stores only the inputs).
 
 ### Checks run
-- `cargo test --workspace`: all green, including `core/tests/plugin_audit.rs` (6 tests) and the `main.rs` test.
+- `cargo test --workspace`: all green, including `core/tests/plugin_audit.rs` (11 tests, 5 for PA-12) and the `main.rs` test.
 - `npm test` in `server/`: 167/167 pass. In `bridge/`: 222/222 pass, including the real-server e2e for lockstep and
   GGPO.
 - `hook\build.bat`: BUILD OK, with all hook tests. No hook source changed, so the DLL is not rebuilt in this branch.
-- Not run: the live two-launcher test, and the Claude Security scan's remaining 20 components.
+- Not run: the live two-launcher test. The Claude Security scan was run again on 2026-12-06 and stopped at the
+  usage limit too (7 of 30 researchers returned, no candidate verified, no report); PA-12 and PA-13 came from a manual
+  pass over `rust-server/` instead.

@@ -100,8 +100,10 @@ impl Hub {
         if m["phase"] != "select" || t(&m["picks"][me.as_str()]) { return Ok(()); }
         let ch = msg.get("charId").cloned().unwrap_or_else(undef);
         if ch != "random" && self.pick_refusal(&mid, &me, &ch).is_some() { return Ok(()); }
+        if self.matches[&mid]["hover"].get(me.as_str()) == Some(&ch) { return Ok(()); }
         self.matches.get_mut(&mid).unwrap()["hover"][me.as_str()] = ch;
-        self.push_select(&mid);
+        // the hover is always kept (it is the pick if the timer runs out); past the limit the tick shows it (PA-12)
+        if self.fanout_ok(cid) { self.push_select(&mid); }
         Ok(())
     }
 

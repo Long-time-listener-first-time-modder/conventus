@@ -65,11 +65,16 @@ impl Hub {
         let pid = self.me(cid);
         let lid = m["lobbyId"].as_str().unwrap_or("\u{0}").to_string();
         let Some(l) = self.lobbies.get(&lid) else { return Err(herr("no_lobby", "That lobby no longer exists.")) };
-        if incl_s(&l["members"], &pid) { self.push_lobby(&lid); return Ok(()); }
+        if incl_s(&l["members"], &pid) {   // already in: the state to this player only (findings PA-12)
+            let state = json!({ "t": "lobby.state", "lobby": self.lobby_state(l) });
+            self.send(cid, state);
+            return Ok(());
+        }
         if arr(&l["members"]).len() as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
         // the stored password is cut to 32 characters at create: cut the offered one the same way
         let offered = match m.get("password") { Some(Value::String(s)) => json!(js_slice(s, 32)), Some(v) => v.clone(), None => undef() };
         if t(&l["password"]) && l["password"] != offered { return Err(herr("bad_password", "Wrong lobby password.")); }
+        self.fanout_slow(cid)?;
         if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); }
         self.leave_queue(&pid);
         let l = self.lobbies.get_mut(&lid).unwrap();
@@ -160,6 +165,7 @@ impl Hub {
         let lid = self.my_lobby(cid)?;
         let pid = self.me(cid);
         let leave = m.get("join") == Some(&Value::Bool(false));
+        self.fanout_slow(cid)?;
         if !leave && self.tn_busy(&pid).is_some() { return Err(herr("busy", "You are playing in a tournament.")); }
         let l = self.lobbies.get_mut(&lid).unwrap();
         if leave { l["queue"] = Value::Array(arr(&l["queue"]).iter().filter(|x| x.as_str() != Some(&pid)).cloned().collect()); }
