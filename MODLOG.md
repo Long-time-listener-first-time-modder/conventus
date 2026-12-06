@@ -1443,4 +1443,18 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   (:hover:not(.pad-nav *)) and stops the page reacting under the pointer; a real mouse move (over 6 px) or a click
   brings it back. Only in the launcher page: while the game window is in front (battle, Training, Creation) the
   launcher ignores the pad completely, so pad presses in the game no longer move the launcher's menus behind it.
-- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4). bridge and server npm test pass.
+- Crimson moon sky (ui/sky.js plan, ui/scene.js): smaller embers (1-2.6 px) blown up from a fire off screen (below,
+  and in from the right edge): each rides the air on its own smooth winding path (steady drift and rise plus two slow
+  sways of its own size, pace and phase; keyframes evenly timed, so no jerks or sudden speed-ups), at its own speed
+  (3-16 s), with a soft flicker and a hot core that cools at its own moment. The faster an ember flies, the sooner it
+  burns out. Round sparks only (tails and random-walk paths were tried and dropped: they looked alive).
+  Clouds: same shapes, now see-through with depth: moonlit tops, shaded undersides and thick cores, the fire's red
+  glow on the low ones, thin wisps mostly transparent; the shadows' grey wanders between cool slate, plum and warm
+  ash across the banks. Painted once per load / resize (about 60 ms at 1280 x 900).
+  Now and then (every 20-60 s) a star-sized shooting star crosses from off screen and passes behind the moon, then
+  fades out where the clouds begin; its layer sits between the painted stars and the clouds and a mask cuts out the
+  moon, so it never draws over the moon, clouds, embers or launcher. Web Animations on transform / opacity only
+  (graphics card, no repaint); both are off when the launcher draws in software (lowfx) or Windows asks for reduced
+  motion. The look (default or Dark) does not matter: it belongs to the Crimson moon scene.
+- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (6). bridge
+  and server npm test pass.

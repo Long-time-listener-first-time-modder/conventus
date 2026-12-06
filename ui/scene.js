@@ -1,6 +1,7 @@
 // Launcher background, painted once into three canvases (back / mid / front) at the screen's real resolution, so the
 // CSS fog layers can drift between them (the only moving part). Depth of field: far ridges softly blurred, the
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
+import { emberPlan, meteorPath } from './sky.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -333,6 +334,7 @@ function paintCrimsonSky(canvas) {
 // clouds: wispy, smoke-like fog in separate banks with dark sky between them (not a band across the screen). A
 // domain-warped fractal noise, tileable across x, is painted once at low resolution and drawn twice side by side on a
 // canvas twice the screen width, so the CSS drift loops without a seam.
+const SHADOW_GREYS = [[62, 76, 112], [98, 68, 100], [100, 84, 72]];   // cloud shadow hues: slate, plum, ash
 function paintCrimsonClouds(canvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
   canvas.width = W * 2; canvas.height = H;
@@ -351,37 +353,89 @@ function paintCrimsonClouds(canvas) {
   // cloud banks: a few soft masses at different heights; gaps of open sky between them
   const banks = [];
   for (let i = 0; i < 4; i++) banks.push({ x: (i + r() * 0.6) / 4, y: 0.3 + r() * 0.45, rx: 0.2 + r() * 0.14, ry: 0.12 + r() * 0.1, k: 0.85 + r() * 0.3 });
-  const img = ctx.createImageData(w, h), px = img.data;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const u = i / w, v = j / h;
+  const dens = (u, v) => {                                           // cloud thickness at (u, v), 0..1
     let mask = 0;
     for (const bk of banks) {
       let dx = Math.abs(u - bk.x); dx = Math.min(dx, 1 - dx);         // banks wrap across the tile's edges
       const e = (dx / bk.rx) ** 2 + ((v - bk.y) / bk.ry) ** 2;
       mask = Math.max(mask, bk.k * Math.exp(-e * 1.6));
     }
-    if (mask < 0.02) continue;
+    if (mask < 0.02) return 0;
     const wu = u + 0.08 * (fbm(u, v * 2, 4) - 0.5), wv = v + 0.12 * (fbm(u + 0.37, v * 2 + 0.5, 4) - 0.5);   // swirl
-    const n = fbm(wu, wv * 2.2, 8);
-    const d = Math.max(0, Math.min(1, (n * mask - 0.12) * 3.2));      // dense cores, thin wisps, clear edges
-    const o = (j * w + i) * 4, lift = 1 - v * 0.25;
-    px[o] = 212 * lift + 20; px[o + 1] = 206 * lift + 14; px[o + 2] = 218 * lift + 18; px[o + 3] = Math.round(d ** 1.1 * 165);
+    return Math.max(0, Math.min(1, (fbm(wu, wv * 2.2, 8) * mask - 0.12) * 3.2));
+  };
+  // depth: the moon lights the clouds from above (bright tops where there is less cloud just above), their undersides
+  // and thick cores are in shadow, the fire's red glow reaches the low ones; thin parts are mostly see-through
+  const img = ctx.createImageData(w, h), px = img.data, up = 0.03;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const u = i / w, v = j / h, d = dens(u, v);
+    if (d <= 0) continue;
+    const above = dens(u, v - up);
+    const lit = Math.max(0, Math.min(1, (d - above) * 2.5)), shade = Math.max(0, Math.min(1, (above - d) * 2.5 + d * 0.45));
+    const red = Math.max(0, Math.min(1, (v - 0.4) * 1.6)) * (1 - lit);
+    // the shadows' grey wanders between cool slate, plum and warm ash across the banks (a slow wave across the tile, broken up by noise)
+    const hv = 0.5 + 0.5 * Math.sin(6.283 * (3 * u + 0.9 * v) + 6 * (fbm(u + 0.61, v * 1.5 + 0.2, 4) - 0.5)), k1 = Math.max(0, 1 - hv * 2), k3 = Math.max(0, hv * 2 - 1), k2 = 1 - k1 - k3;
+    const tint = [0, 1, 2].map(c => SHADOW_GREYS[0][c] * k1 + SHADOW_GREYS[1][c] * k2 + SHADOW_GREYS[2][c] * k3);
+    const base = [186 + 66 * lit + 40 * red, 180 + 60 * lit - 12 * red, 196 + 50 * lit - 6 * red];
+    const o = (j * w + i) * 4;
+    for (let c = 0; c < 3; c++) px[o + c] = base[c] + (tint[c] - base[c]) * Math.min(1, shade * 1.1);
+    px[o + 3] = Math.round(Math.min(1, d ** 1.6 * (0.8 + 0.25 * lit)) * 140);
   }
   const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
   ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(tile, 0, 0, W, H); ctx.drawImage(tile, W, 0, W, H);
 }
+// embers: blown up from a fire off screen on gusty air (ui/sky.js plans each one's winding path, speed, flicker and
+// cooling core), each a round spark. Web Animations on transform / opacity only: the graphics card moves them, nothing is repainted. None when the launcher draws in software or motion
+// is reduced.
+const motionOk = () => !document.body.classList.contains('lowfx') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function placeCrimsonEmbers() {
   const box = document.getElementById('crimson-embers');
-  if (box.childElementCount) return;
-  const r = rng(4711); let html = '';
-  for (let i = 0; i < 70; i++) {
-    const d = 6 + r() * 9;
-    html += `<i style="left:${(r() * 100).toFixed(2)}%;--d:${d.toFixed(2)}s;--delay:${(-r() * d).toFixed(2)}s;--sz:${(2 + r() * 3).toFixed(1)}px;` +
-      `--x1:${((r() - .5) * 80).toFixed(0)}px;--x2:${((r() - .5) * 200).toFixed(0)}px;--h:${(55 + r() * 40).toFixed(0)}vh"></i>`;
-  }
-  box.innerHTML = html;
+  const size = `${box.clientWidth}x${box.clientHeight}`;
+  if (box.childElementCount && box.dataset.size === size) return;   // repainted for a new size: new paths
+  box.dataset.size = size;
+  const plan = emberPlan();
+  box.innerHTML = plan.map(e => `<i style="left:${e.left.toFixed(2)}%;bottom:calc(${e.bottom.toFixed(2)}% - 10px);--sz:${e.sz.toFixed(2)}px"></i>`).join('');
+  if (!motionOk() || !box.firstElementChild?.animate) return;
+  const vw = box.clientWidth / 100, vh = box.clientHeight / 100;   // the box is the screen (in the launcher's zoomed pixels)
+  [...box.children].forEach((el, i) => {
+    const e = plan[i];
+    const px = e.pts.map(p => ({ x: p.x * vw, y: p.y * vh }));
+    const opts = { duration: e.d * 1000, delay: e.delay * 1000, iterations: Infinity, easing: 'linear' };
+    el.animate(px.map((p, k) => ({ offset: e.pts[k].t,
+      transform: `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px)` })), opts);
+    el.animate(e.alpha.map(a => ({ offset: a.t, opacity: +a.o.toFixed(2) })), opts);
+    el.animate([{ offset: 0, opacity: 1 }, { offset: e.coreHold, opacity: 1 }, { offset: Math.max(e.coreHold + 0.02, e.coreEnd), opacity: 0 }, { offset: 1, opacity: 0 }],
+      { ...opts, pseudoElement: '::before' });
+  });
 }
+
+// shooting stars: now and then (every 20-60 s) one crosses the sky from off screen and passes behind the moon. Its
+// layer sits between the painted stars and the clouds, and a mask cuts out the moon and its glow, so it never shows
+// over the moon, the clouds, the embers or the launcher. Past the moon it is lower, where the clouds begin: it fades
+// out there, as if into them. One small element, moved by the graphics card.
+let meteorTimer = null;
+function scheduleMeteor(first = false) {
+  clearTimeout(meteorTimer);
+  meteorTimer = setTimeout(shootMeteor, (first ? 8 + Math.random() * 20 : 20 + Math.random() * 40) * 1000);
+}
+export function shootMeteor() {
+  scheduleMeteor();
+  const box = document.getElementById('crimson-meteor');
+  if (!box || document.hidden || document.body.dataset.theme !== 'crimson' || !motionOk() || !box.animate) return;
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  const p = meteorPath(w, h);
+  const el = document.createElement('i');
+  box.append(el);
+  const at = (x, y) => `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) rotate(${p.deg.toFixed(1)}deg)`;
+  const a = el.animate([{ transform: at(p.x0, p.y0), opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.64 }, { transform: at(p.x1, p.y1), opacity: 0 }],
+    { duration: p.ms, easing: 'linear' });
+  a.onfinish = a.oncancel = () => el.remove();
+}
+window.SC6_METEOR = shootMeteor;              // for a preview: shoot one now
+scheduleMeteor(true);
+
 function clearCanvas(id) { const c = document.getElementById(id); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
 // ---------- background scenes (a launcher theme's "scene" value, ui/themes.js; app.js sets body[data-scene]) ----------

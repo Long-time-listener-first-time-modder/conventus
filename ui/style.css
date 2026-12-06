@@ -382,21 +382,27 @@ body[data-theme="crimson"] .crimson-glow { display: block; position: absolute; l
   background-size: 300% 100%; mix-blend-mode: screen;
   -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.75) 45%, transparent 100%); mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.75) 45%, transparent 100%); }
 body[data-theme="crimson"] .crimson-embers { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.crimson-embers i { position: absolute; bottom: -10px; width: var(--sz); height: var(--sz); border-radius: 50%; background: #ffb060;
-  box-shadow: 0 0 6px 2px rgba(255,120,40,.75); opacity: 0; }
+.crimson-embers i { position: absolute; bottom: -10px; width: var(--sz); height: var(--sz); border-radius: 50%; background: #e8742c;
+  box-shadow: 0 0 4px 1px rgba(255,110,30,.6); opacity: 0; will-change: transform, opacity; }
+/* the ember's hot core: its own fade (scene.js), so the ember dims as well as thins out */
+.crimson-embers i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 3px 1px rgba(255,200,120,.8); }
 body:not(.lowfx)[data-theme="crimson"] .crimson-clouds { animation: clouddrift 240s linear infinite; }
 body:not(.lowfx)[data-theme="crimson"] .crimson-glow { animation: redshift 18s ease-in-out infinite alternate; }
-body:not(.lowfx)[data-theme="crimson"] .crimson-embers i { animation: rise var(--d) linear var(--delay) infinite; }
 @keyframes clouddrift { to { transform: translateX(-50%); } }
 @keyframes redshift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
-@keyframes rise {
-  0% { transform: translate(0, 0); opacity: 0; }
-  10% { opacity: 1; }
-  50% { transform: translate(var(--x1), calc(var(--h) * -0.5)); }
-  85% { opacity: .8; }
-  100% { transform: translate(var(--x2), calc(var(--h) * -1)); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) { body .crimson-clouds, body .crimson-glow, body .crimson-embers i { animation: none !important; } }
+/* shooting stars (scene.js shootMeteor): between the painted stars and the clouds; the mask cuts out the moon and its
+   glow (moon: 68% / 30% of the screen, radius 17% of the shorter side, as paintCrimsonSky draws it) */
+.crimson-meteor { display: none; }
+body[data-theme="crimson"] .crimson-meteor { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  --mr: calc(min(var(--vw), var(--vh)) * 17);
+  -webkit-mask-image: radial-gradient(circle at 68% 30%, transparent 0, transparent calc(var(--mr) * 1.04), #000 calc(var(--mr) * 1.35));
+          mask-image: radial-gradient(circle at 68% 30%, transparent 0, transparent calc(var(--mr) * 1.04), #000 calc(var(--mr) * 1.35)); }
+.crimson-meteor i { position: absolute; left: 0; top: 0; width: 110px; height: 1.4px; margin: -0.7px 0 0 -110px; transform-origin: 100% 50%;
+  border-radius: 1px; background: linear-gradient(90deg, rgba(255,240,225,0), rgba(255,240,225,.55) 80%, #fff); opacity: 0; will-change: transform, opacity; }
+.crimson-meteor i::after { content: ''; position: absolute; right: -1px; top: -0.4px; width: 2.2px; height: 2.2px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 3px 1px rgba(255,245,230,.7); }
+@media (prefers-reduced-motion: reduce) { body .crimson-clouds, body .crimson-glow, body .crimson-embers i { animation: none !important; } body .crimson-meteor { display: none !important; } }
+body.lowfx .crimson-meteor { display: none !important; }
 
 /* ---------- lettering: white with a gold outline, keeping the outer glow ---------- */
 .title { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #fff;
