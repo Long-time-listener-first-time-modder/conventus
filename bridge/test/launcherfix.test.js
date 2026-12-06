@@ -60,12 +60,12 @@ test('scroll bars are hidden in every theme', () => {
   assert.match(fs.readFileSync(path.join(UI, 'app.js'), 'utf8'), /padScroll\(ry \* 18\)/, 'the right stick scrolls lists');
 });
 
-test('main menu: the highlighted item keeps light, outlined letters (not dark text on the gold)', () => {
+test('main menu: the highlighted item has crimson, outlined letters (not dark text on the gold)', () => {
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   const rule = css.match(/body\[data-look="game"\] :is\(\.menu-item:hover:not\(\.pad-nav \*\), \.menu-item:focus, \.menu-item:focus-visible\) b \{([^}]*)\}/);
   assert.ok(rule, 'highlighted menu word rule');
-  assert.match(rule[1], /color:\s*var\(--t-text\)/);
-  assert.match(rule[1], /-webkit-text-stroke:\s*2px var\(--t-outline\)/);
+  assert.match(rule[1], /color:\s*var\(--hl\)/);
+  assert.match(rule[1], /-webkit-text-stroke:\s*1px var\(--hl-ol\)/);
   assert.match(rule[1], /text-shadow:/);
 });
 
