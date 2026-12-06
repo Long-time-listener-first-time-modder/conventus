@@ -580,7 +580,33 @@ body[data-look="game"] .title-sub { color: var(--t-text); }
 
 /* panels and frames: see-through fill, double thin border, no corner brackets */
 body[data-look="game"] .frame { background: var(--t-panel); border: var(--rule); }
-body[data-look="game"] .frame::before, body[data-look="game"] .frame::after { display: none; }
+/* panel corners: a gold bracket with a finer one inside it and a stud at the very corner, on all four corners */
+body[data-look="game"] .frame::before, body[data-look="game"] .frame::after { display: block; content: ''; position: absolute; pointer-events: none;
+  border: 0; width: auto; height: auto; --oc: var(--t-selected); }
+body[data-look="game"] .frame::before { inset: -5px; background:
+    linear-gradient(var(--oc), var(--oc)) left 0px top 0px / 28px 2px,
+    linear-gradient(var(--oc), var(--oc)) left 0px top 0px / 2px 28px,
+    linear-gradient(var(--oc), var(--oc)) right 0px top 0px / 28px 2px,
+    linear-gradient(var(--oc), var(--oc)) right 0px top 0px / 2px 28px,
+    linear-gradient(var(--oc), var(--oc)) left 0px bottom 0px / 28px 2px,
+    linear-gradient(var(--oc), var(--oc)) left 0px bottom 0px / 2px 28px,
+    linear-gradient(var(--oc), var(--oc)) right 0px bottom 0px / 28px 2px,
+    linear-gradient(var(--oc), var(--oc)) right 0px bottom 0px / 2px 28px,
+    linear-gradient(var(--oc), var(--oc)) left 7px top 7px / 12px 1px,
+    linear-gradient(var(--oc), var(--oc)) left 7px top 7px / 1px 12px,
+    linear-gradient(var(--oc), var(--oc)) right 7px top 7px / 12px 1px,
+    linear-gradient(var(--oc), var(--oc)) right 7px top 7px / 1px 12px,
+    linear-gradient(var(--oc), var(--oc)) left 7px bottom 7px / 12px 1px,
+    linear-gradient(var(--oc), var(--oc)) left 7px bottom 7px / 1px 12px,
+    linear-gradient(var(--oc), var(--oc)) right 7px bottom 7px / 12px 1px,
+    linear-gradient(var(--oc), var(--oc)) right 7px bottom 7px / 1px 12px;
+  background-repeat: no-repeat; }
+body[data-look="game"] .frame::after { inset: -9px; background:
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) left top / 10px 10px,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right top / 10px 10px,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) left bottom / 10px 10px,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right bottom / 10px 10px;
+  background-repeat: no-repeat; }
 body[data-look="game"] dialog.frame { background: var(--t-panel); backdrop-filter: blur(6px); }
 body[data-look="game"] .topbar { background: var(--t-panel); border-bottom: var(--rule); }
 body[data-look="game"] :is(.plate, .pill, .game-chip, .pick-badges, .tn-set) { border: 1px solid var(--t-border); }
@@ -589,21 +615,27 @@ body[data-look="game"] .tab.is-on { background: var(--t-selected); color: var(--
 body[data-look="game"] :is(.lobbies th, .lobbies td, .member, .chat-input) { border-color: var(--t-border); }
 body[data-look="game"] .lobbies tbody tr:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
 
-/* buttons and menu items: dark see-through bars; the pointed-at / focused one turns solid gold with dark text */
-body[data-look="game"] .btn { background: var(--t-button); border: var(--rule); color: var(--t-text); clip-path: none; }
+/* buttons: slanted see-through plates as in the Dark look; the highlighted one's words turn crimson (below).
+   Menu items and toggle rows: bars that fade out to the right; the highlighted one is a gold bar fading the same way. */
+body[data-look="game"] .btn { background: var(--t-button); border: 1px solid var(--t-border); color: var(--t-text); }
 body[data-look="game"] .btn:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
-/* the main button of a row (Exit, Join, Start) is gold-edged with gold words; only the highlighted one is solid gold */
-body[data-look="game"] .btn-gilt { background: var(--t-button); border: 3px double var(--t-selected); color: var(--t-title); }
-body[data-look="game"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus) { background: var(--t-selected); outline: none; box-shadow: none; }
-body[data-look="game"] .menu-item { background: var(--t-button); border-left: 0; }
-body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
+/* the main button of a row (Exit, Join, Start): burnished gold */
+body[data-look="game"] .btn-gilt { border: 1px solid var(--t-selected); color: var(--t-selectedText);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-selected) 60%, #fff4d0), var(--t-selected) 55%, color-mix(in srgb, var(--t-selected) 80%, #5a3a10)); }
+body[data-look="game"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus) { outline: none; box-shadow: none; }
+body[data-look="game"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus):not(.btn-gilt) { background: var(--t-buttonHover); }
+body[data-look="game"] .btn-gilt:is(:hover:not(.pad-nav *), :focus-visible, .pad-nav :focus) { filter: brightness(1.1); }
+body[data-look="game"] .menu-item { background: linear-gradient(90deg, var(--t-button), transparent); border-left: 0;
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }   /* slanted like the buttons */
+body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { outline: none; text-shadow: none;
+  background: linear-gradient(90deg, var(--t-selected) 0%, color-mix(in srgb, var(--t-selected) 70%, transparent) 45%, transparent 100%); }
 /* the highlighted item's words: off-white with the dark outline and a drop shadow, so they stand clear of the gold
    (dark letters on the gold ran together at this letter spacing, 0.2.0-alpha test) */
 body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) b { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill;
   text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 8px rgba(0,0,0,.5); }
 body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) span,
 body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-text); -webkit-text-stroke: 0; text-shadow: var(--ol), 0 1px 3px rgba(0,0,0,.7); }
-body[data-look="game"] .toggle-row { background: var(--t-button); border-left: 0; }
+body[data-look="game"] .toggle-row { background: linear-gradient(90deg, var(--t-button), transparent); border-left: 0; }
 body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) { background: var(--t-button); }
 body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
 body[data-look="game"] :is(.back:hover:not(.pad-nav *), .back:focus-visible) { color: var(--hl); }

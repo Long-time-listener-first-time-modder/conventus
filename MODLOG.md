@@ -1480,9 +1480,12 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   gold letters only: the VI paints its own crimson over it.
 - The highlighted control always stands out (a focused Cancel and the gold Exit beside it looked alike): its words turn
   crimson with a dark outline, everywhere and in both looks (buttons, menu items, tabs, toggles, on-screen keyboard keys,
-  back links), whether the mouse, the keys or a pad put it there. In the default look only the highlighted control is
-  solid gold; the main button of a row (Exit, Join, Start) is gold-edged with gold words at rest. New theme colour
+  back links), whether the mouse, the keys or a pad put it there. New theme colour
   "Highlighted text" (default rgba(255,70,54,1)).
+- The default look takes the Dark look's slanted buttons (1 px edge, burnished gold main button) and its bars that fade
+  out to the right (menu items, toggle rows); the highlighted bar is gold fading the same way, and a highlighted
+  button keeps its plate with crimson words, as in Dark. Menu bars are slanted like the buttons, and every panel and
+  dialog has ornamented corners: a gold bracket, a finer bracket inside it and a stud at the corner.
 - Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (9),
-  bridge/test/highlight.test.js (3). bridge
+  bridge/test/highlight.test.js (4). bridge
   and server npm test pass.
