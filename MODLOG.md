@@ -1412,3 +1412,31 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Test tool (bridge/src/fakegame.js): the scripted GGPO peer for a rematch starts only after the old one has exited, so
   it can bind its (exclusive) UDP port; leftover peers had caused rollbacks and camera jitter in the two-launcher test.
 - Live two-launcher test: match, 4 rematches, stage and character change, 0 rollbacks: PASS.
+
+## Launcher fixes from the 0.2.0-alpha test (2026-12-06, branch launcher-fixes)
+- On-screen keyboard (ui/osk.js): A on any text field (login, chat, lobby name and password, search, server, report
+  note, theme name) opens it. It writes into the field as you type, so B / Esc closes it without losing anything.
+  X delete, Y space, LB / RB move the cursor, Start done (sends login / chat). Mouse and keyboard work in it too.
+  Start on a text field sends its form. A locked lobby asks for its password in a dialog (no browser prompt).
+- Main menu: the highlighted item's words are off-white with the dark outline and a shadow on the gold (they were
+  dark letters on gold and ran together).
+- Pad / arrow navigation is spatial on every screen and in dialogs (ui/spatial-nav.js): each direction goes to the
+  nearest control that way; up / down loop round. Keyboard left / right still move the text cursor in a field.
+- B / Esc steps back one level: regions marked data-back-to hand focus back to their control (lobby chat and members
+  -> Join the queue, Options settings -> their tab, login fields -> the tab, ranked filters -> the first mode,
+  tables -> Create, tournament panels -> its action). Only B at a screen's top level leaves it.
+- Leaving Character Creation: the bridge reads the scene file every 0.1 s while Creation is open; the moment its
+  scene is gone the game is hidden and the launcher is put on top for 2 s, so the game's main menu no longer flashes.
+- No scroll bars in any theme. Lists still scroll by wheel, by moving the focus (keys / d-pad), and now by the pad's
+  right stick (for lists without buttons, like the leaderboard and the chat log).
+- A focused gold button (Join the queue, Log in) gets a light ring, so the pad's position shows on it.
+- Browser lockdown (ui/lockdown.js + bridge/src/appwindow.js Edge flags): Ctrl+wheel / Ctrl +/-/0 zoom, Ctrl+F/P/U/S/R,
+  F1-F12 (F5, F11, F12), Ctrl+Shift+I/J/C, Alt+Left/Right, mouse back / forward buttons, right-click menu, drag and
+  drop, pinch zoom and swipe navigation are blocked in the launcher window. Alt+F4 is left alone.
+- Alt+F4 / taskbar Close: the page sends a /closing beacon on pagehide; the bridge then exits about 1.5 s after the
+  window goes (was 15-20 s, and never during a match) and closes the game it started, like Exit.
+- First-run check (item 9, bridge/src/firstrun.js): the game writes SaveGames\<id>\GAME.sav once it reaches its main
+  menu. With none, the launcher neither starts the game hidden nor covers it, refuses matches / Practice / creator, and
+  shows a guide: start the game, go through its first-start screens yourself, reach the main menu, quit, Check again.
+  "Start the game" starts it through Steam shown, not parked. The launcher never answers the game's first screens.
+- Tests: bridge/test/launcherfix.test.js (13), bridge/test/firstrun.test.js (4). bridge and server npm test pass.

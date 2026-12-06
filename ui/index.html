@@ -67,6 +67,23 @@
     <p class="title-game" id="title-game"></p>
   </section>
 
+  <!-- FIRST RUN: the game has never reached its main menu on this PC (bridge/src/firstrun.js) -->
+  <section class="screen firstrun-screen" id="screen-firstrun" hidden>
+    <div class="frame firstrun-card">
+      <h2>Before the first match</h2>
+      <p>SOULCALIBUR VI has not been started on this PC yet. Start it once by yourself:</p>
+      <ol>
+        <li>Start the game.</li>
+        <li>Go through its first-start screens yourself.</li>
+        <li>Reach the game's main menu.</li>
+        <li>Quit the game, then choose Check again.</li>
+      </ol>
+      <p class="hint">The launcher never answers or accepts the game's first-start screens for you.</p>
+      <div class="row"><button class="btn btn-gilt" type="button" id="fr-start" data-autofocus>Start the game</button><button class="btn" type="button" id="fr-check">Check again</button><button class="btn" type="button" id="fr-exit" data-sfx="cancel">Exit</button></div>
+      <p class="hint" id="fr-status" role="status"></p>
+    </div>
+  </section>
+
   <!-- LOGIN -->
   <section class="screen" id="screen-login" hidden>
     <div class="login-hero">
@@ -74,12 +91,12 @@
       <h1 class="title">SOUL CALIBUR 6</h1>
       <p class="title-sub">Conventus</p>
     </div>
-    <form class="frame login-card" id="login-form" autocomplete="on">
+    <form class="frame login-card" id="login-form" autocomplete="on" data-back-to="#screen-login .tab.is-on">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" class="tab is-on" data-mode="login" aria-selected="true">Log in</button>
         <button type="button" role="tab" class="tab" data-mode="register" aria-selected="false">Create account</button>
       </div>
-      <label>Fighter name<input name="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
+      <label>Fighter name<input data-autofocus name="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
       <label>Password<input name="password" type="password" required minlength="6" autocomplete="current-password"></label>
       <p class="hint" id="login-hint">New fighters get a permanent player ID like SC6-K7QX-M2PA.</p>
       <p class="err" id="login-err" role="alert"></p>
@@ -99,7 +116,7 @@
       <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
-    <aside class="frame profile" id="profile-card"></aside>
+    <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
   </section>
 
   <!-- CASUAL -->
@@ -127,7 +144,7 @@
       <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own (created fighters coming soon). Its own leaderboard.</span></button>
       <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
     </nav>
-    <div class="frame filters" aria-label="Search filters">
+    <div class="frame filters" aria-label="Search filters" data-back-to="#screen-ranked .menu .menu-item">
       <h3>Search filters</h3>
       <p class="hint">Only opponents who pass your filters, and whose filters you pass, are offered. Press to change.</p>
       <button class="menu-item filter" data-filter="minBars"><b>Connection quality</b><span></span></button>
@@ -148,7 +165,7 @@
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
         <button type="button" role="tab" class="tab" data-tab="advanced" aria-selected="false">Advanced</button>
       </div>
-      <div class="tab-panel" data-panel="game">
+      <div class="tab-panel" data-panel="game" data-back-to="#screen-options .tab.is-on">
         <div class="game-gfx" id="game-gfx">
           <label class="opt-row">Resolution<select id="gfx-res"></select></label>
           <label class="opt-row">Display<select id="gfx-mode"><option value="fullscreen">Fullscreen</option><option value="borderless">Borderless window</option><option value="windowed">Window</option></select></label>
@@ -159,7 +176,7 @@
           <p class="hint" id="gfx-status">Game volume applies at once. Music, effect and voice levels are in the game's own Options menu.</p>
         </div>
       </div>
-      <div class="tab-panel" data-panel="launcher" hidden>
+      <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
           <label class="opt-row">Theme<select id="opt-theme"></select></label>
           <div class="theme-btns">
@@ -178,16 +195,16 @@
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-sfx-on"><span>Interface sounds<small>The game's menu sounds for moves, selects, tabs and the match-found countdown.</small></span></label>
         <label class="opt-row">Sound effects volume <output id="opt-sfx-vol-out"></output><input type="range" id="opt-sfx-vol" min="0" max="100" step="5"></label>
       </div>
-      <div class="tab-panel" data-panel="help" hidden>
+      <div class="tab-panel" data-panel="help" data-back-to="#screen-options .tab.is-on" hidden>
         <button class="btn btn-gilt" type="button" id="report-btn">Send report</button>
         <p class="hint">Something went wrong? Sends the mod's own logs to the developers - you see the list first.</p>
         <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
         <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       </div>
-      <div class="tab-panel" data-panel="account" hidden>
+      <div class="tab-panel" data-panel="account" data-back-to="#screen-options .tab.is-on" hidden>
         <button class="btn" type="button" id="opt-logout">Log out</button>
       </div>
-      <div class="tab-panel" data-panel="advanced" hidden>
+      <div class="tab-panel" data-panel="advanced" data-back-to="#screen-options .tab.is-on" hidden>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
         <p class="hint" id="opt-game"></p>
         <p class="hint" id="opt-server-cur"></p>
@@ -209,13 +226,20 @@
         <button class="btn btn-gilt" id="open-create">Create lobby</button>
       </div>
     </div>
-    <div class="frame table-wrap">
+    <div class="frame table-wrap" data-back-to="#open-create">
       <table class="lobbies">
         <thead><tr><th>Lobby</th><th>Host</th><th>Region</th><th>Fighters</th><th>Status</th><th></th></tr></thead>
         <tbody id="lobby-rows"></tbody>
       </table>
       <p class="empty" id="lobby-empty" hidden>No lobbies are open. Create one and others will see it here.</p>
     </div>
+    <dialog class="frame" id="join-dialog">
+      <form method="dialog" id="join-form">
+        <h3>Locked lobby</h3>
+        <label>Password<input name="password" type="password" maxlength="32" autocomplete="off"></label>
+        <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Join</button></div>
+      </form>
+    </dialog>
     <dialog class="frame" id="create-dialog">
       <form method="dialog" id="create-form">
         <h3>Create lobby</h3>
@@ -237,7 +261,7 @@
       <h2>Tournaments</h2>
       <div class="head-tools"><button class="btn" id="tn-refresh">Refresh</button><button class="btn btn-gilt" id="tn-open-create">Create tournament</button></div>
     </div>
-    <div class="frame table-wrap">
+    <div class="frame table-wrap" data-back-to="#tn-open-create">
       <table class="lobbies">
         <thead><tr><th>Tournament</th><th>Host</th><th>Players</th><th>Status</th><th></th></tr></thead>
         <tbody id="tn-rows"></tbody>
@@ -269,10 +293,10 @@
         <button class="btn wide" id="tn-start" hidden>Start tournament</button>
         <h3>Players</h3>
         <ul id="tn-entrants"></ul>
-        <details class="tn-organizer"><summary>Organizer</summary><div id="tn-organizer"></div></details>
+        <details class="tn-organizer" data-back-to="#tn-action, #tn-start, #tn-back"><summary>Organizer</summary><div id="tn-organizer"></div></details>
       </div>
-      <div class="frame tn-bracket" id="tn-bracket"></div>
-      <div class="frame chat">
+      <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
+      <div class="frame chat" data-back-to="#tn-action, #tn-start, #tn-back">
         <div class="chat-log" id="tn-chat-log" aria-live="polite"></div>
         <form class="chat-input" id="tn-chat-form"><input id="tn-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn">Send</button></form>
       </div>
@@ -289,12 +313,12 @@
     <div class="lobby-grid">
       <div class="frame members">
         <h3>Fighters</h3>
-        <ul id="member-list"></ul>
+        <ul id="member-list" data-back-to="#toggle-queue"></ul>
         <h3>Next up</h3>
         <ol id="queue-list" class="queue"></ol>
         <button class="btn btn-gilt wide" id="toggle-queue">Join the queue</button>
       </div>
-      <div class="frame chat">
+      <div class="frame chat" data-back-to="#toggle-queue">
         <div class="chat-log" id="chat-log" aria-live="polite"></div>
         <form class="chat-input" id="chat-form"><input id="chat-text" maxlength="240" placeholder="Say something to the lobby" autocomplete="off"><button class="btn">Send</button></form>
       </div>

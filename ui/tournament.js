@@ -155,25 +155,6 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const why = gameProblem(); if (why) { toast(why); return; }
     c.sent = true; send({ t: 'tn.ready', id: c.id }); openCall();
   };
-  // controller / arrows: left and right move between the panels and bracket columns as they sit on screen
-  // (up and down are the launcher's own list order)
-  document.addEventListener('keydown', e => {
-    if (S.screen !== 'tournament' || $('dialog[open]') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    const el = document.activeElement;
-    if (el?.tagName === 'INPUT' || el?.tagName === 'SELECT') return;
-    const dir = e.key === 'ArrowRight' ? 1 : -1;
-    const box = x => x.getBoundingClientRect();
-    const from = el && el !== document.body ? box(el) : { left: 0, right: 0, top: 0, bottom: 0 };
-    const cx = (from.left + from.right) / 2, cy = (from.top + from.bottom) / 2;
-    let best = null, bestScore = Infinity;
-    for (const c of $('#screen-tournament').querySelectorAll('button:not([disabled]), input, summary')) {
-      if (c === el || c.offsetParent === null) continue;
-      const r = box(c), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-      if ((x - cx) * dir <= 4) continue;
-      const score = Math.abs(x - cx) + 2 * Math.abs(y - cy);
-      if (score < bestScore) { bestScore = score; best = c; }
-    }
-    if (best) { e.preventDefault(); best.focus(); }
-  });
+  // controller / arrows: app.js moves to the nearest control in each direction on every screen (spatial-nav.js)
   $('#tn-call-later').onclick = () => { $('#tn-call-dialog').close(); clearInterval(callTimer); };
 }

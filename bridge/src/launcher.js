@@ -10,6 +10,7 @@ import { ROOT, spawnPractice } from './practice.js';
 import { FakeGame } from './fakegame.js';
 import { loadConfig } from './config.js';
 import { openSessionLog } from './logfile.js';
+import { edgeAppArgs } from './appwindow.js';
 
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
 // SC6_PROFILE: the launcher window's browser profile (its login); a second launcher on one PC needs its own
@@ -29,9 +30,8 @@ function openWindow(url) {
   const edge = noEdge ? null : EDGE.find(p => fs.existsSync(p));
   if (!edge) { console.log(noEdge ? `launcher: no window - open ${url} in a browser` : `launcher: Microsoft Edge not found - open ${url} in a browser`); return; }
   fs.mkdirSync(PROFILE, { recursive: true });
-  // borderless full screen by default (F11 toggles, Alt+F4 closes); SC6_WINDOWED=1 for a normal 1280x760 window
-  const mode = process.env.SC6_WINDOWED === '1' ? ['--window-size=1280,760'] : ['--start-fullscreen'];
-  spawn(edge, [`--app=${url}`, `--user-data-dir=${PROFILE}`, ...mode, '--no-first-run', '--autoplay-policy=no-user-gesture-required'], { detached: true, stdio: 'ignore' }).unref();
+  // borderless full screen by default (Alt+F4 closes, and closes the game too); SC6_WINDOWED=1 for a normal 1280x760 window
+  spawn(edge, edgeAppArgs(url, PROFILE, { windowed: process.env.SC6_WINDOWED === '1' }), { detached: true, stdio: 'ignore' }).unref();
 }
 
 /** A launcher already serving on this port (e.g. its window was closed but it kept running)? */
@@ -56,6 +56,7 @@ const agent = new Agent({
   netcode: process.env.SC6_NETCODE === 'lockstep' ? 'lockstep' : 'ggpo',
   direct: true,
   launch: noGame || fake ? null : launchGame,
+  firstRunCheck: !noGame && !fake,                // the game never reached its main menu here: a guide first (firstrun.js)
   music: !fake,
   font: !fake,                                    // the in-game overlay font from the game files, before the game starts
   uiDir: path.join(ROOT, 'ui'),
@@ -69,8 +70,9 @@ const agent = new Agent({
   onBootCover: on => launcherTopmost(on),
 });
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
-// the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit
-if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 5000).unref();
+// the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the
+// game closes too). Alt+F4 / Close tell the bridge first (the page's /closing beacon), so that takes about a second.
+if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 500).unref();
 agent.closeGameFn = noGame || fake ? null : () => closeGame();   // Options > game graphics: restart to apply
 
 // While the game starts, the launcher window is always-on-top: the game creates its window a moment before its mod can
@@ -106,7 +108,7 @@ async function restartGame() {
 async function quit() {
   agent.log('launcher: exit requested');
   agent.quitting = true;   // no watchdog restart of the game while (and after) it is closed
-  if (!fake && agent.lastRelaunch > 0) {
+  if (!fake && (agent.startedGame || agent.lastRelaunch > 0)) {
     await closeGame();
   }
   await run('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ` +
@@ -131,7 +133,8 @@ const url = `http://127.0.0.1:${agent.wsPort}/`;
 if (noGame || fake) {
   agent.log(fake ? `launcher: simulated opponent PC (fake game in ${modDir})` : 'launcher: SC6_NO_GAME=1 - not starting the game');
 } else if (fs.existsSync(modDir)) {
-  if (!(await gameProcess())) { agent.setWindow('hide'); launcherTopmost(true); await agent.relaunchGame(); }
+  if (agent.firstRunPending) agent.log('launcher: first run - SOULCALIBUR VI has no save data yet; the launcher shows the first-start guide');
+  else if (!(await gameProcess())) { agent.setWindow('hide'); launcherTopmost(true); await agent.relaunchGame(); }
   else agent.log('launcher: the game is already running - it is used as it is');
 } else {
   agent.log(`launcher: mod folder not found (${modDir}) - set SC6_MOD_DIR; the launcher runs without the game`);

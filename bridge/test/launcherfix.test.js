@@ -1,0 +1,205 @@
+// 0.2.0-alpha launcher fixes: on-screen keyboard, spatial pad navigation, B one level back, browser lockdown, Alt+F4
+// closing the game, Character Creation exit without the game's menu showing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import WebSocket from 'ws';
+import { fileURLToPath } from 'node:url';
+import { blockedKey, navButton } from '../../ui/lockdown.js';
+import { nearestInDirection, backTarget } from '../../ui/spatial-nav.js';
+import { oskApply, isTextField, OSK_PAGES } from '../../ui/osk.js';
+import { edgeAppArgs } from '../src/appwindow.js';
+import { Agent } from '../src/agent.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const UI = path.join(here, '..', '..', 'ui');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const key = (k, mods = {}) => ({ key: k, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
+
+// ---------- 7: browser functions locked out ----------
+test('lockdown: zoom, find, print, source, save, reload, full screen, dev tools, back / forward are blocked', () => {
+  for (const k of ['+', '=', '-', '0', 'f', 'p', 'u', 's', 'r', 'F', 'P']) assert.equal(blockedKey(key(k, { ctrlKey: true })), true, `Ctrl+${k}`);
+  for (const k of ['F5', 'F11', 'F12', 'F3', 'F1', 'F7']) assert.equal(blockedKey(key(k)), true, k);
+  for (const k of ['I', 'J', 'C']) assert.equal(blockedKey(key(k, { ctrlKey: true, shiftKey: true })), true, `Ctrl+Shift+${k}`);
+  assert.equal(blockedKey(key('R', { ctrlKey: true, shiftKey: true })), true, 'hard reload');
+  assert.equal(blockedKey(key('ArrowLeft', { altKey: true })), true, 'Alt+Left = back');
+  assert.equal(blockedKey(key('ArrowRight', { altKey: true })), true, 'Alt+Right = forward');
+  assert.equal(blockedKey(key('BrowserBack')), true);
+  assert.equal(navButton({ button: 3 }), true); assert.equal(navButton({ button: 4 }), true); assert.equal(navButton({ button: 0 }), false);
+});
+
+test('lockdown: typing, arrows, Enter, Esc, Tab, the clipboard keys and Alt+F4 still work', () => {
+  for (const k of ['a', 'Z', '1', ' ', '-', 'Enter', 'Escape', 'Tab', 'Backspace', 'ArrowLeft', 'ArrowDown', 'PageUp', 'q', 'e'])
+    assert.equal(blockedKey(key(k)), false, k);
+  for (const k of ['a', 'c', 'v', 'x', 'z', 'y']) assert.equal(blockedKey(key(k, { ctrlKey: true })), false, `Ctrl+${k}`);
+  assert.equal(blockedKey(key('F4', { altKey: true })), false, 'Alt+F4 must close the launcher');
+});
+
+test('lockdown: installed in the launcher, with the pinch / swipe / translate flags on the Edge window', () => {
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(app, /installLockdown\(\)/);
+  assert.doesNotMatch(app, /\bprompt\(/, 'no browser prompt (not usable with a pad): the locked lobby asks in a dialog');
+  const args = edgeAppArgs('http://127.0.0.1:7462/', 'C:\\p');
+  assert.equal(args[0], '--app=http://127.0.0.1:7462/');
+  for (const f of ['--disable-pinch', '--overscroll-history-navigation=0', '--start-fullscreen', '--no-first-run', '--autoplay-policy=no-user-gesture-required'])
+    assert.ok(args.includes(f), f);
+  assert.ok(args.some(a => /^--disable-features=.*OverscrollHistoryNavigation/.test(a)));
+  assert.ok(edgeAppArgs('u', 'p', { windowed: true }).includes('--window-size=1280,760'));
+  const launcher = fs.readFileSync(path.join(here, '..', 'src', 'launcher.js'), 'utf8');
+  assert.match(launcher, /edgeAppArgs\(/);
+});
+
+test('scroll bars are hidden in every theme', () => {
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  assert.match(css, /\*\s*\{\s*scrollbar-width:\s*none;\s*\}/);
+  assert.match(css, /::-webkit-scrollbar\s*\{\s*display:\s*none;\s*\}/);
+  assert.doesNotMatch(css, /scrollbar-width:\s*thin/);
+  assert.match(fs.readFileSync(path.join(UI, 'app.js'), 'utf8'), /padScroll\(ry \* 18\)/, 'the right stick scrolls lists');
+});
+
+test('main menu: the highlighted item keeps light, outlined letters (not dark text on the gold)', () => {
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  const rule = css.match(/body\[data-look="game"\] :is\(\.menu-item:hover, \.menu-item:focus, \.menu-item:focus-visible\) b \{([^}]*)\}/);
+  assert.ok(rule, 'highlighted menu word rule');
+  assert.match(rule[1], /color:\s*var\(--t-text\)/);
+  assert.match(rule[1], /-webkit-text-stroke:\s*2px var\(--t-outline\)/);
+  assert.match(rule[1], /text-shadow:/);
+});
+
+// ---------- 3: spatial navigation ----------
+// the login card as it sits on screen: two tabs side by side, then fields, the button, the server field
+const R = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h });
+const LOGIN = { login: R(700, 200, 150, 40), register: R(850, 200, 150, 40), user: R(700, 280, 300, 36), pass: R(700, 350, 300, 36), submit: R(700, 440, 300, 44) };
+const go = (from, dir, opts) => {
+  const names = Object.keys(LOGIN).filter(n => n !== from);
+  const i = nearestInDirection(LOGIN[from], names.map(n => LOGIN[n]), dir, opts);
+  return i < 0 ? null : names[i];
+};
+
+test('spatial nav: each direction goes to the nearest control that way on screen', () => {
+  assert.equal(go('login', 'right'), 'register');
+  assert.equal(go('register', 'left'), 'login');
+  assert.equal(go('register', 'down'), 'user');
+  assert.equal(go('user', 'down'), 'pass');
+  assert.equal(go('pass', 'down'), 'submit');
+  assert.equal(go('submit', 'up'), 'pass');
+  assert.equal(go('login', 'left'), null, 'nothing to the left: stay');
+  assert.equal(go('user', 'right'), null);
+  assert.equal(go('submit', 'down'), 'login', 'a column loops round from the bottom');
+  assert.equal(go('submit', 'down', { wrap: false }), null);
+});
+
+test('spatial nav: a control straight ahead beats a closer one off to the side', () => {
+  const from = R(0, 0, 100, 40);
+  const straight = R(0, 300, 100, 40), aside = R(400, 60, 100, 40);
+  assert.equal(nearestInDirection(from, [aside, straight], 'down'), 1);
+});
+
+// ---------- 4: B one level back ----------
+test('B: inside a region it goes back to the region\'s control; at the top level there is nothing to go back to', () => {
+  const queue = { id: 'toggle-queue', disabled: false, hidden: false, contains: () => false };
+  const doc = { querySelectorAll: sel => (sel === '#toggle-queue' ? [queue] : []) };
+  const chat = { dataset: { backTo: '#toggle-queue' }, ownerDocument: doc };
+  const input = { closest: () => chat };
+  assert.equal(backTarget(input, () => true), queue);
+  const top = { closest: () => null };
+  assert.equal(backTarget(top, () => true), null);
+  assert.equal(backTarget(queue === input ? input : { closest: () => chat, ...queue }, () => true), queue);
+  const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+  assert.match(html, /class="frame chat" data-back-to="#toggle-queue"/, 'lobby chat -> Join the queue');
+  assert.match(html, /data-panel="game" data-back-to="#screen-options \.tab\.is-on"/, 'Options settings -> their tab');
+  assert.match(html, /id="login-form"[^>]*data-back-to=/);
+});
+
+// ---------- 1: on-screen keyboard ----------
+test('on-screen keyboard: types at the cursor, deletes, moves the cursor, shift, space, maxlength', () => {
+  let st = { value: 'ab', caret: 2, shift: false, sym: false };
+  st = oskApply(st, 'c'); assert.deepEqual([st.value, st.caret], ['abc', 3]);
+  st = oskApply(st, 'left'); st = oskApply(st, 'left'); st = oskApply(st, 'x'); assert.deepEqual([st.value, st.caret], ['axbc', 2]);
+  st = oskApply(st, 'back'); assert.deepEqual([st.value, st.caret], ['abc', 1]);
+  st = oskApply(st, 'shift'); st = oskApply(st, 'q'); assert.equal(st.value, 'aQbc');
+  st = oskApply(st, 'shift'); st = oskApply(st, 'space'); assert.equal(st.value, 'aQ bc');
+  st = oskApply({ value: '', caret: 0, shift: false, sym: false }, 'back'); assert.deepEqual([st.value, st.caret], ['', 0]);
+  st = oskApply({ value: 'abc', caret: 3, shift: false, sym: false }, 'z', 3); assert.equal(st.value, 'abc', 'maxlength');
+  st = oskApply({ value: 'abc', caret: 0, shift: false, sym: false }, 'right'); assert.equal(st.caret, 1);
+  st = oskApply(st, 'sym'); assert.equal(st.sym, true);
+  assert.ok(OSK_PAGES.sym.flat().includes(':') && OSK_PAGES.sym.flat().includes('/'), 'a server address can be typed');
+});
+
+test('on-screen keyboard: text fields only', () => {
+  for (const type of ['text', 'password', 'search', 'url', '']) assert.equal(isTextField({ tagName: 'INPUT', type }), true, type);
+  assert.equal(isTextField({ tagName: 'TEXTAREA' }), true);
+  for (const type of ['checkbox', 'range', 'color', 'file']) assert.equal(isTextField({ tagName: 'INPUT', type }), false, type);
+  assert.equal(isTextField({ tagName: 'INPUT', type: 'text', disabled: true }), false);
+  assert.equal(isTextField({ tagName: 'BUTTON' }), false);
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(app, /isTextField\(el\)\) \{ osk\.open\(el\)/, 'A on a text field opens the keyboard');
+  assert.match(app, /if \(osk\.isOpen\(\)\) \{ osk\.padKey\(key\)/, 'the pad drives the keyboard while it is open');
+});
+
+// ---------- 8: Alt+F4 closes the game too ----------
+test('orphaned: a window that said it is closing (Alt+F4) ends the launcher within ~1.5 s, even mid-match', () => {
+  const a = Object.assign(Object.create(Agent.prototype), { ui: null, match: { id: 'm' }, uiSeen: true });
+  a.uiClosingAt = 1_000_000; a.uiLostAt = 1_000_050;
+  assert.equal(a.orphaned(1_000_500), false, 'not before the short grace');
+  assert.equal(a.orphaned(1_001_600), true);
+  a.uiClosingAt = 900_000;                                       // an old beacon (a reload long ago) does not count
+  assert.equal(a.orphaned(1_001_600), false);
+});
+
+function post(url, headers = {}) {
+  return new Promise((res, rej) => {
+    const u = new URL(url);
+    const r = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'content-length': 0, ...headers } }, x => { x.resume(); x.on('end', () => res(x.statusCode)); });
+    r.on('error', rej); r.end();
+  });
+}
+
+test('/closing: the page\'s beacon, then the window going away, makes the launcher exit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws' }).listen();
+  agent.closingGraceMs = 50;
+  try {
+    const base = `http://127.0.0.1:${agent.wsPort}`;
+    const ws = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`); await new Promise(r => ws.once('open', r));
+    assert.equal(await post(base + '/closing', { origin: 'http://evil.example' }), 403, 'another site cannot close it');
+    assert.equal(agent.uiClosingAt ?? null, null);
+    assert.equal(await post(base + '/closing', { origin: base }), 204);
+    ws.close(); await sleep(150);
+    assert.equal(agent.orphaned(), true);
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---------- 5: leaving Character Creation ----------
+test('character creator: leaving it hides the game and puts the launcher on top at once (no main menu flash)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const cover = [];
+  const agent = await new Agent({
+    modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 1000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
+    gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }), onBootCover: on => cover.push(on),
+  }).listen();
+  agent.creationWatchMs = 20; agent.coverOffMs = 60;
+  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
+  const win = () => { try { return fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8'); } catch { return null; } };
+  try {
+    scene('MainMenuScene_C_0'); await agent.pollGame();
+    await agent.openCreation();
+    scene('CreationScene_C_0'); await agent.pollGame();
+    assert.equal(win(), 'show');
+    cover.length = 0;
+    scene('LoadingScene_C_0');                                 // on the way out; the game poll has not run yet
+    await sleep(80);
+    assert.equal(win(), 'hide', 'hidden by the fast watch, before the next game poll');
+    assert.equal(cover[0], true, 'launcher on top');
+    await agent.pollGame();                                    // a busy scene on the way must not show the game again
+    assert.equal(win(), 'hide');
+    scene('MainMenuScene_C_1'); await agent.pollGame();
+    assert.equal(agent.creationMode, null);
+    assert.equal(win(), 'hide');
+    await sleep(100);
+    assert.equal(cover.at(-1), false, 'the launcher stops being always-on-top again');
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
