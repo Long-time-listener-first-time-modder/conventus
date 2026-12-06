@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const VERSION = '0.1.0-prealpha';
+export const VERSION = '0.2.0-alpha';
 const DEFAULT_LOBBY = 'ws://localhost:7460/ws';
 
 /** @returns {{lobby: string, version: string}} */

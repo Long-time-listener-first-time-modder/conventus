@@ -834,6 +834,7 @@ static DWORD WINAPI worker(LPVOID arg) {
             }
             if ((LONG64)a != g_inputlog) {
                 InterlockedExchange64(&g_inputlog, (LONG64)a); hlog("battle: input log %p", (void *)(uintptr_t)a);
+                if (!a) InterlockedExchange64(&g_gg_stale_il, 0);   /* that battle ended: an in-place rematch may reuse its address */
                 if (g_mode == MODE_GGPO) InterlockedExchange(a ? &g_gg_open_req : &g_gg_close_req, 1);   /* one session per battle */
             }
             if ((LONG64)m != g_manager) { InterlockedExchange64(&g_manager, (LONG64)m); hlog("battle: manager %p", (void *)(uintptr_t)m); }

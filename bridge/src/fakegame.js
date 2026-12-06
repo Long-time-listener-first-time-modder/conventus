@@ -13,14 +13,15 @@ import { ROOT } from './practice.js';
 export function spawnTestPeer(args) {
   const p = spawn(path.join(ROOT, 'hook', 'out', 'test_ggpo.exe'), args, { stdio: 'ignore', windowsHide: true });
   p.on('error', e => console.error(`fake game: scripted peer did not start (${e.message}) - build it with hook\\build.bat`));
-  return { kill() { try { p.kill(); } catch {} } };
+  const exited = new Promise(r => { p.on('exit', r); p.on('error', r); });
+  return { exited, kill() { try { p.kill(); } catch {} } };
 }
 
 export class FakeGame {
   constructor({ modDir, spawnPeer = spawnTestPeer, resultFrom = null, pollMs = 250, setupMs = 3000, battleMs = 8000,
                 peerSeconds = 900, log = console.log } = {}) {
     Object.assign(this, { modDir, spawnPeer, resultFrom, pollMs, setupMs, battleMs, peerSeconds, log });
-    this.startMs = 0; this.matches = 0; this.peer = null; this.ctl = ''; this.timers = []; this.lastResult = null;
+    this.startMs = 0; this.matches = 0; this.peer = null; this.peerGen = 0; this.stopped = false; this.ctl = ''; this.timers = []; this.lastResult = null;
   }
 
   file(n) { return path.join(this.modDir, n); }
@@ -37,7 +38,7 @@ export class FakeGame {
   }
 
   stop() {
-    clearInterval(this.timer);
+    this.stopped = true; clearInterval(this.timer);
     for (const t of this.timers) clearTimeout(t);
     this.peer?.kill(); this.peer = null;
   }
@@ -54,11 +55,12 @@ export class FakeGame {
     if (ctl !== this.ctl) {
       this.ctl = ctl;
       const m = ctl.match(/^mode=ggpo side=(\d) gport=(\d+) gremote=(\d+) gdelay=(\d+)/);
-      this.peer?.kill(); this.peer = null;
-      if (m) {
+      const old = this.peer, gen = ++this.peerGen; old?.kill(); this.peer = null;
+      if (m) (old?.exited ?? Promise.resolve()).then(() => {   // the old peer must free its exclusively bound UDP port first
+        if (gen !== this.peerGen || this.stopped) return;
         this.peer = this.spawnPeer(['peer', m[1], m[2], m[3], String(this.peerSeconds), m[4], ...(process.env.SC6_PEER_CHASE === '1' ? ['chase'] : [])]);
         this.log(`fakegame: scripted GGPO peer as side ${m[1]} on UDP ${m[2]} -> ${m[3]}`);
-      }
+      });
     }
     if (this.resultFrom) {
       let r = null; try { r = fs.readFileSync(this.resultFrom, 'utf8'); } catch {}
