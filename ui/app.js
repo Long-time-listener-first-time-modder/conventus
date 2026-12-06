@@ -1,4 +1,4 @@
-// SOUL CALIBUR 6 Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
+// SOUL CALIBUR VI Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
@@ -1293,7 +1293,7 @@ $('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('
 $('#exit-no').onclick = () => $('#exit-dialog').close();
 $('#exit-yes').onclick = () => {
   $('#exit-dialog').close();
-  document.body.innerHTML = '<p class="closing">Closing SOUL CALIBUR 6 Conventus…</p>';
+  document.body.innerHTML = '<p class="closing">Closing SOUL CALIBUR VI Conventus…</p>';
   if (S.bridge?.live) S.bridge.send({ t: 'quit' }); else window.close();
 };
 
