@@ -97,7 +97,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 #screen-login { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s7); align-items: center; max-width: 1100px; }
 .login-hero { position: relative; padding: var(--s7) 0; text-align: center; }
 /* the login title: SOUL CALIBUR over a centred VI, sized to its column; the fill's top-to-foot colour runs once per line */
-.login-hero .title { font-size: clamp(40px, calc(var(--vw) * 5), 72px); line-height: 1; background-size: 260% 100%, 100% 100%, 100% 50%; background-repeat: no-repeat, no-repeat, repeat-y; }
+.login-hero .title { font-size: clamp(40px, calc(var(--vw) * 5), 72px); line-height: 1; background-size: 260% 100%, 100% 50%; background-repeat: no-repeat, repeat-y; }
 .login-ring { position: absolute; width: 520px; height: 520px; left: 50%; top: 50%; translate: -50% -50%; color: rgba(230,195,111,.12); }
 .title { position: relative; font-size: clamp(48px, calc(var(--vw) * 7), 92px); font-weight: 900; line-height: .95; color: var(--gilt);
   background: linear-gradient(180deg, #fff1c8 0%, #e6c36f 45%, #8a6a2f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -416,20 +416,24 @@ body[data-theme="crimson"] .crimson-meteor { display: block; position: absolute;
 body.lowfx .crimson-meteor { display: none !important; }
 
 /* ---------- lettering: white with a gold outline, keeping the outer glow ---------- */
-/* the big title's fill varies: fire-warm on the left, silvered toward the moon on the right, bright at the top,
-   deepening to warm bronze with a red cast at the foot, and a soft sheen; --tf is the theme's title colour, --to its
-   outline. The outline is drawn by tight shadows: a text stroke would cover a gradient-clipped fill in Chromium. */
-.title { --tf: #fff6e4; --to: #b8913f; color: transparent; -webkit-text-stroke: 0; text-shadow: none;
+/* the big title is forged metal in the theme's title colour (--tf): bright on top, shading smoothly down to a deeper
+   tone, a softly lit lower band. One thin dark outline (--to) and nothing outside it, so the letters sit flat, not raised. The outline
+   is drawn by tight shadows: a text stroke would cover a gradient-clipped fill in Chromium. */
+.title { --tf: #fff6e4; --to: #140c06; color: transparent; -webkit-text-stroke: 0; text-shadow: none;
   background:
-    linear-gradient(104deg, transparent 39%, rgba(205,220,255,.24) 45.5%, rgba(255,255,255,.92) 50%, rgba(205,220,255,.24) 54.5%, transparent 59%,
+    linear-gradient(104deg, transparent 39%, rgba(205,220,255,.24) 45.5%, rgba(255,250,235,.72) 50%, rgba(205,220,255,.24) 54.5%, transparent 59%,
       transparent 61.5%, rgba(220,230,255,.32) 63%, transparent 64.5%),   /* the glint and its faint ghost */
-    linear-gradient(90deg, rgba(255,140,60,.3), rgba(255,190,110,.06) 38%, rgba(200,215,255,.06) 62%, rgba(200,220,255,.32)),
-    linear-gradient(180deg, color-mix(in srgb, var(--tf) 40%, #fff) 0%, color-mix(in srgb, var(--tf) 75%, #fff) 38%, var(--tf) 60%,
-      color-mix(in srgb, var(--tf) 82%, #a0581c) 82%, color-mix(in srgb, var(--tf) 72%, #c0392b) 100%);
+    linear-gradient(180deg, color-mix(in srgb, var(--tf) 25%, #fff0c0) 0%, color-mix(in srgb, var(--tf) 55%, #fff0c0) 38%,
+      color-mix(in srgb, var(--tf) 85%, #8a5010) 58%, color-mix(in srgb, var(--tf) 70%, #fff0c0) 78%, color-mix(in srgb, var(--tf) 85%, #7a4008) 100%);   /* smooth gold */
   -webkit-background-clip: text; background-clip: text;
-  background-size: 260% 100%, 100% 100%, 100% 100%; background-repeat: no-repeat; background-position: 0 0, 0 0, 0 0;
-  filter: drop-shadow(1.5px 0 0 var(--to)) drop-shadow(-1.5px 0 0 var(--to)) drop-shadow(0 1.5px 0 var(--to)) drop-shadow(0 -1.5px 0 var(--to))
-    drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(255,255,255,.22)); }
+  background-size: 260% 100%, 100% 100%; background-repeat: no-repeat; background-position: 0 0, 0 0;
+  filter: drop-shadow(1px 0 0 var(--to)) drop-shadow(-1px 0 0 var(--to)) drop-shadow(0 1px 0 var(--to)) drop-shadow(0 -1px 0 var(--to))
+    drop-shadow(0 4px 4px rgba(0,0,0,.75)); }
+/* the VI in crimson metal, forged the same way; it covers the gold under it, so the glint passes over the gold only */
+.title .title-vi { font-size: 1.14em; margin-left: .08em; color: transparent;
+  background: linear-gradient(180deg, #ec9a84 0%, #d8463a 40%, #a81a1e 62%, #c8342c 80%, #8c1016 100%);
+  -webkit-background-clip: text; background-clip: text; }
+.login-hero .title .title-vi { margin-left: 0; }
 h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill;
   text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
 .menu-item:hover:not(.pad-nav *) b, .menu-item:focus-visible b { color: #fff; -webkit-text-stroke-color: #f0d48a; }
@@ -561,14 +565,14 @@ body[data-look="game"] :is(.title, h2, .menu-item b, .press-start, dialog h3, .c
   -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill; text-shadow: 0 0 12px var(--t-glow), 0 2px 0 rgba(0,0,0,.45); }
 body[data-look="game"] .title { -webkit-text-stroke-width: 3px; filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 16px var(--t-glow)); }
 body[data-look="game"] .title:not(#_) { --tf: var(--t-title); --to: var(--t-outline); color: transparent; text-shadow: none; -webkit-text-stroke: 0;
-  filter: drop-shadow(1.5px 0 0 var(--to)) drop-shadow(-1.5px 0 0 var(--to)) drop-shadow(0 1.5px 0 var(--to)) drop-shadow(0 -1.5px 0 var(--to))
-    drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 16px var(--t-glow)); }
+  filter: drop-shadow(1px 0 0 var(--to)) drop-shadow(-1px 0 0 var(--to)) drop-shadow(0 1px 0 var(--to)) drop-shadow(0 -1px 0 var(--to))
+    drop-shadow(0 4px 4px rgba(0,0,0,.75)) drop-shadow(0 0 16px var(--t-glow)); }
 /* ^ the varied fill above, in the theme's colours (:not(#_) outranks the outline rule's :is() list, whose :has() entry
    weighs more than .title) */
 /* moonlight glint: now and then a soft silvery reflection rolls across the letters, right to left, away from the moon
    (the first background layer slides; the rest of the time it waits off the letters). Off for reduced motion and
    software drawing. */
-@keyframes moonglint { 0% { background-position: 0 0, 0 0, 0 0; } 28%, 100% { background-position: 100% 0, 0 0, 0 0; } }
+@keyframes moonglint { 0% { background-position: 0 0, 0 0; } 28%, 100% { background-position: 100% 0, 0 0; } }
 body:not(.lowfx) .title { animation: moonglint 11s cubic-bezier(.45,.05,.55,.95) 2.5s infinite; }
 @media (prefers-reduced-motion: reduce) { body .title { animation: none; } }
 body[data-look="game"] h3 { color: var(--t-title); }
