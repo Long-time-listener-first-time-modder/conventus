@@ -168,3 +168,101 @@ fn reconnecting_does_not_reset_the_chat_limit() {
     }
     assert!(delivered <= 8, "{delivered} chat lines in one 10 s window across reconnects");
 }
+
+/// PA-12: a queue request runs the pairing only. The online counts go out with the once-a-second tick, not once per
+/// request: before, each mm.queue sent a `stats` message to every online player.
+#[test]
+fn queueing_does_not_send_stats_to_everyone() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    for (cid, n) in [(1u64, "Alpha"), (2, "Bravo")] { player(&mut h, cid, n, json!({}), now); }
+    h.tick_matchmaking(now);
+    h.drain();
+    for i in 0..50 { h.handle(1, &json!({ "t": "mm.queue", "mode": "casual" }), now + 10.0 + i as f64); }
+    let outs = h.drain();
+    assert!(ws(&outs, 2, "stats").is_empty(), "{} stats messages to a bystander", ws(&outs, 2, "stats").len());
+    h.tick_matchmaking(now + 1000.0);
+    assert_eq!(ws(&h.drain(), 2, "stats").len(), 1, "the tick still sends the counts");
+}
+
+/// PA-12: two casual searchers are still paired at once (the pairing did not move to the tick).
+#[test]
+fn queueing_still_pairs_at_once() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    for (cid, n) in [(1u64, "Alpha"), (2, "Bravo")] { player(&mut h, cid, n, json!({}), now); }
+    h.drain();
+    h.handle(1, &json!({ "t": "mm.queue", "mode": "casual" }), now);
+    h.handle(2, &json!({ "t": "mm.queue", "mode": "casual" }), now);
+    assert_eq!(ws(&h.drain(), 2, "mm.found").len(), 1);
+}
+
+/// PA-12: repeating tn.join / tn.checkin changes nothing, so it must not resend the tournament to everyone.
+#[test]
+fn repeated_tournament_requests_do_not_fan_out() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    for (cid, n) in [(1u64, "Hosta"), (2, "Watcher"), (3, "Entrant")] { player(&mut h, cid, n, json!({}), now); }
+    h.handle(1, &json!({ "t": "tn.create", "name": "x", "size": 8 }), now);
+    let tid = h.tournaments.keys().next().unwrap().clone();
+    h.handle(2, &json!({ "t": "tn.watch", "id": tid }), now);
+    h.handle(3, &json!({ "t": "tn.join", "id": tid }), now);
+    h.handle(3, &json!({ "t": "tn.checkin", "id": tid }), now);
+    h.drain();
+    for i in 0..40 {
+        let t = now + 5000.0 + i as f64 * 100.0;
+        h.handle(3, &json!({ "t": "tn.checkin", "id": tid }), t);
+        h.handle(3, &json!({ "t": "tn.join", "id": tid }), t);
+    }
+    let outs = h.drain();
+    assert!(ws(&outs, 2, "tn.state").is_empty(), "{} tn.state messages to a watcher", ws(&outs, 2, "tn.state").len());
+    assert!(!ws(&outs, 3, "tn.state").is_empty(), "the sender still gets the state");
+}
+
+/// PA-12: requests that broadcast to others (lobby queue toggles, tournament join/leave, hovers) share a per-player
+/// limit, which a reconnect does not reset.
+#[test]
+fn broadcasting_requests_are_rate_limited() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    let _ = player(&mut h, 1, "Hosta", json!({}), now);
+    h.handle(1, &json!({ "t": "lobby.create", "name": "x" }), now);
+    let lid = ws(&h.drain(), 1, "lobby.state")[0]["lobby"]["id"].as_str().unwrap().to_string();
+    let _ = player(&mut h, 2, "Toggler", json!({}), now);
+    h.handle(2, &json!({ "t": "lobby.join", "lobbyId": lid }), now);
+    h.drain();
+    let token = h.accounts.sessions.keys().last().unwrap().clone();
+    let mut pushed = 0;
+    for round in 0..4u64 {
+        let cid = if round == 0 { 2 } else { 10 + round };
+        let t = now + 1.0 + round as f64 * 10.0;
+        if round > 0 {
+            h.connect(cid, json!({}), t);
+            h.handle(cid, &json!({ "t": "resume", "token": token }), t);
+            h.handle(cid, &json!({ "t": "lobby.join", "lobbyId": lid }), t);
+            h.drain();
+        }
+        for i in 0..50 { h.handle(cid, &json!({ "t": "lobby.queue", "join": i % 2 == 0 }), t); }
+        pushed += ws(&h.drain(), 1, "lobby.state").len();
+    }
+    assert!(pushed <= 12, "{pushed} lobby updates to the host within one second");
+}
+
+/// PA-12: a hover over the limit is still kept (it is the pick if the timer runs out); only its broadcast is skipped,
+/// and the next tick shows it.
+#[test]
+fn a_hover_over_the_limit_is_kept() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    let a = player(&mut h, 1, "Alpha", json!({}), now);
+    let b = player(&mut h, 2, "Bravo", json!({}), now);
+    let m = h.start_match(vec![a.clone(), b], "casual", None, None);
+    let mid = m["id"].as_str().unwrap().to_string();
+    h.drain();
+    let ok: Vec<&str> = sc6_core::roster::ROSTER.iter().filter(|c| !c.dlc && c.id != "inferno").map(|c| c.id).collect();
+    assert!(ok.len() >= 12, "roster ids for the test");
+    for c in &ok { h.handle(1, &json!({ "t": "cs.hover", "matchId": mid, "charId": c }), now + 1.0); }
+    let sent = ws(&h.drain(), 2, "cs.state").len();
+    assert!(sent <= 10, "{sent} select updates within one second");
+    assert_eq!(h.matches[&mid]["hover"][a.as_str()], json!(ok.last().unwrap()), "the last hover is kept");
+}

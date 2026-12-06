@@ -1382,5 +1382,10 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   - Bug reports: at most 2 are handled at once. Others get "The server is busy. Try again in a minute."
   - At most 5 new accounts per address per hour.
   - The chat and challenge limits stay with the player across reconnects.
+  - Joining a queue no longer sends the online counts to every player at once. They go out once a second, as before.
+  - Repeating a tournament join or check-in, or rejoining your own lobby, updates only you.
+  - Lobby queue, lobby join, tournament join, leave and check-in, and queue searches are limited to 8 a second per
+    player. Above that the server answers "You are sending requests too fast." Character-select hovers above the limit
+    are kept and show on the next second's update.
 - Open Lows (PA-6 to PA-11) are listed for review. Checked: cargo test --workspace, server and bridge npm test, hook
   build.bat.

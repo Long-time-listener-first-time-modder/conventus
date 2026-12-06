@@ -34,6 +34,10 @@ pub(crate) const CHAT_WINDOW_MS: f64 = 10_000.0;
 pub(crate) const CHAT_MAX_IN_WINDOW: usize = 8;
 /// lobby challenges per connection per CHAT_WINDOW_MS (each posts a system line to the whole lobby)
 pub(crate) const CHALLENGE_MAX_IN_WINDOW: usize = 4;
+/// requests that send an update to other players (lobby queue and joins, tournament join / leave / check-in, queue
+/// searches, select-screen hovers) per player per FANOUT_WINDOW_MS (findings PA-12)
+pub(crate) const FANOUT_WINDOW_MS: f64 = 1000.0;
+pub(crate) const FANOUT_MAX_IN_WINDOW: usize = 8;
 /// login / register attempts per connection (each costs a scrypt hash under the hub lock)
 pub(crate) const AUTH_WINDOW_MS: f64 = 30_000.0;
 pub(crate) const AUTH_MAX_IN_WINDOW: usize = 5;
@@ -58,6 +62,8 @@ pub struct Conn {
     pub token: Option<String>,
     /// times of this connection's lobby challenges (CHALLENGE_MAX_IN_WINDOW per CHAT_WINDOW_MS)
     pub challenge_times: Vec<f64>,
+    /// times of this connection's requests that send updates to others (FANOUT_MAX_IN_WINDOW per FANOUT_WINDOW_MS)
+    pub fanout_times: Vec<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -135,8 +141,8 @@ pub struct Hub {
     pub login_fails: HashMap<String, Vec<f64>>,
     /// client address -> times of accounts registered from it (REGISTER_WINDOW_MS)
     pub register_times: HashMap<String, Vec<f64>>,
-    /// player id -> (chat times, challenge times) kept while offline, so reconnecting does not reset the flood limits
-    pub floods: HashMap<String, (Vec<f64>, Vec<f64>)>,
+    /// player id -> (chat, challenge, fan-out times) kept while offline, so reconnecting does not reset the flood limits
+    pub floods: HashMap<String, (Vec<f64>, Vec<f64>, Vec<f64>)>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
     pub out: Vec<Out>,
@@ -167,7 +173,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![] });
+        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![] });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -193,7 +199,7 @@ impl Hub {
         if let Some(c) = self.conns.get_mut(&cid) {
             c.player_id = None;
             // the flood limits belong to the player: kept for their next connection (findings PA-5)
-            let times = (std::mem::take(&mut c.chat_times), std::mem::take(&mut c.challenge_times));
+            let times = (std::mem::take(&mut c.chat_times), std::mem::take(&mut c.challenge_times), std::mem::take(&mut c.fanout_times));
             self.floods.insert(pid.clone(), times);
         }
         self.broadcast_stats();
@@ -379,7 +385,7 @@ impl Hub {
         let now = self.now;
         self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
         self.register_times.retain(|_, f| { f.retain(|t| now - t < REGISTER_WINDOW_MS); !f.is_empty() });
-        self.floods.retain(|_, (c, k)| c.iter().chain(k.iter()).any(|t| now - t < CHAT_WINDOW_MS));
+        self.floods.retain(|_, (c, k, f)| c.iter().chain(k.iter()).chain(f.iter()).any(|t| now - t < CHAT_WINDOW_MS));
     }
 
     /// Flood limit for lobby challenges (each one posts a system line to the whole lobby).
@@ -390,6 +396,22 @@ impl Hub {
         if c.challenge_times.len() >= CHALLENGE_MAX_IN_WINDOW { return Err(herr("slow_down", "You are sending challenges too fast.")); }
         c.challenge_times.push(now);
         Ok(())
+    }
+
+    /// Whether a request that sends updates to other players may do so now (and counts it): FANOUT_MAX_IN_WINDOW per
+    /// FANOUT_WINDOW_MS per player. Each such request is cheap to send and costs the server one message per receiver.
+    pub(crate) fn fanout_ok(&mut self, cid: u64) -> bool {
+        let now = self.now;
+        let Some(c) = self.conns.get_mut(&cid) else { return false };
+        c.fanout_times.retain(|t| now - t < FANOUT_WINDOW_MS);
+        if c.fanout_times.len() >= FANOUT_MAX_IN_WINDOW { return false; }
+        c.fanout_times.push(now);
+        true
+    }
+
+    /// fanout_ok as a refusal.
+    pub(crate) fn fanout_slow(&mut self, cid: u64) -> HR {
+        if self.fanout_ok(cid) { Ok(()) } else { Err(herr("slow_down", "You are sending requests too fast.")) }
     }
 
     /// Shared flood limit for chat a player broadcasts to others: lobby chat, tournament chat.
@@ -423,7 +445,7 @@ impl Hub {
         let c = self.conns.get_mut(&cid).unwrap();
         c.player_id = Some(pid.clone());
         c.token = Some(token.clone());
-        if let Some((chat, chal)) = floods { c.chat_times = chat; c.challenge_times = chal; }
+        if let Some((chat, chal, fan)) = floods { c.chat_times = chat; c.challenge_times = chal; c.fanout_times = fan; }
         self.online.insert(pid.clone(), cid);
         let filters = opt(self.accounts.players.get(&pid).and_then(|p| p.get("filters")));
         let prof = self.profile(&pid);

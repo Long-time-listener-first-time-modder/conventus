@@ -92,6 +92,13 @@ impl Hub {
         for pid in to { self.to_player(&pid, msg.clone()); }
     }
 
+    /// The tournament's state to one connection only (a request that changed nothing).
+    fn tn_send_state(&mut self, cid: u64, tid: &str) {
+        let Some(tv) = self.tournaments.get(tid) else { return };
+        let view = self.tn_view(tv);
+        self.send(cid, json!({ "t": "tn.state", "tournament": view }));
+    }
+
     fn tn_call_msg(&self, tv: &Value, s: &Value, pid: &str) -> Value {
         let c = &tv["hub"]["calls"][s["id"].as_str().unwrap_or("")];
         let opp = if s["a"].as_str() == Some(pid) { s["b"].as_str() } else { s["a"].as_str() };
@@ -176,6 +183,8 @@ impl Hub {
         let pid = self.me(cid);
         let other = self.tn_busy(&pid).or_else(|| self.tn_open_for(&pid));
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
+        if is_entrant(&self.tournaments[&tid], &pid) { self.tn_send_state(cid, &tid); return Ok(()); }   // nothing changes: no broadcast
+        self.fanout_slow(cid)?;
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&tid, |t| t.join(&pid, rating))?;
         self.tn_push(&tid);
@@ -185,6 +194,7 @@ impl Hub {
     pub(crate) fn on_tn_leave(&mut self, cid: u64, m: &Value) -> HR {
         let tid = self.tn(&m["id"])?;
         let pid = self.me(cid);
+        if is_entrant(&self.tournaments[&tid], &pid) { self.fanout_slow(cid)?; }
         self.bracket(&tid, |t| t.leave(&pid))?;
         let tidv = self.tournaments[&tid]["id"].clone();
         self.to_player(&pid, json!({ "t": "tn.left", "id": tidv }));
@@ -198,6 +208,9 @@ impl Hub {
     pub(crate) fn on_tn_checkin(&mut self, cid: u64, m: &Value) -> HR {
         let tid = self.tn(&m["id"])?;
         let pid = self.me(cid);
+        let done = arr(&self.tournaments[&tid]["entrants"]).iter().any(|e| e["id"].as_str() == Some(&pid) && t(&e["checkedIn"]));
+        if done { self.tn_send_state(cid, &tid); return Ok(()); }   // already checked in: no broadcast
+        self.fanout_slow(cid)?;
         self.bracket(&tid, |t| t.check_in(&pid))?;
         self.tn_push(&tid);
         Ok(())

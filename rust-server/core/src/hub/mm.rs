@@ -8,6 +8,7 @@ impl Hub {
     pub(crate) fn on_mm_queue(&mut self, cid: u64, m: &Value) -> HR {
         let mode = if m.get("mode").and_then(Value::as_str) == Some("ranked") { "ranked" } else { "casual" };
         let pid = self.me(cid);
+        self.fanout_slow(cid)?;
         if self.in_active_match(&pid).is_some() { return Err(herr("busy", "Finish your current match first.")); }
         if self.tn_busy(&pid).is_some() { return Err(herr("busy", "You are playing in a tournament.")); }
         let rec = self.accounts.players.get(&pid).cloned();
@@ -50,7 +51,8 @@ impl Hub {
         }
         self.send(cid, json!({ "t": "mm.status", "mode": mode, "ladder": opt(ladder.map(|l| json!(l)).as_ref()), "searching": true, "since": num(self.now) }));
         self.broadcast_stats();
-        self.tick_matchmaking_inner();
+        // pair at once; the counts, select timers and tournaments wait for the once-a-second tick (findings PA-12)
+        self.pair_now();
         Ok(())
     }
 
@@ -78,6 +80,15 @@ impl Hub {
         // a long-running lobby: forget pair blocks that are over and link results past their cache time
         self.blocks.retain(|_, until| *until > now);
         self.pair_info.retain(|_, i| now - numf(&i["at"], f64::NAN) < PAIR_CACHE_MS);
+        self.pair_now();
+        self.tick_matches(now);
+        self.tick_tournaments(now);
+        self.flush_stats();
+    }
+
+    /// Casual pairs, timed-out probes and offers, then ranked pairing (the matchmaking part of the tick).
+    fn pair_now(&mut self) {
+        let now = self.now;
         while self.queues.casual.len() >= 2 {
             let ab: Vec<Value> = self.queues.casual.drain(0..2).collect();
             self.start_match(vec![js_string(&ab[0]["playerId"]), js_string(&ab[1]["playerId"])], "casual", None, None);
@@ -87,9 +98,6 @@ impl Hub {
         let ids: Vec<String> = self.offers.keys().cloned().collect();
         for id in ids { if let Some(o) = self.offers.get(&id) { if now > numf(&o["deadline"], f64::NAN) { self.offer_timeout(&id); } } }
         self.pair_ranked(now);
-        self.tick_matches(now);
-        self.tick_tournaments(now);
-        self.flush_stats();
     }
 
     fn ranked_entry(&self, pid: &str) -> Option<&Value> { self.queues.ranked.iter().find(|x| x["playerId"].as_str() == Some(pid)) }
