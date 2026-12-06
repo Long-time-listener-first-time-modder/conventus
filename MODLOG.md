@@ -1456,5 +1456,9 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   moon, so it never draws over the moon, clouds, embers or launcher. Web Animations on transform / opacity only
   (graphics card, no repaint); both are off when the launcher draws in software (lowfx) or Windows asks for reduced
   motion. The look (default or Dark) does not matter: it belongs to the Crimson moon scene.
+- Title reads SOUL CALIBUR VI (title screen, login, top bar, window title, exit and closing messages). Its lettering
+  varies in colour: bright at the top, deeper warm gold at the foot with a red cast, fire-warm on the left, silvered
+  toward the moon on the right, a soft sheen; built from the theme's title colour (default) or white-gold (Dark). The
+  outline is drawn with tight drop-shadows, since a text stroke covers a gradient-clipped fill in Chromium.
 - Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (6). bridge
   and server npm test pass.
