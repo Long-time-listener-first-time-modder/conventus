@@ -1474,5 +1474,9 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   outline is drawn with tight drop-shadows, since a text stroke covers a gradient-clipped fill in Chromium.
   Every 11 s a soft silvery glint (and a faint ghost streak) rolls across the letters right to left, as if the moon
   were reflecting off them (3 s sweep; still under reduced motion or software drawing).
-- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (8). bridge
+- Title lettering, chosen from mockups: SOUL CALIBUR in smooth forged gold (built from the theme's title colour) and
+  a slightly larger VI in crimson metal, on the title screen and the login screen. One thin dark outline and a soft
+  drop, nothing outside the outline, so the letters sit flat rather than raised. The moonlight glint now sweeps the
+  gold letters only: the VI paints its own crimson over it.
+- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (9). bridge
   and server npm test pass.

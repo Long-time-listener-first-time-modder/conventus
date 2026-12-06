@@ -103,14 +103,19 @@ test('shooting star layer: between the stars and the clouds, moon cut out, off f
   assert.match(css, /\.crimson-meteor \{[^}]*pointer-events: none/);
 });
 
-test('title: SOUL CALIBUR VI, a varied fill with a moonlight glint that stays still for reduced motion and software drawing', () => {
+test('title: SOUL CALIBUR in forged gold, a crimson VI, a moonlight glint over the gold that stays still for reduced motion and software drawing', () => {
   assert.ok(!/SOUL CALIBUR 6/.test(html), 'no "6" left in the page');
-  assert.equal((html.match(/<h1 class="title">SOUL CALIBUR VI<\/h1>/g) ?? []).length, 1, 'the title screen (the login one is two lines)');
-  assert.match(css, /@keyframes moonglint \{ 0% \{ background-position: 0 0, 0 0, 0 0; \} 28%, 100% \{ background-position: 100% 0, 0 0, 0 0; \} \}/);
+  assert.equal((html.match(/<h1 class="title">SOUL CALIBUR <span class="title-vi">VI<\/span><\/h1>/g) ?? []).length, 1, 'the title screen (the login one is two lines)');
+  assert.match(css, /@keyframes moonglint \{ 0% \{ background-position: 0 0, 0 0; \} 28%, 100% \{ background-position: 100% 0, 0 0; \} \}/);
+  // the VI paints its own crimson over the gold (and the glint under it); one thin dark outline, no gold edge outside it
+  assert.match(css, /\.title \.title-vi \{[^}]*background: linear-gradient\(180deg, #ec9a84[^}]*background-clip: text;/);
+  const title = css.match(/\n\.title \{ --tf[^}]*\}/)[0];
+  assert.match(title, /drop-shadow\(1px 0 0 var\(--to\)\)/);
+  assert.equal((title.match(/drop-shadow\(/g) ?? []).length, 5, 'four outline shadows and one drop');
   assert.match(css, /body:not\(\.lowfx\) \.title \{ animation: moonglint /);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ body \.title \{ animation: none; \} \}/);
   // a text stroke would cover the gradient-clipped fill: both looks draw the outline with shadows instead
-  assert.match(css, /\n\.title \{[^}]*-webkit-text-stroke: 0;[^}]*background-clip: text;[^}]*drop-shadow\(1\.5px 0 0 var\(--to\)\)/);
+  assert.match(css, /\n\.title \{[^}]*-webkit-text-stroke: 0;[^}]*background-clip: text;/);
   assert.match(css, /body\[data-look="game"\] \.title:not\(#_\) \{[^}]*-webkit-text-stroke: 0;/);
 });
 
@@ -121,8 +126,8 @@ test('crimson glow: several hues, and it starts thinning at the bottom', () => {
 });
 
 test('login title: SOUL CALIBUR over VI, centred, colour per line', () => {
-  assert.match(html, /<h1 class="title">SOUL CALIBUR<br>VI<\/h1>/);
+  assert.match(html, /<h1 class="title">SOUL CALIBUR<br><span class="title-vi">VI<\/span><\/h1>/);
   assert.match(css, /\.login-hero \{[^}]*text-align: center;/);
-  assert.match(css, /\.login-hero \.title \{[^}]*background-size: 260% 100%, 100% 100%, 100% 50%; background-repeat: no-repeat, no-repeat, repeat-y;/);
+  assert.match(css, /\.login-hero \.title \{[^}]*background-size: 260% 100%, 100% 50%; background-repeat: no-repeat, repeat-y;/);
   assert.match(css, /\.login-ring \{[^}]*left: 50%;[^}]*translate: -50% -50%;/);
 });
