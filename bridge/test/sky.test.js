@@ -102,3 +102,14 @@ test('shooting star layer: between the stars and the clouds, moon cut out, off f
   assert.match(css, /body\.lowfx \.crimson-meteor \{ display: none !important/);
   assert.match(css, /\.crimson-meteor \{[^}]*pointer-events: none/);
 });
+
+test('title: SOUL CALIBUR VI, a varied fill with a moonlight glint that stays still for reduced motion and software drawing', () => {
+  assert.ok(!/SOUL CALIBUR 6/.test(html), 'no "6" left in the page');
+  assert.equal((html.match(/<h1 class="title">SOUL CALIBUR VI<\/h1>/g) ?? []).length, 2);
+  assert.match(css, /@keyframes moonglint \{ 0% \{ background-position: 0 0, 0 0, 0 0; \} 28%, 100% \{ background-position: 100% 0, 0 0, 0 0; \} \}/);
+  assert.match(css, /body:not\(\.lowfx\) \.title \{ animation: moonglint /);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ body \.title \{ animation: none; \} \}/);
+  // a text stroke would cover the gradient-clipped fill: both looks draw the outline with shadows instead
+  assert.match(css, /\n\.title \{[^}]*-webkit-text-stroke: 0;[^}]*background-clip: text;[^}]*drop-shadow\(1\.5px 0 0 var\(--to\)\)/);
+  assert.match(css, /body\[data-look="game"\] \.title:not\(#_\) \{[^}]*-webkit-text-stroke: 0;/);
+});

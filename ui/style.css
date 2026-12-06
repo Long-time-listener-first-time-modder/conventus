@@ -410,11 +410,13 @@ body.lowfx .crimson-meteor { display: none !important; }
    outline. The outline is drawn by tight shadows: a text stroke would cover a gradient-clipped fill in Chromium. */
 .title { --tf: #fff6e4; --to: #b8913f; color: transparent; -webkit-text-stroke: 0; text-shadow: none;
   background:
-    linear-gradient(100deg, transparent 34%, rgba(255,255,255,.45) 45%, transparent 55%),
+    linear-gradient(104deg, transparent 39%, rgba(205,220,255,.24) 45.5%, rgba(255,255,255,.92) 50%, rgba(205,220,255,.24) 54.5%, transparent 59%,
+      transparent 61.5%, rgba(220,230,255,.32) 63%, transparent 64.5%),   /* the glint and its faint ghost */
     linear-gradient(90deg, rgba(255,140,60,.3), rgba(255,190,110,.06) 38%, rgba(200,215,255,.06) 62%, rgba(200,220,255,.32)),
     linear-gradient(180deg, color-mix(in srgb, var(--tf) 40%, #fff) 0%, color-mix(in srgb, var(--tf) 75%, #fff) 38%, var(--tf) 60%,
       color-mix(in srgb, var(--tf) 82%, #a0581c) 82%, color-mix(in srgb, var(--tf) 72%, #c0392b) 100%);
   -webkit-background-clip: text; background-clip: text;
+  background-size: 260% 100%, 100% 100%, 100% 100%; background-repeat: no-repeat; background-position: 0 0, 0 0, 0 0;
   filter: drop-shadow(1.5px 0 0 var(--to)) drop-shadow(-1.5px 0 0 var(--to)) drop-shadow(0 1.5px 0 var(--to)) drop-shadow(0 -1.5px 0 var(--to))
     drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(255,255,255,.22)); }
 h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill;
@@ -552,6 +554,12 @@ body[data-look="game"] .title:not(#_) { --tf: var(--t-title); --to: var(--t-outl
     drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 16px var(--t-glow)); }
 /* ^ the varied fill above, in the theme's colours (:not(#_) outranks the outline rule's :is() list, whose :has() entry
    weighs more than .title) */
+/* moonlight glint: now and then a soft silvery reflection rolls across the letters, right to left, away from the moon
+   (the first background layer slides; the rest of the time it waits off the letters). Off for reduced motion and
+   software drawing. */
+@keyframes moonglint { 0% { background-position: 0 0, 0 0, 0 0; } 28%, 100% { background-position: 100% 0, 0 0, 0 0; } }
+body:not(.lowfx) .title { animation: moonglint 11s cubic-bezier(.45,.05,.55,.95) 2.5s infinite; }
+@media (prefers-reduced-motion: reduce) { body .title { animation: none; } }
 body[data-look="game"] h3 { color: var(--t-title); }
 body[data-look="game"] .title-sub { color: var(--t-text); }
 
