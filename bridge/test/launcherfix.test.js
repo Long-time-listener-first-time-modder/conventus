@@ -206,7 +206,10 @@ test('character creator: leaving it hides the game and puts the launcher on top 
 
 test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the game window in front keeps the pad', () => {
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
-  assert.match(app, /if \(S\.gameShown\) continue;/, 'no launcher navigation while the game is in front');
+  assert.match(app, /if \(gameInFront\(\)\) continue;/, 'no launcher navigation while the game is in front');
+  // ... which means shown and the launcher unfocused: while the game boots it is "shown" behind the launcher's cover,
+  // and A on the title screen must still work
+  assert.match(app, /const gameInFront = \(\) => S\.gameShown && !document\.hasFocus\(\);/);
   assert.match(app, /if \(fresh\.length \|\| Math\.abs\(ry\) > 0\.25\) setPadNav\(true\)/);
   assert.match(app, /S\.gameShown = m\.state === 'show'/);
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
