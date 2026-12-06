@@ -1454,6 +1454,15 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   The fire's red glow at the foot is broken up: drifting patches of amber, orange-red, magenta and plum over a dimmer
   red band (each layer a different width, so they slide past one another), and it thins out from the bottom up
   instead of staying solid to half height.
+  The moon has more detail, lit from the upper left: its dark seas are great worn basins (so every soft shadow
+  belongs to a crater shape), ~140 craters of many sizes and ages shaded only inside themselves (near wall in shadow,
+  far wall lit, a fine rim; flattened toward the edge, fewer on the seas), a young ray crater, grain, a darker limb,
+  and a gentle blur over the face so it reads as one surface.
+- Login screen: the title is centred over its column as SOUL CALIBUR over VI (it wrapped into three ragged lines),
+  with Conventus and the ring centred under and behind it; the lettering's colour runs top to foot on each line.
+- Title screen: A (and Start) did nothing in the installed launcher while Enter on a keyboard worked. While the game
+  boots, the bridge reports its window as shown (it is behind the launcher's cover), and the pad was ignored whenever
+  the game was shown. Now the pad is ignored only when the game is shown and the launcher window has lost the focus.
   Now and then (every 20-60 s) a star-sized shooting star crosses from off screen and passes behind the moon, then
   fades out where the clouds begin; its layer sits between the painted stars and the clouds and a mask cuts out the
   moon, so it never draws over the moon, clouds, embers or launcher. Web Animations on transform / opacity only
@@ -1465,5 +1474,5 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   outline is drawn with tight drop-shadows, since a text stroke covers a gradient-clipped fill in Chromium.
   Every 11 s a soft silvery glint (and a faint ghost streak) rolls across the letters right to left, as if the moon
   were reflecting off them (3 s sweep; still under reduced motion or software drawing).
-- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (7). bridge
+- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (8). bridge
   and server npm test pass.

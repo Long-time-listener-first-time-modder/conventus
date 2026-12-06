@@ -105,7 +105,7 @@ test('shooting star layer: between the stars and the clouds, moon cut out, off f
 
 test('title: SOUL CALIBUR VI, a varied fill with a moonlight glint that stays still for reduced motion and software drawing', () => {
   assert.ok(!/SOUL CALIBUR 6/.test(html), 'no "6" left in the page');
-  assert.equal((html.match(/<h1 class="title">SOUL CALIBUR VI<\/h1>/g) ?? []).length, 2);
+  assert.equal((html.match(/<h1 class="title">SOUL CALIBUR VI<\/h1>/g) ?? []).length, 1, 'the title screen (the login one is two lines)');
   assert.match(css, /@keyframes moonglint \{ 0% \{ background-position: 0 0, 0 0, 0 0; \} 28%, 100% \{ background-position: 100% 0, 0 0, 0 0; \} \}/);
   assert.match(css, /body:not\(\.lowfx\) \.title \{ animation: moonglint /);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ body \.title \{ animation: none; \} \}/);
@@ -118,4 +118,11 @@ test('crimson glow: several hues, and it starts thinning at the bottom', () => {
   const glow = css.match(/body\[data-theme="crimson"\] \.crimson-glow \{[\s\S]*?\}\s*(?=\n)/)?.[0] ?? '';
   assert.ok((glow.match(/radial-gradient/g) ?? []).length >= 4, 'colour patches over the red band');
   assert.match(glow, /mask-image: linear-gradient\(to top, #000 0%, rgba\(0,0,0,\.6\) 22%/);
+});
+
+test('login title: SOUL CALIBUR over VI, centred, colour per line', () => {
+  assert.match(html, /<h1 class="title">SOUL CALIBUR<br>VI<\/h1>/);
+  assert.match(css, /\.login-hero \{[^}]*text-align: center;/);
+  assert.match(css, /\.login-hero \.title \{[^}]*background-size: 260% 100%, 100% 100%, 100% 50%; background-repeat: no-repeat, no-repeat, repeat-y;/);
+  assert.match(css, /\.login-ring \{[^}]*left: 50%;[^}]*translate: -50% -50%;/);
 });
