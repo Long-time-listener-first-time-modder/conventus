@@ -84,13 +84,14 @@ test('lobby create / browse / join / chat / leave / host migration', () => {
 });
 
 test('password lobby and chat rate limit', () => {
-  const { player } = setup();
+  const { player, clock } = setup();
   const a = player('Host2'), b = player('Guest3');
   a.send({ t: 'lobby.create', name: 'secret', password: 'pw' });
   const id = a.last('lobby.state').lobby.id;
   assert.equal(a.last('lobby.state').lobby.locked, true);
   b.send({ t: 'lobby.join', lobbyId: id, password: 'wrong' });
   assert.equal(b.last('error').code, 'bad_password');
+  clock.advance(1000);   // one guess a second (findings PA-7)
   b.send({ t: 'lobby.join', lobbyId: id, password: 'pw' });
   for (let i = 0; i < 9; i++) b.send({ t: 'lobby.chat', text: 'spam ' + i });
   assert.equal(b.last('error').code, 'slow_down');

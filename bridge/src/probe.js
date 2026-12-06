@@ -2,6 +2,7 @@
 // lobby server's rendezvous exactly like a match does, then ping each other for a short while. The result
 // (median ping, lost pings, jitter) goes back to the hub, which turns it into signal bars and checks the filters.
 import dgram from 'node:dgram';
+import dns from 'node:dns';
 
 export const PROBE_PINGS = 20;
 
@@ -26,7 +27,7 @@ export function runProbe({ probeId, me, peerId, key, rendezvous, ms = 2000, link
   return new Promise(resolve => {
     const udp = dgram.createSocket('udp4');
     const timers = [];
-    let done = false, peer = null, linkedAddr = null;
+    let done = false, peer = null, linkedAddr = null, rvAddr = null;
     const samples = new Array(PROBE_PINGS).fill(NaN);
     const finish = r => {
       if (done) return; done = true;
@@ -57,14 +58,17 @@ export function runProbe({ probeId, me, peerId, key, rendezvous, ms = 2000, link
     udp.on('message', (buf, rinfo) => {
       if (done || buf.length > 2048) return;
       let p; try { p = JSON.parse(buf.toString()); } catch { return; }
-      if (p.t === 'probe.peer' && p.probeId === probeId && p.peerId === peerId) return setPeer(p.peer);
-      if (p.id !== probeId || p.from !== peerId) return;
+      // probe.peer only from the rendezvous; the rest only from the peer's known IPs (findings PA-10, as R4 / R6)
+      if (p.t === 'probe.peer') { if (p.probeId === probeId && p.peerId === peerId && rinfo.address === rvAddr && rinfo.port === rendezvous.port) setPeer(p.peer); return; }
+      if (p.id !== probeId || p.from !== peerId || ![peer?.address, peer?.local?.address].includes(rinfo.address)) return;
       if (p.t === 'pp') return send({ t: 'pa', id: probeId, from: me, seq: p.seq, ts: p.ts }, rinfo.port, rinfo.address);
       if (p.t !== 'pa') return;
       if (!linkedAddr) { linkedAddr = { address: rinfo.address, port: rinfo.port }; measure(); return; }
       if (p.seq >= 1 && p.seq <= PROBE_PINGS && Number.isNaN(samples[p.seq - 1])) samples[p.seq - 1] = Date.now() - p.ts;
     });
-    udp.bind(0, () => {
+    udp.bind(0, async () => {
+      try { rvAddr = (await dns.promises.lookup(rendezvous.host, { family: 4 })).address; } catch {}
+      if (done) return;
       const hello = { matchId: probeId, playerId: me, key, ...(local ? { local: { address: local.address, port: udp.address().port } } : {}) };
       send(hello, rendezvous.port, rendezvous.host);
       timers.push(setInterval(() => { if (!peer) send(hello, rendezvous.port, rendezvous.host); }, 500));

@@ -373,6 +373,8 @@ export class Agent {
   }
 
   serveUi(req, res) {
+    // a DNS-rebound page names its own host: answer only ours (findings PA-8)
+    if (!this.ownOrigins().includes('http://' + req.headers.host)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/stages.json') {               // the game's stages (mod list) for the launcher's stage select
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.stagesList()));
@@ -1074,7 +1076,9 @@ export class Agent {
     this.writeCtl(`mode=replay rbuf=${SPEC_BUFFER_FRAMES} rid=${msg.matchId}\n`);
     const sp = this.spec = { id: msg.matchId, key: msg.key, me: msg.me, rv: msg.rendezvous, next: 0, pend: new Map(), frames: [], need: 0, sentTo: 0, timers: [] };
     sp.udp = dgram.createSocket('udp4');
-    sp.udp.on('message', b => this.onSpecUdp(sp, b));
+    // sp.in only from the server's address (findings PA-9, as R4 for match.peer)
+    try { sp.rvAddr = (await dns.promises.lookup(sp.rv.host, { family: 4 })).address; } catch {}
+    sp.udp.on('message', (b, ri) => { if (ri.address === sp.rvAddr && ri.port === sp.rv.port) this.onSpecUdp(sp, b); });
     sp.udp.on('error', e => this.log('bridge: spectator udp error ' + e.message));
     await new Promise(r => sp.udp.bind(0, r));
     const sub = () => {

@@ -64,6 +64,8 @@ pub struct Conn {
     pub challenge_times: Vec<f64>,
     /// times of this connection's requests that send updates to others (FANOUT_MAX_IN_WINDOW per FANOUT_WINDOW_MS)
     pub fanout_times: Vec<f64>,
+    /// time of this connection's last wrong lobby password (one guess a second, findings PA-7)
+    pub pw_guess: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -145,6 +147,8 @@ pub struct Hub {
     pub floods: HashMap<String, (Vec<f64>, Vec<f64>, Vec<f64>)>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
+    /// ladder -> its leaderboard top 50; cleared when a rating or a shown profile changes (findings PA-13)
+    pub boards: HashMap<&'static str, Value>,
     pub out: Vec<Out>,
 }
 
@@ -155,7 +159,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), stats_due: false, out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -173,7 +177,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![] });
+        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -489,12 +493,12 @@ impl Hub {
             rec["shownTitle"] = st.clone();
         }
         if let Some(Value::Array(bs)) = m.get("shownBadges") {
-            let mut uniq: Vec<Value> = vec![];
-            for b in bs { if !uniq.contains(b) { uniq.push(b.clone()); } }
-            let badges = rec["badges"].clone();
-            let shown: Vec<Value> = uniq.into_iter().filter(|b| incl(&badges, b)).take(3).collect();
+            // owned ones first, so repeats are looked for among at most three (findings PA-13)
+            let mut shown: Vec<Value> = vec![];
+            for b in bs { if shown.len() < 3 && incl(&rec["badges"], b) && !shown.contains(b) { shown.push(b.clone()); } }
             rec["shownBadges"] = Value::Array(shown);
         }
+        self.boards.clear();
         self.accounts.save_soon();
         let p = self.profile(&pid);
         self.send(cid, json!({ "t": "profile", "player": p, "online": true }));
@@ -505,6 +509,7 @@ impl Hub {
     fn on_leaderboard(&mut self, cid: u64, m: &Value) {
         use crate::ladders::ladder as lad;
         let ladder = crate::ladders::ladder_name(m.get("ladder"));
+        if let Some(top) = self.boards.get(ladder) { let top = top.clone(); return self.send(cid, json!({ "t": "leaderboard", "ladder": ladder, "top": top })); }
         let mut ps: Vec<&Value> = self.accounts.players.values()
             .filter(|p| numf(&lad(p, ladder)["rankedGames"], 0.0) > 0.0 && !(numf(&lad(p, ladder)["placementLeft"], 0.0) > 0.0)).collect();
         ps.sort_by(|a, b| cmp_desc(numf(&lad(a, ladder)["rating"], f64::NAN), numf(&lad(b, ladder)["rating"], f64::NAN)));
@@ -516,6 +521,7 @@ impl Hub {
                 "rankName": self.accounts.public_profile(id)["ladders"][ladder]["rank"], "shownTitle": nn(p.get("shownTitle")),
                 "shownBadges": p.get("shownBadges").filter(|v| !v.is_null()).cloned().unwrap_or(json!([])) })
         }).collect();
+        self.boards.insert(ladder, Value::Array(top.clone()));
         self.send(cid, json!({ "t": "leaderboard", "ladder": ladder, "top": top }));
     }
 

@@ -162,3 +162,51 @@ test('O3 the CLI bridge (no launcher UI) refuses WebSockets from foreign web pag
     assert.equal(await open(null), 'open', 'tools without an Origin');
   } finally { await agent.close?.(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('PA-8 the launcher\'s HTTP server answers only its own Host (no DNS rebinding reads)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://example:1/ws' }).listen();
+  try {
+    const port = agent.wsPort, url = `http://127.0.0.1:${port}/config.json`;
+    assert.equal((await request(url, { headers: { Host: `evil.example:${port}` } })).status, 403, 'a rebound page reads the mod folder path');
+    assert.equal((await request(url)).status, 200);
+    assert.equal((await request(url, { headers: { Host: `localhost:${port}` } })).status, 200);
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('PA-9 the spectator takes sp.in only from the rendezvous server', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = new Agent({ modDir: dir, log: () => {} });
+  const rv = dgram.createSocket('udp4'), other = dgram.createSocket('udp4');
+  await new Promise(r => rv.bind(0, '127.0.0.1', r)); await new Promise(r => other.bind(0, '127.0.0.1', r));
+  try {
+    await agent.spectate({ matchId: 'm9', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 1, players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: rv.address().port } });
+    const sp = agent.spec, to = sp.udp.address().port;
+    const sp_in = Buffer.from(JSON.stringify({ t: 'sp.in', matchId: 'm9', from: 0, inputs: [[1, 0], [2, 0]] }));
+    other.send(sp_in, to, '127.0.0.1');
+    await sleep(150);
+    assert.equal(sp.next, 0, 'a stranger who knows the match id fed the spectator');
+    rv.send(sp_in, to, '127.0.0.1');
+    await sleep(150);
+    assert.equal(sp.next, 2);
+  } finally { agent.endSpectate('test'); rv.close(); other.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('PA-10 the ranked test link takes probe.peer only from the rendezvous, and answers pings only from the peer', async () => {
+  const { runProbe } = await import('../src/probe.js');
+  const rv = dgram.createSocket('udp4'), other = dgram.createSocket('udp4'), heard = [];
+  await new Promise(r => rv.bind(0, '127.0.0.1', r)); await new Promise(r => other.bind(0, '127.0.0.1', r));
+  let probeAt = null;
+  rv.on('message', (b, ri) => { probeAt = ri; });
+  other.on('message', b => heard.push(JSON.parse(b.toString())));
+  const ctl = {};
+  const p = runProbe({ probeId: 'P9', me: 'A', peerId: 'B', key: 'ka', rendezvous: { host: '127.0.0.1', port: rv.address().port }, ms: 200, linkMs: 1500, control: ctl });
+  try {
+    while (!probeAt) await sleep(20);
+    const say = o => other.send(Buffer.from(JSON.stringify(o)), probeAt.port, '127.0.0.1');
+    say({ t: 'probe.peer', probeId: 'P9', peerId: 'B', peer: { address: '127.0.0.1', port: other.address().port } });
+    say({ t: 'pp', id: 'P9', from: 'B', seq: 1, ts: 1 });
+    await sleep(300);
+    assert.deepEqual(heard, [], 'a stranger picked the peer or got a pong');
+  } finally { ctl.cancel(); await p; rv.close(); other.close(); }
+});

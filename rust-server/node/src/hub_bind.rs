@@ -69,10 +69,12 @@ impl NHub {
     #[napi]
     pub fn account_set(&mut self, id: String, key: String, value: Option<Value>) {
         if let Some(r) = self.h.accounts.get_mut(&id).and_then(Value::as_object_mut) { r.insert(key, value.unwrap_or(Value::Null)); }
+        self.h.boards.clear();
     }
     #[napi]
     pub fn account_delete(&mut self, id: String, key: String) {
         if let Some(r) = self.h.accounts.get_mut(&id).and_then(Value::as_object_mut) { r.shift_remove(&key); }
+        self.h.boards.clear();
     }
     #[napi] pub fn save(&mut self) -> napi::Result<()> { self.h.accounts.save().map_err(|e| napi::Error::from_reason(e.to_string())) }
     #[napi] pub fn save_soon(&mut self) { self.h.accounts.save_soon(); }
