@@ -1412,3 +1412,10 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Test tool (bridge/src/fakegame.js): the scripted GGPO peer for a rematch starts only after the old one has exited, so
   it can bind its (exclusive) UDP port; leftover peers had caused rollbacks and camera jitter in the two-launcher test.
 - Live two-launcher test: match, 4 rematches, stage and character change, 0 rollbacks: PASS.
+
+## Installer: start the game once first (2026-12-06)
+- Setup checks for %LOCALAPPDATA%\SoulcaliburVI\Saved\SaveGames\<id>\GAME.sav (written once the game reaches its main menu).
+  If none exists, a page asks the player to start the game through Steam, go through its own start screens themselves
+  (terms, settings), reach the main menu and quit; Check again re-tests, Next warns before installing anyway, and setup
+  waits until the game is closed. The page is skipped when a save exists. /SAVEGAMES=<dir> points the check elsewhere (tests).
+- The launcher gets the same check (branch launcher-fixes).

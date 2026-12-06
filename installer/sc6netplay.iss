@@ -55,6 +55,8 @@ Type: files; Name: "{app}\gamedir.txt"
 [Code]
 var
   GamePage: TInputDirWizardPage;
+  FirstRunPage: TWizardPage;
+  FirstRunStatus: TNewStaticText;
   Warnings: String;
   UninstGameDir: String;
 
@@ -143,6 +145,63 @@ begin
     Warnings := Warnings + '- A Windows policy turns off hardware acceleration for Google Chrome.' + #13#10;
 end;
 
+{ SOULCALIBUR VI writes SaveGames\<id>\GAME.sav once it has reached its main menu: before that, its first-start screens
+  (which the player must go through and accept themselves) would block the launcher's first match }
+function GameSaveExists(): Boolean;
+var r: TFindRec; base: String;
+begin
+  Result := False;
+  base := AddBackslash(ExpandConstant('{param:SAVEGAMES|{localappdata}\SoulcaliburVI\Saved\SaveGames}'));   { /SAVEGAMES=<dir>: tests }
+  if FindFirst(base + '*', r) then
+    try
+      repeat
+        if (r.Name <> '.') and (r.Name <> '..') and FileExists(base + r.Name + '\GAME.sav') then begin Result := True; break; end;
+      until not FindNext(r);
+    finally
+      FindClose(r);
+    end;
+end;
+
+procedure UpdateFirstRunStatus();
+begin
+  if GameSaveExists() then
+    FirstRunStatus.Caption := 'Found: the game has reached its main menu on this PC. Close the game, then press Next.'
+  else
+    FirstRunStatus.Caption := 'Not found yet. Start the game, reach the main menu, quit, then press Check again.';
+end;
+
+procedure StartGameClick(Sender: TObject);
+var rc: Integer;
+begin
+  ShellExec('open', 'steam://rungameid/544750', '', '', SW_SHOWNORMAL, ewNoWait, rc);
+end;
+
+procedure CheckAgainClick(Sender: TObject);
+begin
+  UpdateFirstRunStatus();
+end;
+
+procedure CreateFirstRunPage();
+var body: TNewStaticText; b: TNewButton;
+begin
+  FirstRunPage := CreateCustomPage(GamePage.ID, 'Start the game once first', 'SOULCALIBUR VI has not reached its main menu on this PC yet.');
+  body := TNewStaticText.Create(FirstRunPage);
+  body.Parent := FirstRunPage.Surface; body.WordWrap := True; body.Width := FirstRunPage.SurfaceWidth;
+  body.Caption := 'Conventus starts matches from the game''s main menu. A new install first shows the game''s own start screens (terms, settings), which you must go through yourself.' + #13#10#13#10 +
+    '1. Press Start the game (it opens through Steam).' + #13#10 +
+    '2. Go through the start screens until you reach the main menu.' + #13#10 +
+    '3. Quit the game, then press Check again.';
+  b := TNewButton.Create(FirstRunPage);
+  b.Parent := FirstRunPage.Surface; b.Caption := 'Start the game'; b.Top := body.Top + body.Height + ScaleY(16);
+  b.Width := ScaleX(140); b.Height := ScaleY(26); b.OnClick := @StartGameClick;
+  b := TNewButton.Create(FirstRunPage);
+  b.Parent := FirstRunPage.Surface; b.Caption := 'Check again'; b.Top := body.Top + body.Height + ScaleY(16);
+  b.Left := ScaleX(152); b.Width := ScaleX(140); b.Height := ScaleY(26); b.OnClick := @CheckAgainClick;
+  FirstRunStatus := TNewStaticText.Create(FirstRunPage);
+  FirstRunStatus.Parent := FirstRunPage.Surface; FirstRunStatus.WordWrap := True; FirstRunStatus.Width := FirstRunPage.SurfaceWidth;
+  FirstRunStatus.Top := b.Top + b.Height + ScaleY(16); FirstRunStatus.Font.Style := [fsBold];
+end;
+
 procedure InitializeWizard();
 begin
   GamePage := CreateInputDirPage(wpWelcome, 'SOULCALIBUR VI', 'Where is the game installed?',
@@ -150,7 +209,18 @@ begin
     False, '');
   GamePage.Add('Folder that contains SoulcaliburVI.exe:');
   GamePage.Values[0] := SteamGameDir();
+  CreateFirstRunPage();
   CheckSystem();
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = FirstRunPage.ID) and GameSaveExists();
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = FirstRunPage.ID then UpdateFirstRunStatus();
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -179,6 +249,13 @@ begin
                   'All your files are backed up and put back when you uninstall Conventus. Continue?', mbConfirmation, MB_YESNO, IDNO) = IDNO then begin Result := False; exit; end;
     if Warnings <> '' then
       SuppressibleMsgBox('Setup will continue, but please note:' + #13#10#13#10 + Warnings, mbInformation, MB_OK, IDOK);
+  end;
+  if CurPageID = FirstRunPage.ID then begin
+    if not GameSaveExists() then
+      if SuppressibleMsgBox('The game has not reached its main menu on this PC yet, so your first Conventus match may not start.' + #13#10#13#10 +
+                'Install anyway?', mbConfirmation, MB_YESNO, IDYES) = IDNO then begin Result := False; exit; end;
+    while GameRunning() do
+      if SuppressibleMsgBox('SOULCALIBUR VI is running. Close the game, then press OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDCANCEL then begin Result := False; exit; end;
   end;
 end;
 
