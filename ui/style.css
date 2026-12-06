@@ -59,9 +59,9 @@ h3:first-child { margin-top: 0; }
   background: var(--lacquer-3); border: 1px solid var(--bronze); color: var(--vellum);
   padding: var(--s2) var(--s4); cursor: pointer; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
-.btn:hover { background: #2b3352; }
+.btn:hover:not(.pad-nav *) { background: #2b3352; }
 .btn-gilt { background: linear-gradient(180deg, #f0d48a, #b8914a); color: #1b1408; border-color: var(--gilt); }
-.btn-gilt:hover { background: linear-gradient(180deg, #f7e2a6, #c9a25a); }
+.btn-gilt:hover:not(.pad-nav *) { background: linear-gradient(180deg, #f7e2a6, #c9a25a); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.wide { width: 100%; }
 input, select {
@@ -91,7 +91,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .head-tools { display: flex; gap: var(--s3); align-items: center; }
 .head-tools input { width: 220px; }
 .back { background: none; border: 0; color: var(--vellum-dim); cursor: pointer; font-family: var(--display); font-size: 14px; }
-.back:hover { color: var(--gilt); }
+.back:hover:not(.pad-nav *) { color: var(--gilt); }
 
 /* ---------- login ---------- */
 #screen-login { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s7); align-items: center; max-width: 1100px; }
@@ -123,7 +123,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .menu-item span { color: var(--vellum-dim); }
 /* ranked modes: the descriptor shows only while the item is highlighted */
 .menu-item.hl-desc span { display: block; max-height: 0; opacity: 0; overflow: hidden; transition: max-height .2s ease, opacity .2s ease; }
-.menu-item.hl-desc:hover span, .menu-item.hl-desc:focus span, .menu-item.hl-desc:focus-visible span { max-height: 4em; opacity: 1; }
+.menu-item.hl-desc:hover:not(.pad-nav *) span, .menu-item.hl-desc:focus span, .menu-item.hl-desc:focus-visible span { max-height: 4em; opacity: 1; }
 /* character select: fighters this mode or this PC can't use */
 .tile.locked { cursor: not-allowed; }
 .tile.locked::after {   /* gold padlock in the theme colour (masked, so it takes --gilt), with the gold glow */
@@ -137,8 +137,8 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .profile .profile-ladders dt { font-family: var(--display); color: var(--gilt); }
 .profile .profile-ladders dd { margin: 0 0 var(--s2); text-align: left; }
 .profile .profile-ladders dd small { display: block; color: var(--vellum-dim); }
-.menu-item:hover, .menu-item:focus-visible { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
-.menu-item:hover b, .menu-item:focus-visible b { color: var(--gilt); }
+.menu-item:hover:not(.pad-nav *), .menu-item:focus-visible { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
+.menu-item:hover:not(.pad-nav *) b, .menu-item:focus-visible b { color: var(--gilt); }
 .profile .pid { font-family: var(--display); font-size: 15px; color: var(--gilt); letter-spacing: .06em; user-select: all; }
 .profile .pname { font-family: var(--display); font-size: 28px; margin: var(--s1) 0 var(--s4); }
 .profile dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); margin: 0; }
@@ -151,7 +151,7 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 table.lobbies { width: 100%; border-collapse: collapse; }
 .lobbies th { text-align: left; font-weight: 500; font-size: 14px; color: var(--vellum-dim); padding: var(--s3) var(--s4); border-bottom: 1px solid rgba(184,145,74,.35); }
 .lobbies td { padding: var(--s3) var(--s4); border-bottom: 1px solid rgba(184,145,74,.12); }
-.lobbies tbody tr:hover { background: rgba(230,195,111,.06); }
+.lobbies tbody tr:hover:not(.pad-nav *) { background: rgba(230,195,111,.06); }
 .lobbies td:first-child { font-family: var(--display); font-weight: 700; }
 .lock { color: var(--gilt); margin-left: var(--s2); font-size: 13px; }
 .empty { padding: var(--s6); text-align: center; color: var(--vellum-dim); margin: 0; }
@@ -233,9 +233,9 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .tile .ini { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: calc(var(--t) * .34); color: rgba(236,227,204,.75); }
 .tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.4; text-align: center; background: rgba(4,5,12,.72); color: var(--vellum-dim); white-space: nowrap; overflow: hidden; opacity: 0; transition: opacity .15s; }
 .tile:has(img) .lbl { opacity: 0; }
-.tile:not(:has(img)) .lbl, .tile.mine .lbl, .tile:hover .lbl { opacity: 1; }
+.tile:not(:has(img)) .lbl, .tile.mine .lbl, .tile:hover:not(.pad-nav *) .lbl { opacity: 1; }
 .tile.random .ini { color: #fff; -webkit-text-stroke: 1px #e6c36f; paint-order: stroke fill; }
-.tile:hover, .tile.mine { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a, 0 0 16px rgba(240,212,138,.55); z-index: 1; }
+.tile:hover:not(.pad-nav *), .tile.mine { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a, 0 0 16px rgba(240,212,138,.55); z-index: 1; }
 .tile.mine { transform: scale(1.08); }
 .tile.c1 { box-shadow: inset 0 0 0 3px var(--p1), 0 0 14px rgba(61,123,224,.5); }
 .tile.c2 { box-shadow: inset 0 0 0 3px var(--p2), 0 0 14px rgba(200,50,59,.5); }
@@ -277,8 +277,8 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .game-chip[data-state="ready"] { color: var(--gilt); border-color: var(--gilt); }
 .game-chip[data-state="missing"] { color: #d9826f; border-color: #d9826f; }
 .menu-item.is-soon { opacity: .45; cursor: default; }
-.menu-item.is-soon:hover { border-left-color: transparent; background: none; }
-.menu-item.is-soon:hover b { color: var(--vellum); }
+.menu-item.is-soon:hover:not(.pad-nav *) { border-left-color: transparent; background: none; }
+.menu-item.is-soon:hover:not(.pad-nav *) b { color: var(--vellum); }
 .menu-item:focus { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
 .menu-item:focus b { color: var(--gilt); }
 #screen-casual .menu, #screen-ranked .menu { max-width: 720px; margin-top: var(--s5); }
@@ -403,7 +403,7 @@ body:not(.lowfx)[data-theme="crimson"] .crimson-embers i { animation: rise var(-
   -webkit-text-stroke: 3px #e6c36f; paint-order: stroke fill; }
 h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill;
   text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
-.menu-item:hover b, .menu-item:focus-visible b { color: #fff; -webkit-text-stroke-color: #f0d48a; }
+.menu-item:hover:not(.pad-nav *) b, .menu-item:focus-visible b { color: #fff; -webkit-text-stroke-color: #f0d48a; }
 
 /* Options > Advanced (lobby server for testing); the launcher's login has no server field: the installer sets it */
 .advanced { margin: var(--s3) 0; }
@@ -543,26 +543,26 @@ body[data-look="game"] :is(.plate, .pill, .game-chip, .pick-badges, .tn-set) { b
 body[data-look="game"] .tabs { border-bottom: 1px solid var(--t-border); }
 body[data-look="game"] .tab.is-on { background: var(--t-selected); color: var(--t-selectedText); box-shadow: none; text-shadow: none; }
 body[data-look="game"] :is(.lobbies th, .lobbies td, .member, .chat-input) { border-color: var(--t-border); }
-body[data-look="game"] .lobbies tbody tr:hover { background: var(--t-buttonHover); }
+body[data-look="game"] .lobbies tbody tr:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
 
 /* buttons and menu items: dark see-through bars; the pointed-at / focused one turns solid gold with dark text */
 body[data-look="game"] .btn { background: var(--t-button); border: var(--rule); color: var(--t-text); clip-path: none; }
-body[data-look="game"] .btn:hover { background: var(--t-buttonHover); }
-body[data-look="game"] :is(.btn-gilt, .btn-gilt:hover, .btn:focus-visible) { background: var(--t-selected); color: var(--t-selectedText); text-shadow: none; outline: none; }
+body[data-look="game"] .btn:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
+body[data-look="game"] :is(.btn-gilt, .btn-gilt:hover:not(.pad-nav *), .btn:focus-visible) { background: var(--t-selected); color: var(--t-selectedText); text-shadow: none; outline: none; }
 /* a gold button is gold already: when the pad / keys are on it, a light ring shows it (B back to "Join the queue") */
 body[data-look="game"] .btn-gilt:focus { outline: 2px solid var(--t-text); outline-offset: 2px; box-shadow: 0 0 0 4px var(--t-outline); }
 body[data-look="game"] .menu-item { background: var(--t-button); border-left: 0; }
-body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
+body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
 /* the highlighted item's words: off-white with the dark outline and a drop shadow, so they stand clear of the gold
    (dark letters on the gold ran together at this letter spacing, 0.2.0-alpha test) */
-body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill;
+body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill;
   text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 8px rgba(0,0,0,.5); }
-body[data-look="game"] :is(.menu-item:hover, .menu-item:focus, .menu-item:focus-visible) span,
+body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) span,
 body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-text); -webkit-text-stroke: 0; text-shadow: var(--ol), 0 1px 3px rgba(0,0,0,.7); }
 body[data-look="game"] .toggle-row { background: var(--t-button); border-left: 0; }
-body[data-look="game"] .menu-item.is-soon:hover { background: var(--t-button); }
-body[data-look="game"] .menu-item.is-soon:hover b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
-body[data-look="game"] .back:hover { color: var(--t-selected); }
+body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) { background: var(--t-button); }
+body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
+body[data-look="game"] .back:hover:not(.pad-nav *) { color: var(--t-selected); }
 
 /* fields */
 body[data-look="game"] :is(input, select, textarea) { background: var(--t-button); border: 1px solid var(--t-border); color: var(--t-text); }
@@ -580,7 +580,7 @@ body[data-look="game"] :is(.boot-bar i, .boot-mini i) { background: var(--t-sele
 
 /* character select */
 body[data-look="game"] .tile { background: var(--t-button); border: 1px solid var(--t-border); }
-body[data-look="game"] :is(.tile:hover, .tile.mine) { border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
+body[data-look="game"] :is(.tile:hover:not(.pad-nav *), .tile.mine) { border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
 body[data-look="game"] .tile .lbl { text-shadow: none; }
 body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
 body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
@@ -634,3 +634,10 @@ body[data-look="game"] .osk-text { border-color: var(--t-border); background: va
 .firstrun-card ol { margin: var(--s3) 0; padding-left: 1.4em; }
 .firstrun-card li { margin: var(--s1) 0; }
 .firstrun-card .row { display: flex; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }
+
+/* the pad is in use (app.js setPadNav): the mouse lets go - no pointer, no hover highlight, nothing reacts under it,
+   so only the pad's selection shows. The next mouse move brings it back. */
+body.pad-nav, body.pad-nav * { cursor: none !important; }
+body.pad-nav #app, body.pad-nav dialog { pointer-events: none; }
+/* every hover rule above carries :not(.pad-nav *): Chromium keeps the hover state until the mouse moves, so the
+   highlight under a resting pointer would otherwise stay next to the pad's selection */

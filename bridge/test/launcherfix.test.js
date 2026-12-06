@@ -62,7 +62,7 @@ test('scroll bars are hidden in every theme', () => {
 
 test('main menu: the highlighted item keeps light, outlined letters (not dark text on the gold)', () => {
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
-  const rule = css.match(/body\[data-look="game"\] :is\(\.menu-item:hover, \.menu-item:focus, \.menu-item:focus-visible\) b \{([^}]*)\}/);
+  const rule = css.match(/body\[data-look="game"\] :is\(\.menu-item:hover:not\(\.pad-nav \*\), \.menu-item:focus, \.menu-item:focus-visible\) b \{([^}]*)\}/);
   assert.ok(rule, 'highlighted menu word rule');
   assert.match(rule[1], /color:\s*var\(--t-text\)/);
   assert.match(rule[1], /-webkit-text-stroke:\s*2px var\(--t-outline\)/);
@@ -202,4 +202,15 @@ test('character creator: leaving it hides the game and puts the launcher on top 
     await sleep(100);
     assert.equal(cover.at(-1), false, 'the launcher stops being always-on-top again');
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the game window in front keeps the pad', () => {
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(app, /if \(S\.gameShown\) continue;/, 'no launcher navigation while the game is in front');
+  assert.match(app, /if \(fresh\.length \|\| Math\.abs\(ry\) > 0\.25\) setPadNav\(true\)/);
+  assert.match(app, /S\.gameShown = m\.state === 'show'/);
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  assert.match(css, /body\.pad-nav, body\.pad-nav \* \{ cursor: none !important; \}/);
+  assert.match(css, /body\.pad-nav #app, body\.pad-nav dialog \{ pointer-events: none; \}/);
+  assert.doesNotMatch(css.replace(/:hover:not\(\.pad-nav \*\)/g, ''), /:hover/, 'every hover highlight switches off while the pad is in use');
 });
