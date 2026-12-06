@@ -95,8 +95,10 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 
 /* ---------- login ---------- */
 #screen-login { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s7); align-items: center; max-width: 1100px; }
-.login-hero { position: relative; padding: var(--s7) 0; }
-.login-ring { position: absolute; width: 520px; height: 520px; left: -120px; top: 50%; translate: 0 -50%; color: rgba(230,195,111,.12); }
+.login-hero { position: relative; padding: var(--s7) 0; text-align: center; }
+/* the login title: SOUL CALIBUR over a centred VI, sized to its column; the fill's top-to-foot colour runs once per line */
+.login-hero .title { font-size: clamp(40px, calc(var(--vw) * 5), 72px); line-height: 1; background-size: 260% 100%, 100% 100%, 100% 50%; background-repeat: no-repeat, no-repeat, repeat-y; }
+.login-ring { position: absolute; width: 520px; height: 520px; left: 50%; top: 50%; translate: -50% -50%; color: rgba(230,195,111,.12); }
 .title { position: relative; font-size: clamp(48px, calc(var(--vw) * 7), 92px); font-weight: 900; line-height: .95; color: var(--gilt);
   background: linear-gradient(180deg, #fff1c8 0%, #e6c36f 45%, #8a6a2f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   /* gold lettering, a dark drop and a faint white outer glow (filters: the gradient-clipped text can't take text-shadow) */
@@ -255,7 +257,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
 @media (max-width: 900px) {
   #screen-login, #screen-home { grid-template-columns: 1fr; }
-  .login-ring { width: 340px; height: 340px; left: -60px; }
+  .login-ring { width: 340px; height: 340px; }
   .lobby-grid { grid-template-columns: 1fr; height: auto; }
   .chat { height: calc(var(--vh) * 60); }
   .cs-side { min-height: 200px; }

@@ -322,12 +322,73 @@ function paintCrimsonSky(canvas) {
   const disc = ctx.createRadialGradient(mx - mr * .3, my - mr * .3, mr * .1, mx, my, mr);
   disc.addColorStop(0, '#fffaf2'); disc.addColorStop(0.65, '#efe2d0'); disc.addColorStop(1, '#c9b49e');
   ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip(); ctx.filter = `blur(${mr * 0.05}px)`;
-  for (let i = 0; i < 18; i++) {
-    const a = r() * Math.PI * 2, d = r() * mr * 0.75, cr = mr * (0.06 + r() * 0.2);
-    ctx.fillStyle = `rgba(130,105,90,${(0.1 + r() * 0.16).toFixed(2)})`;
-    ctx.beginPath(); ctx.ellipse(mx + Math.cos(a) * d, my + Math.sin(a) * d, cr, cr * (0.7 + r() * 0.3), r() * 3, 0, Math.PI * 2); ctx.fill();
+  // the moon's face, lit from the upper left. The dark seas are huge old basins (craters too, worn smooth), so every
+  // soft shadow belongs to a crater shape; the craters are shaded inside themselves only (a soft shadow on the near
+  // wall, a soft lit far wall, a faint rim), with many sizes and ages (sharp young ones, worn old ones), flattened
+  // toward the edge, fewer on the seas; then fine grain and a slightly darker limb.
+  ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip();
+  const LX = -0.7, LY = -0.7;                                      // toward the light
+  const shape = (cx, cy, fn) => {                                  // draw in the crater's frame, squashed toward the limb
+    const dx = cx - mx, dy = cy - my, dd = Math.hypot(dx, dy) / mr, squash = Math.sqrt(Math.max(0.06, 1 - dd * dd)), rot = Math.atan2(dy, dx);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(squash, 1); ctx.rotate(-rot); fn(); ctx.restore();
+  };
+  const softDisc = (x, y, rad, inner, outer, soft = 1) => {             // a radial fill from inner colour to transparent
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, inner); gr.addColorStop(Math.max(0, 1 - soft), inner); gr.addColorStop(1, outer);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+  };
+  // seas: a few great basins, mostly on the upper left and middle, each a cluster of overlapping soft discs
+  const seas = [];
+  for (let i = 0; i < 6; i++) {
+    const a = -2.4 + (r() - 0.5) * 2.6, d = (0.15 + r() * 0.5) * mr, R = mr * (0.13 + r() * 0.2);
+    const sx = mx + Math.cos(a) * d, sy = my + Math.sin(a) * d, tone = 0.16 + r() * 0.14;
+    seas.push({ x: sx, y: sy, R });
+    shape(sx, sy, () => { for (let k = 0; k < 4; k++) {
+      const ox = (r() - 0.5) * R * 0.6, oy = (r() - 0.5) * R * 0.6, rr = R * (0.6 + r() * 0.4);
+      softDisc(ox, oy, rr, `rgba(${104 + r() * 16 | 0},${92 + r() * 12 | 0},${88 + r() * 12 | 0},${tone.toFixed(2)})`, 'rgba(104,92,88,0)', 0.55);
+    } });
   }
+  const onSea = (x, y) => seas.some(sm => Math.hypot(x - sm.x, y - sm.y) < sm.R * 0.85);
+  const crater = (cx, cy, cr, fresh) => shape(cx, cy, () => {
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, cr, 0, Math.PI * 2); ctx.clip();
+    const k = 0.35 + fresh * 0.65;
+    // near wall in shadow: dark toward the light side, fading across the floor
+    softDisc(-LX * cr * 0.42, -LY * cr * 0.42, cr * 1.5, 'rgba(0,0,0,0)', `rgba(58,46,44,${(0.55 * k).toFixed(2)})`, 0.22);
+    softDisc(0, 0, cr, `rgba(120,104,96,${(0.12 * k).toFixed(2)})`, `rgba(120,104,96,${(0.04 * k).toFixed(2)})`, 1);   // a darker floor
+    // far wall catching the light
+    const gr = ctx.createRadialGradient(LX * cr * 0.35, LY * cr * 0.35, cr * 1.05, LX * cr * 0.35, LY * cr * 0.35, cr * 1.4);
+    gr.addColorStop(0, 'rgba(255,250,240,0)'); gr.addColorStop(0.4, `rgba(255,250,240,${(0.5 * k).toFixed(2)})`); gr.addColorStop(1, 'rgba(255,250,240,0)');
+    ctx.fillStyle = gr; ctx.fillRect(-cr, -cr, cr * 2, cr * 2);
+    ctx.restore();
+    // a faint raised rim, brighter on the lit far side; young craters throw a pale blanket around them
+    if (fresh > 0.75 && cr > mr * 0.02) softDisc(0, 0, cr * 2.1, `rgba(255,250,242,${(0.1 * fresh).toFixed(2)})`, 'rgba(255,250,242,0)', 0.6);
+    ctx.strokeStyle = `rgba(255,250,240,${(0.3 * k).toFixed(2)})`; ctx.lineWidth = Math.max(0.5, cr * 0.07);
+    ctx.beginPath(); ctx.arc(0, 0, cr * 1.04, Math.PI * 1.75, Math.PI * 2.75); ctx.stroke();
+  });
+  for (let i = 0; i < 140; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * mr * 0.97, cr = mr * (0.006 + r() ** 4 * 0.11);
+    const cx = mx + Math.cos(a) * d, cy = my + Math.sin(a) * d;
+    if (onSea(cx, cy) && r() < 0.7) continue;                     // the seas are smoother
+    crater(cx, cy, cr, r() ** 1.5);
+  }
+  const tx = mx + mr * 0.34, ty = my - mr * 0.3;                   // a young bright crater with faint rays
+  ctx.strokeStyle = 'rgba(255,252,246,0.1)'; ctx.lineWidth = Math.max(0.6, mr * 0.007);
+  for (let i = 0; i < 16; i++) { const a = r() * Math.PI * 2, L = mr * (0.2 + r() * 0.55); ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(a) * L, ty + Math.sin(a) * L); ctx.stroke(); }
+  crater(tx, ty, mr * 0.028, 1);
+  for (let i = 0; i < 2200; i++) {                                // grain
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * mr;
+    ctx.fillStyle = r() < 0.5 ? `rgba(90,76,70,${(r() * 0.1).toFixed(3)})` : `rgba(255,252,245,${(r() * 0.1).toFixed(3)})`;
+    ctx.fillRect(mx + Math.cos(a) * d, my + Math.sin(a) * d, 1.1, 1.1);
+  }
+  { // a gentle blur over the whole face, so seas, craters and grain read as one surface seen through the air
+    const pad = Math.ceil(mr * 1.05), sx = Math.round(mx - pad), sy = Math.round(my - pad), sz = pad * 2;
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = sz;
+    tmp.getContext('2d').drawImage(canvas, sx, sy, sz, sz, 0, 0, sz, sz);
+    ctx.filter = `blur(${(mr * 0.011).toFixed(1)}px)`; ctx.drawImage(tmp, sx, sy); ctx.filter = 'none';
+  }
+  const limb = ctx.createRadialGradient(mx, my, mr * 0.7, mx, my, mr);    // the edge darkens a little: a sphere
+  limb.addColorStop(0, 'rgba(0,0,0,0)'); limb.addColorStop(1, 'rgba(90,70,60,0.22)');
+  ctx.fillStyle = limb; ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
   ctx.restore();
   noiseOverlay(g, 18);
 }
