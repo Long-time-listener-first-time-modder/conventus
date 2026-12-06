@@ -12,6 +12,7 @@ export const TOKENS = [
   { key: 'buttonHover', kind: 'color', label: 'Button (pointed at)', def: 'rgba(103,92,65,0.62)' },
   { key: 'selected', kind: 'color', label: 'Selected item', def: 'rgba(196,156,72,1)' },
   { key: 'selectedText', kind: 'color', label: 'Selected item text', def: 'rgba(18,14,22,1)' },
+  { key: 'highlight', kind: 'color', label: 'Highlighted text', def: 'rgba(255,70,54,1)' },
   { key: 'border', kind: 'color', label: 'Border', def: 'rgba(146,130,95,0.55)' },
   { key: 'text', kind: 'color', label: 'Text', def: 'rgba(236,230,214,1)' },
   { key: 'muted', kind: 'color', label: 'Quiet text', def: 'rgba(236,230,214,0.68)' },

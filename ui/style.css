@@ -436,7 +436,7 @@ body.lowfx .crimson-meteor { display: none !important; }
 .login-hero .title .title-vi { margin-left: 0; }
 h2, .menu-item b, .press-start, dialog h3 { color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill;
   text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
-.menu-item:hover:not(.pad-nav *) b, .menu-item:focus-visible b { color: #fff; -webkit-text-stroke-color: #f0d48a; }
+.menu-item:hover:not(.pad-nav *) b, .menu-item:focus b, .menu-item:focus-visible b { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); }
 
 /* Options > Advanced (lobby server for testing); the launcher's login has no server field: the installer sets it */
 .advanced { margin: var(--s3) 0; }
@@ -539,7 +539,7 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 @font-face { font-family: 'SC6 Game Serif'; src: url('/art/overlay-font.otf') format('opentype'); font-display: swap; }
 :root {
   --t-panel: rgba(103,92,65,0.37); --t-button: rgba(62,55,38,0.47); --t-buttonHover: rgba(103,92,65,0.62);
-  --t-selected: rgba(196,156,72,1); --t-selectedText: rgba(18,14,22,1); --t-border: rgba(146,130,95,0.55);
+  --t-selected: rgba(196,156,72,1); --t-selectedText: rgba(18,14,22,1); --t-highlight: rgba(255,70,54,1); --t-border: rgba(146,130,95,0.55);
   --t-text: rgba(236,230,214,1); --t-muted: rgba(236,230,214,0.68); --t-title: rgba(196,156,72,1);
   --t-outline: rgba(12,9,14,0.9); --t-glow: rgba(255,220,150,0); --t-dim: 0;
   --t-font: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif;
@@ -592,21 +592,21 @@ body[data-look="game"] .lobbies tbody tr:hover:not(.pad-nav *) { background: var
 /* buttons and menu items: dark see-through bars; the pointed-at / focused one turns solid gold with dark text */
 body[data-look="game"] .btn { background: var(--t-button); border: var(--rule); color: var(--t-text); clip-path: none; }
 body[data-look="game"] .btn:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
-body[data-look="game"] :is(.btn-gilt, .btn-gilt:hover:not(.pad-nav *), .btn:focus-visible) { background: var(--t-selected); color: var(--t-selectedText); text-shadow: none; outline: none; }
-/* a gold button is gold already: when the pad / keys are on it, a light ring shows it (B back to "Join the queue") */
-body[data-look="game"] .btn-gilt:focus { outline: 2px solid var(--t-text); outline-offset: 2px; box-shadow: 0 0 0 4px var(--t-outline); }
+/* the main button of a row (Exit, Join, Start) is gold-edged with gold words; only the highlighted one is solid gold */
+body[data-look="game"] .btn-gilt { background: var(--t-button); border: 3px double var(--t-selected); color: var(--t-title); }
+body[data-look="game"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus) { background: var(--t-selected); outline: none; box-shadow: none; }
 body[data-look="game"] .menu-item { background: var(--t-button); border-left: 0; }
 body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible, .toggle-row:focus-within) { background: var(--t-selected); outline: none; text-shadow: none; }
 /* the highlighted item's words: off-white with the dark outline and a drop shadow, so they stand clear of the gold
    (dark letters on the gold ran together at this letter spacing, 0.2.0-alpha test) */
-body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); paint-order: stroke fill;
+body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) b { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill;
   text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 8px rgba(0,0,0,.5); }
 body[data-look="game"] :is(.menu-item:hover:not(.pad-nav *), .menu-item:focus, .menu-item:focus-visible) span,
 body[data-look="game"] .toggle-row:focus-within :is(span, small) { color: var(--t-text); -webkit-text-stroke: 0; text-shadow: var(--ol), 0 1px 3px rgba(0,0,0,.7); }
 body[data-look="game"] .toggle-row { background: var(--t-button); border-left: 0; }
 body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) { background: var(--t-button); }
 body[data-look="game"] .menu-item.is-soon:hover:not(.pad-nav *) b { color: var(--t-text); -webkit-text-stroke: 2px var(--t-outline); }
-body[data-look="game"] .back:hover:not(.pad-nav *) { color: var(--t-selected); }
+body[data-look="game"] :is(.back:hover:not(.pad-nav *), .back:focus-visible) { color: var(--hl); }
 
 /* fields */
 body[data-look="game"] :is(input, select, textarea) { background: var(--t-button); border: 1px solid var(--t-border); color: var(--t-text); }
@@ -669,7 +669,7 @@ dialog.osk::backdrop { background: rgba(4,5,12,.35); }
 .osk-key:focus, .osk-key:focus-visible, .osk-key.is-on:focus { background: var(--gilt); color: var(--lacquer); outline: none; text-shadow: none; }
 .osk-key.is-on { border-color: var(--gilt); color: var(--gilt); }
 .osk-help { margin: var(--s3) 0 0; font-size: 13px; color: var(--vellum-dim); text-align: center; }
-body[data-look="game"] .osk-key:focus { background: var(--t-selected); color: var(--t-text); -webkit-text-stroke: 1px var(--t-outline); paint-order: stroke fill; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+body[data-look="game"] .osk-key:focus { background: var(--t-selected); color: var(--hl); -webkit-text-stroke: 1px var(--t-outline); paint-order: stroke fill; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
 body[data-look="game"] .osk-text { border-color: var(--t-border); background: var(--t-button); }
 
 /* first run guide (#screen-firstrun) */
@@ -685,3 +685,14 @@ body.pad-nav, body.pad-nav * { cursor: none !important; }
 body.pad-nav #app, body.pad-nav dialog { pointer-events: none; }
 /* every hover rule above carries :not(.pad-nav *): Chromium keeps the hover state until the mouse moves, so the
    highlight under a resting pointer would otherwise stay next to the pad's selection */
+
+/* ---------- the highlighted control (pointed at, or where the keys / pad are): its words turn crimson ----------
+   Everywhere in both looks, so the highlighted item always stands out from the rest (0.2.0-alpha test: a focused Cancel
+   and the gold Exit next to it looked alike). The default look takes the theme's "Highlighted text" colour. */
+:root { --hl: rgba(255,70,54,1); --hl-ol: #0c0404; }
+body[data-look="game"] { --hl: var(--t-highlight); --hl-ol: #0c0404; }
+:is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus, .tab:focus-visible, .pad-nav .tab:focus, .osk-key:focus):not(:disabled) {
+  color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+.toggle-row:focus-within > span, body[data-look="game"] .toggle-row:focus-within > span { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill; }
+.toggle-row:focus-within > span small { -webkit-text-stroke: 0; }
+.back:is(:hover:not(.pad-nav *), :focus-visible) { color: var(--hl); }
