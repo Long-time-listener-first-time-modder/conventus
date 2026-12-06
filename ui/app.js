@@ -1234,6 +1234,8 @@ function padKey(key) {
   if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
+/** The game, not the launcher, is what the player is using. */
+const gameInFront = () => S.gameShown && !document.hasFocus();
 function pollPads() {
   for (const gp of navigator.getGamepads?.() ?? []) {
     if (!gp) continue;
@@ -1246,8 +1248,10 @@ function pollPads() {
     if (x > 0.6) down.ArrowRight = true;
     const prev = padPrev[gp.index] ?? {};
     padPrev[gp.index] = down;
-    // the game window is in front (a battle, Training, Character Creation): the pad is the game's, not the launcher's
-    if (S.gameShown) continue;
+    // the game window is in front (a battle, Training, Character Creation): the pad is the game's, not the launcher's.
+    // Only when the launcher has lost the focus too: while the game boots the bridge marks it shown, but the launcher
+    // covers it and has the focus (the title screen's A must work then; 0.2.0-alpha retest)
+    if (gameInFront()) continue;
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
     const fresh = Object.keys(down).filter(key => !prev[key]);
     if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);
