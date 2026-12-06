@@ -1,0 +1,104 @@
+// The crimson moon's sky: embers that each rise and fade in their own way, and shooting stars that pass behind the moon.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { emberPlan, meteorPath, rng, EMBER_STEPS } from '../../ui/sky.js';
+
+const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
+const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+
+test('embers: small, each with its own speed, size, path and flicker', () => {
+  const plan = emberPlan();
+  assert.equal(plan.length, 70);
+  for (const e of plan) {
+    assert.ok(e.sz >= 1 && e.sz <= 2.6, `size ${e.sz}`);
+    assert.ok(e.d >= 3 && e.d <= 16, `duration ${e.d}`);
+    assert.ok(e.delay <= 0 && e.delay > -e.d, 'already under way at start');
+    assert.equal(e.pts.length, EMBER_STEPS + 1);
+    assert.ok(e.pts.at(-1).y < -20, 'ends well above where it started');
+    for (const a of e.alpha) assert.ok(a.o >= 0 && a.o <= 1);
+  }
+  const distinct = f => new Set(plan.map(e => f(e).toFixed(3))).size;
+  for (const [k, f] of Object.entries({ d: e => e.d, sz: e => e.sz, peak: e => e.peak, core: e => e.coreEnd, end: e => e.pts.at(-1).x }))
+    assert.ok(distinct(f) > 50, `${k} varies per ember`);
+  assert.deepEqual(emberPlan(), plan, 'the same sky every launch');
+});
+
+test('embers: blown around on smooth curves, not straight up, no sudden jerks', () => {
+  const plan = emberPlan();
+  let sideways = 0, segs = 0;
+  for (const e of plan) {
+    const p = e.pts.map(q => ({ x: q.x * 12.8, y: q.y * 9 }));       // a 1280 x 900 screen
+    for (let i = 1; i < p.length; i++) {
+      const dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
+      segs++; if (Math.abs(dx) > Math.abs(dy) * 0.5) sideways++;
+      if (i < 2) continue;
+      const px = p[i - 1].x - p[i - 2].x, py = p[i - 1].y - p[i - 2].y;
+      let turn = Math.abs(Math.atan2(dy, dx) - Math.atan2(py, px)) * 180 / Math.PI; if (turn > 180) turn = 360 - turn;
+      assert.ok(turn < 60, `turns gently (${turn.toFixed(0)} deg)`);
+      const v1 = Math.hypot(px, py), v2 = Math.hypot(dx, dy);
+      if (v1 > 8 && v2 > 8) assert.ok(v2 / v1 < 2.5 && v1 / v2 < 2.5, `no sudden speed-up (${v1.toFixed(0)} -> ${v2.toFixed(0)} px)`);
+    }
+  }
+  assert.ok(sideways / segs > 0.2, `often drifting across, not only up (${sideways}/${segs})`);
+  assert.ok(plan.filter(e => e.pts.at(-1).x < 0).length > plan.length / 2, 'the wind carries most of them away from the fire (left)');
+  assert.ok(plan.some(e => e.left >= 100), 'some blow in from the right edge');
+});
+
+test('embers: the faster an ember flies, the sooner it burns out', () => {
+  const plan = emberPlan(200, 9);
+  for (const e of plan) {
+    assert.ok(e.burn > 0.35 && e.burn <= 0.95);
+    assert.ok(e.alpha.find(a => a.t >= e.burn).o === 0, 'dark from its burn-out on');
+    assert.ok(e.coreEnd <= e.burn, 'its core cools before it goes out');
+  }
+  const fast = plan.filter(e => e.d < 6), slow = plan.filter(e => e.d > 12);
+  const avg = a => a.reduce((s, e) => s + e.burn, 0) / a.length;
+  assert.ok(fast.length && slow.length && avg(fast) < avg(slow) - 0.25, `fast ${avg(fast).toFixed(2)} vs slow ${avg(slow).toFixed(2)}`);
+  assert.ok(Math.max(...fast.map(e => e.burn)) < Math.min(...slow.map(e => e.burn)));
+});
+
+test('embers: keyframe offsets always rise (Web Animations rejects them otherwise)', () => {
+  for (const seed of [4711, 1, 99, 12345, 777777]) {
+    for (const e of emberPlan(200, seed)) {
+      const core = [0, e.coreHold, Math.max(e.coreHold + 0.02, e.coreEnd), 1];
+      for (const offs of [e.pts.map(p => p.t), e.alpha.map(a => a.t), core]) {
+        assert.equal(offs[0], 0); assert.equal(offs.at(-1), 1);
+        for (let i = 1; i < offs.length; i++) assert.ok(offs[i] > offs[i - 1], `seed ${seed}: ${offs}`);
+      }
+    }
+  }
+});
+
+test('shooting star: from off screen to off screen, through the moon, at a gentle angle', () => {
+  const r = rng(2024);
+  for (const [w, h] of [[1280, 900], [1920, 1080], [800, 600], [2560, 1440]]) {
+    const mx = w * 0.68, my = h * 0.3, mr = Math.min(w, h) * 0.17;
+    const off = (x, y) => x < 0 || x > w || y < 0 || y > h;
+    for (let i = 0; i < 200; i++) {
+      const p = meteorPath(w, h, r);
+      assert.ok(off(p.x0, p.y0) && off(p.x1, p.y1), 'starts and ends off screen');
+      // the line's nearest point to the moon's centre is inside the moon: it passes behind it
+      const dx = p.x1 - p.x0, dy = p.y1 - p.y0, t = ((mx - p.x0) * dx + (my - p.y0) * dy) / (dx * dx + dy * dy);
+      assert.ok(Math.hypot(p.x0 + t * dx - mx, p.y0 + t * dy - my) < mr, 'passes behind the moon');
+      const down = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI;
+      assert.ok(dy > 0 && down >= 12 && down <= 34, `falls 12-34 degrees (${down})`);
+      assert.ok(p.ms >= 2600 && p.ms <= 4400);
+    }
+  }
+});
+
+test('shooting star layer: between the stars and the clouds, moon cut out, off for reduced motion and software drawing', () => {
+  const at = s => html.indexOf(s);
+  assert.ok(at('id="bg-back"') < at('id="crimson-meteor"'), 'over the painted stars');
+  for (const above of ['id="bg-clouds"', 'class="crimson-glow"', 'id="crimson-embers"', 'id="bg-mid"']) assert.ok(at('id="crimson-meteor"') < at(above), `under ${above}`);
+  // the mask's hole is where sky.js aims (68 % / 30 %, radius 17 % of the shorter side)
+  assert.match(css, /\.crimson-meteor \{[^}]*--mr: calc\(min\(var\(--vw\), var\(--vh\)\) \* 17\)/);
+  assert.match(css, /\.crimson-meteor \{[^}]*[^-]mask-image: radial-gradient\(circle at 68% 30%, transparent 0, transparent calc\(var\(--mr\)/);
+  assert.match(css, /prefers-reduced-motion: reduce\)[^\n]*\.crimson-meteor \{ display: none !important/);
+  assert.match(css, /body\.lowfx \.crimson-meteor \{ display: none !important/);
+  assert.match(css, /\.crimson-meteor \{[^}]*pointer-events: none/);
+});
