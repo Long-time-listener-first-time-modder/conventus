@@ -1451,6 +1451,9 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   Clouds: same shapes, now see-through with depth: moonlit tops, shaded undersides and thick cores, the fire's red
   glow on the low ones, thin wisps mostly transparent; the shadows' grey wanders between cool slate, plum and warm
   ash across the banks. Painted once per load / resize (about 60 ms at 1280 x 900).
+  The fire's red glow at the foot is broken up: drifting patches of amber, orange-red, magenta and plum over a dimmer
+  red band (each layer a different width, so they slide past one another), and it thins out from the bottom up
+  instead of staying solid to half height.
   Now and then (every 20-60 s) a star-sized shooting star crosses from off screen and passes behind the moon, then
   fades out where the clouds begin; its layer sits between the painted stars and the clouds and a mask cuts out the
   moon, so it never draws over the moon, clouds, embers or launcher. Web Animations on transform / opacity only

@@ -113,3 +113,9 @@ test('title: SOUL CALIBUR VI, a varied fill with a moonlight glint that stays st
   assert.match(css, /\n\.title \{[^}]*-webkit-text-stroke: 0;[^}]*background-clip: text;[^}]*drop-shadow\(1\.5px 0 0 var\(--to\)\)/);
   assert.match(css, /body\[data-look="game"\] \.title:not\(#_\) \{[^}]*-webkit-text-stroke: 0;/);
 });
+
+test('crimson glow: several hues, and it starts thinning at the bottom', () => {
+  const glow = css.match(/body\[data-theme="crimson"\] \.crimson-glow \{[\s\S]*?\}\s*(?=\n)/)?.[0] ?? '';
+  assert.ok((glow.match(/radial-gradient/g) ?? []).length >= 4, 'colour patches over the red band');
+  assert.match(glow, /mask-image: linear-gradient\(to top, #000 0%, rgba\(0,0,0,\.6\) 22%/);
+});
