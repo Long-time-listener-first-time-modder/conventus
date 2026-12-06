@@ -36,6 +36,9 @@ const AUTH_WORKERS: usize = 4;
 const AUTH_QUEUE: usize = 256;
 /// report uploads handled at once (each holds up to 2 MB of body and 32 MB unzipped; findings PA-3)
 const REPORT_WORKERS: usize = 2;
+/// WebSocket connections at once from one address (findings PA-6); loopback (local tools, the proxy itself) is exempt
+const CONNS_PER_IP: u32 = 16;
+type IpCounts = Arc<Mutex<HashMap<String, u32>>>;
 
 pub struct App {
     hub: Mutex<Hub>,
@@ -47,6 +50,8 @@ pub struct App {
     auth: tokio::sync::mpsc::Sender<(u64, AuthJob)>,
     /// POST /report slots (REPORT_WORKERS)
     reports: Arc<tokio::sync::Semaphore>,
+    /// open WebSocket connections per client address (CONNS_PER_IP)
+    ips: IpCounts,
 }
 
 /// println! that never panics (stdout may be closed when the server runs detached).
@@ -157,6 +162,23 @@ fn report_slot(slots: &Arc<tokio::sync::Semaphore>) -> Option<tokio::sync::Owned
     slots.clone().try_acquire_owned().ok()
 }
 
+/// A connection's place in its address's count, given back on drop; None when the address has CONNS_PER_IP already.
+struct IpSlot(IpCounts, String);
+impl Drop for IpSlot {
+    fn drop(&mut self) {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = m.get_mut(&self.1) { *n -= 1; if *n == 0 { m.remove(&self.1); } }
+    }
+}
+fn ip_slot(counts: &IpCounts, ip: &str) -> Option<IpSlot> {
+    if ip.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback()) { return Some(IpSlot(counts.clone(), String::new())); }
+    let mut m = counts.lock().unwrap_or_else(|e| e.into_inner());
+    let n = m.entry(ip.to_string()).or_insert(0);
+    if *n >= CONNS_PER_IP { return None; }
+    *n += 1;
+    Some(IpSlot(counts.clone(), ip.to_string()))
+}
+
 /// Sends one message to a WebSocket client. False when the socket failed or did not take it within `limit` (a
 /// client that stopped reading): the connection loop then ends and the hub hears of the disconnect.
 async fn send_timed<S: futures_util::Sink<Message> + Unpin>(sink: &mut S, msg: Message, limit: Duration) -> bool {
@@ -185,7 +207,7 @@ async fn main() {
     };
     let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel::<(u64, AuthJob)>(AUTH_QUEUE);
     let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx,
-        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)) });
+        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)), ips: IpCounts::default() });
 
     // password checks: scrypt on blocking threads (at most AUTH_WORKERS at once), then the hub finishes the login
     let a = app.clone();
@@ -296,10 +318,11 @@ async fn report(State(app): State<Arc<App>>, method: Method, headers: HeaderMap,
 
 async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let ip = client_ip(addr, &headers);
-    ws.max_message_size(WS_MAX_PAYLOAD).max_frame_size(WS_MAX_PAYLOAD).on_upgrade(move |s| ws_conn(app, s, ip))
+    let Some(slot) = ip_slot(&app.ips, &ip) else { return json_reply(429, json!({ "error": "Too many connections from your address." })) };
+    ws.max_message_size(WS_MAX_PAYLOAD).max_frame_size(WS_MAX_PAYLOAD).on_upgrade(move |s| ws_conn(app, s, ip, slot))
 }
 
-async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String) {
+async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String, _slot: IpSlot) {
     let cid = app.next_conn.fetch_add(1, Ordering::Relaxed);
     let (tx, mut rx) = channel::<String>(OUT_QUEUE);
     app.conns.lock().unwrap_or_else(|e| e.into_inner()).insert(cid, tx);
@@ -387,6 +410,20 @@ mod tests {
         assert!(report_slot(&slots).is_none(), "no slot past REPORT_WORKERS");
         drop(held);
         assert!(report_slot(&slots).is_some(), "slots come back");
+    }
+
+    /// PA-6: one address holds at most CONNS_PER_IP WebSocket connections; a closed one frees its place; loopback is exempt.
+    #[test]
+    fn one_address_holds_only_a_few_connections() {
+        let counts = IpCounts::default();
+        let held: Vec<_> = (0..CONNS_PER_IP).map(|_| ip_slot(&counts, "203.0.113.5").expect("a free place")).collect();
+        assert!(ip_slot(&counts, "203.0.113.5").is_none(), "no place past CONNS_PER_IP");
+        assert!(ip_slot(&counts, "203.0.113.6").is_some(), "other addresses are not affected");
+        let local: Vec<_> = (0..CONNS_PER_IP * 2).map(|_| ip_slot(&counts, "127.0.0.1").expect("loopback is exempt")).collect();
+        drop(held);
+        drop(local);
+        assert!(ip_slot(&counts, "203.0.113.5").is_some(), "places come back");
+        assert!(counts.lock().unwrap().is_empty(), "nothing is left over");
     }
 
     /// A send to a stuck socket gives up (so the connection loop ends and the hub hears of the disconnect).

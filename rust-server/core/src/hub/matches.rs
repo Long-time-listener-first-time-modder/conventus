@@ -199,7 +199,7 @@ impl Hub {
             if !players.iter().all(|x| p["endpoints"].get(x).is_some()) { return; }
             for pid in &players {
                 let oth = other(&p["players"], pid).unwrap_or_default();
-                let peer = json!({ "t": "probe.peer", "probeId": p["id"], "matchId": p["id"], "peer": p["endpoints"][oth.as_str()], "peerId": oth });
+                let peer = json!({ "t": "probe.peer", "probeId": p["id"], "matchId": p["id"], "peer": peer_view(&p["endpoints"], pid, &oth), "peerId": oth });
                 self.to_player(pid, peer.clone());
                 let e = &p["endpoints"][pid.as_str()];
                 self.udp_send(json!({ "address": e["address"], "port": e["port"] }), peer);
@@ -216,7 +216,7 @@ impl Hub {
         if players.iter().all(|p| m["endpoints"].get(p).is_some()) {
             for pid in &players {
                 let oth = other(&m["players"], pid).unwrap_or_default();
-                let peer = json!({ "t": "match.peer", "matchId": m["id"], "peer": m["endpoints"][oth.as_str()], "peerId": oth });
+                let peer = json!({ "t": "match.peer", "matchId": m["id"], "peer": peer_view(&m["endpoints"], pid, &oth), "peerId": oth });
                 self.to_player(pid, peer.clone());
                 let e = &m["endpoints"][pid.as_str()];
                 self.udp_send(json!({ "address": e["address"], "port": e["port"] }), peer);
@@ -330,6 +330,7 @@ impl Hub {
                     self.accounts.players.insert(a.clone(), pa);
                     self.accounts.players.insert(b.clone(), pb);
                 }
+                self.boards.clear();
                 self.accounts.save_soon();
             }
         }
@@ -544,4 +545,12 @@ impl Hub {
             }
         }
     }
+}
+
+/// `oth`'s endpoint as sent to `me`: its LAN address (`local`, as the client sent it) only when both are behind the same
+/// public address, where it helps; else the opponent could make `me` punch any address it names (findings PA-11).
+fn peer_view(eps: &Value, me: &str, oth: &str) -> Value {
+    let mut e = eps[oth].clone();
+    if e["address"] != eps[me]["address"] { e["local"] = Value::Null; }
+    e
 }

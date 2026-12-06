@@ -266,3 +266,102 @@ fn a_hover_over_the_limit_is_kept() {
     assert!(sent <= 10, "{sent} select updates within one second");
     assert_eq!(h.matches[&mid]["hover"][a.as_str()], json!(ok.last().unwrap()), "the last hover is kept");
 }
+
+fn errs(outs: &[Out], cid: u64) -> Vec<String> {
+    ws(outs, cid, "error").iter().map(|e| e["code"].as_str().unwrap_or("").to_string()).collect()
+}
+
+/// PA-7: a lobby password takes one guess per connection per second (CWE-307).
+#[test]
+fn lobby_password_guesses_are_rate_limited() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    player(&mut h, 1, "Alpha", json!({}), now);
+    player(&mut h, 2, "Bravo", json!({}), now);
+    h.handle(1, &json!({ "t": "lobby_create", "name": "Room", "maxPlayers": 4, "password": "pw" }), now);
+    let lid = h.lobbies.keys().next().unwrap().clone();
+    h.drain();
+    let guess = |h: &mut Hub, pw: &str, at: f64| { h.handle(2, &json!({ "t": "lobby_join", "lobbyId": lid, "password": pw }), at); errs(&h.drain(), 2) };
+    assert_eq!(guess(&mut h, "a", now), ["bad_password"]);
+    assert_eq!(guess(&mut h, "b", now + 500.0), ["slow_down"], "a second guess within the second");
+    assert_eq!(guess(&mut h, "pw", now + 600.0), ["slow_down"], "even the right one waits");
+    assert!(guess(&mut h, "pw", now + 1600.0).is_empty(), "after the second the right password joins");
+}
+
+/// PA-11: the rendezvous passes on a player's LAN address (`local`) only to a peer behind the same public address;
+/// any other peer would be made to punch an address the opponent picked.
+#[test]
+fn the_lan_address_goes_only_to_a_peer_on_the_same_network() {
+    for (b_ip, kept) in [("198.51.100.2", false), ("203.0.113.1", true)] {
+        let mut h = hub();
+        let now = 10_000_000.0;
+        let a = player(&mut h, 1, "Alpha", json!({}), now);
+        let b = player(&mut h, 2, "Bravo", json!({}), now);
+        let m = h.start_match(vec![a.clone(), b.clone()], "casual", None, None);
+        let mid = m["id"].as_str().unwrap().to_string();
+        h.matches.get_mut(&mid).unwrap()["phase"] = json!("connecting");
+        h.drain();
+        let hello = |h: &mut Hub, pid: &str, ip: &str| {
+            let key = h.matches[&mid]["keys"][pid].clone();
+            h.on_udp(&json!({ "matchId": mid, "playerId": pid, "key": key, "local": { "address": "192.168.1.1", "port": 80 } }),
+                &json!({ "address": ip, "port": 5000 }), now);
+        };
+        hello(&mut h, &b, b_ip);
+        hello(&mut h, &a, "203.0.113.1");
+        let outs = h.drain();
+        let peer = &ws(&outs, 1, "match.peer")[0]["peer"];
+        assert_eq!(peer["address"], json!(b_ip));
+        assert_eq!(peer.get("local").is_some_and(|l| !l.is_null()), kept, "{b_ip}: {peer}");
+        let udp_peer = udp_out(&outs).into_iter().find(|(ep, m)| ep["address"] == "203.0.113.1" && m["t"] == "match.peer").unwrap().1;
+        assert_eq!(udp_peer["peer"], *peer, "the UDP copy matches");
+    }
+}
+
+/// PA-13: profile_set keeps owned badges (first three, no repeats, in order) without comparing a 16 KB list with itself.
+#[test]
+fn shown_badges_are_filtered_before_deduplication() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    let a = player(&mut h, 1, "Alpha", json!({}), now);
+    h.accounts.players.get_mut(&a).unwrap()["badges"] = json!(["x", "y", "z", "w"]);
+    h.handle(1, &json!({ "t": "profile_set", "shownBadges": ["q", "y", "y", "x", "q", "w", "z"] }), now);
+    assert_eq!(h.accounts.players[&a]["shownBadges"], json!(["y", "x", "w"]));
+    let junk: Vec<Value> = (0..3000).map(|i| json!(i)).collect();   // a 16 KB message of distinct unowned items
+    let t = std::time::Instant::now();
+    for _ in 0..20 { h.handle(1, &json!({ "t": "profile_set", "shownBadges": junk }), now); }
+    assert!(t.elapsed().as_millis() < 100, "20 x 3000 badges took {:?}", t.elapsed());
+    assert_eq!(h.accounts.players[&a]["shownBadges"], json!([]));
+}
+
+/// PA-13: the leaderboard does not sort every account on each request; it still shows a change at once.
+#[test]
+fn the_leaderboard_is_cached_and_follows_changes() {
+    let mut h = hub();
+    let now = 10_000_000.0;
+    let a = player(&mut h, 1, "Alpha", json!({}), now);
+    let tpl = h.accounts.players[&a].clone();
+    let al = &mut h.accounts.players.get_mut(&a).unwrap()["ladders"]["purist"];
+    al["rankedGames"] = json!(5); al["placementLeft"] = json!(0); al["rating"] = json!(9999);
+    for i in 0..20_000 {
+        let mut p = tpl.clone();
+        let id = format!("SC6-{i:09}");
+        p["id"] = json!(id);
+        p["ladders"]["purist"]["rankedGames"] = json!(5);
+        p["ladders"]["purist"]["placementLeft"] = json!(0);
+        p["ladders"]["purist"]["rating"] = json!(1000 + i % 977);
+        h.accounts.players.insert(id, p);
+    }
+    let board = |h: &mut Hub| { h.handle(1, &json!({ "t": "leaderboard" }), now); ws(&h.drain(), 1, "leaderboard").remove(0) };
+    let t = std::time::Instant::now();
+    let first = board(&mut h);
+    let one = t.elapsed();
+    let t = std::time::Instant::now();
+    for _ in 0..50 { assert_eq!(board(&mut h), first); }
+    assert!(t.elapsed() < one * 10, "50 requests took {:?}, one took {one:?}", t.elapsed());
+    // a change shows at once: Alpha (on top) shows a title
+    assert_eq!(first["top"][0]["id"], json!(a));
+    h.accounts.players.get_mut(&a).unwrap()["titles"] = json!(["T"]);
+    h.handle(1, &json!({ "t": "profile_set", "shownTitle": "T" }), now);
+    h.drain();
+    assert_eq!(board(&mut h)["top"][0]["shownTitle"], json!("T"));
+}

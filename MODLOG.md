@@ -1389,3 +1389,17 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
     are kept and show on the next second's update.
 - Open Lows (PA-6 to PA-11) are listed for review. Checked: cargo test --workspace, server and bridge npm test, hook
   build.bat.
+
+## Pre-alpha Lows PA-6 to PA-13 (2026-12-06, branch prealpha-lows)
+- Findings: docs/review/2026-12-prealpha-findings.md, "Plugin audit pass", section Low. Every one fixed, each with a
+  test that failed first.
+- Lobby server:
+  - At most 16 WebSocket connections per address at once (loopback exempt); the next gets HTTP 429.
+  - A lobby password takes one guess a second per connection ("Wait a second before you try again.").
+  - A player's LAN address goes to the opponent only when both share a public address.
+  - Profile badges: owned ones first, three at most. The leaderboard keeps its top 50 per ladder until a match result
+    or a profile change.
+- Bridge:
+  - The launcher's local web server answers only 127.0.0.1:<port> and localhost:<port> (no DNS-rebinding reads).
+  - A spectator takes inputs only from the lobby server's address.
+  - The ranked test link takes its peer only from the lobby server, and answers pings only from that peer.

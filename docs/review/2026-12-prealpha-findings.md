@@ -437,35 +437,39 @@ Fix (`hub/mod.rs:403-415`, `mm.rs:90`):
 Tests: `queueing_does_not_send_stats_to_everyone`, `queueing_still_pairs_at_once`,
 `repeated_tournament_requests_do_not_fan_out`, `broadcasting_requests_are_rate_limited`, `a_hover_over_the_limit_is_kept`.
 
-### Low (open, for review)
+### Low (fixed 2026-12-06, branch prealpha-lows)
 
-- **PA-6. No limit on WebSocket connections per address.** `main.rs:286-296`. Found by: OWASP (A06). Each connection
-  costs a `Conn` and a hello with the roster. After PA-4 and PA-5, the per-connection limits no longer depend on it.
-  What is left is plain volumetric load, which Caddy (`limits`, or a rate-limit module) or the firewall can cap.
-  Suggested: at most 16 connections per address, with loopback exempt.
-- **PA-7. No limit on lobby password guesses.** `lobby.rs:72`. Found by: OWASP (A07, CWE-307). A lobby password only
-  keeps strangers out of a casual room, so impact is low. A guess per connection per second would be enough.
-- **PA-8. The launcher's HTTP server answers GETs for any Host.** `bridge/src/agent.js:375-419`. Found by: OWASP (A01),
-  finecomb ("Where trust comes from"). A DNS-rebinding page can read `/config.json` (the mod folder path, which holds
-  the Windows user name), `/themes/index.json` and the art cache. Writes are already origin-checked (M6). Suggested:
-  answer only `Host: 127.0.0.1:<port>` or `localhost:<port>`.
-- **PA-9. The bridge's spectator socket takes `sp.in` from any source.** `agent.js:1096-1103`. Found by: finecomb
-  ("Authenticity of identities and addresses"). Someone who knows the spectator's IP, ephemeral port and the match id
-  can add frames to `sp.pend`, which has no size limit. Suggested: accept only from the resolved rendezvous address,
-  as H5 and R4 do for `match.peer`.
-- **PA-10. The ranked test link (probe.js) lacks H5 and R6's source checks.** `bridge/src/probe.js:57-66`. Found by:
-  finecomb (consistency across similar entry points). `probe.peer` is taken from any source. `pp` is answered to any
-  address that knows the probe id and peer id. Only the two players see the probe id, so impact is a skewed ping
-  result.
-- **PA-11. The rendezvous relays the `local` field as sent.** `matches.rs:186`, `mm.rs` probes. Found by: finecomb
-  ("Where trust comes from"). The opponent can name any LAN address and port, and the victim's bridge sends small
-  punch packets there for up to 20 s.
+- **PA-6. No limit on WebSocket connections per address.** **Fixed** `main.rs`. Found by: OWASP (A06). Each connection
+  costs a `Conn` and a hello with the roster. Fix: at most 16 WebSocket connections per client address (`CONNS_PER_IP`,
+  the address from `client_ip`, so behind Caddy the real client); the 17th gets HTTP 429; loopback is exempt. Plain
+  volumetric load is still for Caddy or the firewall. Test: `one_address_holds_only_a_few_connections` (`main.rs`).
+- **PA-7. No limit on lobby password guesses.** **Fixed** `lobby.rs` `on_lobby_join`. Found by: OWASP (A07, CWE-307).
+  Fix: one guess a second per connection; a wrong password starts the wait, and any guess within it gets `slow_down`.
+  Test: `lobby_password_guesses_are_rate_limited` (`core/tests/plugin_audit.rs`).
+- **PA-8. The launcher's HTTP server answered GETs for any Host.** **Fixed** `bridge/src/agent.js` `serveUi`. Found by:
+  OWASP (A01), finecomb ("Where trust comes from"). A DNS-rebinding page could read `/config.json` (the mod folder
+  path, which holds the Windows user name), `/themes/index.json` and the art cache. Fix: only `Host: 127.0.0.1:<port>`
+  or `localhost:<port>` (`ownOrigins`) is answered, anything else gets 403. Test: `PA-8 the launcher's HTTP server
+  answers only its own Host` (`bridge/test/prealpha.test.js`).
+- **PA-9. The bridge's spectator socket took `sp.in` from any source.** **Fixed** `agent.js` `spectate`. Found by:
+  finecomb ("Authenticity of identities and addresses"). Fix: the rendezvous host is resolved once, and `sp.in` is taken
+  only from that address and port, as R4 does for `match.peer`. Test: `PA-9 the spectator takes sp.in only from the
+  rendezvous server`.
+- **PA-10. The ranked test link (probe.js) lacked H5 and R6's source checks.** **Fixed** `bridge/src/probe.js`. Found
+  by: finecomb (consistency across similar entry points). Fix: `probe.peer` only from the resolved rendezvous address
+  and port; `pp` / `pa` only from the peer's known IPs (public or LAN), as R6. Test: `PA-10 the ranked test link takes
+  probe.peer only from the rendezvous, and answers pings only from the peer`.
+- **PA-11. The rendezvous relayed the `local` field as sent.** **Fixed** `matches.rs` `on_udp` (matches and probes).
+  Found by: finecomb ("Where trust comes from"). Fix: a player's LAN address goes to the opponent only when both are
+  behind the same public address (the only case where it helps); otherwise `local` is null, so the opponent can no
+  longer make the victim's bridge punch an address of its choosing. Test:
+  `the_lan_address_goes_only_to_a_peer_on_the_same_network`.
 
-- **PA-13. Two requests do more work than they need, with no limit.** Found by: the manual pass. `profile.set`
-  (`hub/mod.rs:491`) removes duplicates from `shownBadges` by comparing every item with every other, on any list that
-  fits in a 16 KB message. `leaderboard` (`hub/mod.rs:505`) sorts every account on each request. Both run under the hub
-  lock. Each costs milliseconds, which is small next to PA-12. Suggested: keep only owned badges before removing
-  duplicates, and keep a cached top 50 per ladder.
+- **PA-13. Two requests did more work than they need, with no limit.** **Fixed** `hub/mod.rs`. Found by: the manual
+  pass. Fix: `profile_set` keeps owned badges first and stops at three, so repeats are looked for among at most three
+  (was every item against every other on a 16 KB list). `leaderboard` keeps its top 50 per ladder (`Hub::boards`),
+  cleared when a match result, `profile_set` or the Node test hooks change an account. Tests:
+  `shown_badges_are_filtered_before_deduplication`, `the_leaderboard_is_cached_and_follows_changes`.
 
 ### Informational
 
@@ -504,6 +508,9 @@ Tests: `queueing_does_not_send_stats_to_everyone`, `queueing_still_pairs_at_once
 - `npm test` in `server/`: 167/167 pass. In `bridge/`: 222/222 pass, including the real-server e2e for lockstep and
   GGPO.
 - `hook\build.bat`: BUILD OK, with all hook tests. No hook source changed, so the DLL is not rebuilt in this branch.
+- 2026-12-06, Lows (branch prealpha-lows): `cargo test --workspace` green (`plugin_audit.rs` 15 tests, `main.rs` 6);
+  `npm test` in `server/` 167/167 (`password lobby and chat rate limit` now waits the PA-7 second before the right
+  password); in `bridge/` 225/225 with e2e. Live two-launcher test not run.
 - Not run: the live two-launcher test. The Claude Security scan was run again on 2026-12-06 and stopped at the
   usage limit too (7 of 30 researchers returned, no candidate verified, no report); PA-12 and PA-13 came from a manual
   pass over `rust-server/` instead.

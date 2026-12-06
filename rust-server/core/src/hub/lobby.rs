@@ -73,7 +73,11 @@ impl Hub {
         if arr(&l["members"]).len() as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
         // the stored password is cut to 32 characters at create: cut the offered one the same way
         let offered = match m.get("password") { Some(Value::String(s)) => json!(js_slice(s, 32)), Some(v) => v.clone(), None => undef() };
-        if t(&l["password"]) && l["password"] != offered { return Err(herr("bad_password", "Wrong lobby password.")); }
+        if t(&l["password"]) {   // one guess a second per connection (findings PA-7)
+            let c = self.conns.get_mut(&cid).unwrap();
+            if self.now - c.pw_guess < 1000.0 { return Err(herr("slow_down", "Wait a second before you try again.")); }
+            if l["password"] != offered { c.pw_guess = self.now; return Err(herr("bad_password", "Wrong lobby password.")); }
+        }
         self.fanout_slow(cid)?;
         if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); }
         self.leave_queue(&pid);
