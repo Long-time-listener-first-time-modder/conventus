@@ -53,6 +53,21 @@ test('mode=ggpo starts the scripted peer on the DLL ports; mode=off stops it', a
   } finally { s.done(); }
 });
 
+test('a rematch peer starts only after the old one has exited (its UDP port is bound exclusively)', async () => {
+  const s = setup({ spawnPeer: args => { const h = { args, killed: false, kill() { h.killed = true; } }; h.exited = new Promise(r => { h.exit = r; }); s.spawns.push(h); return h; } });
+  try {
+    s.game.start();
+    fs.writeFileSync(path.join(s.dir, 'sc6hook_ctl.txt'), 'mode=ggpo side=2 gport=7474 gremote=7473 gdelay=2\n');
+    assert.ok(await until(() => s.spawns.length === 1));
+    fs.writeFileSync(path.join(s.dir, 'sc6hook_ctl.txt'), 'mode=ggpo side=2 gport=7474 gremote=7473 gdelay=1\n');
+    assert.ok(await until(() => s.spawns[0].killed));
+    await sleep(150);
+    assert.equal(s.spawns.length, 1, 'no second peer while the first still holds the port');
+    s.spawns[0].exit();
+    assert.ok(await until(() => s.spawns.length === 2));
+  } finally { s.done(); }
+});
+
 test('copies a fresh result from the real game', async () => {
   const real = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6real-'));
   const s = setup({ resultFrom: path.join(real, 'result.txt') });

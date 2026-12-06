@@ -1403,3 +1403,12 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   - The launcher's local web server answers only 127.0.0.1:<port> and localhost:<port> (no DNS-rebinding reads).
   - A spectator takes inputs only from the lobby server's address.
   - The ranked test link takes its peer only from the lobby server, and answers pings only from that peer.
+
+## Alpha 0.2.0: rematch netplay start fix, test-opponent restart fix (2026-12-06)
+- Launcher version is now 0.2.0-alpha (all pre-alpha review, audit and Low fixes are in master).
+- Hook: after an in-place rematch the game can give the restarted fight the same input-log address as the last one; the
+  DLL took it for the old battle and never opened the GGPO session (rematch hung, "timeout waiting for result").
+  The stale-battle mark is now cleared when the old battle's input log goes away.
+- Test tool (bridge/src/fakegame.js): the scripted GGPO peer for a rematch starts only after the old one has exited, so
+  it can bind its (exclusive) UDP port; leftover peers had caused rollbacks and camera jitter in the two-launcher test.
+- Live two-launcher test: match, 4 rematches, stage and character change, 0 rollbacks: PASS.
