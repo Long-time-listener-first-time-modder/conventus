@@ -230,4 +230,161 @@ impl Hub {
         if room && self.on_tn_join(cid, &idv).is_ok() { return Ok(()); }
         self.on_tn_watch(cid, &idv)
     }
+
+    /// The set a tool names, and whether the sender may change it (a Mod or acting Creator never their own set).
+    fn tn_tool_set(&self, tid: &str, pid: &str, m: &Value) -> Result<(String, Value), HubErr> {
+        let tv = &self.tournaments[tid];
+        let sid = m["setId"].as_str().unwrap_or("");
+        let s = super::tourney::set_v(tv, sid).cloned().ok_or_else(|| terr("bad_target", "No such set."))?;
+        let plays = s["a"].as_str() == Some(pid) || s["b"].as_str() == Some(pid);
+        if plays && !is_creator(tv, pid) { return Err(terr("not_allowed", "You play in this set, so another organizer has to change it.")); }
+        Ok((sid.to_string(), s))
+    }
+
+    /// A tool decided a set while its game may still be on: the game is stopped (the bracket already moved on).
+    fn tn_stop_decided(&mut self, tid: &str, sids: &[String]) {
+        for sid in sids {
+            let Some(s) = self.tournaments.get(tid).and_then(|tv| super::tourney::set_v(tv, sid).cloned()) else { continue };
+            if s["state"] == "done" {
+                if let Some(o) = self.tournaments.get_mut(tid).unwrap()["hub"]["calls"].as_object_mut() { o.shift_remove(sid); }
+                if let Some(mid) = s["matchId"].as_str().map(String::from) {
+                    if self.matches.get(&mid).is_some_and(|mt| mt["phase"] != "done") { self.abort_match(&mid, "set_decided", None); }
+                }
+            }
+        }
+    }
+
+    // tn.mod {id, tool, ...}: kick dq score winner recall extend pause resume seeds mute
+    pub(crate) fn on_tn_mod(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::Staff)?;
+        let tool = m["tool"].as_str().unwrap_or("").to_string();
+        let target = m["player"].as_str().unwrap_or("").to_string();
+        let state = self.tournaments[&tid]["state"].as_str().unwrap_or("").to_string();
+        let running = || if state == "running" { Ok(()) } else { Err(terr("bad_phase", "The tournament is not running.")) };
+        let mut detail = Value::Null;
+        let mut logged_target = if target.is_empty() { Value::Null } else { json!(target) };
+        match tool.as_str() {
+            "kick" | "dq" | "mute" => {
+                let tv = &self.tournaments[&tid];
+                if !self.tn_member(tv, &target) { return Err(terr("bad_target", "That player is not in this tournament.")); }
+                if is_creator(tv, &target) && !is_creator(tv, &pid) { return Err(terr("not_allowed", "Only the Creator can do that to the Creator.")); }
+                if tool == "dq" && target == pid && !is_creator(tv, &pid) { return Err(terr("not_allowed", "Another organizer has to do that.")); }
+                match tool.as_str() {
+                    "kick" => {
+                        if state != "open" { return Err(terr("bad_phase", "After the start, disqualify instead.")); }
+                        if is_creator(tv, &target) { return Err(terr("not_allowed", "The Creator can't be kicked.")); }
+                        self.bracket(&tid, |t| t.leave(&target))?;
+                        let tvm = self.tournaments.get_mut(&tid).unwrap();
+                        tvm["hub"]["pass"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target));
+                        tvm["hub"]["watchers"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target));
+                        let idv = tvm["id"].clone();
+                        self.to_player(&target, json!({ "t": "tn.left", "id": idv, "reason": "kicked" }));
+                    }
+                    "dq" => {
+                        running()?;
+                        let ready = self.bracket(&tid, |t| t.disqualify(&target))?;
+                        let decided: Vec<String> = arr(&self.tournaments[&tid]["sets"]).iter()
+                            .filter(|s| s["state"] == "done" && s["loser"].as_str() == Some(&target)).filter_map(|s| s["id"].as_str().map(String::from)).collect();
+                        self.tn_stop_decided(&tid, &decided);
+                        self.tn_log(&tid, &pid, "dq", logged_target, Value::Null);
+                        self.tn_after(&tid, ready);
+                        return Ok(());
+                    }
+                    _ => {
+                        let on = t(&m["on"]);
+                        let list = self.tournaments.get_mut(&tid).unwrap()["hub"]["muted"].as_array_mut().unwrap();
+                        list.retain(|x| x.as_str() != Some(&target));
+                        if on { list.push(json!(target)); }
+                        detail = json!({ "on": on });
+                    }
+                }
+            }
+            "score" => {
+                running()?;
+                let (sid, _) = self.tn_tool_set(&tid, &pid, m)?;
+                let (a, b) = (numf(&m["a"], -1.0) as i64, numf(&m["b"], -1.0) as i64);
+                let ready = self.bracket(&tid, |t| t.set_score(&sid, a, b))?;
+                self.tn_stop_decided(&tid, &[sid.clone()]);
+                self.tn_log(&tid, &pid, "score", json!(sid), json!({ "a": a, "b": b }));
+                self.tn_after(&tid, ready);
+                return Ok(());
+            }
+            "winner" => {
+                running()?;
+                let (sid, _) = self.tn_tool_set(&tid, &pid, m)?;
+                let changed = self.bracket(&tid, |t| t.change_winner(&sid, &target))?;
+                // a fed set already called goes out again to its (new) players
+                let recall: Vec<String> = changed.into_iter()
+                    .filter(|c| super::tourney::set_v(&self.tournaments[&tid], c).is_some_and(|s| s["state"] == "called")).collect();
+                self.tn_call(&tid, &recall, super::tourney::TN_CALL_MS);
+                logged_target = json!(sid);
+                detail = json!({ "winner": target });
+            }
+            "recall" | "extend" => {
+                running()?;
+                let (sid, s) = self.tn_tool_set(&tid, &pid, m)?;
+                if s["state"] != "called" && s["state"] != "playing" { return Err(terr("bad_phase", "This set is not running.")); }
+                logged_target = json!(sid);
+                if tool == "extend" {
+                    let tvm = self.tournaments.get_mut(&tid).unwrap();
+                    let c = &mut tvm["hub"]["calls"][sid.as_str()];
+                    if !c.is_object() { return Err(terr("bad_phase", "This set has no match call.")); }
+                    c["deadline"] = num(numf(&c["deadline"], 0.0) + super::tourney::TN_CALL_MS);
+                } else {
+                    let mid = s["matchId"].as_str().map(String::from);
+                    match mid.filter(|x| self.matches.get(x).is_some_and(|mt| mt["phase"] != "done")) {
+                        Some(mid) => self.abort_match(&mid, "recalled", None),   // re-calls the set itself
+                        None => self.tn_call(&tid, &[sid.clone()], super::tourney::TN_CALL_MS),
+                    }
+                }
+            }
+            "pause" | "resume" => {
+                running()?;
+                let now = self.now;
+                let tvm = self.tournaments.get_mut(&tid).unwrap();
+                let paused = t(&tvm["paused"]);
+                if (tool == "pause") == paused { return Err(terr("bad_phase", if paused { "Already paused." } else { "Not paused." })); }
+                if tool == "pause" {
+                    tvm["paused"] = json!(true);
+                    tvm["hub"]["pausedAt"] = num(now);
+                } else {
+                    let gone = now - numf(&tvm["hub"]["pausedAt"], now);
+                    if let Some(cs) = tvm["hub"]["calls"].as_object_mut() {
+                        for c in cs.values_mut() { c["deadline"] = num(numf(&c["deadline"], now) + gone); }
+                    }
+                    tvm["paused"] = json!(false);
+                }
+            }
+            "seeds" => {
+                if state != "open" { return Err(terr("bad_phase", "Seeds are set before the start.")); }
+                let order = strs(&m["order"]);
+                let tv = &self.tournaments[&tid];
+                let mut seen: Vec<&String> = vec![];
+                for p in &order {
+                    if !is_entrant(tv, p) || seen.contains(&p) { return Err(terr("bad_target", "The seed order may only list entrants, once each.")); }
+                    seen.push(p);
+                }
+                self.tournaments.get_mut(&tid).unwrap()["manualSeeds"] = json!(order);
+                detail = json!({ "order": order });
+            }
+            _ => return Err(terr("bad_tool", "No such tool.")),
+        }
+        self.tn_log(&tid, &pid, &tool, logged_target, detail);
+        self.tn_push(&tid);
+        Ok(())
+    }
+
+    // tn.stream {id, setId}: the set on stream; every Stream and Commentator watches it
+    pub(crate) fn on_tn_stream(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::StreamPick)?;
+        let sid = m["setId"].as_str().unwrap_or("").to_string();
+        if super::tourney::set_v(&self.tournaments[&tid], &sid).is_none() { return Err(terr("bad_target", "No such set.")); }
+        let tvm = self.tournaments.get_mut(&tid).unwrap();
+        tvm["streamSet"] = json!(sid);
+        let crew: Vec<String> = strs(&tvm["roles"]["streams"]).into_iter().chain(strs(&tvm["roles"]["commentators"])).collect();
+        for p in crew { self.tn_watch_pid(&tid, &p, Some(sid.clone())); }
+        self.tn_log(&tid, &pid, "stream", json!(sid), Value::Null);
+        self.tn_push(&tid);
+        Ok(())
+    }
 }

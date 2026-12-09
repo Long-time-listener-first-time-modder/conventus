@@ -299,6 +299,8 @@ impl Hub {
             "tn_invite" => self.on_tn_invite(cid, m),
             "tn_invite.revoke" => self.on_tn_invite_revoke(cid, m),
             "tn_code" => self.on_tn_code(cid, m),
+            "tn_mod" => self.on_tn_mod(cid, m),
+            "tn_stream" => self.on_tn_stream(cid, m),
             _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
         }
     }
