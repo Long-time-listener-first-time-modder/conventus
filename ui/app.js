@@ -2,6 +2,7 @@
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
+import { looksOf } from './looks.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
@@ -238,6 +239,7 @@ function go(name) {
     if (left.done === S.start.matchId) send({ t: 'match.rematch_cancel', matchId: S.start.matchId });
     S.match = null; S.start = null;
   }
+  if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
   S.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
@@ -563,6 +565,7 @@ function buildGrid() {
   $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : 'Confirm fighter';
   $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';
   renderArtNote();
+  if (S.look) renderLook();                  // rebuilt while choosing a colour / weapon (art or DLC list arrived)
 }
 function renderArtNote() { $('#cs-art-note').hidden = !(CONFIG?.launcher && S.artState === 'preparing'); }
 
@@ -577,7 +580,7 @@ $('#cs-grid').onmouseover = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match || S.locked || isBlocked(Number(t.dataset.i))) return;
   if (Number(t.dataset.i) !== S.cursor) { S.cursor = Number(t.dataset.i); hover(); }
 };
-$('#cs-lock').onclick = () => S.locked ? unlock() : lock();
+$('#cs-lock').onclick = () => S.look ? lookNext() : S.locked ? unlock() : lock();
 function hover() {
   if (S.match.mode === 'practice') { renderPracticeSelect(); markCursor(); return; }
   if (isTraining()) { renderTrainingSelect(); markCursor(); return; }
@@ -586,10 +589,66 @@ function hover() {
 function lock() {
   sfx.play('decide');
   if (isLocked(S.cursor)) { lockedPick(gridItems()[S.cursor]); return; }
-  if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
-  if (isTraining()) return trainingNext();
-  S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id, owned: ownedList() }); $('#cs-lock').textContent = 'Change fighter';
+  const item = gridItems()[S.cursor];
+  // a fighter (not Random, not a stage): its colour and weapon next (openLook), then the step it confirms
+  const then = fn => item.stage ? fn({}) : openLook(item.id, fn);
+  if (S.match.mode === 'practice') return then(look => startPractice(item.id, look));
+  if (isTraining()) return then(look => trainingNext(look));
+  then(look => { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: item.id, owned: ownedList(), ...look }); $('#cs-lock').textContent = 'Change fighter'; renderHints(); });
 }
+
+// ---------- colour and weapon: A through Color -> Weapon -> Confirm, B steps back (Back at Color: the grid again) ----------
+function openLook(charId, done) {
+  const n = looksOf(charId);
+  if (!n.colors && !n.weapons) return done({});
+  S.look = { charId, step: 0, color: 0, weapon: 0, done };
+  S.stepAt = Date.now();
+  renderLook();
+}
+function renderLook() {
+  const L = S.look;
+  $('#screen-select').classList.toggle('looking', !!L);
+  $('#cs-look').hidden = $('#cs-back').hidden = !L;
+  if (!L) return;
+  const n = looksOf(L.charId);
+  const opts = (k, count) => Array.from({ length: count }, (_, i) =>
+    `<button class="look-opt${i === L[k] ? ' is-on' : ''}" role="radio" aria-checked="${i === L[k]}" data-look="${k}" data-v="${i}" aria-label="${k === 'color' ? 'Color' : 'Weapon'} ${i + 1}">${i + 1}</button>`).join('');
+  $('#cs-look-colors').innerHTML = opts('color', n.colors);
+  $('#cs-look-weapons').innerHTML = opts('weapon', n.weapons);
+  $$('.cs-look-row').forEach(row => { const r = Number(row.dataset.row); row.classList.toggle('is-active', r === L.step); row.classList.toggle('is-done', r < L.step); });
+  $('#cs-look-title').textContent = L.step < 2 ? nameOf(L.charId) : `${nameOf(L.charId)} · Color ${L.color + 1} · Weapon ${L.weapon + 1}`;
+  $('#cs-lock').textContent = ['Select color', 'Select weapon', 'Confirm'][L.step];
+  $('#cs-hint').textContent = L.step < 2 ? 'Left / right to choose, Enter to select, Esc to go back.' : 'Enter to confirm, Esc to go back.';
+  const focus = L.step < 2 ? $(`.look-opt[data-look="${L.step ? 'weapon' : 'color'}"][data-v="${L.step ? L.weapon : L.color}"]`) : $('#cs-lock');
+  focus?.focus({ preventScroll: true });
+  renderHints();
+}
+function lookNext() {
+  const L = S.look; if (!L) return;
+  sfx.play('decide');
+  if (L.step < 2) { L.step++; S.stepAt = Date.now(); renderLook(); return; }
+  S.look = null; renderLook(); buildGrid(); markCursor();
+  L.done({ color: L.color, weapon: L.weapon });
+}
+function lookBack() {
+  const L = S.look; if (!L) return;
+  sfx.play('cancel');
+  if (L.step > 0) { L.step--; renderLook(); return; }
+  S.look = null; renderLook(); buildGrid(); markCursor();
+  if (isTraining()) renderTrainingSelect(); else if (S.match?.mode === 'practice') renderPracticeSelect();
+}
+function lookMove(d) {
+  const L = S.look; if (!L || L.step > 1) return;
+  const k = L.step ? 'weapon' : 'color', n = looksOf(L.charId)[k === 'color' ? 'colors' : 'weapons'];
+  L[k] = (L[k] + d + n) % n; renderLook();
+}
+$('#cs-look').addEventListener('click', e => {
+  const b = e.target.closest('.look-opt'); const L = S.look; if (!b || !L || Date.now() - (S.stepAt ?? 0) < 300) return;
+  L[b.dataset.look] = Number(b.dataset.v);
+  L.step = b.dataset.look === 'color' ? 1 : 2;     // a click picks and moves on (Color -> Weapon -> Confirm)
+  S.stepAt = Date.now(); renderLook();
+});
+$('#cs-back').onclick = () => lookBack();
 /** A locked fighter was picked: an unowned DLC fighter opens the Buy pop-up (its store page in the Steam client);
  *  any other lock says why. */
 function lockedPick(c) {
@@ -608,10 +667,18 @@ $('#dlc-buy').onclick = () => {
 };
 $('#dlc-dialog').addEventListener('close', () => { if (S.screen === 'select' && S.match) markCursor(); });
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
-function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
+function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); if (!S.look) $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
 
 document.addEventListener('keydown', e => {
   if (S.screen !== 'select' || !S.match || $('dialog[open]')) return;   // a pop-up (Buy DLC) takes the keys / pad
+  if (S.look) {                                                           // choosing colour / weapon
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (d) { e.preventDefault(); lookMove(d); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault();
+    else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) lookNext(); }
+    else if (e.key === 'Escape') { e.preventDefault(); lookBack(); }
+    return;
+  }
   const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
   if (dir && !S.locked) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isBlocked); hover(); }
   else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && !S.locked) lock(); }   // a held Enter must not run through the Practice steps
@@ -681,16 +748,19 @@ function renderTrainingSelect() {
     $('#cs-stage-name').textContent = st?.name ?? '';
   }
 }
-function trainingNext() {
+function trainingNext(look = {}) {
   const { step } = S.match, item = gridItems()[S.cursor];
   if (!item) return;
   S.match.picks[selectSteps('training')[step].id] = item.id;
+  (S.match.looks ??= {})[selectSteps('training')[step].id] = look;
   if (step < 2) { S.match.step++; S.cursor = 0; S.stepAt = Date.now(); buildGrid(); renderTrainingSelect(); markCursor(); return; }
   const real = S.roster.filter(c => !lockReason(c) && Number.isInteger(c.gameId));
   const anyone = () => real[Math.floor(Math.random() * real.length)].id;
   const { fighter, dummy, stage } = S.match.picks;
   const stages = S.stages ?? [];
+  const lk = S.match.looks ?? {};
   const msg = { t: 'training', left: fighter === 'random' ? anyone() : fighter, right: dummy === 'random' ? anyone() : dummy,
+    leftColor: lk.fighter?.color, leftWeapon: lk.fighter?.weapon, rightColor: lk.dummy?.color, rightWeapon: lk.dummy?.weapon,
     stage: stage === 'random' && stages.length ? stages[Math.floor(Math.random() * stages.length)].code : stage };
   S.match = null;
   S.bridge.send(msg);
@@ -1108,7 +1178,7 @@ function renderPracticeSelect() {
     { side: 1, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: gridItems()[S.cursor].id },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', rating: '', pick: null }] });
 }
-function startPractice(charId) {
+function startPractice(charId, look = {}) {
   const real = S.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc);
   const pick = charId === 'random' ? real[Math.floor(Math.random() * real.length)].id : charId;
   const opp = real[Math.floor(Math.random() * real.length)].id;
@@ -1117,7 +1187,7 @@ function startPractice(charId) {
     { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
   go('match'); renderVersus(); setStatus('Preparing the battle…'); renderMatchActions('cancel');
-  S.bridge.send({ t: 'practice', char: pick, opp });
+  S.bridge.send({ t: 'practice', char: pick, opp, color: look.color, weapon: look.weapon });
 }
 
 // ---------- tabs with panels (Options): click, or LB / RB on a controller ----------
@@ -1148,6 +1218,7 @@ function renderHints() {
   if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.START, 'Done']);
   else if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
+  else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);

@@ -54,12 +54,21 @@ local function findProfileFor(style)
   return best
 end
 
-local function applyToPlayerSetup(ps, style, where)
+local colorProfileFor   -- (style, color) -> the fighter's preset profile RP_<color><code>; defined below codeForStyle
+
+local function applyToPlayerSetup(ps, style, where, color, weapon)
   if not valid(ps) or style == nil then return false end
   if ps:GetFName():ToString():find("^Default__") then log("refusing to write a default object (" .. where .. ")"); return false end
   local before = safe(function() return ps:GetFightStyle() end)
-  if before == style then log(string.format("override %s: %s already style %d", where, ps:GetFName():ToString(), style)); return true end
-  local prof = findProfileFor(style)
+  local want = color and colorProfileFor and colorProfileFor(style, color) or nil
+  local cur = safe(function() return ps.CreationProfile:GetFName():ToString() end)
+  -- weapon: LuxBattlePlayerSetup.WeaponVariation (EWV_00..; 0 = the fighter's first weapon)
+  if weapon and safe(function() return ps.WeaponVariation end) ~= weapon then
+    local wok = pcall(function() ps.WeaponVariation = weapon end)
+    log(string.format("weapon %s: variation -> %d (%s, now %s)", where, weapon, wok and "ok" or "FAILED", tostring(safe(function() return ps.WeaponVariation end))))
+  end
+  if before == style and (not want or cur == want:GetFName():ToString()) then log(string.format("override %s: %s already style %d (%s)", where, ps:GetFName():ToString(), style, tostring(cur))); return true end
+  local prof = want or findProfileFor(style)
   if not prof then log(string.format("override %s: no loaded profile with STYLE=%d (hover that character once to load it)", where, style)); return false end
   local ok = pcall(function() ps.CreationProfile = prof end)
   local after = safe(function() return ps:GetFightStyle() end)
@@ -71,8 +80,8 @@ end
 local function applyToBattleSetup(setup, where)
   local o = readOverride()
   if not o or not valid(setup) then return end
-  applyToPlayerSetup(setup.PlayerLeft, o.left, where .. " L")
-  applyToPlayerSetup(setup.PlayerRight, o.right, where .. " R")
+  applyToPlayerSetup(setup.PlayerLeft, o.left, where .. " L", o.leftColor, o.leftWeapon)
+  applyToPlayerSetup(setup.PlayerRight, o.right, where .. " R", o.rightColor, o.rightWeapon)
   if o.seed then
     local ok = pcall(function() setup.BattleRule.RandomSeed = o.seed end)
     log(string.format("override %s: seed -> %d (%s)", where, o.seed, ok and "ok" or "FAILED"))
@@ -168,9 +177,9 @@ end)
 local seenSetups = {}
 local warned = {}          -- log each failure once per setup+side
 local function pairs_sides(L, R, lf, rf, o)
-  local list = { {"L", L, lf, o.left}, {"R", R, rf, o.right} }
+  local list = { {"L", L, lf, o.left, o.leftColor, o.leftWeapon}, {"R", R, rf, o.right, o.rightColor, o.rightWeapon} }
   local i = 0
-  return function() i = i + 1; local e = list[i]; if e then return e[1], e[2], e[3], e[4] end end
+  return function() i = i + 1; local e = list[i]; if e then return e[1], e[2], e[3], e[4], e[5], e[6] end end
 end
 
 -- The game builds ONE LuxBattleSetup at boot (with LuxPortableBattle_0) and reuses it for every match. Find it once,
@@ -211,10 +220,18 @@ local function overrideLoadingSetups()
             tostring(lf), tostring(rf), tostring(safe(function() return bs.BattleRule.RandomSeed end)), os.clock()))
         end
         if cpsCount > 0 then
-        for side, ps, cur, want in pairs_sides(L, R, lf, rf, o) do
-          local wkey = key .. side .. tostring(cur)
-          if want and cur ~= want and not warned[wkey] then
-            if not applyToPlayerSetup(ps, want, "loading " .. side .. " " .. bs:GetFName():ToString()) then warned[wkey] = true end
+        for side, ps, cur, want, color, weapon in pairs_sides(L, R, lf, rf, o) do
+          local wkey = key .. side .. tostring(cur) .. tostring(color)
+          -- the colour is the preset profile itself (RP_<color><code>): a fighter already right can still need one
+          local wrongColor = color and want == cur and not warned[wkey .. "c"] and (function()
+            local cp = colorProfileFor(want, color)
+            return cp and safe(function() return ps.CreationProfile:GetFName():ToString() end) ~= cp:GetFName():ToString()
+          end)()
+          local wrongWeapon = weapon and want == cur and not warned[wkey .. "w"] and safe(function() return ps.WeaponVariation end) ~= weapon
+          if want and (cur ~= want or wrongColor or wrongWeapon) and not warned[wkey] then
+            if not applyToPlayerSetup(ps, want, "loading " .. side .. " " .. bs:GetFName():ToString(), color, weapon) then warned[wkey] = true end
+            if wrongColor then warned[wkey .. "c"] = true end
+            if wrongWeapon then warned[wkey .. "w"] = true end
           end
         end
         if o.seed and safe(function() return bs.BattleRule.RandomSeed end) ~= o.seed then
@@ -269,6 +286,25 @@ local function codeForStyle(style, gc)              -- gc: the game content obje
   if code and code ~= "" then codeCache[style] = code end
   return code
 end
+-- color: the fighter's preset costume colour profile RP_<color><code minus its first digit> (RP_00C, RP_10C .. RP_30C;
+-- DLC ones under /Game/DLC/NN/). A loaded one is used; otherwise it is loaded from the game files.
+colorProfileFor = function(style, color)
+  local code = codeForStyle(style)
+  if not code or not color or color < 0 or color > 9 then return nil end
+  local name = string.upper("RP_" .. color .. code:sub(2))
+  for _, prof in ipairs(FindAllOf("LuxCreationProfile") or {}) do
+    if valid(prof) and string.upper(prof:GetFName():ToString()) == name then return prof end
+  end
+  local dirs = { "/Game/Chara/RegularProfile/" }
+  for n = 1, 14 do dirs[#dirs + 1] = string.format("/Game/DLC/%02d/Chara/RegularProfile/", n) end
+  for _, d in ipairs(dirs) do
+    local ok, o = pcall(LoadAsset, d .. name .. "." .. name)
+    if ok and valid(o) then log("color: loaded " .. d .. name); return o end
+  end
+  log("color: no profile " .. name)
+  return nil
+end
+
 local function nameForStyle(style)
   if nameCache[style] then return nameCache[style] end
   local code = codeForStyle(style)
