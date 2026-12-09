@@ -54,3 +54,48 @@ test('myStatus: called, waiting, eliminated, champion', () => {
   assert.equal(myStatus(t(), s.a).kind, 'waiting');
   assert.equal(myStatus(t(), 'nobody').kind, 'spectator');
 });
+
+// ---------- tournament roles: tags, panels, role menus ----------
+import { tagLabel, panels, roleMenu, people } from '../../ui/tournament-view.js';
+
+const rt = (over = {}) => ({
+  hostId: 'p1', acting: null, state: 'open', names: { p1: 'Ann', p2: 'Bo', p3: 'Cy', p9: 'Zed' },
+  entrants: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }],
+  roles: { mods: ['p2'], streamTechs: [], streams: [], commentators: [] }, ...over,
+});
+
+test('tag labels', () => {
+  assert.equal(tagLabel('tech'), 'Stream Tech');
+  assert.equal(tagLabel('creator'), 'Creator');
+  assert.equal(tagLabel('system'), 'Conventus');
+  assert.equal(tagLabel('nope'), '');
+});
+
+test('panels: organizer only with staff data, stream crew only with crew data', () => {
+  assert.deepEqual(panels(rt()), ['players']);
+  assert.deepEqual(panels(rt({ staff: { log: [] } })), ['players', 'organizer']);
+  assert.deepEqual(panels(rt({ staff: { log: [] }, crew: {} })), ['players', 'organizer', 'crew']);
+});
+
+test('role menu: creator gives mod and stream tech; stream roles never to a player in the bracket', () => {
+  assert.deepEqual(roleMenu(rt(), 'p1', 'p2'), [{ role: 'mod', on: true }, { role: 'tech', on: false }]);
+  assert.deepEqual(roleMenu(rt(), 'p1', 'p9'), [{ role: 'mod', on: false }, { role: 'tech', on: false }, { role: 'stream', on: false }, { role: 'commentator', on: false }]);
+});
+
+test('role menu: a mod gives nothing, a stream tech gives stream and commentator, an acting creator no mods', () => {
+  assert.deepEqual(roleMenu(rt(), 'p2', 'p9'), []);
+  const t = rt({ roles: { mods: ['p2'], streamTechs: ['p3'], streams: ['p9'], commentators: [] } });
+  assert.deepEqual(roleMenu(t, 'p3', 'p9'), [{ role: 'stream', on: true }, { role: 'commentator', on: false }]);
+  assert.deepEqual(roleMenu(rt({ acting: 'p2' }), 'p2', 'p9').map(x => x.role), ['tech', 'stream', 'commentator']);
+  assert.deepEqual(roleMenu(rt(), 'p1', 'p1'), []);              // not on yourself
+});
+
+test('people: entrants and role holders once each, with their tags highest first', () => {
+  const t = rt({ roles: { mods: ['p2'], streamTechs: ['p9'], streams: [], commentators: [] } });
+  assert.deepEqual(people(t), [
+    { id: 'p1', name: 'Ann', tags: ['creator', 'player'] },
+    { id: 'p2', name: 'Bo', tags: ['mod', 'player'] },
+    { id: 'p3', name: 'Cy', tags: ['player'] },
+    { id: 'p9', name: 'Zed', tags: ['tech'] },
+  ]);
+});

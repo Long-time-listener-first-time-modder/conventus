@@ -540,7 +540,7 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 .tn-p.won { color: var(--gilt); font-weight: 600; }
 .tn-p.me span { text-decoration: underline; }
 .tn-live { margin-top: 4px; width: 100%; padding: 2px 6px; font-size: .8em; }
-.tn-organizer #tn-organizer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+#tn-organizer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .tn-organizer button small { opacity: .7; margin-left: 6px; }
 #tn-entrants .ok { color: var(--gilt); }
 
@@ -744,3 +744,26 @@ body[data-look="game"] { --hl: var(--t-highlight); --hl-ol: #0c0404; }
 .toggle-row:focus-within > span, body[data-look="game"] .toggle-row:focus-within > span { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill; }
 .toggle-row:focus-within > span small { -webkit-text-stroke: 0; }
 .back:is(:hover:not(.pad-nav *), :focus-visible) { color: var(--hl); }
+
+/* tournament roles: tabs, panels, tags (theme colours only) */
+.tn-grid > * { min-height: 0; }
+.tn-grid .members { overflow-y: auto; }
+.tn-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(184,145,74,.4); }
+.tn-tabs .btn { flex: 1 1 auto; padding: 4px 6px; font-size: .78em; white-space: nowrap; }
+.tn-tabs .btn[aria-selected="true"] { border-color: var(--gilt); color: var(--gilt); box-shadow: 0 0 8px rgba(230, 195, 111, .35); }
+.tn-panel h4 { margin: 10px 0 4px; font-size: .8em; color: var(--vellum-dim); text-transform: uppercase; letter-spacing: .06em; }
+.tn-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.tn-btns .btn, .tn-btns select { padding: 3px 8px; font-size: .85em; }
+.tn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.tn-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tn-list .btn { padding: 1px 6px; font-size: .8em; }
+.tn-log li { font-size: .8em; color: var(--vellum-dim); }
+.tn-tag { display: inline-block; font-size: 11px; line-height: 1.3; padding: 0 5px; margin-right: 4px; border: 1px solid var(--bronze); color: var(--vellum); vertical-align: 1px; }
+.tn-tag.creator { border-color: var(--gilt); color: var(--gilt); }
+.tn-tag.mod { border-color: var(--gilt); }
+.tn-tag.tech, .tn-tag.stream, .tn-tag.commentator { border-style: dashed; }
+.tn-tag.system { border-color: transparent; color: var(--vellum-dim); }
+.tn-set.on-stream { outline: 1px dashed var(--gilt); outline-offset: 2px; }
+.tn-code-form { display: flex; gap: 4px; }
+.tn-code-form input { width: 12em; }
+#tn-person-dialog, #tn-set-dialog { min-width: 320px; }
