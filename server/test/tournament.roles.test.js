@@ -249,3 +249,150 @@ test('mods make codes, spectators cannot; going public is for the creator only',
   assert.equal(err(env.b), 'not_allowed');
   assert.equal(T(env, env.id).private, true);
 });
+
+// ---------- Task 3: Mod tools, action log, stream pick ----------
+// started(): equal ratings -> seeds in join order; W1-1 = a v d, W1-2 = b v c
+
+const tool = (by, id, t, f = {}) => by.send({ t: 'tn.mod', id, tool: t, ...f });
+const setById = (env, sid) => T(env, env.id).sets.find(s => s.id === sid);
+function firstGame(id, p, q) {
+  p.send({ t: 'tn.ready', id }); q.send({ t: 'tn.ready', id });
+  const mid = p.last('mm.found').matchId;
+  for (const x of [p, q]) x.send({ t: 'cs.lock', matchId: mid, charId: 'random' });
+  for (const x of [p, q]) x.send({ t: 'match.ready', matchId: mid });
+  return mid;
+}
+
+test('kick before start removes the entrant; in a private tournament they cannot walk back in', () => {
+  const env = open(0, { private: true });
+  role(env.a, env.id, env.b, 'mod');
+  tool(env.b, env.id, 'kick', { player: env.c.pid });
+  assert.ok(!T(env, env.id).entrants.some(x => x.id === env.c.pid));
+  assert.ok(env.c.last('tn.left'));
+  env.c.send({ t: 'tn.join', id: env.id });
+  assert.equal(err(env.c), 'private');
+  tool(env.b, env.id, 'kick', { player: env.a.pid });          // never the creator
+  assert.equal(err(env.b), 'not_allowed');
+});
+
+test('dq after start: the running set is forfeited and later sets are forfeited when called', () => {
+  const env = started();
+  tool(env.a, env.id, 'dq', { player: env.d.pid });
+  assert.equal(setById(env, 'W1-1').winner, env.a.pid);
+  tool(env.a, env.id, 'score', { setId: 'W1-2', a: 2, b: 0 });   // b beats c: c meets the disqualified d in L1-1
+  const l1 = setById(env, 'L1-1');
+  assert.equal(l1.state, 'done');
+  assert.equal(l1.winner, env.c.pid);
+  assert.deepEqual(T(env, env.id).dq, [env.d.pid]);
+});
+
+test('score correction: a running set gets the given score and finishes at the needed wins; logged for staff only', () => {
+  const env = started();
+  tool(env.a, env.id, 'score', { setId: 'W1-2', a: 1, b: 0 });
+  assert.equal(setById(env, 'W1-2').wins[env.b.pid], 1);
+  assert.equal(setById(env, 'W1-2').state, 'called');
+  tool(env.a, env.id, 'score', { setId: 'W1-2', a: 0, b: 2 });
+  assert.equal(setById(env, 'W1-2').winner, env.c.pid);
+  assert.ok(view(env.a).staff.log.some(l => l.action === 'score'));
+  assert.equal(view(env.c).staff, undefined);
+  tool(env.a, env.id, 'score', { setId: 'W1-1', a: 2, b: 2 });
+  assert.equal(err(env.a), 'bad_score');
+});
+
+test('a mod cannot change results of a set they play in; the creator can', () => {
+  const env = started();
+  role(env.a, env.id, env.b, 'mod');
+  tool(env.b, env.id, 'score', { setId: 'W1-2', a: 2, b: 0 });
+  assert.equal(err(env.b), 'not_allowed');
+  assert.equal(setById(env, 'W1-2').state, 'called');
+  tool(env.b, env.id, 'score', { setId: 'W1-1', a: 0, b: 2 });   // not their set: fine
+  assert.equal(setById(env, 'W1-1').winner, env.d.pid);
+  tool(env.a, env.id, 'winner', { setId: 'W1-1', player: env.a.pid });   // creator, own set
+  assert.equal(setById(env, 'W1-1').winner, env.a.pid);
+});
+
+test('winner change swaps the players downstream, and is locked once a fed set has a game', () => {
+  const env = started();
+  tool(env.a, env.id, 'score', { setId: 'W1-1', a: 2, b: 0 });
+  tool(env.a, env.id, 'score', { setId: 'W1-2', a: 2, b: 0 });
+  tool(env.a, env.id, 'winner', { setId: 'W1-1', player: env.d.pid });
+  const w2 = setById(env, 'W2-1'), l1 = setById(env, 'L1-1');
+  assert.ok([w2.a, w2.b].includes(env.d.pid) && ![w2.a, w2.b].includes(env.a.pid));
+  assert.ok([l1.a, l1.b].includes(env.a.pid) && ![l1.a, l1.b].includes(env.d.pid));
+  assert.equal(setById(env, 'W1-1').loser, env.a.pid);
+  tool(env.a, env.id, 'score', { setId: 'W2-1', a: 1, b: 0 });
+  tool(env.a, env.id, 'winner', { setId: 'W1-1', player: env.a.pid });
+  assert.equal(err(env.a), 'locked');
+});
+
+test('recall re-calls a set: a called set resets, a playing one is aborted first', () => {
+  const env = started();
+  env.b.send({ t: 'tn.ready', id: env.id });
+  tool(env.a, env.id, 'recall', { setId: 'W1-2' });
+  assert.deepEqual(view(env.a).calls['W1-2'].ready, []);
+  const mid = firstGame(env.id, env.a, env.d);
+  tool(env.b, env.id, 'recall', { setId: 'W1-1' });              // b is not staff
+  assert.equal(err(env.b), 'not_allowed');
+  tool(env.a, env.id, 'recall', { setId: 'W1-1' });
+  assert.equal(env.d.last('match.aborted').matchId, mid);
+  assert.equal(setById(env, 'W1-1').state, 'called');
+  assert.equal(setById(env, 'W1-1').voids, 0);
+});
+
+test('extend adds 2 minutes to a match call', () => {
+  const env = started();
+  env.tick(30_000);
+  tool(env.a, env.id, 'extend', { setId: 'W1-2' });
+  assert.equal(view(env.a).calls['W1-2'].secondsLeft, 210);
+});
+
+test('pause freezes the call timers and refuses Ready; resume restores the time left', () => {
+  const env = started();
+  env.tick(10_000);
+  tool(env.a, env.id, 'pause');
+  assert.equal(T(env, env.id).paused, true);
+  env.tick(200_000);
+  assert.equal(setById(env, 'W1-1').state, 'called');
+  env.b.send({ t: 'tn.ready', id: env.id });
+  assert.equal(err(env.b), 'paused');
+  tool(env.a, env.id, 'resume');
+  assert.equal(view(env.a).calls['W1-2'].secondsLeft, 110);
+  env.tick(111_000);
+  assert.equal(setById(env, 'W1-1').state, 'done');            // the timer runs again
+});
+
+test('a muted player cannot chat in the tournament', () => {
+  const env = open();
+  tool(env.a, env.id, 'mute', { player: env.c.pid, on: true });
+  env.c.send({ t: 'tn.chat', id: env.id, text: 'spam' });
+  assert.equal(err(env.c), 'muted');
+  tool(env.a, env.id, 'mute', { player: env.c.pid, on: false });
+  env.c.clear();
+  env.c.send({ t: 'tn.chat', id: env.id, text: 'sorry' });
+  assert.equal(err(env.c), undefined);
+});
+
+test('manual seeds are used at Start; an outsider in the order is refused', () => {
+  const env = open(1);
+  tool(env.a, env.id, 'seeds', { order: [env.d.pid, env.rest[0].pid] });
+  assert.equal(err(env.a), 'bad_target');
+  tool(env.a, env.id, 'seeds', { order: [env.d.pid, env.c.pid, env.b.pid, env.a.pid] });
+  env.a.send({ t: 'tn.start', id: env.id });
+  assert.deepEqual(T(env, env.id).seeds, { [env.d.pid]: 1, [env.c.pid]: 2, [env.b.pid]: 3, [env.a.pid]: 4 });
+});
+
+test('the stream tech puts a set on stream: streams and commentators watch it; a mod cannot', () => {
+  const env = started(3);
+  const [e, f, g] = env.rest;
+  for (const p of [e, f, g]) p.send({ t: 'tn.watch', id: env.id });
+  role(env.a, env.id, e, 'tech');
+  role(env.a, env.id, env.b, 'mod');
+  role(e, env.id, f, 'stream');
+  role(e, env.id, g, 'commentator');
+  e.send({ t: 'tn.stream', id: env.id, setId: 'W1-2' });
+  assert.equal(T(env, env.id).streamSet, 'W1-2');
+  assert.equal(T(env, env.id).hub.watchSet[f.pid], 'W1-2');
+  assert.equal(T(env, env.id).hub.watchSet[g.pid], 'W1-2');
+  env.b.send({ t: 'tn.stream', id: env.id, setId: 'W1-1' });
+  assert.equal(err(env.b), 'not_allowed');
+});
