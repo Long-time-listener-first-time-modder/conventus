@@ -4,28 +4,45 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** The DLC fighters a Steam DLC name is for: the fighter's name appears in it, or its tail after ':' starts the name. */
+function fightersOf(name, roster) {
+  const n = name.toLowerCase();
+  const tail = n.includes(':') ? n.slice(n.lastIndexOf(':') + 1).trim() : '';   // "SOULCALIBUR VI - DLC13: Hwang" -> "hwang"
+  return roster.filter(c => {
+    const cn = c.name.toLowerCase();
+    return c.dlc && (new RegExp(`(^|[^a-z0-9])${cn}([^a-z0-9]|$)`).test(n) || (tail.length >= 3 && cn.startsWith(tail)));
+  });
+}
+
 /** Roster ids of the owned DLC fighters: a DLC counts when the fighter's name appears in its Steam name. */
 export function parseDlc(text, roster) {
   const ids = new Set();
   for (const line of String(text).split(/\r?\n/)) {
     const [, owned, name] = line.split('\t');
     if (owned !== '1' || !name) continue;
-    const n = name.toLowerCase();
-    const tail = n.includes(':') ? n.slice(n.lastIndexOf(':') + 1).trim() : '';   // "SOULCALIBUR VI - DLC13: Hwang" -> "hwang"
-    for (const c of roster) {
-      const cn = c.name.toLowerCase();
-      if (c.dlc && (new RegExp(`(^|[^a-z0-9])${cn}([^a-z0-9]|$)`).test(n) || (tail.length >= 3 && cn.startsWith(tail)))) ids.add(c.id);
-    }
+    for (const c of fightersOf(name, roster)) ids.add(c.id);
   }
   return roster.filter(c => ids.has(c.id)).map(c => c.id);
+}
+
+/** { fighterId: Steam app id } of every DLC fighter in the list, owned or not: the launcher's Buy pop-up opens that
+ *  store page (steam://store/<appid>). */
+export function storeIds(text, roster) {
+  const out = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const [appid, , name] = line.split('\t');
+    if (!/^\d+$/.test(appid ?? '') || !name) continue;
+    for (const c of fightersOf(name, roster)) out[c.id] ??= appid;
+  }
+  return out;
 }
 
 /** { ids, known }: known = the DLL wrote a non-empty list (else ownership is unknown and the server checks nothing). */
 export function readOwned(modDir, roster) {
   let text = '';
   try { text = fs.readFileSync(path.join(modDir, 'sc6hook_dlc.txt'), 'utf8'); } catch {}
-  if (!text.trim()) return { ids: [], known: false };
-  return { ids: parseDlc(text, roster), known: true };
+  if (!text.trim()) return { ids: [], known: false, store: {} };
+  return { ids: parseDlc(text, roster), known: true, store: storeIds(text, roster) };
 }
 
 /** Fighters this player may pick in the in-game overlay (same rules as the server's pick check, server/roster.rs

@@ -1511,3 +1511,15 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   the new Rust roster and restarted on 7460/7461.
 - Live: two_launchers.js --auto --char haohmaru, both sides Haohmaru, 0 rollbacks, result reported: PASS.
   Tests: bridge 259, server 167 pass.
+
+## Buy pop-up for unowned DLC fighters (2026-12-09)
+- Picking a DLC fighter this Steam account does not own (click, Enter or the pad's A) opens a pop-up: "Haohmaru is DLC.
+  You don't own Haohmaru yet. Open the DLC's store page in Steam?" with Not now / Open in Steam. Open in Steam has the
+  bridge open steam://store/<appid> in the Steam client (chosen over the in-game overlay: no game changes, works while
+  the game is busy). After buying, restart Conventus.
+- The app id comes from the game's own DLC list (sc6hook_dlc.txt, bridge/src/dlc.js storeIds); the page only sends the
+  fighter id. The owned message now carries store: { fighterId: appid }.
+- Keys and pad: the select cursor now stops on buyable DLC fighters (other locks are still skipped), and the select
+  screen leaves the keys to an open pop-up.
+- Tests: bridge/test/dlc.test.js (storeIds, bridge store link), bridge/test/launcherfix.test.js (pop-up, cursor).
+  bridge 262 and server 167 pass. Checked in the preview (mouse and keyboard; the store link was stubbed).
