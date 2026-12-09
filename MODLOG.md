@@ -1524,3 +1524,21 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Tests: bridge/test/dlc.test.js (storeIds, bridge store link), bridge/test/launcherfix.test.js (pop-up, cursor).
   bridge 262 and server 167 pass. Checked in the preview (mouse and keyboard), then with the real link: Steam
   opened the "SOULCALIBUR VI - DLC9: Haohmaru" store page.
+
+## Color and weapon after the fighter (2026-12-09)
+- Character select: after A on a fighter, a panel replaces the grid: Color (1-4) with A, then Weapon (1-7) with A,
+  then Confirm with A. B / Esc goes back one step (at Color: back to the grid). Mouse: click a number (it picks and
+  moves on), Back / Confirm buttons. Pad hints: Choose / Select or Confirm / Back. Random and stages skip it.
+- Every mode: online (cs.lock carries color / weapon), Practice vs the test opponent, and Training (fighter and dummy).
+- Counts from the game files (ui/looks.js): 4 colors and 7 weapons for most; Geralt and 2B 2 colors; Inferno 2 colors
+  and 1 weapon; Taki, Xianghua, Raphael, Cassandra and Setsuka 8 weapons. Mirror rule: same fighter in the same color
+  on both sides -> side 2 takes the next color (bridge, so both PCs agree).
+- Game side (mod): the color is the fighter's preset profile RP_<color><code> (DLC ones under /Game/DLC/NN/), set as
+  the player setup's CreationProfile; the weapon is LuxBattlePlayerSetup.WeaponVariation (found with a one-off field
+  dump). override.txt gains leftColor / leftWeapon / rightColor / rightWeapon; direct_versus.json gets CharaColor and
+  WeaponSetting.variation too. Lobby server (Rust hub): cs.lock keeps color / weapon (0-9) and match.start passes them.
+- Live probes (Practice vs test opponent, Kilik mirror): color 3 blue vs color 2 yellow, then weapon 7 (purple staff)
+  vs weapon 1, both shown in battle. Training: the mod log shows both sides set (Kilik RP_10C weapon 6, Taki RP_303
+  weapon 3); no screenshot (window hidden at setup).
+- Tests: bridge 264, server 168 pass. Preview: keys (Color -> Weapon -> Confirm, Esc back) and mouse (dummy) checked;
+  the Training message reaches the bridge with both looks.

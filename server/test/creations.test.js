@@ -112,3 +112,13 @@ test('changing from a creation to a preset drops the creation', () => {
   assert.equal(p.char, 'ivy');
   assert.equal(p.creation, undefined);
 });
+
+test('a created fighter keeps its own colour and weapon: none is relayed for it', () => {
+  const { a, b, matchId } = casual(setup(), ['LookA', 'LookB']);
+  a.send({ t: 'cs.lock', matchId, charId: 'creation', creation: creation(), color: 3, weapon: 2 });
+  b.send({ t: 'cs.lock', matchId, charId: 'taki', color: 1, weapon: 1 });
+  const p = me(b.last('match.start'), a);
+  assert.equal(p.color, undefined);
+  assert.equal(p.weapon, undefined);
+  assert.equal(me(b.last('match.start'), b).color, 1);
+});

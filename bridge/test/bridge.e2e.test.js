@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import dgram from 'node:dgram';
 import { Agent, overrideText, toInt32, parseResult, directSetting } from '../src/agent.js';
+import { resolveLooks, looksOf } from '../../ui/looks.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverMain = path.join(here, '..', '..', 'server', 'src', 'index.js');
@@ -22,6 +23,20 @@ test('override text maps roster ids to fight styles and the seed to int32', () =
   assert.equal(overrideText({ seed: 1, players: [{ side: 1, char: 'haohmaru' }, { side: 2, char: 'taki' }] }), 'left=32\nright=2\nseed=1\n');
   assert.deepEqual(parseResult('winnerIndex=1\nroundWinner=1\nresultType=1\ntime=1795415753\n'),
     { winnerIndex: 1, roundWinner: 1, resultType: 1, time: 1795415753 });
+});
+
+test('colour and weapon: override lines, the setup JSON, range checks and the mirror rule', () => {
+  const players = resolveLooks([{ side: 1, char: 'kilik', color: 2, weapon: 6 }, { side: 2, char: 'kilik', color: 2, weapon: 7 }]);
+  assert.deepEqual(players.map(p => [p.color, p.weapon]), [[2, 6], [3, undefined]]);   // Kilik has 7 weapons; same colour -> next
+  assert.equal(overrideText({ seed: 1, players }), 'left=8\nright=8\nseed=1\nleftColor=2\nleftWeapon=6\nrightColor=3\n');
+  const o = JSON.parse(directSetting({ players }));
+  assert.deepEqual([o.PlayerLeft[0].CharaColor, o.PlayerLeft[0].WeaponSetting.variation, o.PlayerRight[0].CharaColor], [2, 'EWV_06', 3]);
+  // fewer colours (Geralt: 2) wrap; a mirror with no colour chosen stays as before; Random has none
+  assert.equal(resolveLooks([{ side: 1, char: 'geralt', color: 1 }, { side: 2, char: 'geralt', color: 1 }])[1].color, 0);
+  assert.deepEqual(resolveLooks([{ side: 1, char: 'taki' }, { side: 2, char: 'taki' }]).map(p => p.color), [undefined, undefined]);
+  assert.deepEqual(looksOf('inferno'), { colors: 2, weapons: 1 });
+  assert.deepEqual(looksOf('random'), { colors: 0, weapons: 0 });
+  assert.equal(overrideText({ seed: 1, players: [{ side: 1, char: 'taki' }, { side: 2, char: 'voldo' }] }), 'left=2\nright=4\nseed=1\n');
 });
 
 function client(url) {
