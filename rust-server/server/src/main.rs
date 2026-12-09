@@ -14,6 +14,7 @@ use futures_util::{SinkExt, StreamExt};
 use sc6_core::accounts::{wall_ms, AccountStore};
 use sc6_core::accounts::{hash_password, verify_password};
 use sc6_core::hub::{AuthJob, AuthResult, Hub, HubOpts, Out};
+use sc6_core::hub::tn_roles::TnBackup;
 use sc6_core::reports;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -196,7 +197,11 @@ async fn main() {
         Ok(a) => a,
         Err(e) => { warn!("could not read the accounts file: {e}"); std::process::exit(1); }
     };
-    let hub = Hub::new(accounts, HubOpts { min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
+    let mut hub = Hub::new(accounts, HubOpts { min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
+    // tournaments survive a restart: tournaments.json next to the accounts file, restored paused
+    let mut backup = TnBackup::new(Some(cfg.data.with_file_name("tournaments.json")));
+    let msg = backup.load(&mut hub, wall_ms());
+    if !msg.is_empty() { warn!("[{}] {msg}", ts()); }
     let udp = match UdpSocket::bind((cfg.udp_bind.as_str(), cfg.udp_port)).await {
         Ok(s) => Arc::new(s),
         Err(e) => { warn!("could not open UDP port {}: {e}", cfg.udp_port); std::process::exit(1); }
@@ -249,12 +254,14 @@ async fn main() {
             if let Some(p) = parent {
                 if !parent_alive(p) {
                     if let Err(e) = a.hub().accounts.save() { warn!("could not save accounts: {e}"); }
+                    if let Err(e) = backup.save_if_changed(&a.hub()) { warn!("could not save tournaments: {e}"); }
                     std::process::exit(0);
                 }
             }
             a.with_hub(|h| {
                 h.tick_matchmaking(wall_ms());
                 if let Err(e) = h.accounts.save_if_due(wall_ms()) { warn!("[{}] could not save accounts: {e}", ts()); }
+                if let Err(e) = backup.save_if_changed(h) { warn!("[{}] could not save tournaments: {e}", ts()); }
             });
         }
     });
