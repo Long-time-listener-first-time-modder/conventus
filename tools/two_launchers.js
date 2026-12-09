@@ -267,6 +267,15 @@ try {
   log('waiting for game A to be parked on its main menu (up to 150 s)…');
   await pa.bridge.wait(m => m.t === 'game' && m.state === 'ready', 150000, 'game A ready');
   await pb.bridge.wait(m => m.t === 'game' && m.state === 'ready', 10000, 'game B ready');
+  if (CREATION) {   // the mod exports the creations a moment after the main menu: wait for the list (up to 60 s)
+    const need = Math.max(...CREATION);
+    for (let i = 0; ; i++) {
+      const n = await new Promise(res => http.get(`http://127.0.0.1:${A.port}/creations.json`, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => { try { res(JSON.parse(b).length); } catch { res(0); } }); }).on('error', () => res(0)));
+      if (n > need) { log(`game A listed ${n} created fighter(s)`); break; }
+      if (i >= 60) throw new Error(`game A listed ${n} created fighter(s); --creation needs index ${need}`);
+      await sleep(1000);
+    }
+  }
   // never Talim in automatic fights (the user's rule); nor Zasalamel, whose "next fighter" in the overlay's character
   // change round (overlayRounds) is Talim
   const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc && !['talim', 'zasalamel'].includes(c.id) && !(MODE === 'ranked' && LADDER === 'purist' && c.id === 'inferno')).map(c => c.id);
@@ -323,10 +332,9 @@ try {
   summary.push(`battle on A ${((Date.now() - t0) / 1000).toFixed(0)} s after matchmaking`);
   if (CREATION) {   // the mod built both created fighters on A (sc6hook_creation_built.txt: <side> <hex> ok|differs|refused|none)
     await sleep(9000);
-    const built = (() => { try { return fs.readFileSync(path.join(modA, 'sc6hook_creation_built.txt'), 'utf8').trim().split(/?
-/); } catch { return []; } })();
+    const built = (() => { try { return fs.readFileSync(path.join(modA, 'sc6hook_creation_built.txt'), 'utf8').trim().split(/\r?\n/); } catch { return []; } })();
     summary.push(`A built: ${built.join(' | ') || 'nothing'}`);
-    if (built.filter(l => / ok/.test(l)).length < 2) summary.push('FAILED: a created fighter was not built on A');
+    if (built.filter(l => / ok\b/.test(l)).length < 2) summary.push('FAILED: a created fighter was not built on A');
     try { execFileSync('python', ['-I', '-c', "import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('creation_battle')"], { cwd: ROOT, stdio: 'ignore' }); summary.push('screenshot: _lab/shots/creation_battle.png'); } catch { summary.push('screenshot failed'); }
   }
   if (CHAR) { await sleep(9000); try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('char_${CHAR}')`], { cwd: ROOT, stdio: 'ignore' }); summary.push(`screenshot: _lab/shots/char_${CHAR}.png`); } catch { summary.push('screenshot failed'); } }
