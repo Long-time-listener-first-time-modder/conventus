@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createThemeStore } from './themes.js';
 import { gameSaveFound, DEFAULT_SAVEGAMES_DIR } from './firstrun.js';
-import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont } from './gameart/extract.js';
+import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont, ART_VERSION } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
@@ -798,7 +798,7 @@ export class Agent {
     let stamp;
     try { stamp = this.artStampFn(this.gameDir); } catch (e) { return this.artFailed(e); }
     // the cache is valid for these game files AND this code table and stage list
-    const key = crypto.createHash('sha1').update(JSON.stringify([stamp, codes, stages])).digest('hex');
+    const key = crypto.createHash('sha1').update(JSON.stringify([stamp, codes, stages, ART_VERSION])).digest('hex');
     try {
       const have = JSON.parse(fs.readFileSync(path.join(this.artDir, 'index.json'), 'utf8'));
       if (have.stamp === stamp && have.key === key) return this.setArt('ready', { manifest: have });

@@ -22,6 +22,8 @@ test('selectSteps: online is one step, practice is fighter, dummy, stage', () =>
 test('sideArt / tileArt / stageArt: urls from the manifest, null when there is no art', () => {
   assert.equal(sideArt(MAN, 'kilik'), '/art/fighters/kilik.png');
   assert.equal(tileArt(MAN, 'kilik'), '/art/tiles/kilik.png');
+  assert.equal(tileArt(MAN, 'random'), null);
+  assert.equal(tileArt({ ...MAN, randomTile: 'tiles/random.png' }, 'random'), '/art/tiles/random.png');
   assert.equal(sideArt(MAN, 'random'), null);
   assert.equal(sideArt(MAN, 'nobody'), null);
   assert.equal(sideArt(null, 'kilik'), null);
@@ -47,6 +49,10 @@ test('panelSlot: you are always on the left, the opponent on the right; spectato
   assert.equal(panelSlot({ side: 1, id: 'me' }, 'me', false), 1);
   assert.equal(panelSlot({ side: 2, id: 'opp' }, 'me', false), 2);
   assert.equal(panelSlot({ side: 2, local: true }, 'me', false), 1);
+  // Practice: you and the training dummy are both local; you on the left, the dummy on the right
+  assert.equal(panelSlot({ side: 1, local: true, id: 'me' }, 'me', false), 1);
+  assert.equal(panelSlot({ side: 2, local: true, id: 'dummy' }, 'me', false), 2);
+  assert.equal(panelSlot({ side: 1, local: true, id: 'you' }, undefined, false), 1);
   assert.equal(panelSlot({ side: 2, id: 'x' }, 'me', true), 2);
   assert.equal(panelSlot({ side: 1, id: 'y' }, 'me', true), 1);
 });

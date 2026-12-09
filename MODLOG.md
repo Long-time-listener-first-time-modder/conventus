@@ -1486,6 +1486,13 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   out to the right (menu items, toggle rows); the highlighted bar is gold fading the same way, and a highlighted
   button keeps its plate with crimson words, as in Dark. Menu bars are slanted like the buttons, and every panel and
   dialog has ornamented corners: a gold bracket, a finer bracket inside it and a stud at the corner.
-- Tests: bridge/test/launcherfix.test.js (14), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (9),
-  bridge/test/highlight.test.js (4). bridge
-  and server npm test pass.
+- Character select tiles are the game's own square face portraits (the ones its Battle menus show):
+  UI/Resource/CreationStyleIcon/<code>, or DLC/NN/UI/texture/Creation/<code> for a DLC fighter, scaled to 160 px
+  (bridge/src/gameart/extract.js). A fighter without one keeps the crop of the full art; the Random tile uses the
+  game's Random portrait (manifest randomTile). ART_VERSION in the cache key rebuilds older art caches once.
+- Character select pictures: Practice shows both fighters (yours on the left, the training dummy on the right; the
+  dummy used to take over the left panel, panelSlot in ui/select-layout.js); every other mode shows only your
+  fighter's picture, on the left (the .one-side class hides the right one; names and states still show).
+- Tests: bridge/test/launcherfix.test.js (15), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (9),
+  bridge/test/highlight.test.js (4), bridge/test/gameart.test.js (portraits), bridge/test/select-layout.test.js
+  (random tile, dummy side). bridge and server npm test pass.

@@ -217,3 +217,10 @@ test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the 
   assert.match(css, /body\.pad-nav #app, body\.pad-nav dialog \{ pointer-events: none; \}/);
   assert.doesNotMatch(css.replace(/:hover:not\(\.pad-nav \*\)/g, ''), /:hover/, 'every hover highlight switches off while the pad is in use');
 });
+
+test('character select: both fighters\' pictures in Practice, only yours (left) in other modes', () => {
+  const app = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui', 'app.js'), 'utf8');
+  const style = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui', 'style.css'), 'utf8');
+  assert.match(app, /classList\.toggle\('one-side', !\['practice', 'training'\]\.includes\(S\.match\?\.mode\)\)/);
+  assert.match(style, /\.cs\.one-side \.cs-side\.p2 \.cs-portrait, \.cs\.one-side \.cs-side\.p2::after \{ display: none; \}/);
+});

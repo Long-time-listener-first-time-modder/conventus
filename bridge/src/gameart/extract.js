@@ -11,9 +11,14 @@ const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
 const TILE = 160;
 const OVERLAY_FONT_SRC = 'fot-fontaine.ufont', OVERLAY_FONT = 'overlay-font.otf';   // sc6hook.dll loads it from the art folder
-// square tile = a crop of the full-body art around the face, as fractions of the art's width (x, y: top-left corner)
+// square tile = the game's own square face portrait (the one its Battle select menus show): UI/Resource/CreationStyleIcon/<code>,
+// or DLC/NN/UI/texture/Creation/<code> for a DLC fighter
+const ICON_PATH = /\/ui\/(?:resource\/creationstyleicon|texture\/creation)\/([^/]+)\.uexp$/;
+// without that portrait: a crop of the full-body art around the face, as fractions of the art's width (x, y: top-left corner)
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
+/** Bumped when what extractArt writes changes, so an older cache is rebuilt. */
+export const ART_VERSION = 2;
 
 const pakFiles = gameDir => fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort();
 
@@ -83,24 +88,32 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     // a pak that can't be read (other version or key, not a pak) only loses its own files
     for (const p of paks) { try { opened.push(openPak(p, key)); } catch {} }
     if (!opened.length) throw new Error('none of the game pak files could be read');
-    const byBase = new Map();                              // "ui_chara_2d_012.uexp" -> [pak, entry name]
+    const byBase = new Map(), icons = new Map();           // "ui_chara_2d_012.uexp" / "012" (face portrait) -> [pak, entry name]
     for (const pk of [...opened].reverse()) for (const name of pk.entries.keys()) {   // a later (patch) pak wins
-      const base = name.slice(name.lastIndexOf('/') + 1).toLowerCase();
+      const lower = name.toLowerCase(), base = lower.slice(lower.lastIndexOf('/') + 1), m = ICON_PATH.exec(lower);
       if (!byBase.has(base)) byBase.set(base, [pk, name]);
+      if (m && !icons.has(m[1])) icons.set(m[1], [pk, name]);
     }
     // one texture that can't be read (new format, damaged) only loses that art
-    const tex = base => { const hit = byBase.get(base.toLowerCase() + '.uexp'); try { return hit ? decodeTexture(hit[0].read(hit[1])) : null; } catch { return null; } };
+    const decode = hit => { try { return hit ? decodeTexture(hit[0].read(hit[1])) : null; } catch { return null; } };
+    const tex = base => decode(byBase.get(base.toLowerCase() + '.uexp'));
+    const icon = code => decode(icons.get(code.toLowerCase()));
+    const FULL = { x: 0, y: 0, s: 1 };
     for (const d of ['fighters', 'tiles', 'stages']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
     const manifest = { stamp: artStamp(gameDir), fighters: {}, stages: {}, random: null, missing: [] };
     for (const [id, code] of Object.entries(codes)) {
       const img = tex(`UI_Chara_2D_${code}`);
       if (!img) { manifest.missing.push(id); continue; }
       fs.writeFileSync(path.join(outDir, 'fighters', `${id}.png`), encodePng(img.w, img.h, img.rgba));
-      fs.writeFileSync(path.join(outDir, 'tiles', `${id}.png`), encodePng(TILE, TILE, cropScale(img, TILE_CROP[id] ?? TILE_DEFAULT, TILE)));
+      const face = icon(code);
+      const tile = face && face.w === face.h ? cropScale(face, FULL, TILE) : cropScale(img, TILE_CROP[id] ?? TILE_DEFAULT, TILE);
+      fs.writeFileSync(path.join(outDir, 'tiles', `${id}.png`), encodePng(TILE, TILE, tile));
       manifest.fighters[id] = { full: `fighters/${id}.png`, tile: `tiles/${id}.png` };
     }
     const rnd = tex('UI_Chara_2D_random');
     if (rnd) { fs.writeFileSync(path.join(outDir, 'random.png'), encodePng(rnd.w, rnd.h, rnd.rgba)); manifest.random = 'random.png'; }
+    const rndFace = icon('Random');
+    if (rndFace && rndFace.w === rndFace.h) { fs.writeFileSync(path.join(outDir, 'tiles', 'random.png'), encodePng(TILE, TILE, cropScale(rndFace, FULL, TILE))); manifest.randomTile = 'tiles/random.png'; }
     for (const code of stages) {
       const img = tex(`UI_SS_Stage_Preview_${code.replace(/^STG/, '')}`);
       if (!img) { manifest.missing.push(code); continue; }
