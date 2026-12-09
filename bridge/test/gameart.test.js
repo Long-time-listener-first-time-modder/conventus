@@ -77,6 +77,8 @@ function fakeGame(opts = {}) {
     ...(opts.icons ? {
       'SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/012.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 200)),
       'SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/Random.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 50)),
+      'SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/Creation.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 77)),
+      [T + 'creation.uexp']: tex,
       'SoulcaliburVI/Content/UI/Resource/Other/012.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
       'SoulcaliburVI/Content/DLC/01/UI/texture/Creation/060.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 120)),
       [T + '060.uexp']: tex,
@@ -118,6 +120,10 @@ test("extractArt takes the square tiles from the game's own face portraits (Crea
   assert.equal(m.randomTile, 'tiles/random.png');
   assert.ok(fs.existsSync(path.join(withIcons, 'tiles/random.png')));
   assert.equal(fs.existsSync(path.join(without, 'tiles/random.png')), false);
+  // Character Creation's compass (the created-fighters tile) and its card
+  assert.equal(m.creationTile, 'tiles/creation.png');
+  assert.equal(m.creation, 'creation.png');
+  assert.ok(fs.existsSync(path.join(withIcons, 'tiles/creation.png')) && fs.existsSync(path.join(withIcons, 'creation.png')));
 });
 
 test('extractFont copies the game title font (FOT-Fontaine) for the overlay, reuses it while the game files match, fails without one', () => {

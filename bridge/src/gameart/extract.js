@@ -18,7 +18,7 @@ const ICON_PATH = /\/ui\/(?:resource\/creationstyleicon|texture\/creation)\/([^/
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
 /** Bumped when what extractArt writes changes, so an older cache is rebuilt. */
-export const ART_VERSION = 2;
+export const ART_VERSION = 3;
 
 const pakFiles = gameDir => fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort();
 
@@ -114,6 +114,11 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     if (rnd) { fs.writeFileSync(path.join(outDir, 'random.png'), encodePng(rnd.w, rnd.h, rnd.rgba)); manifest.random = 'random.png'; }
     const rndFace = icon('Random');
     if (rndFace && rndFace.w === rndFace.h) { fs.writeFileSync(path.join(outDir, 'tiles', 'random.png'), encodePng(TILE, TILE, cropScale(rndFace, FULL, TILE))); manifest.randomTile = 'tiles/random.png'; }
+    // Character Creation's compass (the created-fighters tile) and its card (the select screen's big picture)
+    const crFace = icon('Creation');
+    if (crFace && crFace.w === crFace.h) { fs.writeFileSync(path.join(outDir, 'tiles', 'creation.png'), encodePng(TILE, TILE, cropScale(crFace, FULL, TILE))); manifest.creationTile = 'tiles/creation.png'; }
+    const crCard = tex('UI_Chara_2D_creation');
+    if (crCard) { fs.writeFileSync(path.join(outDir, 'creation.png'), encodePng(crCard.w, crCard.h, crCard.rgba)); manifest.creation = 'creation.png'; }
     for (const code of stages) {
       const img = tex(`UI_SS_Stage_Preview_${code.replace(/^STG/, '')}`);
       if (!img) { manifest.missing.push(code); continue; }
