@@ -344,10 +344,15 @@
     <div class="cs-center">
       <div class="cs-top"><span id="cs-mode"></span><span class="cs-step" id="cs-step"></span><span class="cs-art-note" id="cs-art-note" hidden>Preparing art…</span><span class="cs-timer" id="cs-timer"></span></div>
       <div class="cs-stage" id="cs-stage" hidden><div class="cs-stage-art" id="cs-stage-art"></div><div class="cs-name" id="cs-stage-name"></div></div>
+      <div class="cs-look frame" id="cs-look" hidden>
+        <div class="cs-look-title" id="cs-look-title"></div>
+        <div class="cs-look-row" data-row="0"><span class="cs-look-lbl">Color</span><div class="cs-look-opts" id="cs-look-colors" role="radiogroup" aria-label="Color"></div></div>
+        <div class="cs-look-row" data-row="1"><span class="cs-look-lbl">Weapon</span><div class="cs-look-opts" id="cs-look-weapons" role="radiogroup" aria-label="Weapon"></div></div>
+      </div>
       <div class="cs-grid-wrap">
         <div class="cs-grid" id="cs-grid" role="grid" aria-label="Choose your fighter"></div>
       </div>
-      <div class="cs-actions"><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
+      <div class="cs-actions"><button class="btn" id="cs-back" data-sfx="cancel" hidden>Back</button><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
     </div>
     <div class="cs-side p2"><div class="cs-portrait" id="cs-p2-art"></div><div class="cs-who" id="cs-p2-who"></div><div class="cs-name" id="cs-p2-name"></div><div class="cs-state" id="cs-p2-state"></div></div>
   </section>

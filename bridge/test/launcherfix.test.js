@@ -235,3 +235,20 @@ test('an unowned DLC fighter opens the Buy pop-up (Steam store page) instead of 
   assert.match(app, /moveCursor\(S\.cursor, dir, S\.gridRows \?\? \[\], isBlocked\)/);
   assert.match(app, /const isBlocked = i => isLocked\(i\) && !buyable\(gridItems\(\)\[i\]\);/);
 });
+
+test('after a fighter: Color then Weapon then Confirm (A / Enter), B / Esc back a step; mouse, keys and pad', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /id="cs-look".*id="cs-look-colors".*id="cs-look-weapons"/s);
+  assert.match(html, /id="cs-back" data-sfx="cancel" hidden>Back</);
+  // every mode: online lock, Practice and both Training sides go through openLook (stages and Random skip it)
+  assert.match(app, /const then = fn => item\.stage \? fn\(\{\}\) : openLook\(item\.id, fn\);/);
+  assert.match(app, /then\(look => startPractice\(item\.id, look\)\)/);
+  assert.match(app, /then\(look => trainingNext\(look\)\)/);
+  assert.match(app, /send\(\{ t: 'cs\.lock', matchId: S\.match\.id, charId: item\.id, owned: ownedList\(\), \.\.\.look \}\)/);
+  // keys / pad (the pad sends the same keys): left / right choose, Enter next, Esc back; clicks pick and move on
+  assert.match(app, /if \(S\.look\) \{[^]*?ArrowLeft: -1, ArrowRight: 1[^]*?lookNext\(\)[^]*?lookBack\(\)/);
+  assert.match(app, /\$\('#cs-lock'\)\.onclick = \(\) => S\.look \? lookNext\(\)/);
+  assert.match(app, /\$\('#cs-back'\)\.onclick = \(\) => lookBack\(\);/);
+  assert.match(app, /S\.screen === 'select' && S\.look\) h\.push\(\[HINT\.DPAD, 'Choose'\]/);
+});

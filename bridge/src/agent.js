@@ -26,6 +26,7 @@ import { gameSaveFound, DEFAULT_SAVEGAMES_DIR } from './firstrun.js';
 import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont, ART_VERSION } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
+import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
 import { PostBattle } from './postbattle.js';
 import { collectReport, systemInfo } from './report.js';
@@ -92,7 +93,9 @@ export function overrideText(start) {
   const left = start.players.find(p => p.side === 1);
   const right = start.players.find(p => p.side === 2);
   if (!left || !right) throw new Error('start needs players on side 1 and 2');
-  return `left=${styleFor(left.char)}\nright=${styleFor(right.char)}\nseed=${toInt32(start.seed)}\n`;
+  // color (0-3, the preset costume colour) and weapon (0-6, the weapon variation) of each side, when chosen
+  const extra = (k, p) => ['color', 'weapon'].map(f => Number.isInteger(p[f]) && p[f] >= 0 && p[f] <= 9 ? `${k}${f[0].toUpperCase()}${f.slice(1)}=${p[f]}\n` : '').join('');
+  return `left=${styleFor(left.char)}\nright=${styleFor(right.char)}\nseed=${toInt32(start.seed)}\n${extra('left', left)}${extra('right', right)}`;
 }
 
 /** In-game rematch N of a series: the same seed on both PCs, derived from the first match's id (int32). */
@@ -134,6 +137,13 @@ export const SC6_STEAM_URL = 'steam://rungameid/544750';
 export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
   const o = JSON.parse(template);
   if (typeof start.stage === 'string' && /^STG\d{3}(_[A-Z])*$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
+  // each side's costume colour and weapon variation (CharaColor, WeaponSetting.variation EWV_0n)
+  for (const p of start.players ?? []) {
+    const slot = (p.side === 1 ? o.PlayerLeft : p.side === 2 ? o.PlayerRight : null)?.[0];
+    if (!slot) continue;
+    if (Number.isInteger(p.color) && p.color >= 0 && p.color <= 9) slot.CharaColor = p.color;
+    if (Number.isInteger(p.weapon) && p.weapon >= 0 && p.weapon <= 9 && slot.WeaponSetting) slot.WeaponSetting.variation = `EWV_0${p.weapon}`;
+  }
   return JSON.stringify(o, null, 1);
 }
 
@@ -666,7 +676,7 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage } = {}) {
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon } = {}) {
     const st = this.gameState();
     if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
@@ -674,7 +684,8 @@ export class Agent {
     let code = stage;
     if (!code || code === 'random') { const list = this.stagesList(); code = list[Math.floor(Math.random() * list.length)].code; }
     if (!/^STG\d{3}(_[A-Z])*$/.test(code)) throw new Error('Unknown stage ' + code);
-    const text = `left=${styleFor(left)}\nright=${styleFor(right)}\nseed=${toInt32(Math.floor(Math.random() * 2 ** 31))}\n`;
+    const text = overrideText({ seed: Math.floor(Math.random() * 2 ** 31), players: resolveLooks([
+      { side: 1, char: left, color: leftColor, weapon: leftWeapon }, { side: 2, char: right, color: rightColor, weapon: rightWeapon }]) });
     const jsonPath = path.join(this.modDir, 'direct_training.json');
     const setting = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     setting.StageSetting = { ...setting.StageSetting, StageCode: code };
@@ -873,13 +884,13 @@ export class Agent {
   }
 
   /** Practice vs the scripted test opponent (no lobby server): side 1 = you, side 2 = test_ggpo peer via netrelay. */
-  async practice({ char, opp, stage } = {}) {
+  async practice({ char, opp, stage, color, weapon, oppColor, oppWeapon } = {}) {
     if (!this.spawnPractice) throw new Error('practice is not available (no test opponent configured)');
     const missing = this.spawnPractice.missing?.() ?? [];
     if (missing.length) throw new Error(`The test opponent is not installed (missing ${missing.join(', ')}). Reinstall Conventus.`);
     const seed = Math.floor(Math.random() * 0x7fffffff);
     await this.start({ t: 'start', matchId: 'practice', key: 'practice', me: 'you', side: 1, seed, stage,
-      players: [{ id: 'you', side: 1, char }, { id: 'test', side: 2, char: opp }] });
+      players: [{ id: 'you', side: 1, char, color, weapon }, { id: 'test', side: 2, char: opp, color: oppColor, weapon: oppWeapon }] });
     const m = this.match;
     m.practice = this.spawnPractice({ log: this.log });
     m.netplay = { delay: 1, netcode: 'ggpo' };
@@ -890,6 +901,7 @@ export class Agent {
   // ---------- match lifecycle ----------
   async start(msg) {
     if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players)) throw new Error('bad start message');
+    msg = { ...msg, players: resolveLooks(msg.players) };   // colours / weapons checked, mirror rule (the same on both PCs)
     this.end('new match');
     this.endSpectate('new match');
     this.hideOffer();

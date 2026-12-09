@@ -167,6 +167,22 @@ test('ranked never pairs players more than 5 ranks apart, however long they wait
   assert.equal(a.last('mm.found'), undefined);
 });
 
+test('cs.lock: colour and weapon go to both players in match.start (bad values dropped)', () => {
+  const { player } = setup();
+  const a = player('LookA'), b = player('LookB');
+  a.send({ t: 'mm.queue', mode: 'casual' });
+  b.send({ t: 'mm.queue', mode: 'casual' });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'kilik', color: 2, weapon: 6 });
+  b.send({ t: 'cs.lock', matchId, charId: 'taki', color: 'red', weapon: 42 });
+  for (const p of [a, b]) {
+    const start = p.last('match.start');
+    const pa = start.players.find(x => x.id === a.player.id), pb = start.players.find(x => x.id === b.player.id);
+    assert.deepEqual([pa.char, pa.color, pa.weapon], ['kilik', 2, 6]);
+    assert.deepEqual([pb.char, pb.color, pb.weapon], ['taki', undefined, undefined]);
+  }
+});
+
 test('casual: disputed result changes nothing; leaving ranked mid-match forfeits', () => {
   const { hub, player } = setup();
   const a = player('CasA'), b = player('CasB');
