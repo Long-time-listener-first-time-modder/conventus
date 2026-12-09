@@ -1542,3 +1542,31 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   weapon 3); no screenshot (window hidden at setup).
 - Tests: bridge 264, server 168 pass. Preview: keys (Color -> Weapon -> Confirm, Esc back) and mouse (dummy) checked;
   the Training message reaches the bridge with both looks.
+
+## Tournament roles, organizer tools, invite codes, backup (2026-12-09, branch tournament-roles)
+- Spec docs/superpowers/specs/2026-12-09-tournament-roles-design.md (approved), plan docs/superpowers/plans/2026-12-09-tournament-roles.md.
+  Part 1 of 2; part 2 (in-game spectator chat, Stream HUD toggles, Stream Tech multiview / OBS, plugins) gets its own design.
+- Roles per tournament: Creator (hostId), Mod, Stream Tech, Stream, Commentator, Player, Spectator. Creator names Mods and
+  Stream Techs; Stream Techs name Streams and Commentators (limits 8/4/4/8; a Stream or Commentator can't be in the bracket).
+  New Rust module rust-server/core/src/hub/tn_roles.rs: can(), can_organize(tournament, player) (Creator, acting Creator or
+  Mod; for the custom-chars allowCreations switch), tn.role. Every role action is checked on the server.
+- Views per recipient: staff data (action log, invite codes, mute list) only to Creator/Mods, crew block only to Creator/
+  Stream Techs. Chat goes out as tn.line {line:{from,name,text,ts,tag}} instead of a whole tn.state (cheaper with many watchers).
+- Private tournaments + invite codes CNV-XXXX-XXXX (OS random, 40 bits, 1-16 uses, revocable; 5 tries a minute then 5 minutes
+  locked), tn.code, Go public (tn.public, Creator / acting Creator only).
+- Mod tools (tn.mod): kick, dq (forfeits the running and every later set), score, winner (locked once a fed set started; never
+  the grand final), recall, extend (+2 min), pause / resume (call timers frozen, Ready refused), seeds (manual order at Start),
+  mute. A Mod can't change results of a set they play in. tn.stream: the set on stream, Streams and Commentators watch it.
+- Creator away 5 minutes -> the first connected Mod is acting Creator (chat notice, log) until the Creator is back; a Creator
+  leaving before the start hands over to the first Mod.
+- Backup: tournaments.json next to the accounts file, written when it changes (1 s tick, temp + rename), loaded at start;
+  running tournaments come back paused, a game in flight is not counted, calls go out on Resume. Bad file -> .bad.
+  Checked with the real conventus-server: tournament + code survived a kill and restart.
+- Launcher: Players / Organizer / Stream crew tabs (Organizer and crew only when the server sends them), role tags in chat
+  and the player list, person dialog (roles, kick / disqualify with a second press, mute), set dialog (score, give set,
+  re-call, +2 min), invite codes with Copy / Revoke, seed order, action log, Put on stream, Join with code, Invite only
+  (ticked) in Create. Checked in the browser on a scratch server (port 7590) with bot players: mouse and keys (arrows
+  between tabs, Down into a panel, Esc back). README: Tournaments section with roles, codes, backup and data per watcher.
+- A kicked player can't rejoin (tn.join, or a code made before the kick); a code made after the kick lets them back.
+- Tests: server 203 incl. tournament.roles.test.js (36), bridge tournament-view helpers, cargo test (backup file round trip).
+

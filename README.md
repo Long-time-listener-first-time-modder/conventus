@@ -25,10 +25,46 @@ Uninstall from **Windows Settings → Apps**. It removes everything it installed
 3. Pick a mode:
    - **Casual**: quick match, lobby browser (chat, challenges, winner-stays queue), or practice against a test opponent.
    - **Ranked**: find a rated match (Elo with tiers) and see the leaderboard.
+   - **Tournament**: double-elimination brackets with organizer roles and invite codes (see below).
    - **Options**: lobby server, game volume, show the game window, log out.
 4. After character select the game window comes forward for the fight and hides again after the result.
 
 Run the game in **windowed or borderless** mode; exclusive fullscreen does not hide cleanly.
+
+## Tournaments
+
+Double-elimination brackets for 4-16 players, run by the lobby server (sets best of 3, grand final best of 5).
+
+**Roles** (each tournament has its own; tags show in its chat):
+
+| Role | Given by | Can do |
+|---|---|---|
+| Creator | made the tournament | everything; names Mods and Stream Techs; Go public |
+| Mod | Creator | kick, disqualify, fix a score or a set's winner, re-call a set, +2 minutes, pause/resume, seed order, mute in chat |
+| Stream Tech | Creator | names Streams and Commentators, puts a set on stream |
+| Stream / Commentator | Stream Tech | watch the set on stream (in-game views come later) |
+| Player / Spectator | joining / watching | play / watch and chat |
+
+The lobby server checks every role action itself; the Organizer and Stream crew tabs (and invite codes, the action log)
+are only sent to the people allowed to see them. A Mod can't change results of a set they play in.
+
+**Invite only.** New tournaments start hidden. Hand out codes like `CNV-7K2Q-XM4P` (Organizer tab, 1-16 uses each,
+revocable); players type them in **Join with code**. Press **Go public** to list the tournament for everyone.
+
+**If the Creator or the server drops.** The bracket lives on the lobby server, so it keeps going when the Creator
+disconnects; after 5 minutes away the first connected Mod becomes acting Creator until they return. The server saves
+every tournament to `tournaments.json` (next to the accounts file) and loads it on restart, **paused**: a game that was
+being played is not counted, and nothing is forfeited until a Creator or Mod presses Resume.
+
+**How much data watching costs** (on the lobby server's upload, per watcher; players' connections are never used):
+
+| Watching | Data |
+|---|---|
+| In the launcher (bracket and chat) | a few kB per score change, about 0.2 kB per chat line |
+| In the game (relayed inputs) | about 1 kB/s (7 kbit/s) while a game runs |
+
+A server with 10 Mbit/s upload could feed roughly 1,000 in-game watchers in theory; a few hundred is comfortable.
+Watchers never slow the players: their fight runs peer to peer and the relay only copies inputs already played.
 
 ## Hosting a server
 
