@@ -223,6 +223,20 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .cs-stage-art.silhouette { background-image: radial-gradient(circle, #1a1d30, #07080f) !important; }
 .cs-stage .cs-name { font-size: clamp(24px, calc(var(--vw) * 2.6), 40px); text-align: center; }
 .cs.stage-step .cs-side { opacity: .3; }
+/* colour and weapon, after a fighter is confirmed: two rows of numbered choices where the grid was */
+.cs-look { grid-column: 1 / -1; grid-row: 3; z-index: 2; justify-self: center; align-self: center; display: flex; flex-direction: column; gap: var(--s3);
+  padding: var(--s4) var(--s5); min-width: min(560px, 90%); }
+.cs-look[hidden], .cs.looking .cs-grid-wrap { display: none; }
+.cs-look-title { font-family: var(--display); font-weight: 900; font-size: 26px; text-align: center; color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill; }
+.cs-look-row { display: flex; align-items: center; gap: var(--s3); opacity: .45; transition: opacity .15s; }
+.cs-look-row.is-active { opacity: 1; }
+.cs-look-row.is-done { opacity: .8; }
+.cs-look-lbl { width: 5.5em; font-family: var(--display); color: var(--gilt); text-align: right; }
+.cs-look-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.look-opt { width: 52px; height: 52px; border-radius: 6px; border: 2px solid rgba(201,161,74,.45); background: #0b0d18; cursor: pointer;
+  font-family: var(--display); font-weight: 900; font-size: 22px; color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill; }
+.look-opt:hover:not(.pad-nav *), .look-opt:focus-visible { border-color: #e6c36f; outline: none; }
+.look-opt.is-on { border-color: #e6c36f; background: radial-gradient(circle, #8a1020, #3a0610); box-shadow: 0 0 0 3px rgba(230,195,111,.25), 0 0 18px rgba(200,30,50,.45); }
 .cs.one-side .cs-side.p2 .cs-portrait, .cs.one-side .cs-side.p2::after { display: none; }
 .cs-grid-wrap { grid-column: 1 / -1; grid-row: 3; position: relative; z-index: 2; display: flex; justify-content: center; }
 .cs-grid { display: flex; flex-direction: column; align-items: center; gap: 6px; }

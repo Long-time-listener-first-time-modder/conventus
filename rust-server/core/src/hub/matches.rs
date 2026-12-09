@@ -116,6 +116,10 @@ impl Hub {
         if ch != "random" { if let Some(why) = self.pick_refusal(&mid, &me, &ch) { return Err(herr("bad_char", why)); } }
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
+        // the fighter's colour and weapon (small indexes; the launchers check them against the fighter)
+        let idx = |k: &str| msg.get(k).and_then(Value::as_u64).filter(|v| *v < 10).map(|v| json!(v)).unwrap_or(Value::Null);
+        if m.get("looks").map(Value::is_null).unwrap_or(true) { m["looks"] = json!({}); }
+        m["looks"][me.as_str()] = json!({ "color": idx("color"), "weapon": idx("weapon") });
         self.push_select(&mid);
         let m = &self.matches[&mid];
         if strs(&m["players"]).iter().all(|p| t(&m["picks"][p.as_str()])) { self.to_connect(&mid); }
@@ -170,6 +174,9 @@ impl Hub {
             let mut v = self.member_view_on(Some(p), match_ladder(&m));
             v["side"] = json!(j + 1);
             v["char"] = opt(m["picks"].get(p.as_str()));
+            if let Some(l) = m.get("looks").and_then(|l| l.get(p.as_str())) {
+                for k in ["color", "weapon"] { if l[k].is_u64() { v[k] = l[k].clone(); } }
+            }
             v
         }).collect();
         for (i, pid) in players.iter().enumerate() {
