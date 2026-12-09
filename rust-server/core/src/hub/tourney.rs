@@ -171,10 +171,25 @@ impl Hub {
         let id = uid(6);
         let mut tt = create_tournament(json!(id), json!(name), json!(pid), m.get("size"));
         tt.extra.insert("hub".into(), json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }));
+        tt.extra.insert("allowCreations".into(), json!(m.get("allowCreations") == Some(&json!(true))));
         self.tournaments.insert(id.clone(), tt.to_json());
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&id, |t| t.join(&pid, rating))?;
         self.tn_push(&id);
+        Ok(())
+    }
+
+    /// Who may change the tournament's settings: the host for now (the tournament-roles work adds Mods).
+    fn can_organize(&self, tid: &str, pid: &str) -> bool { self.tournaments[tid]["hostId"].as_str() == Some(pid) }
+
+    /// `tn.settings {id, allowCreations}`: before the start only.
+    pub(crate) fn on_tn_settings(&mut self, cid: u64, m: &Value) -> HR {
+        let tid = self.tn(&m["id"])?;
+        let pid = self.me(cid);
+        if !self.can_organize(&tid, &pid) { return Err(terr("not_host", "Only the host can change the tournament's settings.")); }
+        if self.tournaments[&tid]["state"] != "open" { return Err(terr("closed", "This tournament has already started.")); }
+        self.tournaments.get_mut(&tid).unwrap()["allowCreations"] = json!(m.get("allowCreations") == Some(&json!(true)));
+        self.tn_push(&tid);
         Ok(())
     }
 
@@ -254,7 +269,8 @@ impl Hub {
         if !t(&call[a.as_str()]) || !t(&call[b.as_str()]) { self.tn_push(&tid); return Ok(()); }
         tv["hub"]["calls"].as_object_mut().unwrap().shift_remove(&sid);
         if let Some(sv) = tv["sets"].as_array_mut().unwrap().iter_mut().find(|x| x["id"].as_str() == Some(&sid)) { sv["state"] = json!("playing"); }
-        let mt = self.start_match(vec![a, b], "tournament", None, Some(json!({ "tournamentId": tid, "setId": sid })));
+        let mt = self.start_match(vec![a, b], "tournament", None, Some(json!({ "tournamentId": tid, "setId": sid,
+            "allowCreations": self.tournaments[&tid]["allowCreations"] == true })));
         let mid = js_string(&mt["id"]);
         self.tn_set_match(&tid, &json!(sid), &mid);
         self.tn_push(&tid);
