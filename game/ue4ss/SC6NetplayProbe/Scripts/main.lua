@@ -54,6 +54,7 @@ local function findProfileFor(style)
   return best
 end
 
+local creation = { product = {}, name = {}, token = 0 }   -- this match's created fighters ("created fighters" below)
 local colorProfileFor   -- (style, color) -> the fighter's preset profile RP_<color><code>; defined below codeForStyle
 
 local function applyToPlayerSetup(ps, style, where, color, weapon)
@@ -77,11 +78,26 @@ local function applyToPlayerSetup(ps, style, where, color, weapon)
   return ok and after == style
 end
 
+-- a created fighter: the side's setup points at the profile the DLL built (its own weapon and colours, never changed)
+local function applyCreation(ps, side, where)
+  local prof = creation.product[side]
+  if not valid(prof) or not valid(ps) or ps:GetFName():ToString():find("^Default__") then return false end
+  local cur = safe(function() return ps.CreationProfile end)
+  if valid(cur) and cur:GetAddress() == prof:GetAddress() then return true end
+  local ok = pcall(function() ps.CreationProfile = prof end)
+  log(string.format("creation %s: %s -> created fighter '%s' (style now %s, %s)", where, ps:GetFName():ToString(),
+    tostring(creation.name[side]), tostring(safe(function() return ps:GetFightStyle() end)), ok and "ok" or "FAILED"))
+  return ok
+end
+
 local function applyToBattleSetup(setup, where)
   local o = readOverride()
   if not o or not valid(setup) then return end
-  applyToPlayerSetup(setup.PlayerLeft, o.left, where .. " L", o.leftColor, o.leftWeapon)
-  applyToPlayerSetup(setup.PlayerRight, o.right, where .. " R", o.rightColor, o.rightWeapon)
+  if creation.sync then creation.sync(o) end
+  if creation.product.L then applyCreation(setup.PlayerLeft, "L", where .. " L")
+  else applyToPlayerSetup(setup.PlayerLeft, o.left, where .. " L", o.leftColor, o.leftWeapon) end
+  if creation.product.R then applyCreation(setup.PlayerRight, "R", where .. " R")
+  else applyToPlayerSetup(setup.PlayerRight, o.right, where .. " R", o.rightColor, o.rightWeapon) end
   if o.seed then
     local ok = pcall(function() setup.BattleRule.RandomSeed = o.seed end)
     log(string.format("override %s: seed -> %d (%s)", where, o.seed, ok and "ok" or "FAILED"))
@@ -205,6 +221,7 @@ end
 local function overrideLoadingSetups()
   local o = readOverride()
   if not o then return end
+  if creation.sync then creation.sync(o) end
   if battleManager() then return end
   local bs = getStableSetup()
   if bs then
@@ -221,6 +238,7 @@ local function overrideLoadingSetups()
         end
         if cpsCount > 0 then
         for side, ps, cur, want, color, weapon in pairs_sides(L, R, lf, rf, o) do
+          if creation.product[side] then applyCreation(ps, side, "loading " .. side); want, color, weapon = nil, nil, nil end
           local wkey = key .. side .. tostring(cur) .. tostring(color)
           -- the colour is the preset profile itself (RP_<color><code>): a fighter already right can still need one
           local wrongColor = color and want == cur and not warned[wkey .. "c"] and (function()
@@ -355,7 +373,7 @@ local function applyNameplates(tag)
   if not o then return end
   for side, which in pairs({[0] = "P1CharacterName", [1] = "P2CharacterName"}) do
     local style = (side == 0) and o.left or o.right
-    local want = style and nameForStyle(style)
+    local want = creation.name[side == 0 and "L" or "R"] or (style and nameForStyle(style))
     local w = want and findNameplate(which)
     if w then
       local src, disp = readText(w)
@@ -1026,3 +1044,112 @@ gameLoop(1000, function()
   end)
   if not okC then codesWritten = true; log("charcodes: failed: " .. tostring(errC)) end
 end)
+
+-- ---------- created fighters (Character Creation) for online matches ----------
+-- Spec docs/superpowers/specs/2026-12-09-created-characters-online-design.md. The list goes to sc6probe_creations.txt
+-- ("index<TAB>style<TAB>name"); sc6hook.dll exports each one (creations\<i>.txt sync text, <i>.thumb picture) for the
+-- launcher. For a match the bridge writes creation_left/right.txt and override.txt "cleft=1/cright=1, ctoken=<n>";
+-- the DLL builds them with the game's profile factory and the override points that side at the built profile.
+local function creationCallFile()
+  local gc = gameContent()
+  if not valid(gc) or gc:GetFName():ToString():find("^Default__") then return false end
+  local fac = nil
+  for _, f in ipairs(FindAllOf("LuxProfileFactory") or {}) do
+    if valid(f) and not f:GetFName():ToString():find("^Default__") then fac = f; break end
+  end
+  if not fac then log("creation: no profile factory"); return false end
+  local lines = { string.format("obj gc %X", gc:GetAddress()), string.format("obj factory %X", fac:GetAddress()) }
+  local pd = nil
+  for key, path in pairs({ getpd = "/Script/LuxorGame.LuxUIGameContent:GetProfileDataByCharaCode",
+      kick = "/Script/LuxorGame.LuxProfileFactory:kickStartByProfileData", ship = "/Script/LuxorGame.LuxProfileFactory:shipOut" }) do
+    local fobj = StaticFindObject(path)
+    if not valid(fobj) then log("creation: no UFunction " .. path); return false end
+    local props = {}
+    fobj:ForEachProperty(function(p)
+      local n = p:GetFName():ToString()
+      props[#props + 1] = n .. "=" .. p:GetOffset_Internal() .. ":0"
+      if key == "getpd" and n == "ProfileData" then pd = p end
+    end)
+    lines[#lines + 1] = string.format("fn %s %X %s", key, fobj:GetAddress(), table.concat(props, ","))
+  end
+  if not pd then log("creation: no ProfileData property"); return false end
+  lines[#lines + 1] = string.format("prop pdprop %X", pd:GetAddress())
+  local f = io.open(MOD_DIR .. "sc6hook_creation_call.txt", "w")
+  if not f then return false end
+  f:write(table.concat(lines, "\n") .. "\n"); f:close()
+  return true
+end
+
+local function creationDll(export)
+  local fn, err = package.loadlib(MOD_DIR .. "sc6hook.dll", export)
+  if not fn then log("creation: " .. export .. " not found: " .. tostring(err)); return false end
+  fn()
+  return true
+end
+
+-- the list, at each return to the main menu (a creation made or deleted in Character Creation shows up next time)
+local function listCreations()
+  local gc = gameContent()
+  if not valid(gc) or gc:GetFName():ToString():find("^Default__") then return end
+  local lines = {}
+  for i = 0, 63 do
+    local prof = safe(function() return gc:GetCreationProfileByCharaCode("UNIQUE", i) end)
+    if not valid(prof) then break end
+    local style = safe(function() return prof.STYLE end)
+    local name = tostring(safe(function() return gc:GetCharaNameByCharaCode("UNIQUE", i):ToString() end) or ""):gsub("[%c]", " ")
+    if style then lines[#lines + 1] = i .. "\t" .. style .. "\t" .. name end
+  end
+  local text = table.concat(lines, "\n") .. "\n"
+  local done = tonumber((readAll(MOD_DIR .. "creations/done.txt") or ""):match("%d+") or "")
+  if readAll(MOD_DIR .. "sc6probe_creations.txt") == text and done == #lines then return end
+  if #lines > 0 then
+    if not creationCallFile() then return end
+    local f = io.open(MOD_DIR .. "sc6hook_creation_req.txt", "w"); f:write("export " .. #lines .. "\n"); f:close()
+    os.remove(MOD_DIR .. "creations/done.txt")
+    creationDll("sc6hook_creation_export")
+  end
+  local f = io.open(MOD_DIR .. "sc6probe_creations.tmp", "w")
+  if not f then return end
+  f:write(text); f:close()
+  os.remove(MOD_DIR .. "sc6probe_creations.txt"); os.rename(MOD_DIR .. "sc6probe_creations.tmp", MOD_DIR .. "sc6probe_creations.txt")
+  log("creations: " .. #lines .. " created fighter(s) listed for the launcher")
+end
+local creationsListedAt = nil
+gameLoop(1000, function()
+  if not tostring(lastScene):find("^MainMenuScene") or creationsListedAt == sceneSince then return end
+  creationsListedAt = sceneSince
+  local ok, err = pcall(listCreations)
+  if not ok then log("creations: list failed: " .. tostring(err)) end
+end)
+
+-- builds this match's created fighters once per ctoken (called from the override poll, on the game thread)
+creation.sync = function(o)
+  local tok = o.ctoken or 0
+  if tok == creation.token then return end
+  creation.token, creation.product, creation.name = tok, {}, {}
+  if tok == 0 then return end
+  local status = {}
+  local ok, err = pcall(function()
+    if not creationCallFile() then error("no call file") end
+    os.remove(MOD_DIR .. "sc6hook_creation_built.txt")
+    creationDll("sc6hook_creation_build")
+    local built = readAll(MOD_DIR .. "sc6hook_creation_built.txt") or ""
+    for side, addr, res in built:gmatch("(%a+) (%x+) (%a+)") do
+      local s = side == "left" and "L" or "R"
+      if res == "ok" then
+        for _, p in ipairs(FindAllOf("LuxCreationProfile") or {}) do
+          if valid(p) and string.format("%X", p:GetAddress()) == addr then creation.product[s] = p end
+        end
+        if creation.product[s] then
+          creation.name[s] = safe(function() return creation.product[s].characterName:ToString() end)
+        else res = "missing" end
+      end
+      if res ~= "none" then status[#status + 1] = s .. " " .. res end
+      log(string.format("creation: %s side %s %s", side, res, tostring(creation.name[s])))
+    end
+  end)
+  if not ok then log("creation: build failed: " .. tostring(err)) end
+  -- the bridge reports a side that fell back to its base fighter
+  local f = io.open(MOD_DIR .. "sc6probe_creation_status.txt", "w")
+  if f then f:write("token " .. tok .. "\n" .. table.concat(status, "\n") .. "\n"); f:close() end
+end
