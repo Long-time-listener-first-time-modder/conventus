@@ -1503,3 +1503,11 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   (terms, settings), reach the main menu and quit; Check again re-tests, Next warns before installing anyway, and setup
   waits until the game is closed. The page is skipped when a save exists. /SAVEGAMES=<dir> points the check elsewhere (tests).
 - The launcher gets the same check (branch launcher-fixes).
+
+## Haohmaru on the launcher-fixes build (2026-12-09)
+- master merged into launcher-fixes (Haohmaru playable as fighter 32, installer start-the-game-first page).
+- server/test/hub.test.js back to CRLF (8d49987 had turned the whole file to LF).
+- Installer rebuilt from launcher-fixes (lobby ws://<LAN-IP>:7460/ws) and installed; LAN lobby rebuilt with
+  the new Rust roster and restarted on 7460/7461.
+- Live: two_launchers.js --auto --char haohmaru, both sides Haohmaru, 0 rollbacks, result reported: PASS.
+  Tests: bridge 259, server 167 pass.
