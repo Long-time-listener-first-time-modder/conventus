@@ -142,7 +142,7 @@
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Ranked</h2></div>
     <nav class="menu" aria-label="Ranked">
       <button class="menu-item hl-desc" data-queue="ranked" data-ladder="purist"><b>Purist Ranked</b><span>The standard cast, DLC included. No Inferno, no created fighters. Its own leaderboard.</span></button>
-      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own (created fighters coming soon). Its own leaderboard.</span></button>
+      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own and your created fighters. Its own leaderboard.</span></button>
       <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
     </nav>
     <div class="frame filters" aria-label="Search filters" data-back-to="#screen-ranked .menu .menu-item">
@@ -274,6 +274,7 @@
         <h3>Create tournament</h3>
         <label>Name<input name="name" maxlength="32" placeholder="e.g. Friday night bracket"></label>
         <label>Players<select name="size"><option>4</option><option selected>8</option><option>16</option></select></label>
+        <label class="toggle-row"><input type="checkbox" class="toggle" name="allowCreations"><span>Allow created fighters<small>Players may use their Character Creation fighters. You can change this until the start.</small></span></label>
         <p class="hint">Double elimination. Sets are best of 3, the grand final best of 5. Games are unrated.</p>
         <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Create</button></div>
       </form>
@@ -292,6 +293,7 @@
         <p id="tn-status"></p>
         <button class="btn btn-gilt wide" id="tn-action" hidden></button>
         <button class="btn wide" id="tn-start" hidden>Start tournament</button>
+        <label class="toggle-row" id="tn-cr-row"><input type="checkbox" class="toggle" id="tn-cr"><span id="tn-cr-text"></span></label>
         <h3>Players</h3>
         <ul id="tn-entrants"></ul>
         <details class="tn-organizer" data-back-to="#tn-action, #tn-start, #tn-back"><summary>Organizer</summary><div id="tn-organizer"></div></details>
@@ -398,6 +400,7 @@
     <div class="row end"><button class="btn" type="button" id="te-cancel">Cancel</button><button class="btn" type="button" id="te-export">Save and export</button><button class="btn btn-gilt" type="button" id="te-save">Save</button></div>
   </dialog>
   <dialog class="frame" id="theme-delete-dialog"><p id="theme-delete-text"></p><div class="row end"><button class="btn" id="theme-delete-no">Cancel</button><button class="btn btn-gilt" id="theme-delete-yes">Delete</button></div></dialog>
+  <dialog class="frame cc" id="cc-dialog" aria-labelledby="cc-title"><h3 id="cc-title">Created fighters</h3><div class="cc-grid" id="cc-grid" role="group" aria-label="Your created fighters"></div><div class="row end"><button class="btn" id="cc-cancel">Back</button></div></dialog>
   <dialog class="frame" id="dlc-dialog"><h3 id="dlc-title"></h3><p id="dlc-text"></p><div class="row end"><button class="btn" id="dlc-no">Not now</button><button class="btn btn-gilt" id="dlc-buy">Open in Steam</button></div></dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR VI Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="tn-call-dialog"><h3>Match call</h3><p id="tn-call-text"></p><p class="hint" id="tn-call-time"></p><div class="row end"><button class="btn" id="tn-call-later">Later</button><button class="btn btn-gilt" id="tn-call-ready">Ready</button></div></dialog>

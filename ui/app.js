@@ -3,6 +3,7 @@
 import { installTournament } from './tournament.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
 import { looksOf } from './looks.js';
+import { creationsAllowed, creationTiles, creationLock, creationPanel } from './creations-ui.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
@@ -133,7 +134,7 @@ const H = {
     // the game comes back by itself when the battle starts
     if (CONFIG?.launcher && S.game === 'training') S.bridge?.send?.({ t: 'window', state: 'hide' });
     S.match = { id: m.matchId, mode: m.mode, ladder: m.ladder, side: m.side, opponent: m.opponent };
-    S.locked = false; S.start = null;
+    S.locked = false; S.start = null; S.myCreation = null;
     S.cursor = 0;
     go('select');
     buildGrid();
@@ -141,6 +142,10 @@ const H = {
   'cs.state'(m) {
     if (m.spectating) { S.spectate = m; if (S.screen !== 'select' && !S.match) { go('select'); buildGrid(); } }
     if (m.phase === 'connecting' && m.spectating) { renderSelect(m); return; }
+    // a tournament match: the host's created-fighters setting decides the compass tile
+    if (S.match && m.matchId === S.match.id && typeof m.allowCreations === 'boolean' && S.match.allowCreations !== m.allowCreations) {
+      S.match.allowCreations = m.allowCreations; if (!S.locked && !S.look) { buildGrid(); markCursor(); }
+    }
     renderSelect(m);
   },
   'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus(); startBridge(m); },
@@ -523,14 +528,16 @@ const isTraining = () => S.match?.mode === 'training';
 const stepOf = () => isTraining() ? selectSteps('training')[S.match.step] : selectSteps('online')[0];
 function gridItems() {
   if (stepOf().id === 'stage') return [...(S.stages ?? []).map(st => ({ id: st.code, name: st.name, stage: true })), { id: 'random', name: 'Random stage', stage: true }];
-  return [...S.roster, { id: 'random', name: 'Random' }];
+  // Character Creation's compass (the player's created fighters) where they are allowed and the game listed some
+  const cr = creationsAllowed(S.match) && S.creations?.length ? [{ id: 'creation', name: 'Created fighters' }] : [];
+  return [...S.roster, ...cr, { id: 'random', name: 'Random' }];
 }
 function initials(name) { return /^Random/.test(name) ? '?' : name.replace(/[^A-Za-zØø0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2); }
 
 /** Why the player can't pick this fighter here (null = allowed): the mod can't load it yet, Purist bans Inferno,
  *  or a DLC fighter this PC doesn't own. The server checks the same rules. */
 function lockReason(c) {
-  if (!c || c.id === 'random' || c.stage) return null;
+  if (!c || c.id === 'random' || c.id === 'creation' || c.stage) return null;
   if (c.gameId == null) return 'Not playable online yet.';
   if (S.match?.mode === 'ranked' && (S.match.ladder ?? 'purist') === 'purist' && c.id === 'inferno') return 'Inferno is not allowed in Purist Ranked.';
   if (c.dlc && S.owned?.known && !S.owned.ids.includes(c.id)) return "You don't own this fighter's DLC.";
@@ -544,13 +551,26 @@ const isBlocked = i => isLocked(i) && !buyable(gridItems()[i]);
 function tileHtml(c, i) {
   const lock = lockReason(c);
   const url = c.stage ? stageArt(S.art, c.id) : tileArt(S.art, c.id);
-  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
+  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.id === 'creation' ? ' creation' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
       <span class="ini">${esc(initials(c.name))}</span>
       ${url ? `<img src="${url}" alt="" onerror="this.remove()">` : ''}
       <span class="lbl">${esc(c.name)}</span>
     </button>`;
 }
+// the player's created fighters (the mod lists them at the game's main menu; the bridge serves /creations.json)
+let creationsAt = 0;
+function loadCreations() {
+  if (!CONFIG?.launcher || Date.now() - creationsAt < 5000) return;
+  creationsAt = Date.now();
+  fetch('/creations.json', { cache: 'no-store' }).then(r => r.json()).then(list => {
+    const next = Array.isArray(list) ? list : [];
+    const changed = JSON.stringify(next) !== JSON.stringify(S.creations ?? []);
+    S.creations = next;
+    if (changed && S.screen === 'select' && S.match && !S.locked && !S.look) { buildGrid(); markCursor(); }
+  }).catch(() => {});
+}
 function buildGrid() {
+  loadCreations();
   const items = gridItems();
   if (isLocked(S.cursor) || S.cursor >= items.length) S.cursor = Math.max(0, items.findIndex((_, i) => !isLocked(i)));
   S.gridRows = gridRows(items.length);
@@ -590,6 +610,7 @@ function lock() {
   sfx.play('decide');
   if (isLocked(S.cursor)) { lockedPick(gridItems()[S.cursor]); return; }
   const item = gridItems()[S.cursor];
+  if (item.id === 'creation') return openCreations(creationPicked);   // the compass: choose one of your creations
   // a fighter (not Random, not a stage): its colour and weapon next (openLook), then the step it confirms
   const then = fn => item.stage ? fn({}) : openLook(item.id, fn);
   if (S.match.mode === 'practice') return then(look => startPractice(item.id, look));
@@ -666,6 +687,40 @@ $('#dlc-buy').onclick = () => {
   toast('Opening the store page in Steam…');
 };
 $('#dlc-dialog').addEventListener('close', () => { if (S.screen === 'select' && S.match) markCursor(); });
+// ---------- created fighters: the compass opens a window of the player's creations (their in-game pictures) ----------
+function openCreations(done) {
+  const tiles = creationTiles(S.creations, S.roster, S.owned);
+  if (!tiles.length) { toast('No created fighters yet. Make one in Character Creation, then return to the main menu.'); return; }
+  $('#cc-grid').innerHTML = tiles.map((t, i) => `<button class="tile cc-tile${t.lock ? ' locked' : ''}${t.lock && buyable(S.roster.find(r => r.id === t.charId)) ? ' buy' : ''}" data-ci="${i}" aria-label="${esc(t.name)}, ${esc(t.sub)}${t.lock ? ' (locked)' : ''}"${t.lock ? ` title="${esc(t.lock)}"` : ''}>
+      <span class="ini">${esc(initials(t.name))}</span>${t.art ? `<img src="${t.art}" alt="" onerror="this.remove()">` : ''}
+      <span class="lbl">${esc(t.name)}<small>${esc(t.sub)}</small></span></button>`).join('');
+  S.ccPick = { tiles, done };
+  S.stepAt = Date.now();
+  $('#cc-dialog').showModal();
+  $('#cc-grid .cc-tile')?.focus();
+}
+$('#cc-grid').onclick = e => {
+  const b = e.target.closest('.cc-tile'); const p = S.ccPick;
+  if (!b || !p || Date.now() - (S.stepAt ?? 0) < 300) return;   // the Enter that opened the window also clicks the first tile
+  const t = p.tiles[Number(b.dataset.ci)];
+  $('#cc-dialog').close();
+  if (t.lock) { lockedPick(S.roster.find(r => r.id === t.charId)); return; }   // an unowned DLC base: the Buy pop-up
+  sfx.play('decide'); p.done(t);
+};
+$('#cc-cancel').onclick = () => $('#cc-dialog').close();
+$('#cc-dialog').addEventListener('close', () => { S.ccPick = null; if (S.screen === 'select' && S.match) markCursor(); });
+async function creationPicked(t) {
+  if (isTraining()) return trainingNext({}, t.index);
+  let c = null;
+  try { const r = await fetch(`/creations/${t.index}.json`, { cache: 'no-store' }); if (r.ok) c = await r.json(); } catch {}
+  if (!c) { toast("That created fighter could not be read. Return to the game's main menu once, then try again."); return; }
+  if (!S.match || S.locked) return;
+  S.myCreation = { index: t.index };
+  S.locked = true;
+  if (c.thumb) send({ t: 'cs.thumb', matchId: S.match.id, png: c.thumb });   // the opponent's screen shows its picture
+  send(creationLock(S.match.id, c, ownedList()));
+  $('#cs-lock').textContent = 'Change fighter'; renderHints();
+}
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
 function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); if (!S.look) $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
 
@@ -687,14 +742,14 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape' && S.locked) { e.preventDefault(); unlock(); }
 });
 
-function nameOf(id) { if (!id) return ''; if (id === 'random') return 'Random'; return S.roster.find(r => r.id === id)?.name ?? id; }
+function nameOf(id) { if (!id) return ''; if (id === 'random') return 'Random'; if (id === 'creation') return 'Created fighters'; return S.roster.find(r => r.id === id)?.name ?? id; }
 
 /** One side's big art: the fighter's full-body art, or a silhouette (Random, nobody yet, the opponent still choosing). */
-function renderSideArt(el, charId) {
-  const key = charId ?? '';
+function renderSideArt(el, charId, artUrl) {   // artUrl: a created fighter's own picture
+  const key = (charId ?? '') + (artUrl ?? '');
   if (el.dataset.char === key && el.dataset.art === String(!!S.art)) return;
   el.dataset.char = key; el.dataset.art = String(!!S.art);
-  const url = charId && charId !== 'random' ? sideArt(S.art, charId) : null;
+  const url = artUrl ?? (charId && charId !== 'random' ? sideArt(S.art, charId) : null);
   const silhouette = !charId || charId === 'random';
   el.classList.toggle('silhouette', silhouette);
   el.style.backgroundImage = url ? `url(${url})` : silhouette && S.art?.random ? `url(/art/${S.art.random})` : '';
@@ -711,9 +766,12 @@ function renderSelect(m) {
     // your own side follows your cursor; the opponent's shows only once they confirm (spectators see both cursors)
     const charId = p.local || m.spectating || p.id === S.me?.id ? (p.pick ?? p.hover) : p.pick;
     $(`#cs-${k}-who`).innerHTML = `<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
-    $(`#cs-${k}-name`).textContent = nameOf(charId);
+    // a created fighter: its name and base fighter, its picture (yours from the art cache, the opponent's relayed)
+    const own = p.local || p.id === S.me?.id;
+    const cp = charId === 'creation' ? creationPanel(p, S.roster, own ? { index: p.ownIndex ?? S.myCreation?.index } : null) : null;
+    $(`#cs-${k}-name`).textContent = cp ? `${cp.name} · ${cp.sub}` : nameOf(charId);
     const st = $(`#cs-${k}-state`); st.textContent = p.pick ? 'Ready' : p.waiting ?? 'Choosing…'; st.classList.toggle('locked', !!p.pick);
-    renderSideArt($(`#cs-${k}-art`), charId);
+    renderSideArt($(`#cs-${k}-art`), charId, cp?.art ?? undefined);
     if (stepOf().id === 'stage') continue;
     const idx = gridItems().findIndex(c => c.id === (p.pick ?? p.hover));
     const tile = $$('.tile')[idx];
@@ -735,9 +793,11 @@ async function openTraining() {
 function renderTrainingSelect() {
   const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
   const { step, picks } = S.match, cur = gridItems()[S.cursor]?.id;
+  // a created fighter already chosen for a side (its name, base style and own picture)
+  const crOf = k => { const i = S.match.creations?.[k], c = S.creations?.find(x => x.index === i); return c ? { creation: { name: c.name, style: c.style }, ownIndex: i } : {}; };
   renderSelect({ mode: 'training', phase: 'training', players: [
-    { side: 1, local: true, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: step === 0 ? cur : picks.fighter, pick: step > 0 ? picks.fighter : null },
-    { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: step === 1 ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…' }] });
+    { side: 1, local: true, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: step === 0 ? cur : picks.fighter, pick: step > 0 ? picks.fighter : null, ...(step > 0 ? crOf('fighter') : {}) },
+    { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: step === 1 ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…', ...(step > 1 ? crOf('dummy') : {}) }] });
   const stageStep = step === 2;
   $('#cs-stage').hidden = !stageStep;
   if (stageStep) {
@@ -748,10 +808,11 @@ function renderTrainingSelect() {
     $('#cs-stage-name').textContent = st?.name ?? '';
   }
 }
-function trainingNext(look = {}) {
+function trainingNext(look = {}, crIndex) {   // crIndex: the created fighter picked in the compass window
   const { step } = S.match, item = gridItems()[S.cursor];
   if (!item) return;
   S.match.picks[selectSteps('training')[step].id] = item.id;
+  (S.match.creations ??= {})[selectSteps('training')[step].id] = item.id === 'creation' ? crIndex : undefined;
   (S.match.looks ??= {})[selectSteps('training')[step].id] = look;
   if (step < 2) { S.match.step++; S.cursor = 0; S.stepAt = Date.now(); buildGrid(); renderTrainingSelect(); markCursor(); return; }
   const real = S.roster.filter(c => !lockReason(c) && Number.isInteger(c.gameId));
@@ -761,6 +822,7 @@ function trainingNext(look = {}) {
   const lk = S.match.looks ?? {};
   const msg = { t: 'training', left: fighter === 'random' ? anyone() : fighter, right: dummy === 'random' ? anyone() : dummy,
     leftColor: lk.fighter?.color, leftWeapon: lk.fighter?.weapon, rightColor: lk.dummy?.color, rightWeapon: lk.dummy?.weapon,
+    leftCreation: S.match.creations?.fighter, rightCreation: S.match.creations?.dummy,
     stage: stage === 'random' && stages.length ? stages[Math.floor(Math.random() * stages.length)].code : stage };
   S.match = null;
   S.bridge.send(msg);
@@ -845,7 +907,7 @@ function renderVersus() {
   if (!st) return;
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
   for (const p of st.players) {
-    $(`#vs-p${p.side}-char`).textContent = nameOf(p.char);
+    $(`#vs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
     $(`#vs-p${p.side}`).textContent = `${p.username} · ${p.tier}`;
   }
 }
