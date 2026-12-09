@@ -335,7 +335,11 @@ try {
     const built = (() => { try { return fs.readFileSync(path.join(modA, 'sc6hook_creation_built.txt'), 'utf8').trim().split(/\r?\n/); } catch { return []; } })();
     summary.push(`A built: ${built.join(' | ') || 'nothing'}`);
     if (built.filter(l => / ok\b/.test(l)).length < 2) summary.push('FAILED: a created fighter was not built on A');
-    try { execFileSync('python', ['-I', '-c', "import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('creation_battle')"], { cwd: ROOT, stdio: 'ignore' }); summary.push('screenshot: _lab/shots/creation_battle.png'); } catch { summary.push('screenshot failed'); }
+    // the intro (9 s), then the fight with its HUD nameplates (25 s, 40 s)
+    for (const [name, wait] of [['creation_battle', 0], ['creation_hud1', 16000], ['creation_hud2', 15000]]) {
+      await sleep(wait);
+      try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('${name}')`], { cwd: ROOT, stdio: 'ignore' }); summary.push(`screenshot: _lab/shots/${name}.png`); } catch { summary.push(`screenshot ${name} failed`); }
+    }
   }
   if (CHAR) { await sleep(9000); try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('char_${CHAR}')`], { cwd: ROOT, stdio: 'ignore' }); summary.push(`screenshot: _lab/shots/char_${CHAR}.png`); } catch { summary.push('screenshot failed'); } }
   if (DISCONNECT) {
