@@ -553,6 +553,8 @@ function buildGrid() {
   $('#cs-grid').setAttribute('aria-label', stepOf().title);
   $('#screen-select').classList.toggle('spectating', !S.match);
   $('#screen-select').classList.toggle('stage-step', stepOf().id === 'stage');
+  // both fighters' pictures in Practice (you set up both sides); elsewhere only yours, on the left
+  $('#screen-select').classList.toggle('one-side', !['practice', 'training'].includes(S.match?.mode));
   $('#cs-step').textContent = isTraining() ? stepOf().title : '';
   $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : 'Confirm fighter';
   $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';

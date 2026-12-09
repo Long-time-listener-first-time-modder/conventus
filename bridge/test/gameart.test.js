@@ -74,6 +74,13 @@ function fakeGame(opts = {}) {
   makePak(path.join(paks, 'pakchunk0-WindowsNoEditor.pak'), {
     [T + '012.uasset']: Buffer.from('u'), [T + '012.uexp']: { data: tex, zlib: true },
     [T + 'random.uexp']: tex,
+    ...(opts.icons ? {
+      'SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/012.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 200)),
+      'SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/Random.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 50)),
+      'SoulcaliburVI/Content/UI/Resource/Other/012.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
+      'SoulcaliburVI/Content/DLC/01/UI/texture/Creation/060.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 120)),
+      [T + '060.uexp']: tex,
+    } : {}),
     'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Stage_Preview_003.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
     ...(opts.noFont ? {} : { 'SoulcaliburVI/Content/Font/FOT-Fontaine.ufont': Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(60, 7)]) }),
   }, KEY);
@@ -98,6 +105,19 @@ test('extractArt writes full art, tiles, stage previews and a manifest; lists wh
     assert.ok(fs.existsSync(path.join(outDir, f)), f);
   const tile = fs.readFileSync(path.join(outDir, 'tiles/astaroth.png'));
   assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+});
+
+test("extractArt takes the square tiles from the game's own face portraits (CreationStyleIcon), else crops the full art", async () => {
+  const withIcons = tmp(), without = tmp();
+  const m = await extractArt({ gameDir: fakeGame({ icons: true }), outDir: withIcons, codes: { astaroth: '012', '2b': '060' }, stages: [] });
+  await extractArt({ gameDir: fakeGame(), outDir: without, codes: { astaroth: '012' }, stages: [] });
+  const a = fs.readFileSync(path.join(withIcons, 'tiles/astaroth.png')), b = fs.readFileSync(path.join(without, 'tiles/astaroth.png'));
+  assert.equal(a.readUInt32BE(16), 160); assert.equal(a.readUInt32BE(20), 160);
+  assert.notDeepEqual(a, b);                                  // the portrait, not the crop of the full art
+  assert.notDeepEqual(fs.readFileSync(path.join(withIcons, 'tiles/2b.png')), a);   // a DLC fighter's, from DLC/NN/UI/texture/Creation
+  assert.equal(m.randomTile, 'tiles/random.png');
+  assert.ok(fs.existsSync(path.join(withIcons, 'tiles/random.png')));
+  assert.equal(fs.existsSync(path.join(without, 'tiles/random.png')), false);
 });
 
 test('extractFont copies the game title font (FOT-Fontaine) for the overlay, reuses it while the game files match, fails without one', () => {

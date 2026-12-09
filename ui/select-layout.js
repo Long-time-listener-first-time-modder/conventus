@@ -16,7 +16,10 @@ const STEPS = {
 export function selectSteps(kind) { return STEPS[kind] ?? STEPS.online; }
 
 export function sideArt(manifest, charId) { const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.full : null; }
-export function tileArt(manifest, charId) { const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null; }
+export function tileArt(manifest, charId) {
+  if (charId === 'random') return manifest?.randomTile ? '/art/' + manifest.randomTile : null;
+  const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null;
+}
 export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : null; }
 
 /** Next cursor index for a direction; rows from gridRows; locked(i) tiles are skipped in the direction pressed. */
@@ -36,8 +39,10 @@ export function moveCursor(i, dir, rows, locked) {
   return i;
 }
 
-/** Select-screen panel for a player: 1 = left (you), 2 = right (the opponent). Spectators see the game's sides. */
+/** Select-screen panel for a player: 1 = left (you), 2 = right (the opponent). Spectators see the game's sides, and so
+ *  does a second local player (Practice's training dummy), so both pictures show. */
 export function panelSlot(p, meId, spectating) {
   if (spectating) return p.side;
+  if (p.local && p.id != null && p.id !== meId) return p.side;
   return p.local || p.id === meId ? 1 : 2;
 }
