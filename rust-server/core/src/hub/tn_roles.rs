@@ -9,6 +9,28 @@ use crate::js::num;
 /// (role name in messages, key under `roles`, most per tournament)
 pub const ROLES: [(&str, &str, usize); 4] = [("mod", "mods", 8), ("tech", "streamTechs", 4), ("stream", "streams", 4), ("commentator", "commentators", 8)];
 pub const TN_LOG_KEEP: usize = 200;
+/// invite code letters: A-Z without I and O, 2-9 (32 symbols; 8 of them = 40 bits)
+const CODE_ABC: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_TRIES: usize = 5;
+const CODE_WINDOW_MS: f64 = 60_000.0;
+const CODE_LOCK_MS: f64 = 5.0 * 60_000.0;
+const INVITES_KEEP: usize = 64;
+
+/// A new invite code, CNV-XXXX-XXXX, from the operating system's random source.
+fn new_code() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 8];
+    rand::rngs::OsRng.fill_bytes(&mut b);
+    let c: String = b.iter().map(|x| CODE_ABC[(*x & 31) as usize] as char).collect();
+    format!("CNV-{}-{}", &c[..4], &c[4..])
+}
+/// What a player typed, as a code: letters and digits only, upper case, CNV- prefix and dashes put back.
+fn norm_code(v: &Value) -> String {
+    let mut c: String = v.as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect();
+    if c.len() == 11 && c.starts_with("CNV") { c = c[3..].to_string(); }
+    if c.len() != 8 { return String::new(); }
+    format!("CNV-{}-{}", &c[..4], &c[4..])
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act { NameMod, NameTech, NameCrew, Visibility, Staff, StreamPick }
@@ -131,5 +153,81 @@ impl Hub {
         self.tn_log(&tid, &pid, "role", json!(target), detail);
         self.tn_push(&tid);
         Ok(())
+    }
+
+    /// May enter a private tournament: public, already in it, or holds a redeemed code.
+    pub(crate) fn tn_may_enter(&self, tv: &Value, pid: &str) -> bool {
+        !t(&tv["private"]) || self.tn_member(tv, pid) || incl_s(&tv["hub"]["pass"], pid)
+    }
+
+    // tn.public {id, on}: Go public / back to invite only
+    pub(crate) fn on_tn_public(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::Visibility)?;
+        let public = t(&m["on"]);
+        self.tournaments.get_mut(&tid).unwrap()["private"] = json!(!public);
+        self.tn_log(&tid, &pid, if public { "public" } else { "private" }, Value::Null, Value::Null);
+        self.tn_push(&tid);
+        Ok(())
+    }
+
+    // tn.invite {id, uses}
+    pub(crate) fn on_tn_invite(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::Staff)?;
+        if self.tournaments[&tid]["state"] == "done" { return Err(terr("bad_phase", "This tournament is over.")); }
+        let uses = (numf(&m["uses"], 1.0).trunc() as i64).clamp(1, 16);
+        let code = new_code();
+        let now = self.now;
+        let list = self.tournaments.get_mut(&tid).unwrap()["hub"]["invites"].as_array_mut().unwrap();
+        if list.len() >= INVITES_KEEP { return Err(terr("limit", "Too many invite codes. Revoke some first.")); }
+        list.push(json!({ "code": code, "uses": uses, "used": 0, "by": pid, "at": num(now) }));
+        self.tn_log(&tid, &pid, "invite", json!(code), json!({ "uses": uses }));
+        self.tn_push(&tid);
+        Ok(())
+    }
+
+    // tn.invite.revoke {id, code}
+    pub(crate) fn on_tn_invite_revoke(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::Staff)?;
+        let code = norm_code(&m["code"]);
+        let list = self.tournaments.get_mut(&tid).unwrap()["hub"]["invites"].as_array_mut().unwrap();
+        let before = list.len();
+        list.retain(|x| x["code"].as_str() != Some(&code));
+        if list.len() == before { return Err(terr("bad_code", "No such code.")); }
+        self.tn_log(&tid, &pid, "revoke", json!(code), Value::Null);
+        self.tn_push(&tid);
+        Ok(())
+    }
+
+    /// At most CODE_TRIES code tries a minute per player; going over locks codes for CODE_LOCK_MS.
+    fn code_slow(&mut self, pid: &str) -> HR {
+        let now = self.now;
+        let e = self.code_tries.entry(pid.to_string()).or_insert((vec![], 0.0));
+        if now < e.1 { return Err(terr("slow_down", "Too many code tries. Wait a few minutes.")); }
+        e.0.retain(|x| now - x < CODE_WINDOW_MS);
+        if e.0.len() >= CODE_TRIES { e.1 = now + CODE_LOCK_MS; e.0.clear(); return Err(terr("slow_down", "Too many code tries. Wait a few minutes.")); }
+        e.0.push(now);
+        Ok(())
+    }
+
+    // tn.code {code}: joins while open and not full, else watches
+    pub(crate) fn on_tn_code(&mut self, cid: u64, m: &Value) -> HR {
+        let pid = self.me(cid);
+        self.code_slow(&pid)?;
+        let code = norm_code(&m["code"]);
+        let found = self.tournaments.iter().find(|(_, tv)| tv["state"] != "done"
+            && arr(&tv["hub"]["invites"]).iter().any(|x| x["code"].as_str() == Some(&code) && numf(&x["used"], 0.0) < numf(&x["uses"], 1.0)))
+            .map(|(id, _)| id.clone());
+        let Some(tid) = found.filter(|_| !code.is_empty()) else { return Err(terr("bad_code", "That code doesn't work. Check it, or ask for a new one.")) };
+        let tv = self.tournaments.get_mut(&tid).unwrap();
+        if let Some(x) = tv["hub"]["invites"].as_array_mut().unwrap().iter_mut().find(|x| x["code"].as_str() == Some(&code)) {
+            x["used"] = json!(numf(&x["used"], 0.0) as i64 + 1);
+        }
+        if !incl_s(&tv["hub"]["pass"], &pid) { tv["hub"]["pass"].as_array_mut().unwrap().push(json!(pid)); }
+        let room = tv["state"] == "open" && (arr(&tv["entrants"]).len() as i64) < tv["size"].as_i64().unwrap_or(0);
+        let name = self.name(&pid);
+        self.tn_log(&tid, &pid, "code", json!(code), json!({ "name": name }));
+        let idv = json!({ "id": tid });
+        if room && self.on_tn_join(cid, &idv).is_ok() { return Ok(()); }
+        self.on_tn_watch(cid, &idv)
     }
 }
