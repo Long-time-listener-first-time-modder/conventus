@@ -276,6 +276,7 @@ impl Hub {
             "cs_hover" => self.on_cs_hover(cid, m),
             "cs_lock" => self.on_cs_lock(cid, m),
             "cs_unlock" => self.on_cs_unlock(cid, m),
+            "cs_thumb" => self.on_cs_thumb(cid, m),
             "match_ready" => self.on_match_ready(cid, m),
             "match_report" => self.on_match_report(cid, m),
             "match_disconnect" => self.on_match_disconnect(cid, m),

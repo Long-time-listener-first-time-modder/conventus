@@ -324,6 +324,7 @@ impl Hub {
             let mut v = self.member_view(Some(p));
             v["side"] = json!(j + 1);
             v["char"] = opt(m["picks"].get(p.as_str()));
+            if let Some(c) = super::matches::creation_view(&m, p, true) { v["creation"] = c; }
             v
         }).collect();
         let mut root = m.clone();
