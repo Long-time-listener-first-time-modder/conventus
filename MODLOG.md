@@ -1522,4 +1522,5 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Keys and pad: the select cursor now stops on buyable DLC fighters (other locks are still skipped), and the select
   screen leaves the keys to an open pop-up.
 - Tests: bridge/test/dlc.test.js (storeIds, bridge store link), bridge/test/launcherfix.test.js (pop-up, cursor).
-  bridge 262 and server 167 pass. Checked in the preview (mouse and keyboard; the store link was stubbed).
+  bridge 262 and server 167 pass. Checked in the preview (mouse and keyboard), then with the real link: Steam
+  opened the "SOULCALIBUR VI - DLC9: Haohmaru" store page.
