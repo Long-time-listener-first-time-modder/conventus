@@ -33,7 +33,7 @@ test('overlay fighter list follows the same rules as the server (Purist: no Infe
   assert.ok(purist.includes('2b') && !purist.includes('amy') && !purist.includes('haohmaru'));
   assert.ok(ids({ mode: 'ranked', ladder: 'nhb', owned: { ids: [], known: true } }).includes('inferno'));
   const unknown = ids({ mode: 'casual', owned: { ids: [], known: false } });
-  assert.ok(unknown.includes('amy') && unknown.includes('inferno') && !unknown.includes('haohmaru'));
+  assert.ok(unknown.includes('amy') && unknown.includes('inferno') && unknown.includes('haohmaru'));
 });
 
 test('a DLC list written after start-up is noticed (ownedChange)', async () => {
