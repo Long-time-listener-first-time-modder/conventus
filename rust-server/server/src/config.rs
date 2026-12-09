@@ -25,7 +25,7 @@ Usage: conventus-server [options]
   --udp-port <n>       UDP port for match rendezvous             (SC6_UDP_PORT, default 7461)
   --bind <addr>        address for HTTP + WebSocket              (SC6_BIND, default 0.0.0.0; 127.0.0.1 behind Caddy)
   --udp-bind <addr>    address for the UDP rendezvous            (SC6_UDP_BIND, default: the --bind address)
-  --data <file>        accounts file                             (SC6_DATA, default <exe dir>/data/accounts.json)
+  --data <file>        accounts file; tournaments.json sits beside it (SC6_DATA, default <exe dir>/data/accounts.json)
   --reports <dir>      where tester reports are stored           (SC6_REPORTS, default <data dir>/reports)
   --ui <dir>           serve the launcher UI from this folder    (SC6_UI, default: the copy built into the binary)
   --portraits <dir>    optional portrait images for /portraits/  (SC6_PORTRAITS)

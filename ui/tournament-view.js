@@ -46,8 +46,44 @@ export function myStatus(t, pid) {
   return { kind: 'waiting' };
 }
 
-/** The created-fighters setting line: the host may switch it while the tournament is open; others only see it. */
+/** The created-fighters setting line: the Creator, acting Creator or a Mod may switch it while the tournament is open; others only see it. */
 export function creationSetting(t, me) {
   const on = t?.allowCreations === true;
-  return { canToggle: !!t && t.hostId === me && t.state === 'open', on, text: `Created fighters: ${on ? 'allowed' : 'not allowed'}` };
+  return { canToggle: !!t && (t.hostId === me || t.acting === me || (t.roles?.mods ?? []).includes(me)) && t.state === 'open', on, text: `Created fighters: ${on ? 'allowed' : 'not allowed'}` };
+}
+
+// ---------- tournament roles (the server decides; these only choose what to draw) ----------
+const TAGS = { creator: 'Creator', mod: 'Mod', tech: 'Stream Tech', stream: 'Stream', commentator: 'Commentator', player: 'Player', spectator: 'Spectator', system: 'Conventus' };
+const ROLE_KEYS = { mod: 'mods', tech: 'streamTechs', stream: 'streams', commentator: 'commentators' };
+
+export const tagLabel = tag => TAGS[tag] ?? '';
+
+const has = (t, role, id) => (t.roles?.[ROLE_KEYS[role]] ?? []).includes(id);
+const entrant = (t, id) => (t.entrants ?? []).some(e => e.id === id);
+
+/** Every tag a person holds, highest first (as the server orders chat tags). */
+export function tagsOf(t, id) {
+  const r = [];
+  if (t.hostId === id) r.push('creator');
+  for (const k of ['mod', 'tech', 'stream', 'commentator']) if (has(t, k, id)) r.push(k);
+  if (entrant(t, id)) r.push('player');
+  return r.length ? r : ['spectator'];
+}
+
+/** The left-hand panels this viewer gets: Organizer and Stream crew only when the server sent their data. */
+export const panels = t => ['players', ...(t.staff ? ['organizer'] : []), ...(t.crew ? ['crew'] : [])];
+
+/** Roles the viewer may give or take on a person: [{role, on}] (empty: no menu). */
+export function roleMenu(t, me, id) {
+  if (!me || me === id || id === t.hostId) return [];
+  const creator = t.hostId === me, acting = t.acting === me, tech = has(t, 'tech', me);
+  const may = [...(creator ? ['mod'] : []), ...(creator || acting ? ['tech'] : []), ...(creator || acting || tech ? ['stream', 'commentator'] : [])];
+  return may.filter(r => !(r === 'stream' || r === 'commentator') || !entrant(t, id) || has(t, r, id))
+    .map(role => ({ role, on: has(t, role, id) }));
+}
+
+/** Entrants, then role holders not in the bracket: [{id, name, tags}]. */
+export function people(t) {
+  const ids = [t.hostId, ...(t.entrants ?? []).map(e => e.id), ...Object.values(t.roles ?? {}).flat()];
+  return [...new Set(ids.filter(Boolean))].map(id => ({ id, name: t.names?.[id] ?? id, tags: tagsOf(t, id) }));
 }

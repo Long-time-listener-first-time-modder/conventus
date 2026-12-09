@@ -260,7 +260,7 @@
     <div class="screen-head">
       <button class="back" data-go="home">‹ Menu</button>
       <h2>Tournaments</h2>
-      <div class="head-tools"><button class="btn" id="tn-refresh">Refresh</button><button class="btn btn-gilt" id="tn-open-create">Create tournament</button></div>
+      <div class="head-tools"><form class="tn-code-form" id="tn-code-form"><input id="tn-code" maxlength="16" placeholder="Invite code" autocomplete="off" aria-label="Invite code"><button class="btn">Join with code</button></form><button class="btn" id="tn-refresh">Refresh</button><button class="btn btn-gilt" id="tn-open-create">Create tournament</button></div>
     </div>
     <div class="frame table-wrap" data-back-to="#tn-open-create">
       <table class="lobbies">
@@ -275,6 +275,7 @@
         <label>Name<input name="name" maxlength="32" placeholder="e.g. Friday night bracket"></label>
         <label>Players<select name="size"><option>4</option><option selected>8</option><option>16</option></select></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" name="allowCreations"><span>Allow created fighters<small>Players may use their Character Creation fighters. You can change this until the start.</small></span></label>
+        <label class="toggle-row"><input type="checkbox" class="toggle" name="private" checked><span>Invite only<small>Hidden from the list; players join with codes you hand out. Press Go public when you are ready.</small></span></label>
         <p class="hint">Double elimination. Sets are best of 3, the grand final best of 5. Games are unrated.</p>
         <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Create</button></div>
       </form>
@@ -297,6 +298,23 @@
         <h3>Players</h3>
         <ul id="tn-entrants"></ul>
         <details class="tn-organizer" data-back-to="#tn-action, #tn-start, #tn-back"><summary>Organizer</summary><div id="tn-organizer"></div></details>
+        <div class="tn-tabs" id="tn-tabs" role="tablist"></div>
+        <div class="tn-panel" id="tn-panel-players" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button"><ul id="tn-entrants"></ul></div>
+        <div class="tn-panel" id="tn-panel-organizer" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+          <div class="tn-btns"><button class="btn" id="tn-public"></button><button class="btn" id="tn-pause"></button></div>
+          <h4>Invite codes</h4>
+          <div class="tn-btns"><select id="tn-invite-uses" aria-label="Uses per code"><option value="1">1 use</option><option value="4">4 uses</option><option value="16">16 uses</option></select><button class="btn" id="tn-invite">Make code</button></div>
+          <ul class="tn-list" id="tn-invites"></ul>
+          <h4 id="tn-sets-h">Sets</h4><ul class="tn-list" id="tn-sets"></ul>
+          <h4 id="tn-seeds-h">Seeds</h4><ul class="tn-list" id="tn-seeds"></ul>
+          <h4>Action log</h4><ul class="tn-list tn-log" id="tn-log"></ul>
+          <h4>Still to come</h4><div class="tn-organizer" id="tn-organizer"></div>
+        </div>
+        <div class="tn-panel" id="tn-panel-crew" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+          <p class="hint">Put a set on stream: every Stream watches it and Commentators follow. OBS tools and overlays come later.</p>
+          <ul class="tn-list" id="tn-crew"></ul>
+          <h4>Sets</h4><ul class="tn-list" id="tn-stream-sets"></ul>
+        </div>
       </div>
       <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
       <div class="frame chat" data-back-to="#tn-action, #tn-start, #tn-back">
@@ -403,6 +421,11 @@
   <dialog class="frame cc" id="cc-dialog" aria-labelledby="cc-title"><h3 id="cc-title">Created fighters</h3><div class="cc-grid" id="cc-grid" role="group" aria-label="Your created fighters"></div><div class="row end"><button class="btn" id="cc-cancel">Back</button></div></dialog>
   <dialog class="frame" id="dlc-dialog"><h3 id="dlc-title"></h3><p id="dlc-text"></p><div class="row end"><button class="btn" id="dlc-no">Not now</button><button class="btn btn-gilt" id="dlc-buy">Open in Steam</button></div></dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR VI Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
+  <dialog class="frame" id="tn-person-dialog"><h3 id="tn-person-name"></h3><p class="hint" id="tn-person-tags"></p><div class="tn-btns" id="tn-person-roles"></div><div class="tn-btns" id="tn-person-tools"></div><div class="row end"><button class="btn" id="tn-person-close" data-sfx="cancel">Close</button></div></dialog>
+  <dialog class="frame" id="tn-set-dialog"><h3 id="tn-set-title"></h3>
+    <div class="row"><label><span id="tn-set-a-name"></span><input type="number" id="tn-set-a" min="0" max="3"></label><label><span id="tn-set-b-name"></span><input type="number" id="tn-set-b" min="0" max="3"></label></div>
+    <div class="tn-btns" id="tn-set-tools"></div>
+    <div class="row end"><button class="btn" id="tn-set-close" data-sfx="cancel">Close</button></div></dialog>
   <dialog class="frame" id="tn-call-dialog"><h3>Match call</h3><p id="tn-call-text"></p><p class="hint" id="tn-call-time"></p><div class="row end"><button class="btn" id="tn-call-later">Later</button><button class="btn btn-gilt" id="tn-call-ready">Ready</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>

@@ -52,6 +52,8 @@ impl NHub {
         json!({ "match": strip(m), "out": outs(self.h.drain()) })
     }
     #[napi] pub fn matches(&self) -> Value { Value::Object(self.h.matches.iter().map(|(k, v)| (k.clone(), strip(v.clone()))).collect()) }
+    #[napi] pub fn tn_snapshot(&self) -> Value { self.h.tn_snapshot() }
+    #[napi] pub fn tn_restore(&mut self, v: Value, now: f64) -> napi::Result<u32> { self.h.tn_restore(v, now).map(|n| n as u32).map_err(napi::Error::from_reason) }
     #[napi] pub fn tournaments(&self) -> Value { Value::Object(self.h.tournaments.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) }
     #[napi] pub fn queue(&self, kind: String) -> Value { json!(self.h.queues.get(&kind)) }
     #[napi] pub fn queue_push(&mut self, kind: String, entry: Value) { self.h.queues.get_mut(&kind).push(entry); }
