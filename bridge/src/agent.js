@@ -28,6 +28,7 @@ import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } f
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
+import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForStyle } from './creations.js';
 import { PostBattle } from './postbattle.js';
 import { collectReport, systemInfo } from './report.js';
 import zlib from 'node:zlib';
@@ -89,13 +90,22 @@ export function styleFor(charId) {
   return s;
 }
 
-export function overrideText(start) {
+/** a player's fight style: a created fighter's is the one the server read from its data */
+function styleOfPlayer(p) {
+  if (p.char !== 'creation') return styleFor(p.char);
+  if (!fighterForStyle(p.creation?.style)) throw new Error('a created fighter without a known style');
+  return p.creation.style;
+}
+
+/** cr: writeMatchCreations' result (which sides the mod builds from creation_<side>.txt, and its token) */
+export function overrideText(start, cr = {}) {
   const left = start.players.find(p => p.side === 1);
   const right = start.players.find(p => p.side === 2);
   if (!left || !right) throw new Error('start needs players on side 1 and 2');
+  const crLines = (cr.left ? 'cleft=1\n' : '') + (cr.right ? 'cright=1\n' : '') + (cr.left || cr.right ? `ctoken=${cr.token}\n` : '');
   // color (0-3, the preset costume colour) and weapon (0-6, the weapon variation) of each side, when chosen
-  const extra = (k, p) => ['color', 'weapon'].map(f => Number.isInteger(p[f]) && p[f] >= 0 && p[f] <= 9 ? `${k}${f[0].toUpperCase()}${f.slice(1)}=${p[f]}\n` : '').join('');
-  return `left=${styleFor(left.char)}\nright=${styleFor(right.char)}\nseed=${toInt32(start.seed)}\n${extra('left', left)}${extra('right', right)}`;
+  const extra = (k, p) => p.char === 'creation' ? '' : ['color', 'weapon'].map(f => Number.isInteger(p[f]) && p[f] >= 0 && p[f] <= 9 ? `${k}${f[0].toUpperCase()}${f.slice(1)}=${p[f]}\n` : '').join('');
+  return `left=${styleOfPlayer(left)}\nright=${styleOfPlayer(right)}\nseed=${toInt32(start.seed)}\n${extra('left', left)}${extra('right', right)}${crLines}`;
 }
 
 /** In-game rematch N of a series: the same seed on both PCs, derived from the first match's id (int32). */
@@ -411,6 +421,17 @@ export class Agent {
     }
   }
 
+  /** creation build files for a match / spectated match; tells the player about a side that falls back */
+  matchCreations(msg) {
+    const cr = writeMatchCreations(this.modDir, msg.players);
+    for (const side of cr.fallback) {
+      const base = fighterForStyle(msg.players.find(p => p.side === side)?.creation?.style)?.name ?? 'their base fighter';
+      this.toUi({ t: 'error', text: side === msg.side ? `Your created fighter could not be loaded; you fight as ${base} instead.`
+        : `The opponent's created fighter could not be loaded; they fight as ${base} instead.` });
+    }
+    return cr;
+  }
+
   serveUi(req, res) {
     // a DNS-rebound page names its own host: answer only ours (findings PA-8)
     if (!this.ownOrigins().includes('http://' + req.headers.host)) { res.writeHead(403); return res.end(); }
@@ -422,7 +443,7 @@ export class Agent {
       const body = this.art.state === 'ready' && this.art.manifest ? this.art.manifest : { state: this.art.state, text: this.art.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
     }
-    const am = url.pathname.match(/^\/art\/((?:fighters|tiles|stages)\/[A-Za-z0-9_]+\.png|random\.png)$/);
+    const am = url.pathname.match(/^\/art\/((?:fighters|tiles|stages)\/[A-Za-z0-9_]+\.png|random\.png|creation\.png)$/);
     if (am) {
       return fs.readFile(path.join(this.artDir, am[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
@@ -434,6 +455,22 @@ export class Agent {
         if (err) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'Content-Type': 'font/otf', 'Cache-Control': 'no-store' }); res.end(data);
       });
+    }
+    if (url.pathname === '/creations.json') {             // the player's created fighters (mod list + DLL export)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(readCreations(this.modDir)));
+    }
+    const cm = url.pathname.match(/^\/creations\/(\d{1,2})\.json$/);
+    if (cm) {                                              // one created fighter for a lock: {name, style, data, thumb}
+      const c = creationOf(this.modDir, Number(cm[1]));
+      if (!c) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(c));
+    }
+    const ct = url.pathname.match(/^\/art\/creation\/(\d{1,2})\.png$/);
+    if (ct) {                                              // its picture's upper square (select tile), from the DLL's export
+      let png = null;
+      try { png = thumbTile(fs.readFileSync(path.join(this.modDir, 'creations', `${ct[1]}.thumb`))); } catch {}
+      if (!png) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(png);
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
@@ -676,7 +713,7 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon } = {}) {
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } = {}) {
     const st = this.gameState();
     if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
@@ -684,8 +721,16 @@ export class Agent {
     let code = stage;
     if (!code || code === 'random') { const list = this.stagesList(); code = list[Math.floor(Math.random() * list.length)].code; }
     if (!/^STG\d{3}(_[A-Z])*$/.test(code)) throw new Error('Unknown stage ' + code);
-    const text = overrideText({ seed: Math.floor(Math.random() * 2 ** 31), players: resolveLooks([
-      { side: 1, char: left, color: leftColor, weapon: leftWeapon }, { side: 2, char: right, color: rightColor, weapon: rightWeapon }]) });
+    // a created fighter (either side): this PC's own creation by its index in the list
+    const own = (char, index) => {
+      if (char !== 'creation') return undefined;
+      const c = Number.isInteger(index) ? creationOf(this.modDir, index) : null;
+      if (!c) throw new Error('That created fighter is not available. Return to the main menu once so the game lists your creations again.');
+      return c;
+    };
+    const players = resolveLooks([{ side: 1, char: left, color: leftColor, weapon: leftWeapon, creation: own(left, leftCreation) },
+      { side: 2, char: right, color: rightColor, weapon: rightWeapon, creation: own(right, rightCreation) }]);
+    const text = overrideText({ seed: Math.floor(Math.random() * 2 ** 31), players }, writeMatchCreations(this.modDir, players));
     const jsonPath = path.join(this.modDir, 'direct_training.json');
     const setting = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     setting.StageSetting = { ...setting.StageSetting, StageCode: code };
@@ -912,7 +957,7 @@ export class Agent {
     if (this.trainingMode) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
     if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
-    const text = overrideText(msg);
+    const text = overrideText(msg, this.matchCreations(msg));
     writeAtomic(this.overridePath, text);
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
@@ -1183,7 +1228,7 @@ export class Agent {
     this.endSpectate('new spectate');
     // a same-setup rematch restarts in place with rematchSeed (players' bridges); a changed setup starts anew with the server seed
     const seed = msg.round > 0 && msg.kind !== 'change' ? rematchSeed(msg.seriesId ?? msg.matchId, msg.round) : msg.seed;
-    writeAtomic(this.overridePath, overrideText({ ...msg, seed }));
+    writeAtomic(this.overridePath, overrideText({ ...msg, seed }, this.matchCreations(msg)));
     this.writeCtl(`mode=replay rbuf=${SPEC_BUFFER_FRAMES} rid=${msg.matchId}\n`);
     const sp = this.spec = { id: msg.matchId, key: msg.key, me: msg.me, rv: msg.rendezvous, next: 0, pend: new Map(), frames: [], need: 0, sentTo: 0, timers: [] };
     sp.udp = dgram.createSocket('udp4');

@@ -10,7 +10,7 @@ const OVERRIDES = {
 
 /** { colors, weapons } of a fighter id (Random / unknown: none to choose). */
 export function looksOf(id) {
-  if (!id || id === 'random') return { colors: 0, weapons: 0 };
+  if (!id || id === 'random' || id === 'creation') return { colors: 0, weapons: 0 };   // a created fighter keeps its own
   return { ...DEFAULT, ...OVERRIDES[id] };
 }
 

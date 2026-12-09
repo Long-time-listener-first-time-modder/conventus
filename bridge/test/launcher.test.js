@@ -1093,3 +1093,25 @@ test('themes: install, list, serve files, export, delete; the game font; foreign
     assert.equal(font.status, 200); assert.equal(font.type, 'font/otf');
   } finally { await s.done(); fs.rmSync(artDir, { recursive: true, force: true }); fs.rmSync(themesDir, { recursive: true, force: true }); }
 });
+
+test('practice with a created fighter: its build file and the override name it; an unknown index is refused', async () => {
+  const s = await setup();
+  try {
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+    fs.mkdirSync(path.join(s.dir, 'creations'));
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_creations.txt'), '0\t1\tQueen Pink\n');
+    const text = '(characterName="Queen Pink",styleData=(STYLE=EFS_MINA),modified=True)';
+    fs.writeFileSync(path.join(s.dir, 'creations', '0.txt'), text);
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ ...TRAIN, left: 'creation', leftCreation: 7 });
+    assert.match((await s.ui.until(m => m.t === 'error')).text, /created fighter/i);
+    s.ui.send({ ...TRAIN, left: 'creation', leftCreation: 0, leftColor: 2 });
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    const o = s.file('override.txt');
+    assert.match(o, /^left=1\r?\nright=8\r?\n/);
+    assert.match(o, /cleft=1/);
+    assert.doesNotMatch(o, /leftColor/);
+    assert.equal(s.file('creation_left.txt'), 'style 1\n' + text);
+  } finally { await s.done(); }
+});
