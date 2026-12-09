@@ -5,6 +5,9 @@
 use super::util::*;
 use super::*;
 use crate::js::num;
+use crate::tournament::Tournament;
+use indexmap::IndexMap;
+use std::path::PathBuf;
 
 /// (role name in messages, key under `roles`, most per tournament)
 pub const ROLES: [(&str, &str, usize); 4] = [("mod", "mods", 8), ("tech", "streamTechs", 4), ("stream", "streams", 4), ("commentator", "commentators", 8)];
@@ -355,6 +358,11 @@ impl Hub {
                         for c in cs.values_mut() { c["deadline"] = num(numf(&c["deadline"], now) + gone); }
                     }
                     tvm["paused"] = json!(false);
+                    // after a restore no set has a call yet: the called ones get one now
+                    let uncalled: Vec<String> = arr(&tvm["sets"]).iter()
+                        .filter(|s| s["state"] == "called" && tvm["hub"]["calls"].get(s["id"].as_str().unwrap_or("")).is_none())
+                        .filter_map(|s| s["id"].as_str().map(String::from)).collect();
+                    self.tn_call(&tid, &uncalled, super::tourney::TN_CALL_MS);
                 }
             }
             "seeds" => {
@@ -433,5 +441,113 @@ impl Hub {
             self.tn_notice(tid, &text);
         }
         self.tn_push(tid);
+    }
+
+    // ---------- backup ----------
+    /// Every tournament as saved to disk: no watchers, calls or match data (games in flight are lost on a restart).
+    pub fn tn_snapshot(&self) -> Value {
+        let list: Vec<Value> = self.tournaments.values().map(|tv| {
+            let mut v = tv.clone();
+            for (k, e) in [("watchers", json!([])), ("calls", json!({})), ("watchSet", json!({}))] { v["hub"][k] = e; }
+            v
+        }).collect();
+        json!({ "version": 1, "tournaments": list })
+    }
+
+    /// Replaces every tournament with a snapshot's (server start). Running ones come back paused, a game that was on
+    /// is not counted and its set is called again on Resume. A bad snapshot changes nothing.
+    pub fn tn_restore(&mut self, v: Value, now: f64) -> Result<usize, String> {
+        self.now = now;
+        let list = v["tournaments"].as_array().ok_or("not a tournament backup")?;
+        let mut out: IndexMap<String, Value> = IndexMap::new();
+        for tv in list {
+            Tournament::from_json(tv.clone()).map_err(|e| format!("bad tournament in backup: {e}"))?;
+            let id = tv["id"].as_str().filter(|s| !s.is_empty()).ok_or("tournament without id")?.to_string();
+            let mut tv = tv.clone();
+            tn_norm(&mut tv);
+            for (k, e) in [("watchers", json!([])), ("calls", json!({})), ("watchSet", json!({})), ("creatorGoneAt", Value::Null)] { tv["hub"][k] = e; }
+            if tv["state"] == "running" {
+                tv["paused"] = json!(true);
+                tv["hub"]["pausedAt"] = num(now);
+                for s in tv["sets"].as_array_mut().unwrap() {
+                    if s["state"] == "playing" { s["state"] = json!("called"); s["matchId"] = Value::Null; }
+                }
+            }
+            out.insert(id, tv);
+        }
+        self.tournaments = out;
+        let ids: Vec<String> = self.tournaments.keys().cloned().collect();
+        for id in &ids { self.tn_log(id, "", "restored", Value::Null, json!({ "note": "restored after server restart" })); }
+        Ok(ids.len())
+    }
+}
+
+/// The tournaments file next to the accounts file: read at start, written when the snapshot changed.
+pub struct TnBackup { pub file: Option<PathBuf>, last: String }
+
+impl TnBackup {
+    pub fn new(file: Option<PathBuf>) -> TnBackup { TnBackup { file, last: String::new() } }
+
+    /// Loads the file into the hub (none: nothing). An unreadable file is moved to `<file>.bad`. Returns a log line.
+    pub fn load(&mut self, h: &mut Hub, now: f64) -> String {
+        let Some(file) = self.file.clone() else { return String::new() };
+        let Ok(text) = std::fs::read_to_string(&file) else { return "no tournament backup".into() };
+        let res = serde_json::from_str::<Value>(&text).map_err(|e| e.to_string()).and_then(|v| h.tn_restore(v, now));
+        match res {
+            Ok(n) => { self.last = serde_json::to_string(&h.tn_snapshot()).unwrap_or_default(); format!("restored {n} tournament(s), paused") }
+            Err(e) => {
+                let mut bad = file.clone().into_os_string();
+                bad.push(".bad");
+                let _ = std::fs::rename(&file, &bad);
+                format!("tournament backup unreadable ({e}); kept as {}", PathBuf::from(bad).display())
+            }
+        }
+    }
+
+    /// Writes the snapshot when it differs from the last one written (temp file + rename). True when written.
+    pub fn save_if_changed(&mut self, h: &Hub) -> std::io::Result<bool> {
+        let Some(file) = self.file.clone() else { return Ok(false) };
+        let text = serde_json::to_string(&h.tn_snapshot()).unwrap_or_default();
+        if text == self.last { return Ok(false); }
+        if let Some(dir) = file.parent() { if !dir.as_os_str().is_empty() { std::fs::create_dir_all(dir)?; } }
+        let mut tmp = file.clone().into_os_string();
+        tmp.push(".tmp");
+        std::fs::write(&tmp, &text)?;
+        std::fs::rename(&tmp, &file)?;
+        self.last = text;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::accounts::AccountStore;
+
+    fn hub() -> Hub { Hub::new(AccountStore::new(None).unwrap(), HubOpts::default()) }
+
+    #[test]
+    fn backup_file_round_trip_and_bad_file_kept() {
+        let dir = std::env::temp_dir().join(format!("sc6-tn-backup-{}", uid(6)));
+        let file = dir.join("tournaments.json");
+        let mut h = hub();
+        let mut tv = json!({ "id": "abc", "name": "Cup", "hostId": "p1", "size": 8, "state": "open", "entrants": [], "seeds": {},
+            "sets": [], "champion": null });
+        tn_norm(&mut tv);
+        h.tournaments.insert("abc".into(), tv);
+        let mut b = TnBackup::new(Some(file.clone()));
+        assert!(b.save_if_changed(&h).unwrap());
+        assert!(!b.save_if_changed(&h).unwrap());            // unchanged: not written again
+        let mut h2 = hub();
+        let mut b2 = TnBackup::new(Some(file.clone()));
+        assert!(b2.load(&mut h2, 5.0).starts_with("restored 1"));
+        assert_eq!(h2.tournaments["abc"]["name"], "Cup");
+        std::fs::write(&file, "{ not json").unwrap();
+        let mut h3 = hub();
+        let msg = TnBackup::new(Some(file.clone())).load(&mut h3, 5.0);
+        assert!(msg.contains("unreadable"), "{msg}");
+        assert!(h3.tournaments.is_empty());
+        assert!(dir.join("tournaments.json.bad").exists() && !file.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

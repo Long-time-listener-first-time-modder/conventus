@@ -462,3 +462,56 @@ test('a creator who leaves before the start hands the tournament to the first mo
   assert.equal(T(env, env.id).hostId, env.c.pid);
   assert.deepEqual(T(env, env.id).roles.mods, []);
 });
+
+// ---------- Task 5: backup and restore ----------
+// tnRestore replaces every tournament in the hub with the snapshot's, as a server restart reading the file does
+
+test('snapshot and restore: roles, invites, log and chat kept; a running tournament comes back paused, the lost game not counted', () => {
+  const env = started();
+  role(env.a, env.id, env.b, 'mod');
+  const code = invite(env.a, env.id, 2);
+  env.c.send({ t: 'tn.chat', id: env.id, text: 'before the crash' });
+  firstGame(env.id, env.a, env.d);                              // W1-1 playing
+  const snap = env.hub.tnSnapshot();
+  env.hub.tnRestore(JSON.parse(JSON.stringify(snap)));
+  const tv = T(env, env.id);
+  assert.deepEqual(tv.roles.mods, [env.b.pid]);
+  assert.equal(tv.hub.invites[0].code, code);
+  assert.ok(tv.hub.log.some(l => l.action === 'restored'));
+  assert.equal(tv.hub.chat.at(-1).text, 'before the crash');
+  assert.equal(tv.paused, true);
+  const w11 = tv.sets.find(s => s.id === 'W1-1');
+  assert.equal(w11.state, 'called');
+  assert.deepEqual([w11.matchId ?? null, w11.voids, Object.values(w11.wins).reduce((x, y) => x + y, 0)], [null, 0, 0]);
+  for (const p of [env.a, env.b, env.c, env.d]) p.clear();
+  env.tick(10 * 60_000);
+  assert.equal(env.a.all('tn.call').length, 0);                 // paused: no call, no forfeit
+  assert.equal(T(env, env.id).sets.find(s => s.id === 'W1-1').state, 'called');
+  tool(env.b, env.id, 'resume');
+  assert.ok(env.a.last('tn.call') && env.d.last('tn.call') && env.c.last('tn.call'));
+  assert.equal(view(env.a).calls['W1-1'].secondsLeft, 120);
+});
+
+test('restore old shape: a tournament saved before roles existed loads with defaults', () => {
+  const env = open();
+  const snap = env.hub.tnSnapshot();
+  for (const tv of snap.tournaments) { for (const k of ['roles', 'private', 'paused', 'streamSet', 'acting', 'dq']) delete tv[k]; for (const k of ['log', 'invites', 'muted', 'pass']) delete tv.hub[k]; }
+  env.hub.tnRestore(snap);
+  const tv = T(env, env.id);
+  assert.deepEqual(tv.roles, { mods: [], streamTechs: [], streams: [], commentators: [] });
+  assert.equal(tv.private, false);
+  role(env.a, env.id, env.b, 'mod');
+  assert.deepEqual(T(env, env.id).roles.mods, [env.b.pid]);
+});
+
+test('the snapshot holds no watchers, calls or input logs; a bad snapshot is refused and changes nothing', () => {
+  const env = started(1);
+  env.rest[0].send({ t: 'tn.watch', id: env.id });
+  const snap = env.hub.tnSnapshot();
+  assert.equal(snap.version, 1);
+  const tv = snap.tournaments[0];
+  assert.deepEqual([tv.hub.watchers, tv.hub.calls, tv.hub.watchSet ?? {}], [[], {}, {}]);
+  assert.ok(!JSON.stringify(snap).includes('inputLog'));
+  assert.throws(() => env.hub.tnRestore({ version: 1, tournaments: 'nope' }));
+  assert.ok(T(env, env.id));
+});
