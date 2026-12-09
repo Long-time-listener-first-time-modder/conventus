@@ -45,3 +45,9 @@ export function myStatus(t, pid) {
   if (losses >= 2 || t.state === 'done') return { kind: 'eliminated' };
   return { kind: 'waiting' };
 }
+
+/** The created-fighters setting line: the host may switch it while the tournament is open; others only see it. */
+export function creationSetting(t, me) {
+  const on = t?.allowCreations === true;
+  return { canToggle: !!t && t.hostId === me && t.state === 'open', on, text: `Created fighters: ${on ? 'allowed' : 'not allowed'}` };
+}

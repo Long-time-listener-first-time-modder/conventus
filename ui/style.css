@@ -744,3 +744,15 @@ body[data-look="game"] { --hl: var(--t-highlight); --hl-ol: #0c0404; }
 .toggle-row:focus-within > span, body[data-look="game"] .toggle-row:focus-within > span { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ol); paint-order: stroke fill; }
 .toggle-row:focus-within > span small { -webkit-text-stroke: 0; }
 .back:is(:hover:not(.pad-nav *), :focus-visible) { color: var(--hl); }
+
+/* created fighters: the compass tile and the window of the player's creations (their in-game pictures) */
+.tile.creation img { object-fit: contain; padding: 8%; }
+dialog.cc { max-width: 760px; }
+.cc-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: var(--s4); max-height: calc(var(--vh) * 60); overflow: auto; padding: 4px; }
+.cc-tile { --t: 96px; }
+.cc-tile .lbl, .cc-tile:has(img) .lbl { opacity: 1; white-space: normal; font-size: 11px; }
+.cc-tile .lbl small { display: block; color: var(--gilt); font-size: 10px; }
+.cc-tile:hover:not(.pad-nav *), .cc-tile:focus-visible, .cc-tile:focus { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a, 0 0 16px rgba(240,212,138,.55); outline: none; }
+#tn-cr-row { padding: var(--s2) 0; gap: var(--s3); margin: var(--s2) 0; }
+#tn-cr-row span { font-family: var(--body, inherit); font-size: 14px; }
+#tn-cr-row:has(input:disabled) { cursor: default; opacity: .8; }

@@ -1,5 +1,5 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, creationSetting } from './tournament-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null;
@@ -59,7 +59,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     if (e.submitter?.value !== 'ok') return;
     const f = new FormData(e.target);
     S.tnWant = true;
-    send({ t: 'tn.create', name: f.get('name'), size: Number(f.get('size')) });
+    send({ t: 'tn.create', name: f.get('name'), size: Number(f.get('size')), allowCreations: f.get('allowCreations') === 'on' });
   };
 
   // ---------- tournament lobby + bracket ----------
@@ -84,6 +84,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     else if (st.kind === 'called') openCall();
   };
   $('#tn-start').onclick = () => S.tn && send({ t: 'tn.start', id: S.tn.id });
+  // created fighters: the host's switch (before the start); everyone else sees the setting
+  $('#tn-cr').onchange = e => { if (S.tn) send({ t: 'tn.settings', id: S.tn.id, allowCreations: e.target.checked }); };
 
   function statusLine(t, st) {
     if (t.state === 'done') return `Finished. Champion: ${esc(t.names[t.champion] ?? '?')}`;
@@ -109,6 +111,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const label = st.kind === 'spectator' && t.state === 'open' ? 'Join' : st.kind === 'open' && !st.checkedIn ? 'Check in' : st.kind === 'called' ? 'Ready' : '';
     act.hidden = !label; act.textContent = label;
     $('#tn-start').hidden = !(t.state === 'open' && t.hostId === me);
+    const cs = creationSetting(t, me);
+    $('#tn-cr').checked = cs.on; $('#tn-cr').disabled = !cs.canToggle; $('#tn-cr-text').textContent = cs.text;
     $('#tn-organizer').innerHTML = t.organizer.map(o => `<button class="btn" disabled aria-disabled="true">${esc(o.name)} <small>${esc(o.status)}</small></button>`).join('');
     $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
     $('#tn-chat-log').scrollTop = 1e9;

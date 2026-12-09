@@ -78,7 +78,9 @@ impl Hub {
             if let Some(c) = creation_view(m, p, false) { v["creation"] = c; }
             v
         }).collect();
-        json!({ "t": "cs.state", "matchId": m["id"], "mode": m["mode"], "phase": m["phase"], "secondsLeft": num(left), "players": players })
+        let mut st = json!({ "t": "cs.state", "matchId": m["id"], "mode": m["mode"], "phase": m["phase"], "secondsLeft": num(left), "players": players });
+        if m["mode"] == "tournament" { st["allowCreations"] = json!(m["allowCreations"] == true); }   // the launcher's compass tile
+        st
     }
 
     pub(crate) fn push_select(&mut self, mid: &str) {

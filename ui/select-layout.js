@@ -15,9 +15,13 @@ const STEPS = {
 };
 export function selectSteps(kind) { return STEPS[kind] ?? STEPS.online; }
 
-export function sideArt(manifest, charId) { const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.full : null; }
+export function sideArt(manifest, charId) {
+  if (charId === 'creation') return manifest?.creation ? '/art/' + manifest.creation : null;   // Character Creation's card
+  const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.full : null;
+}
 export function tileArt(manifest, charId) {
   if (charId === 'random') return manifest?.randomTile ? '/art/' + manifest.randomTile : null;
+  if (charId === 'creation') return manifest?.creationTile ? '/art/' + manifest.creationTile : null;   // the compass
   const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null;
 }
 export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : null; }

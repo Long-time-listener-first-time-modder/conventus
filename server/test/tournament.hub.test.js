@@ -363,6 +363,7 @@ test('a tournament set refuses a created fighter unless the host allowed them', 
     assert.equal(a.last('error').code, 'closed');
     a.send({ t: 'tn.ready', id }); d.send({ t: 'tn.ready', id });
     const mid = a.last('mm.found').matchId;
+    assert.equal(a.last('cs.state').allowCreations, allow);   // the launcher shows the compass tile only when allowed
     a.send({ t: 'cs.lock', matchId: mid, charId: 'creation', creation: { name: 'Pink', data: crData() } });
     if (allow) assert.equal(a.last('cs.state').players.find(p => p.id === a.pid).pick, 'creation');
     else assert.equal(a.last('error').message, 'This tournament does not allow created fighters.');
