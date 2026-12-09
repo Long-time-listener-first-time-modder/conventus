@@ -7,6 +7,7 @@ mod lobby;
 mod mm;
 mod matches;
 mod tourney;
+pub mod tn_roles;
 
 use crate::accounts::{AccountError, AccountStore};
 use crate::rating::{rank_for, tier_for};
@@ -291,6 +292,7 @@ impl Hub {
             "tn_chat" => self.on_tn_chat(cid, m),
             "tn_watch" => self.on_tn_watch(cid, m),
             "tn_unwatch" => self.on_tn_unwatch(cid, m),
+            "tn_role" => self.on_tn_role(cid, m),
             _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
         }
     }

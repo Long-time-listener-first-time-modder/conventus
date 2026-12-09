@@ -184,7 +184,7 @@ test('watch: a spectator gets the bracket and the live character select, players
 test('chat in the tournament lobby reaches entrants', () => {
   const env = started();
   env.b.send({ t: 'tn.chat', id: env.id, text: 'glhf' });
-  assert.equal(env.a.last('tn.state').tournament.chat.at(-1).text, 'glhf');
+  assert.equal(env.a.last('tn.line').line.text, 'glhf');   // chat goes out as one line (tournament roles spec)
 });
 
 test('only the host can start; organizer options are listed as in development', () => {

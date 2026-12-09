@@ -4,6 +4,7 @@ use super::util::*;
 use super::*;
 use crate::js::num;
 use crate::tournament::{create_tournament, Tournament, TournamentError};
+use super::tn_roles::*;
 
 pub const TN_CALL_MS: f64 = 120_000.0;
 pub const TN_RECONNECT_MS: f64 = 120_000.0;
@@ -21,10 +22,7 @@ const SP_SUB_BURST: f64 = 600.0;
 pub const ORGANIZER_OPTIONS: [&str; 7] = ["Manual seeding", "Kick player", "Edit result", "Private / invite only", "Custom rules",
     "Rated tournament", "Multi-day tournament"];
 
-fn terr(code: &'static str, m: &str) -> HubErr { HubErr { code: code.into(), message: m.into() } }
-
 fn entrant_ids(tv: &Value) -> Vec<String> { arr(&tv["entrants"]).iter().filter_map(|e| e["id"].as_str().map(String::from)).collect() }
-fn is_entrant(tv: &Value, pid: &str) -> bool { arr(&tv["entrants"]).iter().any(|e| e["id"].as_str() == Some(pid)) }
 fn set_v<'a>(tv: &'a Value, sid: &str) -> Option<&'a Value> { arr(&tv["sets"]).iter().find(|s| s["id"].as_str() == Some(sid)) }
 /// setOf: the running or called set a player is in.
 fn set_of(tv: &Value, pid: &str) -> Option<Value> {
@@ -41,7 +39,7 @@ impl Hub {
         Ok(r?)
     }
 
-    fn tn(&self, id: &Value) -> Result<String, HubErr> {
+    pub(crate) fn tn(&self, id: &Value) -> Result<String, HubErr> {
         match id.as_str() { Some(s) if self.tournaments.contains_key(s) => Ok(s.to_string()), _ => Err(terr("no_tournament", "No such tournament.")) }
     }
 
@@ -59,7 +57,7 @@ impl Hub {
         self.tournaments.iter().find(|(_, tv)| tv["state"] == "open" && is_entrant(tv, pid)).map(|(id, _)| id.clone())
     }
 
-    fn tn_view(&self, tv: &Value) -> Value {
+    pub(crate) fn tn_view(&self, tv: &Value) -> Value {
         let mut names = serde_json::Map::new();
         for id in entrant_ids(tv) { names.insert(id.clone(), json!(self.name(&id))); }
         let host = js_string(&tv["hostId"]);
@@ -83,19 +81,17 @@ impl Hub {
         v
     }
 
-    fn tn_push(&mut self, tid: &str) {
+    pub(crate) fn tn_push(&mut self, tid: &str) {
         let Some(tv) = self.tournaments.get(tid) else { return };
-        let msg = json!({ "t": "tn.state", "tournament": self.tn_view(tv) });
-        let mut to: Vec<String> = vec![];
-        let host = js_string(&tv["hostId"]);
-        for p in std::iter::once(host).chain(entrant_ids(tv)).chain(strs(&tv["hub"]["watchers"])) { if !to.contains(&p) { to.push(p); } }
-        for pid in to { self.to_player(&pid, msg.clone()); }
+        let msgs: Vec<(String, Value)> = self.tn_audience(tv).into_iter()
+            .map(|p| { let v = self.tn_view_for(tv, &p); (p, json!({ "t": "tn.state", "tournament": v })) }).collect();
+        for (pid, msg) in msgs { self.to_player(&pid, msg); }
     }
 
     /// The tournament's state to one connection only (a request that changed nothing).
-    fn tn_send_state(&mut self, cid: u64, tid: &str) {
+    pub(crate) fn tn_send_state(&mut self, cid: u64, tid: &str) {
         let Some(tv) = self.tournaments.get(tid) else { return };
-        let view = self.tn_view(tv);
+        let view = self.tn_view_for(tv, &self.me(cid));
         self.send(cid, json!({ "t": "tn.state", "tournament": view }));
     }
 
@@ -141,8 +137,8 @@ impl Hub {
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for id in ids {
             let tv = self.tournaments[&id].clone();
-            if tv["state"] == "done" || !(is_entrant(&tv, pid) || incl_s(&tv["hub"]["watchers"], pid)) { continue; }
-            let view = self.tn_view(&tv);
+            if tv["state"] == "done" || !self.tn_member(&tv, pid) { continue; }
+            let view = self.tn_view_for(&tv, pid);
             self.to_player(pid, json!({ "t": "tn.state", "tournament": view }));
             if let Some(s) = set_of(&tv, pid) {
                 if tv["hub"]["calls"].get(s["id"].as_str().unwrap_or("")).is_some() {
@@ -171,7 +167,9 @@ impl Hub {
         let id = uid(6);
         let mut tt = create_tournament(json!(id), json!(name), json!(pid), m.get("size"));
         tt.extra.insert("hub".into(), json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }));
-        self.tournaments.insert(id.clone(), tt.to_json());
+        let mut tv = tt.to_json();
+        tn_norm(&mut tv);
+        self.tournaments.insert(id.clone(), tv);
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&id, |t| t.join(&pid, rating))?;
         self.tn_push(&id);
@@ -184,6 +182,10 @@ impl Hub {
         let other = self.tn_busy(&pid).or_else(|| self.tn_open_for(&pid));
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
         if is_entrant(&self.tournaments[&tid], &pid) { self.tn_send_state(cid, &tid); return Ok(()); }   // nothing changes: no broadcast
+        let tv = &self.tournaments[&tid];
+        if has_role(tv, "streams", &pid) || has_role(tv, "commentators", &pid) {
+            return Err(terr("not_allowed", "A Stream or Commentator can't also play in the bracket."));
+        }
         self.fanout_slow(cid)?;
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&tid, |t| t.join(&pid, rating))?;
@@ -272,11 +274,15 @@ impl Hub {
         if text.is_empty() { return Ok(()); }
         self.chat_slow(cid)?;
         let pid = self.me(cid);
-        let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now) });
+        let tag = tag_of(&self.tournaments[&tid], &pid);
+        let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now), "tag": tag });
         let chat = self.tournaments.get_mut(&tid).unwrap()["hub"]["chat"].as_array_mut().unwrap();
-        chat.push(entry);
+        chat.push(entry.clone());
         if chat.len() > TN_CHAT_KEEP { chat.remove(0); }
-        self.tn_push(&tid);
+        // one line to everyone, not the whole tournament (spec: cheaper updates for many watchers)
+        let tv = &self.tournaments[&tid];
+        let msg = json!({ "t": "tn.line", "id": tv["id"], "line": entry });
+        for p in self.tn_audience(tv) { self.to_player(&p, msg.clone()); }
         Ok(())
     }
 
@@ -292,7 +298,7 @@ impl Hub {
             None => { tv["hub"]["watchSet"].as_object_mut().unwrap().shift_remove(&pid); }
         }
         let tv = self.tournaments[&tid].clone();
-        let view = self.tn_view(&tv);
+        let view = self.tn_view_for(&tv, &pid);
         self.send(cid, json!({ "t": "tn.state", "tournament": view }));
         let Some(sid) = set_id else { return Ok(()) };
         let Some(s) = set_v(&tv, &sid) else { return Ok(()) };
