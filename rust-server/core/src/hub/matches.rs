@@ -20,6 +20,16 @@ fn is_stage(s: &str) -> bool {
 /// The ladder whose numbers a match shows: its own for ranked, Purist (the main rating) otherwise.
 fn match_ladder(m: &Value) -> &'static str { if m["mode"] == "ranked" { crate::ladders::ladder_name(m.get("ladder")) } else { "purist" } }
 
+/// A player's created fighter as others see it: {name, style, data?, thumb?}; None unless their pick is "creation".
+pub(crate) fn creation_view(m: &Value, pid: &str, with_data: bool) -> Option<Value> {
+    if m["picks"].get(pid)? != "creation" { return None; }
+    let c = m["creations"].get(pid)?;
+    let mut v = json!({ "name": c["name"], "style": c["style"] });
+    if with_data { v["data"] = c["data"].clone(); }
+    if let Some(th) = m["thumbs"].get(pid) { v["thumb"] = th.clone(); }
+    Some(v)
+}
+
 impl Hub {
     pub fn start_match(&mut self, players: Vec<String>, mode: &str, lobby: Option<&str>, extra: Option<Value>) -> Value {
         let mut owned = serde_json::Map::new();   // each player's owned DLC list from their queue entry (null = none sent)
@@ -65,6 +75,7 @@ impl Hub {
             v["side"] = json!(i + 1);
             v["hover"] = nn(m["hover"].get(p));
             v["pick"] = nn(m["picks"].get(p));
+            if let Some(c) = creation_view(m, p, false) { v["creation"] = c; }
             v
         }).collect();
         json!({ "t": "cs.state", "matchId": m["id"], "mode": m["mode"], "phase": m["phase"], "secondsLeft": num(left), "players": players })
@@ -114,8 +125,13 @@ impl Hub {
         let ch = msg.get("charId").cloned().unwrap_or_else(undef);
         if let Some(o) = owned_list(msg) { self.matches.get_mut(&mid).unwrap()["owned"][me.as_str()] = json!(o); }
         if ch != "random" { if let Some(why) = self.pick_refusal(&mid, &me, &ch) { return Err(herr("bad_char", why)); } }
+        let cr = if ch == "creation" { Some(self.creation_pick(&mid, &me, msg)?) } else { None };
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
+        match cr {
+            Some(c) => { m["creations"][me.as_str()] = json!({ "name": c.name, "style": c.style, "data": c.data }); }
+            None => { if let Some(o) = m["creations"].as_object_mut() { o.shift_remove(&me); } }
+        }
         self.push_select(&mid);
         let m = &self.matches[&mid];
         if strs(&m["players"]).iter().all(|p| t(&m["picks"][p.as_str()])) { self.to_connect(&mid); }
@@ -126,9 +142,33 @@ impl Hub {
         let mid = self.my_match(cid, &msg["matchId"])?;
         let me = self.me(cid);
         if self.matches[&mid]["phase"] != "select" { return Ok(()); }
-        if let Some(p) = self.matches.get_mut(&mid).unwrap()["picks"].as_object_mut() { p.shift_remove(&me); }
+        let m = self.matches.get_mut(&mid).unwrap();
+        if let Some(p) = m["picks"].as_object_mut() { p.shift_remove(&me); }
+        if let Some(o) = m["creations"].as_object_mut() { o.shift_remove(&me); }
         self.push_select(&mid);
         Ok(())
+    }
+
+    /// `cs.thumb {matchId, png}`: the picture of the player's created fighter (kept only if it is a small PNG).
+    pub(crate) fn on_cs_thumb(&mut self, cid: u64, msg: &Value) -> HR {
+        let mid = self.my_match(cid, &msg["matchId"])?;
+        let me = self.me(cid);
+        if self.matches[&mid]["phase"] != "select" { return Ok(()); }
+        if let Some(png) = crate::creation::check_thumb(msg.get("png")) { self.matches.get_mut(&mid).unwrap()["thumbs"][me.as_str()] = json!(png); }
+        Ok(())
+    }
+
+    /// The created fighter sent with a lock, checked: shape, and the picker owning its base fighter (DLC).
+    fn creation_pick(&self, mid: &str, pid: &str, msg: &Value) -> Result<crate::creation::Creation, HubErr> {
+        let c = crate::creation::parse_creation(msg.get("creation").unwrap_or(&Value::Null))
+            .map_err(|_| herr("bad_char", "That created fighter could not be read."))?;
+        let Some(f) = crate::roster::ROSTER.iter().find(|f| f.game_id == Some(c.style)) else { return Err(herr("bad_char", "Unknown character.")) };
+        let m = &self.matches[mid];
+        let owned = self.owned_of(mid, pid);
+        if let Some(why) = crate::roster::pick_refusal(f.id, m["mode"].as_str().unwrap_or(""), crate::ladders::ladder_name(m.get("ladder")), owned.as_deref()) {
+            return Err(herr("bad_char", why));
+        }
+        Ok(c)
     }
 
     /// The player's owned DLC list for this match (None = their launcher sent none).
@@ -140,6 +180,9 @@ impl Hub {
     pub(crate) fn pick_refusal(&self, mid: &str, pid: &str, ch: &Value) -> Option<&'static str> {
         let m = &self.matches[mid];
         let Some(id) = ch.as_str() else { return Some("Unknown character.") };
+        if id == "creation" {
+            return crate::creation::creation_refusal(m["mode"].as_str().unwrap_or(""), crate::ladders::ladder_name(m.get("ladder")), m["allowCreations"] == true);
+        }
         let owned = self.owned_of(mid, pid);
         crate::roster::pick_refusal(id, m["mode"].as_str().unwrap_or(""), crate::ladders::ladder_name(m.get("ladder")), owned.as_deref())
     }
@@ -170,6 +213,7 @@ impl Hub {
             let mut v = self.member_view_on(Some(p), match_ladder(&m));
             v["side"] = json!(j + 1);
             v["char"] = opt(m["picks"].get(p.as_str()));
+            if let Some(c) = creation_view(&m, p, true) { v["creation"] = c; }
             v
         }).collect();
         for (i, pid) in players.iter().enumerate() {
@@ -404,6 +448,7 @@ impl Hub {
             "phase": "playing", "deadline": num(now), "playDeadline": num(now + MATCH_MAX_MS), "hover": {}, "picks": picks,
             "keys": m["keys"], "endpoints": {}, "reports": {}, "ready": {}, "seed": seed32(), "stage": stage, "kind": ra["kind"],
             "ladder": opt(m.get("ladder")), "owned": opt(m.get("owned")),
+            "creations": opt(m.get("creations")), "thumbs": opt(m.get("thumbs")), "allowCreations": opt(m.get("allowCreations")),
         });
         if t(&m["tournamentId"]) { n["tournamentId"] = m["tournamentId"].clone(); n["setId"] = opt(m.get("setId")); }
         let n = strip(n);
@@ -429,6 +474,7 @@ impl Hub {
             let mut v = self.member_view_on(Some(p), match_ladder(n));
             v["side"] = json!(j + 1);
             v["char"] = opt(n["picks"].get(p.as_str()));
+            if let Some(c) = creation_view(n, p, true) { v["creation"] = c; }
             v
         }).collect();
         let side = players.iter().position(|x| x == pid).map(|i| i as i64 + 1).unwrap_or(0);
