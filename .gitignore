@@ -37,6 +37,7 @@ players.json
 SC6Netplay/
 overlay-font.otf
 reports/
+lobby-data/
 *.dmp
 # game files and anything extracted from them
 *.ufont
