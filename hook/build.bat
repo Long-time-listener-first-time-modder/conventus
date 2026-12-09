@@ -16,4 +16,6 @@ cl /nologo /W4 /O2 /MT test_ggpo_hostile.c /Fe:out\test_ggpo_hostile.exe /Fo:out
 cl /nologo /W4 /O2 /MT test_ggpo_bind.c /Fe:out\test_ggpo_bind.exe /Fo:out\ /link /NOLOGO out\ggpo.lib || exit /b 1
 cl /nologo /W4 /O2 /MT test_ctl.c /Fe:out\test_ctl.exe /Fo:out\ /link /NOLOGO || exit /b 1
 cl /nologo /W4 /O2 /MT test_overlay_safety.c /Fe:out\test_overlay_safety.exe /Fo:out\ /link /NOLOGO || exit /b 1
+cl /nologo /W4 /O2 /MT test_creation.c /Fe:out\test_creation.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_creation.exe || exit /b 1
 echo BUILD OK
