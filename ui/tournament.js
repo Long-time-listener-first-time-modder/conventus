@@ -1,8 +1,8 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus, creationSetting } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting } from './tournament-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
-  S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null;
+  S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
   let callTimer = null, specEndTimer = null;
 
   const wrap = (name, before) => { const orig = H[name]; H[name] = m => { before(m); orig?.(m); }; };
@@ -16,7 +16,16 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       if (S.tnCall && !S.tn.calls?.[S.tnCall.setId]) closeCall();   // the call was answered or timed out
     },
     'tn.call'(m) { S.tnCall = { ...m, until: Date.now() + m.secondsLeft * 1000, sent: false }; openCall(); },
-    'tn.left'() { S.tn = null; if (S.screen === 'tournament') go('tournaments'); },
+    'tn.left'(m) {
+      if (m.reason === 'kicked') toast('An organizer removed you from the tournament.');
+      S.tn = null; if (S.screen === 'tournament') go('tournaments');
+    },
+    // a chat line: just that line, not the whole tournament (tournament roles)
+    'tn.line'(m) {
+      if (!S.tn || S.tn.id !== m.id) return;
+      S.tn.chat = [...(S.tn.chat ?? []), m.line].slice(-50);
+      if (S.screen === 'tournament') renderChat(S.tn);
+    },
     'tn.dropped'() { toast('You did not check in before the start, so you are not in this tournament.'); },
     // in-game spectating: the server hands out the watched set's match (each game of the set); the bridge replays it
     'sp.start'(m) {
@@ -35,6 +44,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'sp.wait'() { toast('This fight is already well under way. You will watch from the next game of the set.'); },
   });
   wrap('mm.found', closeCall);
+  wrap('error', m => { if (m.re === 'tn.code' || m.re === 'tn.join') S.tnWant = false; });
   // a match of the set ended: back to the bracket once the series is over (app.js endSeries asks backTarget)
   onScreen('tournaments', () => send({ t: 'tn.list' }));
   onScreen('tournament', () => render());
@@ -54,12 +64,18 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     if (w) watchSet(w.dataset.tnWatch);
   });
   $('#tn-refresh').onclick = () => send({ t: 'tn.list' });
+  $('#tn-code-form').onsubmit = e => {
+    e.preventDefault();
+    const code = $('#tn-code').value.trim();
+    if (!code) return;
+    S.tnWant = true; send({ t: 'tn.code', code }); $('#tn-code').value = '';
+  };
   $('#tn-open-create').onclick = () => $('#tn-create-dialog').showModal();
   $('#tn-create-form').onsubmit = e => {
     if (e.submitter?.value !== 'ok') return;
     const f = new FormData(e.target);
     S.tnWant = true;
-    send({ t: 'tn.create', name: f.get('name'), size: Number(f.get('size')), allowCreations: f.get('allowCreations') === 'on' });
+    send({ t: 'tn.create', name: f.get('name'), size: Number(f.get('size')), private: f.get('private') === 'on', allowCreations: f.get('allowCreations') === 'on' });
   };
 
   // ---------- tournament lobby + bracket ----------
@@ -104,25 +120,168 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const t = S.tn; if (!t) return;
     const me = S.me?.id, st = myStatus(t, me);
     $('#tn-name').textContent = t.name;
-    $('#tn-meta').textContent = `${t.entrants.length}/${t.size} · ${t.state === 'open' ? 'Check-in' : t.state === 'running' ? 'Running' : 'Finished'} · double elimination`;
+    $('#tn-meta').textContent = `${t.entrants.length}/${t.size} · ${t.state === 'open' ? 'Check-in' : t.state === 'running' ? 'Running' : 'Finished'}${t.paused ? ' · PAUSED' : ''}${t.private ? ' · invite only' : ''} · double elimination`;
     $('#tn-status').innerHTML = statusLine(t, st);
-    $('#tn-entrants').innerHTML = t.entrants.map(e => `<li>${t.seeds?.[e.id] ? `<b>${t.seeds[e.id]}</b> ` : ''}${esc(t.names[e.id] ?? e.id)}${e.id === t.hostId ? ' <span class="pill">host</span>' : ''}${t.state === 'open' ? (e.checkedIn ? ' <span class="ok">✓ checked in</span>' : ' <span class="hint">not checked in</span>') : ''}</li>`).join('');
+    renderPeople(t, me);
     const act = $('#tn-action');
     const label = st.kind === 'spectator' && t.state === 'open' ? 'Join' : st.kind === 'open' && !st.checkedIn ? 'Check in' : st.kind === 'called' ? 'Ready' : '';
     act.hidden = !label; act.textContent = label;
     $('#tn-start').hidden = !(t.state === 'open' && t.hostId === me);
     const cs = creationSetting(t, me);
     $('#tn-cr').checked = cs.on; $('#tn-cr').disabled = !cs.canToggle; $('#tn-cr-text').textContent = cs.text;
-    $('#tn-organizer').innerHTML = t.organizer.map(o => `<button class="btn" disabled aria-disabled="true">${esc(o.name)} <small>${esc(o.status)}</small></button>`).join('');
-    $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
-    $('#tn-chat-log').scrollTop = 1e9;
+    renderTabs(t);
+    if (t.staff) renderOrganizer(t, me);
+    if (t.crew) renderCrew(t);
+    renderChat(t);
     renderBracket(t, me);
+    if ($('#tn-person-dialog').open) openPerson(personId);
+    if ($('#tn-set-dialog').open) openSet(setId, true);
   }
+
+  // ---------- tournament roles: tags, tabs, organizer and crew panels ----------
+  const tag = x => x && x !== 'spectator' && x !== 'player' ? `<span class="tn-tag ${esc(x)}">${esc(tagLabel(x))}</span>` : '';
+  const nm = (t, id) => esc(t.names?.[id] ?? id ?? '?');
+  function renderChat(t) {
+    $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
+    $('#tn-chat-log').scrollTop = 1e9;
+  }
+  function renderTabs(t) {
+    const list = panels(t);
+    if (!list.includes(S.tnPanel)) S.tnPanel = 'players';
+    const label = { players: 'Players', organizer: 'Organizer', crew: 'Stream crew' };
+    $('#tn-tabs').innerHTML = list.length > 1 ? list.map(p => `<button class="btn" role="tab" data-tn-tab="${p}" aria-selected="${p === S.tnPanel}">${label[p]}</button>`).join('') : '';
+    for (const p of ['players', 'organizer', 'crew']) $(`#tn-panel-${p}`).hidden = p !== S.tnPanel;
+  }
+  function renderPeople(t, me) {
+    const staff = !!t.staff;
+    $('#tn-entrants').innerHTML = people(t).map(p => {
+      const e = t.entrants.find(x => x.id === p.id);
+      const seed = t.seeds?.[p.id] ? `<b>${t.seeds[p.id]}</b> ` : '';
+      const check = e && t.state === 'open' ? (e.checkedIn ? ' <span class="ok">✓</span>' : ' <span class="hint">not checked in</span>') : '';
+      const dq = (t.dq ?? []).includes(p.id) ? ' <span class="hint">disqualified</span>' : '';
+      const menu = (roleMenu(t, me, p.id).length || (staff && p.id !== me && p.id !== t.hostId)) ? ` <button class="btn" data-tn-person="${esc(p.id)}" aria-label="Roles and tools for ${esc(p.name)}">…</button>` : '';
+      return `<li>${seed}${p.tags.map(tag).join('')}${esc(p.name)}${check}${dq}${menu}</li>`;
+    }).join('');
+  }
+  function renderOrganizer(t, me) {
+    const boss = t.hostId === me || t.acting === me;
+    $('#tn-public').hidden = !boss;
+    $('#tn-public').textContent = t.private ? 'Go public' : 'Make invite only';
+    $('#tn-pause').hidden = t.state !== 'running';
+    $('#tn-pause').textContent = t.paused ? 'Resume' : 'Pause';
+    $('#tn-invites').innerHTML = (t.staff.invites ?? []).map(i => `<li><code>${esc(i.code)}</code> <span class="hint">${i.used}/${i.uses} used</span>
+      <button class="btn" data-tn-copy="${esc(i.code)}">Copy</button><button class="btn" data-tn-revoke="${esc(i.code)}">Revoke</button></li>`).join('') || '<li class="hint">No codes yet.</li>';
+    const live = (t.sets ?? []).filter(s => s.a && s.b && s.a !== 'BYE' && s.b !== 'BYE' && (s.state === 'called' || s.state === 'playing' || (s.state === 'done' && s.side !== 'GF')));
+    $('#tn-sets-h').hidden = $('#tn-sets').hidden = t.state !== 'running';
+    $('#tn-sets').innerHTML = live.map(s => `<li><button class="btn" data-tn-set="${esc(s.id)}">${esc(s.id)}</button> ${nm(t, s.a)} ${s.wins?.[s.a] ?? 0}–${s.wins?.[s.b] ?? 0} ${nm(t, s.b)} <span class="hint">${s.state === 'done' ? 'done' : s.state}</span></li>`).join('');
+    const order = seedOrder(t);
+    $('#tn-seeds-h').hidden = $('#tn-seeds').hidden = t.state !== 'open';
+    $('#tn-seeds').innerHTML = order.map((id, i) => `<li><b>${i + 1}</b> ${nm(t, id)}${i ? ` <button class="btn" data-tn-seed-up="${i}" aria-label="Move ${nm(t, id)} up">↑</button>` : ''}</li>`).join('');
+    $('#tn-log').innerHTML = (t.staff.log ?? []).slice(-15).reverse().map(l => {
+      const when = new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const target = l.target && (t.names?.[l.target] ?? l.target);
+      return `<li>${when} ${l.by ? nm(t, l.by) : 'Server'}: ${esc(l.action)}${target ? ' ' + esc(target) : ''}</li>`;
+    }).join('');
+    $('#tn-organizer').innerHTML = t.organizer.filter(o => o.status !== 'Ready').map(o => `<button class="btn" disabled aria-disabled="true">${esc(o.name)} <small>${esc(o.status)}</small></button>`).join('');
+  }
+  const seedOrder = t => {
+    const ids = t.entrants.map(e => e.id), manual = (t.manualSeeds ?? []).filter(id => ids.includes(id));
+    return [...manual, ...ids.filter(id => !manual.includes(id))];
+  };
+  function renderCrew(t) {
+    const r = t.roles ?? {};
+    const crew = [...(r.streams ?? []).map(id => ['stream', id]), ...(r.commentators ?? []).map(id => ['commentator', id])];
+    $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
+    const sets = (t.sets ?? []).filter(s => s.state === 'called' || s.state === 'playing');
+    $('#tn-stream-sets').innerHTML = sets.map(s => `<li>${esc(s.id)} ${nm(t, s.a)} vs ${nm(t, s.b)} ${t.streamSet === s.id ? '<span class="tn-tag stream">On stream</span>' : `<button class="btn" data-tn-stream="${esc(s.id)}">Put on stream</button>`}</li>`).join('') || '<li class="hint">No set is running.</li>';
+  }
+
+  // person: roles to give or take, and (staff) kick / disqualify / mute
+  let personId = null, setId = null, armed = null;
+  function openPerson(id) {
+    const t = S.tn; if (!t) return;
+    personId = id;
+    const me = S.me?.id, p = people(t).find(x => x.id === id) ?? { id, name: t.names?.[id] ?? id, tags: ['spectator'] };
+    $('#tn-person-name').textContent = p.name;
+    $('#tn-person-tags').textContent = p.tags.map(tagLabel).join(' · ');
+    $('#tn-person-roles').innerHTML = roleMenu(t, me, id).map(r => `<button class="btn" data-tn-role="${r.role}" data-on="${!r.on}">${r.on ? 'Remove' : 'Make'} ${esc(tagLabel(r.role))}</button>`).join('');
+    const tools = [];
+    if (t.staff && id !== t.hostId && id !== me) {
+      const inIt = t.entrants.some(e => e.id === id);
+      if (t.state === 'open' && inIt) tools.push(['kick', 'Kick']);
+      if (t.state === 'running' && inIt && !(t.dq ?? []).includes(id)) tools.push(['dq', 'Disqualify']);
+      tools.push((t.staff.muted ?? []).includes(id) ? ['unmute', 'Unmute'] : ['mute', 'Mute in chat']);
+    }
+    $('#tn-person-tools').innerHTML = tools.map(([k, l]) => `<button class="btn" data-tn-tool="${k}">${armed === k + id ? `Press again: ${l.toLowerCase()}` : l}</button>`).join('');
+    const d = $('#tn-person-dialog'); if (!d.open) { d.showModal(); setTimeout(() => d.querySelector('.btn')?.focus(), 0); }
+  }
+  $('#tn-person-close').onclick = () => { armed = null; $('#tn-person-dialog').close(); };
+  $('#tn-person-roles').onclick = e => {
+    const b = e.target.closest('[data-tn-role]'); if (!b || !S.tn) return;
+    send({ t: 'tn.role', id: S.tn.id, player: personId, role: b.dataset.tnRole, on: b.dataset.on === 'true' });
+  };
+  $('#tn-person-tools').onclick = e => {
+    const b = e.target.closest('[data-tn-tool]'); if (!b || !S.tn) return;
+    const k = b.dataset.tnTool;
+    if ((k === 'kick' || k === 'dq') && armed !== k + personId) { armed = k + personId; openPerson(personId); return; }   // press twice
+    armed = null;
+    if (k === 'mute' || k === 'unmute') send({ t: 'tn.mod', id: S.tn.id, tool: 'mute', player: personId, on: k === 'mute' });
+    else { send({ t: 'tn.mod', id: S.tn.id, tool: k, player: personId }); $('#tn-person-dialog').close(); }
+  };
+
+  // set: score, winner, re-call, extra time
+  function openSet(id, keep) {
+    const t = S.tn; const s = t?.sets?.find(x => x.id === id); if (!s) return;
+    setId = id;
+    const need = Math.ceil(s.bestOf / 2), running = s.state === 'called' || s.state === 'playing';
+    $('#tn-set-title').textContent = `${s.id} · best of ${s.bestOf}${s.state === 'done' ? ' · finished' : ''}`;
+    $('#tn-set-a-name').textContent = t.names?.[s.a] ?? s.a; $('#tn-set-b-name').textContent = t.names?.[s.b] ?? s.b;
+    for (const [k, p] of [['a', s.a], ['b', s.b]]) {
+      const inp = $(`#tn-set-${k}`); inp.max = need; inp.disabled = !running;
+      if (!keep) inp.value = s.wins?.[p] ?? 0;
+    }
+    const tools = running ? [['score', 'Save score'], ['recall', 'Re-call'], ...(t.calls?.[s.id] ? [['extend', '+2 minutes']] : [])]
+      : s.state === 'done' && s.side !== 'GF' ? [['winA', `Give set to ${t.names?.[s.a] ?? s.a}`], ['winB', `Give set to ${t.names?.[s.b] ?? s.b}`]].filter(([k]) => (k === 'winA' ? s.a : s.b) !== s.winner) : [];
+    const html = tools.map(([k, l]) => `<button class="btn" data-tn-settool="${k}">${esc(l)}</button>`).join('') || '<p class="hint">Nothing to change here.</p>';
+    const box = $('#tn-set-tools'), changed = box.dataset.html !== html;   // compare our own string (innerHTML is normalised)
+    if (changed) { box.innerHTML = html; box.dataset.html = html; }
+    const d = $('#tn-set-dialog');
+    if (!d.open) { d.showModal(); setTimeout(() => d.querySelector('input:not([disabled]), .btn')?.focus(), 0); }
+    else if (changed) setTimeout(() => $('#tn-set-close').focus(), 0);   // the tools changed: never leave focus on one a second press would use
+  }
+  $('#tn-set-close').onclick = () => $('#tn-set-dialog').close();
+  $('#tn-set-tools').onclick = e => {
+    const b = e.target.closest('[data-tn-settool]'); const t = S.tn; if (!b || !t) return;
+    const s = t.sets.find(x => x.id === setId); const k = b.dataset.tnSettool;
+    if (k === 'score') send({ t: 'tn.mod', id: t.id, tool: 'score', setId, a: Number($('#tn-set-a').value), b: Number($('#tn-set-b').value) });
+    else if (k === 'winA' || k === 'winB') send({ t: 'tn.mod', id: t.id, tool: 'winner', setId, player: k === 'winA' ? s.a : s.b });
+    else send({ t: 'tn.mod', id: t.id, tool: k, setId });
+  };
+
+  document.addEventListener('click', e => {
+    const t = S.tn; if (!t) return;
+    const q = sel => e.target.closest(sel);
+    let b;
+    if ((b = q('[data-tn-tab]'))) { S.tnPanel = b.dataset.tnTab; render(); $(`[data-tn-tab="${S.tnPanel}"]`)?.focus(); }
+    else if ((b = q('[data-tn-person]'))) openPerson(b.dataset.tnPerson);
+    else if ((b = q('[data-tn-set]'))) openSet(b.dataset.tnSet);
+    else if ((b = q('[data-tn-copy]'))) navigator.clipboard?.writeText(b.dataset.tnCopy).then(() => toast('Code copied.'), () => toast(b.dataset.tnCopy));
+    else if ((b = q('[data-tn-revoke]'))) send({ t: 'tn.invite.revoke', id: t.id, code: b.dataset.tnRevoke });
+    else if ((b = q('[data-tn-stream]'))) send({ t: 'tn.stream', id: t.id, setId: b.dataset.tnStream });
+    else if ((b = q('[data-tn-seed-up]'))) {
+      const o = seedOrder(t), i = Number(b.dataset.tnSeedUp);
+      [o[i - 1], o[i]] = [o[i], o[i - 1]];
+      send({ t: 'tn.mod', id: t.id, tool: 'seeds', order: o });
+    }
+  });
+  $('#tn-public').onclick = () => S.tn && send({ t: 'tn.public', id: S.tn.id, on: !!S.tn.private });
+  $('#tn-pause').onclick = () => S.tn && send({ t: 'tn.mod', id: S.tn.id, tool: S.tn.paused ? 'resume' : 'pause' });
+  $('#tn-invite').onclick = () => S.tn && send({ t: 'tn.invite', id: S.tn.id, uses: Number($('#tn-invite-uses').value) });
 
   function setHtml(s, me) {
     const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${esc(p.name)}</span><b>${p.wins}</b></div>`;
     const tag = s.live ? `<button class="btn tn-live" data-tn-watch="${esc(s.id)}">LIVE · Watch</button>` : s.called ? '<span class="hint">called</span>' : '';
-    return `<div class="tn-set${s.live ? ' is-live' : ''}" title="${esc(s.id)} · best of ${s.bestOf}">${row(s.a)}${row(s.b)}${tag}</div>`;
+    return `<div class="tn-set${s.live ? ' is-live' : ''}${S.tn?.streamSet === s.id ? ' on-stream' : ''}" title="${esc(s.id)} · best of ${s.bestOf}">${row(s.a)}${row(s.b)}${tag}</div>`;
   }
   function renderBracket(t, me) {
     if (t.state === 'open') { $('#tn-bracket').innerHTML = '<p class="empty">The bracket appears when the host starts the tournament.</p>'; return; }

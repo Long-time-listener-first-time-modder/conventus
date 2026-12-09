@@ -107,6 +107,11 @@ impl Tournament {
         }
         // JS sort is stable: equal ratings keep entry order.
         players.sort_by(|a, b| b.rating.partial_cmp(&a.rating).unwrap_or(std::cmp::Ordering::Equal));
+        // a Mod's manual order (tournament roles) wins; players it leaves out follow, by rating
+        if let Some(order) = self.extra.get("manualSeeds").and_then(Value::as_array) {
+            let pos = |id: &str| order.iter().position(|x| x.as_str() == Some(id)).unwrap_or(usize::MAX);
+            players.sort_by_key(|e| pos(&e.id));
+        }
         self.seeds = players.iter().enumerate().map(|(i, e)| (e.id.clone(), i as i64 + 1)).collect();
         self.entrants = players;
         self.state = "running".into();
@@ -175,6 +180,12 @@ impl Tournament {
         if s.a.is_none() || s.b.is_none() || s.state != "waiting" { return Ok(()); }
         if s.a.as_deref() == Some(BYE) || s.b.as_deref() == Some(BYE) {
             let w = if s.a.as_deref() == Some(BYE) { s.b.clone() } else { s.a.clone() };
+            return self.finish(i, w, ready);
+        }
+        // a disqualified player forfeits every set as it comes up (both out: the higher seed goes on)
+        let (da, db) = (self.is_dq(s.a.as_deref()), self.is_dq(s.b.as_deref()));
+        if da || db {
+            let w = if da && db { self.higher_seed(s.a.as_deref(), s.b.as_deref()).map(String::from) } else if da { s.b.clone() } else { s.a.clone() };
             return self.finish(i, w, ready);
         }
         self.sets[i].state = "called".into();
@@ -251,6 +262,74 @@ impl Tournament {
         let w = if Some(loser) == self.sets[i].a.as_deref() { self.sets[i].b.clone() } else { self.sets[i].a.clone() };
         self.finish(i, w, &mut ready)?;
         Ok(ready)
+    }
+
+    fn is_dq(&self, p: Option<&str>) -> bool {
+        p.is_some_and(|p| self.extra.get("dq").and_then(Value::as_array).is_some_and(|d| d.iter().any(|x| x.as_str() == Some(p))))
+    }
+
+    /// Disqualifies an entrant: their running set goes to the opponent, every later set is forfeited as it comes up.
+    pub fn disqualify(&mut self, pid: &str) -> R<Vec<String>> {
+        if self.state != "running" { return Err(err("bad_phase", "The tournament is not running.")); }
+        if !self.entrants.iter().any(|e| e.id == pid) { return Err(err("not_entrant", "That player is not in the bracket.")); }
+        let dq = self.extra.entry("dq").or_insert_with(|| Value::Array(vec![]));
+        if !dq.is_array() { *dq = Value::Array(vec![]); }
+        let list = dq.as_array_mut().unwrap();
+        if !list.iter().any(|x| x.as_str() == Some(pid)) { list.push(Value::String(pid.into())); }
+        let mut ready = vec![];
+        let live = self.sets.iter().position(|s| (s.state == "called" || s.state == "playing") && (s.a.as_deref() == Some(pid) || s.b.as_deref() == Some(pid)));
+        if let Some(i) = live {
+            let w = if self.sets[i].a.as_deref() == Some(pid) { self.sets[i].b.clone() } else { self.sets[i].a.clone() };
+            self.finish(i, w, &mut ready)?;
+        }
+        Ok(ready)
+    }
+
+    /// Sets a running set's game score (a for slot a, b for slot b); a side at the needed wins takes the set.
+    pub fn set_score(&mut self, set_id: &str, a: i64, b: i64) -> R<Vec<String>> {
+        let i = self.live(set_id)?;
+        let need = (self.sets[i].best_of as f64 / 2.0).ceil() as i64;
+        if a < 0 || b < 0 || a > need || b > need || (a >= need && b >= need) {
+            return Err(err("bad_score", &format!("Each side has 0 to {need} wins, and only one side can reach {need}.")));
+        }
+        let (pa, pb) = (self.sets[i].a.clone().unwrap_or_default(), self.sets[i].b.clone().unwrap_or_default());
+        let s = &mut self.sets[i];
+        s.wins = IndexMap::new();
+        s.wins.insert(pa.clone(), a);
+        s.wins.insert(pb.clone(), b);
+        let mut ready = vec![];
+        if a >= need { self.finish(i, Some(pa), &mut ready)?; } else if b >= need { self.finish(i, Some(pb), &mut ready)?; }
+        Ok(ready)
+    }
+
+    /// Gives a finished set to the other player. Refused (locked) once a set it fed has a game played or is on,
+    /// and for the grand final. Returns the fed sets whose players changed.
+    pub fn change_winner(&mut self, set_id: &str, winner: &str) -> R<Vec<String>> {
+        let i = self.idx(set_id)?;
+        let s = &self.sets[i];
+        if s.state != "done" { return Err(err("bad_phase", "This set is not finished. Correct its score instead.")); }
+        if s.side == "GF" { return Err(err("locked", "A grand final result can't be changed after it ends.")); }
+        if s.a.as_deref() != Some(winner) && s.b.as_deref() != Some(winner) { return Err(err("bad_winner", "Winner must be in the set.")); }
+        if s.winner.as_deref() == Some(winner) { return Ok(vec![]); }
+        let dests: Vec<Dest> = [s.to_w.clone(), s.to_l.clone()].into_iter().flatten().collect();
+        for d in &dests {
+            let f = self.set(&d.set).ok_or_else(|| err("no_set", "No such set."))?;
+            if f.state == "playing" || f.state == "done" || f.wins.values().any(|w| *w > 0) {
+                return Err(err("locked", "The next set has already started, so this result can't change."));
+            }
+        }
+        let (new_w, new_l) = (Some(winner.to_string()), if s.a.as_deref() == Some(winner) { s.b.clone() } else { s.a.clone() });
+        let (to_w, to_l) = (s.to_w.clone(), s.to_l.clone());
+        self.sets[i].winner = new_w.clone();
+        self.sets[i].loser = new_l.clone();
+        let mut changed = vec![];
+        for (dest, v) in [(to_w, new_w), (to_l, new_l)] {
+            let Some(d) = dest else { continue };
+            let j = self.idx(&d.set)?;
+            if d.slot == "a" { self.sets[j].a = v; } else { self.sets[j].b = v; }
+            changed.push(d.set);
+        }
+        Ok(changed)
     }
 
     pub fn higher_seed<'a>(&self, a: Option<&'a str>, b: Option<&'a str>) -> Option<&'a str> {

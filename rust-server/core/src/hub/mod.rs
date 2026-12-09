@@ -7,6 +7,7 @@ mod lobby;
 mod mm;
 mod matches;
 mod tourney;
+pub mod tn_roles;
 
 use crate::accounts::{AccountError, AccountStore};
 use crate::rating::{rank_for, tier_for};
@@ -145,6 +146,8 @@ pub struct Hub {
     pub register_times: HashMap<String, Vec<f64>>,
     /// player id -> (chat, challenge, fan-out times) kept while offline, so reconnecting does not reset the flood limits
     pub floods: HashMap<String, (Vec<f64>, Vec<f64>, Vec<f64>)>,
+    /// player id -> (times of invite code tries in the last minute, locked until)
+    pub code_tries: HashMap<String, (Vec<f64>, f64)>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
     /// ladder -> its leaderboard top 50; cleared when a rating or a shown profile changes (findings PA-13)
@@ -159,7 +162,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -293,6 +296,13 @@ impl Hub {
             "tn_chat" => self.on_tn_chat(cid, m),
             "tn_watch" => self.on_tn_watch(cid, m),
             "tn_unwatch" => self.on_tn_unwatch(cid, m),
+            "tn_role" => self.on_tn_role(cid, m),
+            "tn_public" => self.on_tn_public(cid, m),
+            "tn_invite" => self.on_tn_invite(cid, m),
+            "tn_invite.revoke" => self.on_tn_invite_revoke(cid, m),
+            "tn_code" => self.on_tn_code(cid, m),
+            "tn_mod" => self.on_tn_mod(cid, m),
+            "tn_stream" => self.on_tn_stream(cid, m),
             _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
         }
     }

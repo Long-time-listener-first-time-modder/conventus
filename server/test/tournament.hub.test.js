@@ -184,10 +184,10 @@ test('watch: a spectator gets the bracket and the live character select, players
 test('chat in the tournament lobby reaches entrants', () => {
   const env = started();
   env.b.send({ t: 'tn.chat', id: env.id, text: 'glhf' });
-  assert.equal(env.a.last('tn.state').tournament.chat.at(-1).text, 'glhf');
+  assert.equal(env.a.last('tn.line').line.text, 'glhf');   // chat goes out as one line (tournament roles spec)
 });
 
-test('only the host can start; organizer options are listed as in development', () => {
+test('only the host can start; organizer options: the first four work, the rest are in development', () => {
   const env = setup();
   const [a, b] = ['Alpha', 'Bravo'].map(env.player);
   a.send({ t: 'tn.create', name: 'Cup', size: 4 });
@@ -195,7 +195,7 @@ test('only the host can start; organizer options are listed as in development', 
   b.send({ t: 'tn.join', id: st.id });
   b.send({ t: 'tn.start', id: st.id });
   assert.equal(b.last('error').code, 'not_host');
-  assert.ok(st.organizer.every(o => o.status === 'In development'));
+  assert.deepEqual(st.organizer.map(o => o.status), ['Ready', 'Ready', 'Ready', 'Ready', 'In development', 'In development', 'In development']);
   assert.equal(st.organizer.length, 7);
 });
 

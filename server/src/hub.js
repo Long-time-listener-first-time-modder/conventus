@@ -41,6 +41,9 @@ export class Hub {
   _startMatch(players, mode) { const r = this._n.startMatch(players, mode, this.now()); this._out(r.out); return r.match; }
   get matches() { return new Map(Object.entries(this._n.matches())); }
   get tournaments() { return new Map(Object.entries(this._n.tournaments())); }
+  /** Tournament backup (rust-server/core/src/hub/tn_roles.rs): the saved form, and loading one (replaces all). */
+  tnSnapshot() { return this._n.tnSnapshot(); }
+  tnRestore(v) { return this._n.tnRestore(v, this.now()); }
   get online() { const n = this._n; return { get size() { return n.onlineCount(); } }; }
   get queues() {
     const q = kind => {

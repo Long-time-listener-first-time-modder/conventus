@@ -4,6 +4,7 @@ use super::util::*;
 use super::*;
 use crate::js::num;
 use crate::tournament::{create_tournament, Tournament, TournamentError};
+use super::tn_roles::*;
 
 pub const TN_CALL_MS: f64 = 120_000.0;
 pub const TN_RECONNECT_MS: f64 = 120_000.0;
@@ -18,14 +19,13 @@ const SP_LOG_MAX: usize = 120_000;
 /// address can be forged: without a budget one small packet sent a whole game's log to that address (PA-1).
 const SP_SUB_RATE: f64 = 600.0;
 const SP_SUB_BURST: f64 = 600.0;
+/// the first ORGANIZER_LIVE options work (tournament roles); the rest are still to come
+pub const ORGANIZER_LIVE: usize = 4;
 pub const ORGANIZER_OPTIONS: [&str; 7] = ["Manual seeding", "Kick player", "Edit result", "Private / invite only", "Custom rules",
     "Rated tournament", "Multi-day tournament"];
 
-fn terr(code: &'static str, m: &str) -> HubErr { HubErr { code: code.into(), message: m.into() } }
-
 fn entrant_ids(tv: &Value) -> Vec<String> { arr(&tv["entrants"]).iter().filter_map(|e| e["id"].as_str().map(String::from)).collect() }
-fn is_entrant(tv: &Value, pid: &str) -> bool { arr(&tv["entrants"]).iter().any(|e| e["id"].as_str() == Some(pid)) }
-fn set_v<'a>(tv: &'a Value, sid: &str) -> Option<&'a Value> { arr(&tv["sets"]).iter().find(|s| s["id"].as_str() == Some(sid)) }
+pub(crate) fn set_v<'a>(tv: &'a Value, sid: &str) -> Option<&'a Value> { arr(&tv["sets"]).iter().find(|s| s["id"].as_str() == Some(sid)) }
 /// setOf: the running or called set a player is in.
 fn set_of(tv: &Value, pid: &str) -> Option<Value> {
     arr(&tv["sets"]).iter().find(|s| (s["state"] == "called" || s["state"] == "playing") && (s["a"].as_str() == Some(pid) || s["b"].as_str() == Some(pid))).cloned()
@@ -33,7 +33,7 @@ fn set_of(tv: &Value, pid: &str) -> Option<Value> {
 
 impl Hub {
     /// Runs a bracket operation on a stored tournament (typed round trip; hub-only fields ride along in `extra`).
-    fn bracket<R>(&mut self, tid: &str, f: impl FnOnce(&mut Tournament) -> Result<R, TournamentError>) -> Result<R, HubErr> {
+    pub(crate) fn bracket<R>(&mut self, tid: &str, f: impl FnOnce(&mut Tournament) -> Result<R, TournamentError>) -> Result<R, HubErr> {
         let tv = self.tournaments.get(tid).cloned().ok_or_else(|| terr("no_tournament", "No such tournament."))?;
         let mut tt = Tournament::from_json(tv).map_err(|e| terr("server", &e))?;
         let r = f(&mut tt);
@@ -41,7 +41,7 @@ impl Hub {
         Ok(r?)
     }
 
-    fn tn(&self, id: &Value) -> Result<String, HubErr> {
+    pub(crate) fn tn(&self, id: &Value) -> Result<String, HubErr> {
         match id.as_str() { Some(s) if self.tournaments.contains_key(s) => Ok(s.to_string()), _ => Err(terr("no_tournament", "No such tournament.")) }
     }
 
@@ -59,17 +59,19 @@ impl Hub {
         self.tournaments.iter().find(|(_, tv)| tv["state"] == "open" && is_entrant(tv, pid)).map(|(id, _)| id.clone())
     }
 
-    fn tn_view(&self, tv: &Value) -> Value {
+    pub(crate) fn tn_view(&self, tv: &Value) -> Value {
         let mut names = serde_json::Map::new();
         for id in entrant_ids(tv) { names.insert(id.clone(), json!(self.name(&id))); }
         let host = js_string(&tv["hostId"]);
         names.insert(host.clone(), json!(self.name(&host)));
+        for (_, key, _) in ROLES { for p in strs(&tv["roles"][key]) { names.insert(p.clone(), json!(self.name(&p))); } }
         let mut bracket = tv.as_object().cloned().unwrap_or_default();
         let hub = bracket.shift_remove("hub").unwrap_or(Value::Null);
         let mut calls = serde_json::Map::new();
+        let now = if t(&tv["paused"]) { numf(&hub["pausedAt"], self.now) } else { self.now };   // paused: the clock stands
         if let Some(cs) = hub["calls"].as_object() {
             for (sid, c) in cs {
-                let left = ((numf(&c["deadline"], f64::NAN) - self.now) / 1000.0).ceil().max(0.0);
+                let left = ((numf(&c["deadline"], f64::NAN) - now) / 1000.0).ceil().max(0.0);
                 let ready: Vec<Value> = c["ready"].as_object().map(|o| o.keys().map(|k| json!(k)).collect()).unwrap_or_default();
                 calls.insert(sid.clone(), json!({ "secondsLeft": num(left), "ready": ready }));
             }
@@ -79,23 +81,22 @@ impl Hub {
         v["chat"] = hub["chat"].clone();
         v["watchers"] = json!(arr(&hub["watchers"]).len());
         v["calls"] = Value::Object(calls);
-        v["organizer"] = Value::Array(ORGANIZER_OPTIONS.iter().map(|n| json!({ "name": n, "status": "In development" })).collect());
+        v["organizer"] = Value::Array(ORGANIZER_OPTIONS.iter().enumerate()
+            .map(|(i, n)| json!({ "name": n, "status": if i < ORGANIZER_LIVE { "Ready" } else { "In development" } })).collect());
         v
     }
 
-    fn tn_push(&mut self, tid: &str) {
+    pub(crate) fn tn_push(&mut self, tid: &str) {
         let Some(tv) = self.tournaments.get(tid) else { return };
-        let msg = json!({ "t": "tn.state", "tournament": self.tn_view(tv) });
-        let mut to: Vec<String> = vec![];
-        let host = js_string(&tv["hostId"]);
-        for p in std::iter::once(host).chain(entrant_ids(tv)).chain(strs(&tv["hub"]["watchers"])) { if !to.contains(&p) { to.push(p); } }
-        for pid in to { self.to_player(&pid, msg.clone()); }
+        let msgs: Vec<(String, Value)> = self.tn_audience(tv).into_iter()
+            .map(|p| { let v = self.tn_view_for(tv, &p); (p, json!({ "t": "tn.state", "tournament": v })) }).collect();
+        for (pid, msg) in msgs { self.to_player(&pid, msg); }
     }
 
     /// The tournament's state to one connection only (a request that changed nothing).
-    fn tn_send_state(&mut self, cid: u64, tid: &str) {
+    pub(crate) fn tn_send_state(&mut self, cid: u64, tid: &str) {
         let Some(tv) = self.tournaments.get(tid) else { return };
-        let view = self.tn_view(tv);
+        let view = self.tn_view_for(tv, &self.me(cid));
         self.send(cid, json!({ "t": "tn.state", "tournament": view }));
     }
 
@@ -107,7 +108,7 @@ impl Hub {
             "opponent": self.member_view(opp), "secondsLeft": num(left) })
     }
 
-    fn tn_call(&mut self, tid: &str, set_ids: &[String], ms: f64) {
+    pub(crate) fn tn_call(&mut self, tid: &str, set_ids: &[String], ms: f64) {
         let now = self.now;
         for sid in set_ids {
             let Some(tv) = self.tournaments.get_mut(tid) else { return };
@@ -127,7 +128,7 @@ impl Hub {
         }
     }
 
-    fn tn_after(&mut self, tid: &str, ready: Vec<String>) {
+    pub(crate) fn tn_after(&mut self, tid: &str, ready: Vec<String>) {
         let now = self.now;
         if let Some(tv) = self.tournaments.get_mut(tid) {
             if tv["state"] == "done" { tv["hub"]["doneAt"] = num(now); tv["hub"]["calls"] = json!({}); }
@@ -141,8 +142,8 @@ impl Hub {
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for id in ids {
             let tv = self.tournaments[&id].clone();
-            if tv["state"] == "done" || !(is_entrant(&tv, pid) || incl_s(&tv["hub"]["watchers"], pid)) { continue; }
-            let view = self.tn_view(&tv);
+            if tv["state"] == "done" || !self.tn_member(&tv, pid) { continue; }
+            let view = self.tn_view_for(&tv, pid);
             self.to_player(pid, json!({ "t": "tn.state", "tournament": view }));
             if let Some(s) = set_of(&tv, pid) {
                 if tv["hub"]["calls"].get(s["id"].as_str().unwrap_or("")).is_some() {
@@ -156,8 +157,10 @@ impl Hub {
     // ---------- messages ----------
     pub(crate) fn on_tn_list(&mut self, cid: u64) {
         let now = self.now;
+        let pid = self.me(cid);
         let items: Vec<Value> = self.tournaments.values()
             .filter(|tv| tv["state"] != "done" || now - numf(&tv["hub"]["doneAt"], f64::NAN) < TN_KEEP_DONE_MS)
+            .filter(|tv| !t(&tv["private"]) || self.tn_member(tv, &pid))
             .map(|tv| json!({ "id": tv["id"], "name": tv["name"], "host": self.name(&js_string(&tv["hostId"])),
                 "count": arr(&tv["entrants"]).len(), "size": tv["size"], "state": tv["state"] })).collect();
         self.send(cid, json!({ "t": "tn.list", "items": items }));
@@ -171,8 +174,11 @@ impl Hub {
         let id = uid(6);
         let mut tt = create_tournament(json!(id), json!(name), json!(pid), m.get("size"));
         tt.extra.insert("hub".into(), json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }));
-        tt.extra.insert("allowCreations".into(), json!(m.get("allowCreations") == Some(&json!(true))));
-        self.tournaments.insert(id.clone(), tt.to_json());
+        let mut tv = tt.to_json();
+        tn_norm(&mut tv);
+        tv["allowCreations"] = json!(m.get("allowCreations") == Some(&json!(true)));
+        tv["private"] = json!(t(&m["private"]));
+        self.tournaments.insert(id.clone(), tv);
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&id, |t| t.join(&pid, rating))?;
         self.tn_push(&id);
@@ -180,7 +186,7 @@ impl Hub {
     }
 
     /// Who may change the tournament's settings: the host for now (the tournament-roles work adds Mods).
-    fn can_organize(&self, tid: &str, pid: &str) -> bool { self.tournaments[tid]["hostId"].as_str() == Some(pid) }
+    fn can_organize(&self, tid: &str, pid: &str) -> bool { can_organize(&self.tournaments[tid], pid) }
 
     /// `tn.settings {id, allowCreations}`: before the start only.
     pub(crate) fn on_tn_settings(&mut self, cid: u64, m: &Value) -> HR {
@@ -199,6 +205,12 @@ impl Hub {
         let other = self.tn_busy(&pid).or_else(|| self.tn_open_for(&pid));
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
         if is_entrant(&self.tournaments[&tid], &pid) { self.tn_send_state(cid, &tid); return Ok(()); }   // nothing changes: no broadcast
+        let tv = &self.tournaments[&tid];
+        if is_kicked(tv, &pid) { return Err(terr("not_allowed", "You were removed from this tournament. Ask the organizer for a new code.")); }
+        if !self.tn_may_enter(tv, &pid) { return Err(terr("private", "This tournament is invite only. Ask the organizer for a code.")); }
+        if has_role(tv, "streams", &pid) || has_role(tv, "commentators", &pid) {
+            return Err(terr("not_allowed", "A Stream or Commentator can't also play in the bracket."));
+        }
         self.fanout_slow(cid)?;
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&tid, |t| t.join(&pid, rating))?;
@@ -215,7 +227,14 @@ impl Hub {
         self.to_player(&pid, json!({ "t": "tn.left", "id": tidv }));
         let tv = self.tournaments.get_mut(&tid).unwrap();
         if arr(&tv["entrants"]).is_empty() { self.tournaments.shift_remove(&tid); return Ok(()); }
-        if tv["hostId"].as_str() == Some(&pid) { tv["hostId"] = tv["entrants"][0]["id"].clone(); }
+        if tv["hostId"].as_str() == Some(&pid) {
+            // the first Mod takes over (and is a Mod no more), else the first entrant
+            let first_mod = tv["roles"]["mods"].get(0).cloned();
+            match first_mod {
+                Some(p) => { tv["hostId"] = p.clone(); tv["roles"]["mods"].as_array_mut().unwrap().retain(|x| *x != p); }
+                None => tv["hostId"] = tv["entrants"][0]["id"].clone(),
+            }
+        }
         self.tn_push(&tid);
         Ok(())
     }
@@ -259,6 +278,7 @@ impl Hub {
         let s = set_of(tv, &pid);
         let has_call = s.as_ref().map(|s| tv["hub"]["calls"].get(s["id"].as_str().unwrap_or("")).is_some()).unwrap_or(false);
         if !has_call { return Err(terr("bad_phase", "You have no match call.")); }
+        if t(&tv["paused"]) { return Err(terr("paused", "The tournament is paused. Wait for the organizer to resume it.")); }
         if self.in_active_match(&pid).is_some() { return Err(terr("busy", "Finish your current match first.")); }
         let s = s.unwrap();
         let sid = js_string(&s["id"]);
@@ -286,42 +306,56 @@ impl Hub {
         let tid = self.tn(&m["id"])?;
         let text = clean(m.get("text"), 240);
         if text.is_empty() { return Ok(()); }
+        if incl_s(&self.tournaments[&tid]["hub"]["muted"], &self.me(cid)) { return Err(terr("muted", "An organizer muted you in this tournament's chat.")); }
         self.chat_slow(cid)?;
         let pid = self.me(cid);
-        let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now) });
+        let tag = tag_of(&self.tournaments[&tid], &pid);
+        let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now), "tag": tag });
         let chat = self.tournaments.get_mut(&tid).unwrap()["hub"]["chat"].as_array_mut().unwrap();
-        chat.push(entry);
+        chat.push(entry.clone());
         if chat.len() > TN_CHAT_KEEP { chat.remove(0); }
-        self.tn_push(&tid);
+        // one line to everyone, not the whole tournament (spec: cheaper updates for many watchers)
+        let tv = &self.tournaments[&tid];
+        let msg = json!({ "t": "tn.line", "id": tv["id"], "line": entry });
+        for p in self.tn_audience(tv) { self.to_player(&p, msg.clone()); }
         Ok(())
     }
 
     pub(crate) fn on_tn_watch(&mut self, cid: u64, m: &Value) -> HR {
         let tid = self.tn(&m["id"])?;
         let pid = self.me(cid);
+        if !self.tn_may_enter(&self.tournaments[&tid], &pid) { return Err(terr("private", "This tournament is invite only. Ask the organizer for a code.")); }
+        let set_id = m.get("setId").and_then(Value::as_str).map(String::from);
+        self.tn_watch_pid(&tid, &pid, set_id);
+        Ok(())
+    }
+
+    /// Makes a player a watcher of the tournament (of one set when given) and starts its in-game relay for them.
+    pub(crate) fn tn_watch_pid(&mut self, tid: &str, pid: &str, set_id: Option<String>) {
+        let tid = tid.to_string();
+        let pid = pid.to_string();
         let tv = self.tournaments.get_mut(&tid).unwrap();
         if !incl_s(&tv["hub"]["watchers"], &pid) { tv["hub"]["watchers"].as_array_mut().unwrap().push(json!(pid)); }
         if tv["hub"].get("watchSet").map(Value::is_null).unwrap_or(true) { tv["hub"]["watchSet"] = json!({}); }
-        let set_id = m.get("setId").and_then(Value::as_str).map(String::from);
         match &set_id {
             Some(s) => tv["hub"]["watchSet"][pid.as_str()] = json!(s),
             None => { tv["hub"]["watchSet"].as_object_mut().unwrap().shift_remove(&pid); }
         }
         let tv = self.tournaments[&tid].clone();
-        let view = self.tn_view(&tv);
-        self.send(cid, json!({ "t": "tn.state", "tournament": view }));
-        let Some(sid) = set_id else { return Ok(()) };
-        let Some(s) = set_v(&tv, &sid) else { return Ok(()) };
-        let Some(mid) = s.get("matchId").and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) else { return Ok(()) };
-        let Some(mt) = self.matches.get(&mid) else { return Ok(()) };
+        let view = self.tn_view_for(&tv, &pid);
+        self.to_player(&pid, json!({ "t": "tn.state", "tournament": view }));
+        let Some(sid) = set_id else { return };
+        let Some(s) = set_v(&tv, &sid) else { return };
+        let Some(mid) = s.get("matchId").and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) else { return };
+        let Some(mt) = self.matches.get(&mid) else { return };
         if mt["phase"] == "connecting" || mt["phase"] == "playing" {
             if arr(&mt["inputLog"]).len() > SP_LATE_FRAMES {
-                self.send(cid, json!({ "t": "sp.wait", "id": tv["id"], "setId": s["id"], "matchId": mt["id"] }));
+                let msg = json!({ "t": "sp.wait", "id": tv["id"], "setId": s["id"], "matchId": mt["id"] });
+                self.to_player(&pid, msg);
             } else {
                 self.tn_spec_start(&mid, Some(vec![pid]));
             }
         }
-        Ok(())
     }
 
     pub(crate) fn on_tn_unwatch(&mut self, cid: u64, m: &Value) -> HR {
@@ -494,12 +528,13 @@ impl Hub {
     pub(crate) fn tick_tournaments(&mut self, now: f64) {
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for tid in ids {
+            if self.tournaments.get(&tid).is_some_and(|tv| tv["state"] != "done") { self.tn_presence_tick(&tid); }
             let Some(tv) = self.tournaments.get(&tid) else { continue };
             if tv["state"] == "done" {
                 if now - numf(&tv["hub"]["doneAt"], f64::NAN) > TN_KEEP_DONE_MS { self.tournaments.shift_remove(&tid); }
                 continue;
             }
-            if tv["state"] != "running" { continue; }
+            if tv["state"] != "running" || t(&tv["paused"]) { continue; }
             let calls: Vec<(String, Value)> = tv["hub"]["calls"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
             for (sid, call) in calls {
                 if now < numf(&call["deadline"], f64::NAN) { continue; }
