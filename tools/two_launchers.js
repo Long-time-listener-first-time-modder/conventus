@@ -32,6 +32,7 @@ const MODE = opt('--mode', 'casual');
 const LADDER = opt('--ladder', 'purist');          // ranked: purist | nhb (Purist / No Holds Barred ranked)
 const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;   // a private lobby next to a running one
 const SECONDS = Number(opt('--seconds', 300));
+const CHAR = opt('--char', null);                   // both sides play this fighter (e.g. --char haohmaru), screenshot in battle
 const LOBBY = `ws://127.0.0.1:${LOBBY_PORT}/ws`;
 const A = { name: 'A', port: 7462, dll: 7471, ggpo: 7477 };
 const B = { name: 'B', port: 7464, dll: 7475, ggpo: 7476 };
@@ -264,7 +265,7 @@ try {
   // never Talim in automatic fights (the user's rule); nor Zasalamel, whose "next fighter" in the overlay's character
   // change round (overlayRounds) is Talim
   const real = pa.roster.filter(c => Number.isInteger(c.gameId) && !c.dlc && !['talim', 'zasalamel'].includes(c.id) && !(MODE === 'ranked' && LADDER === 'purist' && c.id === 'inferno')).map(c => c.id);
-  const pick = () => real[crypto.randomInt(real.length)];
+  const pick = () => CHAR ?? real[crypto.randomInt(real.length)];
   for (const p of [pa, pb]) p.lobby.send({ t: 'mm.queue', mode: MODE, ...(MODE === 'ranked' ? { ladder: LADDER, owned: [] } : {}), ctype: 'wired', hubRtt: 1 });
   const t0 = Date.now();
   if (MODE === 'ranked') {
@@ -307,6 +308,7 @@ try {
   }
   await pa.bridge.wait('battle', 120000, 'battle on A');
   summary.push(`battle on A ${((Date.now() - t0) / 1000).toFixed(0)} s after matchmaking`);
+  if (CHAR) { await sleep(9000); try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('char_${CHAR}')`], { cwd: ROOT, stdio: 'ignore' }); summary.push(`screenshot: _lab/shots/char_${CHAR}.png`); } catch { summary.push('screenshot failed'); } }
   if (DISCONNECT) {
     log('battle started on A - in 10 s the opponent PC (launcher B + its game) dies; its lobby login stays online');
     await sleep(10000);

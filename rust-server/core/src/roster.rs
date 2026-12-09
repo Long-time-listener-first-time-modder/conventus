@@ -14,7 +14,7 @@ pub const ROSTER: [Fighter; 29] = [
     f("yoshimitsu", "Yoshimitsu", 10), f("tira", "Tira", 16), f("raphael", "Raphael", 14), f("cervantes", "Cervantes", 13),
     f("azwel", "Azwel", 20), f("geralt", "Geralt", 21), f("inferno", "Inferno", 26),
     d("2b", "2B", Some(28)), d("amy", "Amy", Some(30)), d("cassandra", "Cassandra", Some(29)), d("hilde", "Hilde", Some(31)),
-    d("haohmaru", "Haohmaru", None), d("setsuka", "Setsuka", Some(33)), d("hwangseo", "Hwangseo", Some(34)),
+    d("haohmaru", "Haohmaru", Some(32)), d("setsuka", "Setsuka", Some(33)), d("hwangseo", "Hwangseo", Some(34)),
 ];
 
 pub const STAGES: [&str; 1] = ["random"];

@@ -1496,3 +1496,10 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Tests: bridge/test/launcherfix.test.js (15), bridge/test/firstrun.test.js (4), bridge/test/sky.test.js (9),
   bridge/test/highlight.test.js (4), bridge/test/gameart.test.js (portraits), bridge/test/select-layout.test.js
   (random tile, dummy side). bridge and server npm test pass.
+
+## Installer: start the game once first (2026-12-06)
+- Setup checks for %LOCALAPPDATA%\SoulcaliburVI\Saved\SaveGames\<id>\GAME.sav (written once the game reaches its main menu).
+  If none exists, a page asks the player to start the game through Steam, go through its own start screens themselves
+  (terms, settings), reach the main menu and quit; Check again re-tests, Next warns before installing anyway, and setup
+  waits until the game is closed. The page is skipped when a save exists. /SAVEGAMES=<dir> points the check elsewhere (tests).
+- The launcher gets the same check (branch launcher-fixes).

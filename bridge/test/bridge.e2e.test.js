@@ -18,7 +18,8 @@ test('override text maps roster ids to fight styles and the seed to int32', () =
   const t = overrideText({ seed: 4294967295, players: [{ side: 1, char: 'nightmare' }, { side: 2, char: '2b' }] });
   assert.equal(t, 'left=11\nright=28\nseed=-1\n');
   assert.equal(toInt32(2147483648), -2147483648);
-  assert.throws(() => overrideText({ seed: 1, players: [{ side: 1, char: 'haohmaru' }, { side: 2, char: 'taki' }] }), /no fight style/);
+  assert.throws(() => overrideText({ seed: 1, players: [{ side: 1, char: 'nobody' }, { side: 2, char: 'taki' }] }), /no fight style/);
+  assert.equal(overrideText({ seed: 1, players: [{ side: 1, char: 'haohmaru' }, { side: 2, char: 'taki' }] }), 'left=32\nright=2\nseed=1\n');
   assert.deepEqual(parseResult('winnerIndex=1\nroundWinner=1\nresultType=1\ntime=1795415753\n'),
     { winnerIndex: 1, roundWinner: 1, resultType: 1, time: 1795415753 });
 });

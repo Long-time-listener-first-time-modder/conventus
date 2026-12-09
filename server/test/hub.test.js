@@ -895,11 +895,11 @@ test('unowned DLC refused when a list was sent; allowed for old clients', () => 
   assert.equal(o.a.last('error'), undefined);
 });
 
-test('random draws owned DLC in ranked, never Inferno in purist, never Haohmaru', () => {
+test('random draws owned DLC in ranked, never Inferno in purist, owned Haohmaru too', () => {
   const purist = native.randomPool('ranked', 'purist', ['2b', 'haohmaru']);
   assert.ok(purist.includes('2b'));
   assert.ok(!purist.includes('inferno'));
-  assert.ok(!purist.includes('haohmaru'));
+  assert.ok(purist.includes('haohmaru'));
   assert.ok(!purist.includes('amy'), 'not owned');
   const nhb = native.randomPool('ranked', 'nhb', ['2b']);
   assert.ok(nhb.includes('inferno') && nhb.includes('2b'));
