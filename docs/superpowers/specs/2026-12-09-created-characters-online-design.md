@@ -107,7 +107,7 @@ it was made. Purist ranked stays preset fighters only.
 ### Server (Rust core, Node facade)
 - `cs.lock` accepts `charId: "creation"` with `creation: { name, style, data, thumb? }`.
 - Refused with a reason in Purist ranked, and in a tournament whose `allowCreations` is off; the base style must be a
-  roster fighter the player may pick (DLC ownership rule as for presets, checked for the picker only); `data` at most 96 KB, `thumb` at most 24 KB base64 PNG, `name` 1-32 chars and
+  roster fighter the player may pick (DLC ownership rule as for presets, checked for the picker only); `data` is raw-deflated + base64 (≤ 8192 chars; the server's incoming WebSocket cap is 16 KB; ~42 KB text packs to ~2.6 KB), at most 96 KB once inflated, and the server reads the style from the text itself; the thumbnail goes in its own `cs.thumb` message (PNG, ≤ 12000 base64 chars), `name` 1-32 chars and
   passed through the chat word filter.
 - `match.start` player views carry `char: "creation"` and the creation object (both players get both), so each bridge
   writes the same text for that side. Hover shows "Created fighter" without data.
