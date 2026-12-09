@@ -1542,3 +1542,23 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   weapon 3); no screenshot (window hidden at setup).
 - Tests: bridge 264, server 168 pass. Preview: keys (Color -> Weapon -> Confirm, Esc back) and mouse (dummy) checked;
   the Training message reaches the bridge with both looks.
+
+## Created fighters online (2026-12-09, branch custom-chars)
+- Character Creation fighters can be picked in Casual, No Holds Barred Ranked, Training and tournaments whose host
+  allowed them ("Allow created fighters" on the create form, off by default; the host can switch it in the lobby until
+  the start). Purist Ranked and the scripted Practice fight stay preset-only.
+- Select screen: a compass tile (the game's own Character Creation icon, from the art cache) before Random opens a
+  window of the player's creations (their in-game pictures, name, base fighter). An unowned DLC base is locked with the
+  Buy pop-up; a player without that DLC can still fight against it. No colour / weapon step: a creation keeps its own.
+- Mod: at the main menu the mod lists the creations (sc6probe_creations.txt) and sc6hook.dll exports each one as
+  canonical UE text with private fields removed (author, id, dates, picture); pictures go to creations\<i>.thumb.
+  For a match the bridge writes creation_left/right.txt and override.txt cleft/cright/ctoken; the mod builds the
+  fighter with the game's own factory and uses it for that side (sc6hook_creation_built.txt: ok / differs / refused).
+- Wire: {name, data} where data is raw-deflated text, base64 (<= 8192 chars, <= 96 KB inflated); the picture travels
+  separately (cs.thumb, PNG <= 12000 chars). The server reads the base fighter from the text itself, checks the rules
+  and the picker's DLC, and relays the creation to the opponent and spectators. No Steam ID or other personal data.
+- Live (two launchers, --creation 0,1): A = this PC's created Mitsurugi, B = created Seong Mi-na relayed from the
+  opponent; both built "ok" on A, battle shown with the created look, frame 6600, rollbacks 0, stalls 0; both PCs
+  reported the same winner. PASS. Harness fix: wait for the game's creation list (it lands just after the main menu).
+- Tests: bridge 281, server 177, cargo test workspace, hook test_creation all pass. Launcher screens checked in a
+  stand-in launcher (keyboard and mouse): compass, window, Training hand-off (override cleft=1), tournament switch.
