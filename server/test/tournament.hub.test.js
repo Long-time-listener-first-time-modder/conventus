@@ -327,3 +327,44 @@ test('review I8: leaving the lobby connection mid-fight loses that game, then th
   assert.equal(setById(env, id, 'W1-1').wins[a.pid], 1, 'the leaver lost the game in progress');
   assert.equal(setById(env, id, 'W1-1').state, 'called', 'next game: a new call (reconnect window)');
 });
+
+// ---------- created fighters toggle (spec 2026-12-09-created-characters-online) ----------
+import zlib from 'node:zlib';
+const crData = () => zlib.deflateRawSync(Buffer.from('(characterName="X",styleData=(STYLE=EFS_MINA),modified=True)')).toString('base64');
+
+test('created fighters are off by default; only the host may toggle them, and only before the start', () => {
+  const env = setup();
+  const [a, b] = ['CrHost', 'CrJoin'].map(env.player);
+  a.send({ t: 'tn.create', name: 'Cup', size: 8 });
+  const id = a.last('tn.state').tournament.id;
+  assert.equal(a.last('tn.state').tournament.allowCreations, false);
+  b.send({ t: 'tn.join', id });
+  b.send({ t: 'tn.settings', id, allowCreations: true });
+  assert.equal(b.last('error').code, 'not_host');
+  a.send({ t: 'tn.settings', id, allowCreations: true });
+  assert.equal(b.last('tn.state').tournament.allowCreations, true);
+  a.send({ t: 'tn.settings', id, allowCreations: 'yes' });
+  assert.equal(b.last('tn.state').tournament.allowCreations, false);
+  const c = env.player('CrMake');
+  c.send({ t: 'tn.create', name: 'Open Cup', size: 8, allowCreations: true });
+  assert.equal(c.last('tn.state').tournament.allowCreations, true);
+});
+
+test('a tournament set refuses a created fighter unless the host allowed them', () => {
+  for (const allow of [false, true]) {
+    const env = setup();
+    const [a, b, c, d] = ['Alpha', 'Bravo', 'Charlie', 'Delta'].map(env.player);
+    a.send({ t: 'tn.create', name: 'Cup', size: 8, allowCreations: allow });
+    const id = a.last('tn.state').tournament.id;
+    for (const p of [b, c, d]) p.send({ t: 'tn.join', id });
+    for (const p of [a, b, c, d]) p.send({ t: 'tn.checkin', id });
+    a.send({ t: 'tn.start', id });
+    a.send({ t: 'tn.settings', id, allowCreations: !allow });
+    assert.equal(a.last('error').code, 'closed');
+    a.send({ t: 'tn.ready', id }); d.send({ t: 'tn.ready', id });
+    const mid = a.last('mm.found').matchId;
+    a.send({ t: 'cs.lock', matchId: mid, charId: 'creation', creation: { name: 'Pink', data: crData() } });
+    if (allow) assert.equal(a.last('cs.state').players.find(p => p.id === a.pid).pick, 'creation');
+    else assert.equal(a.last('error').message, 'This tournament does not allow created fighters.');
+  }
+});

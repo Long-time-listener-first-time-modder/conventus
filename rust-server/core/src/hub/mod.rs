@@ -288,6 +288,7 @@ impl Hub {
             "tn_leave" => self.on_tn_leave(cid, m),
             "tn_checkin" => self.on_tn_checkin(cid, m),
             "tn_start" => self.on_tn_start(cid, m),
+            "tn_settings" => self.on_tn_settings(cid, m),
             "tn_ready" => self.on_tn_ready(cid, m),
             "tn_chat" => self.on_tn_chat(cid, m),
             "tn_watch" => self.on_tn_watch(cid, m),
