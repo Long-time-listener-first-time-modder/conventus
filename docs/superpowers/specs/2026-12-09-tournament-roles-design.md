@@ -1,6 +1,6 @@
 # Tournament roles, organizer tools, invites and backup - design
 
-Date: 2026-12-09. Status: draft for approval. Part 1 of 2 (part 2: spectator, Stream and Commentator views).
+Date: 2026-12-09. Status: approved by the user 2026-12-09. Part 1 of 2 (part 2: spectator, Stream and Commentator views).
 
 ## Intent
 
