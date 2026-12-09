@@ -5,6 +5,8 @@
 //   node tools/two_launchers.js            manual: two launcher windows (A = your game, B = the opponent PC);
 //                                           log in with two different accounts, queue Casual/Ranked in both. Ctrl+C ends.
 //   node tools/two_launchers.js --auto [--mode casual|ranked] [--ladder purist|nhb] [--lobby-port 7460] [--seconds 300]
+//                                  [--creation <i>[,<j>]]   A plays this PC's created fighter i, B created fighter j
+//                                           (default: i too); the game must have listed them (main menu once)
 //                                           automatic: this script plays both UIs over the lobby/bridge protocol,
 //                                           checks link, battle start and the reported result, prints a summary.
 //
@@ -32,7 +34,10 @@ const MODE = opt('--mode', 'casual');
 const LADDER = opt('--ladder', 'purist');          // ranked: purist | nhb (Purist / No Holds Barred ranked)
 const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;   // a private lobby next to a running one
 const SECONDS = Number(opt('--seconds', 300));
-const CHAR = opt('--char', null);                   // both sides play this fighter (e.g. --char haohmaru), screenshot in battle
+const CHAR = opt('--char', null);
+// --creation i[,j]: Character Creation fighters (the index in the game's list) for A and B; both come from this PC's
+// game (A's bridge serves them), B's is relayed like a real opponent's
+const CREATION = opt('--creation', null)?.split(',').map(Number);                   // both sides play this fighter (e.g. --char haohmaru), screenshot in battle
 const LOBBY = `ws://127.0.0.1:${LOBBY_PORT}/ws`;
 const A = { name: 'A', port: 7462, dll: 7471, ggpo: 7477 };
 const B = { name: 'B', port: 7464, dll: 7475, ggpo: 7476 };
@@ -294,7 +299,15 @@ try {
     log(`ranked: both accepted (${Math.round((Date.now() - t0) / 1000)} s after queueing); A waited in Training`);
   }
   const found = await pa.lobby.wait('mm.found', 120000, 'mm.found (ranked widens its rating window over time)'); await pb.lobby.wait('mm.found', 20000);
-  for (const p of [pa, pb]) p.lobby.send({ t: 'cs.lock', matchId: found.matchId, charId: pick() });
+  if (CREATION) {
+    const getJson = url => new Promise((res, rej) => http.get(url, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => r.statusCode === 200 ? res(JSON.parse(b)) : rej(new Error(`${url}: ${r.statusCode}`))); }).on('error', rej));
+    for (const [k, p] of [pa, pb].entries()) {
+      const c = await getJson(`http://127.0.0.1:${A.port}/creations/${CREATION[k] ?? CREATION[0]}.json`);
+      log(`${p.cfg.name}: created fighter ${c.name} (style ${c.style}, ${c.data.length} chars packed${c.thumb ? ', with picture' : ''})`);
+      if (c.thumb) p.lobby.send({ t: 'cs.thumb', matchId: found.matchId, png: c.thumb });
+      p.lobby.send({ t: 'cs.lock', matchId: found.matchId, charId: 'creation', creation: { name: c.name, data: c.data }, owned: [] });
+    }
+  } else for (const p of [pa, pb]) p.lobby.send({ t: 'cs.lock', matchId: found.matchId, charId: pick() });
   const starts = await Promise.all([pa, pb].map(p => p.lobby.wait('match.start', 30000)));
   const st = starts[0];
   const who = side => st.players.find(x => x.side === side);
@@ -308,6 +321,14 @@ try {
   }
   await pa.bridge.wait('battle', 120000, 'battle on A');
   summary.push(`battle on A ${((Date.now() - t0) / 1000).toFixed(0)} s after matchmaking`);
+  if (CREATION) {   // the mod built both created fighters on A (sc6hook_creation_built.txt: <side> <hex> ok|differs|refused|none)
+    await sleep(9000);
+    const built = (() => { try { return fs.readFileSync(path.join(modA, 'sc6hook_creation_built.txt'), 'utf8').trim().split(/?
+/); } catch { return []; } })();
+    summary.push(`A built: ${built.join(' | ') || 'nothing'}`);
+    if (built.filter(l => / ok/.test(l)).length < 2) summary.push('FAILED: a created fighter was not built on A');
+    try { execFileSync('python', ['-I', '-c', "import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('creation_battle')"], { cwd: ROOT, stdio: 'ignore' }); summary.push('screenshot: _lab/shots/creation_battle.png'); } catch { summary.push('screenshot failed'); }
+  }
   if (CHAR) { await sleep(9000); try { execFileSync('python', ['-I', '-c', `import sys; sys.path.insert(0, 'tools'); import autorun as A; A.shot('char_${CHAR}')`], { cwd: ROOT, stdio: 'ignore' }); summary.push(`screenshot: _lab/shots/char_${CHAR}.png`); } catch { summary.push('screenshot failed'); } }
   if (DISCONNECT) {
     log('battle started on A - in 10 s the opponent PC (launcher B + its game) dies; its lobby login stays online');
@@ -334,7 +355,7 @@ wait 100
   [pa, pb].forEach((p, i) => p.lobby.send({ t: 'match.report', matchId: st.matchId, winner: who(results[i].winnerSide).id }));
   const res = await pa.lobby.wait('match.result', 15000);
   summary.push(`results: A says side ${results[0].winnerSide}, B says side ${results[1].winnerSide}; server: ${res.reason}, winner ${st.players.find(x => x.id === res.winner)?.username ?? res.winner}`);
-  rc = res.reason === 'reported' && results[0].winnerSide === results[1].winnerSide ? 0 : 1;
+  rc = res.reason === 'reported' && results[0].winnerSide === results[1].winnerSide && !summary.some(x => x.startsWith('FAILED')) ? 0 : 1;
   if (OVERLAY && rc === 0) { rc = 1; rc = await overlayRounds(pa, pb, st, who); }
 } catch (e) {
   if (!e?.done) summary.push('FAILED: ' + e.message);
