@@ -270,7 +270,7 @@ test('kick before start removes the entrant; in a private tournament they cannot
   assert.ok(!T(env, env.id).entrants.some(x => x.id === env.c.pid));
   assert.ok(env.c.last('tn.left'));
   env.c.send({ t: 'tn.join', id: env.id });
-  assert.equal(err(env.c), 'private');
+  assert.equal(err(env.c), 'not_allowed');
   tool(env.b, env.id, 'kick', { player: env.a.pid });          // never the creator
   assert.equal(err(env.b), 'not_allowed');
 });
@@ -514,4 +514,35 @@ test('the snapshot holds no watchers, calls or input logs; a bad snapshot is ref
   assert.ok(!JSON.stringify(snap).includes('inputLog'));
   assert.throws(() => env.hub.tnRestore({ version: 1, tournaments: 'nope' }));
   assert.ok(T(env, env.id));
+});
+
+test('the view names every role holder, not only entrants', () => {
+  const env = open(1);
+  const [e] = env.rest;
+  e.send({ t: 'tn.watch', id: env.id });
+  role(env.a, env.id, e, 'tech');
+  assert.equal(view(env.a).names[e.pid], 'Echo');
+});
+
+test('review: a kicked player cannot reuse an older multi-use code, only a code made after the kick', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  const old = invite(env.a, env.id, 16);
+  e.send({ t: 'tn.code', code: old });
+  assert.ok(T(env, env.id).entrants.some(x => x.id === e.pid));
+  env.tick(1000);
+  tool(env.a, env.id, 'kick', { player: e.pid });
+  e.send({ t: 'tn.code', code: old });
+  assert.equal(err(e), 'not_allowed');
+  assert.ok(!T(env, env.id).entrants.some(x => x.id === e.pid));
+  env.a.send({ t: 'tn.public', id: env.id, on: true });            // public now: still not by tn.join
+  e.clear(); e.send({ t: 'tn.join', id: env.id });
+  assert.equal(err(e), 'not_allowed');
+  env.a.send({ t: 'tn.public', id: env.id, on: false });
+  env.tick(1000);
+  const fresh = invite(env.a, env.id, 1);
+  e.clear();
+  e.send({ t: 'tn.code', code: fresh });
+  assert.equal(err(e), undefined);
+  assert.ok(T(env, env.id).entrants.some(x => x.id === e.pid));
 });

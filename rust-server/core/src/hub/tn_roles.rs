@@ -91,8 +91,11 @@ pub fn tn_norm(tv: &mut Value) {
     for k in ["streamSet", "acting"] { if tv.get(k).is_none() { tv[k] = Value::Null; } }
     if !tv["dq"].is_array() { tv["dq"] = json!([]); }
     if !tv["hub"].is_object() { tv["hub"] = json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }); }
-    for k in ["log", "invites", "muted", "pass"] { if !tv["hub"][k].is_array() { tv["hub"][k] = json!([]); } }
+    for k in ["log", "invites", "muted", "pass", "kicked"] { if !tv["hub"][k].is_array() { tv["hub"][k] = json!([]); } }
 }
+
+/// Kicked from this tournament (and not let back in since by a newer code).
+pub fn is_kicked(tv: &Value, pid: &str) -> bool { arr(&tv["hub"]["kicked"]).iter().any(|k| k["id"].as_str() == Some(pid)) }
 
 impl Hub {
     /// Everyone who gets this tournament's updates: Creator, entrants, role holders, watchers (each once).
@@ -224,6 +227,11 @@ impl Hub {
             .map(|(id, _)| id.clone());
         let Some(tid) = found.filter(|_| !code.is_empty()) else { return Err(terr("bad_code", "That code doesn't work. Check it, or ask for a new one.")) };
         let tv = self.tournaments.get_mut(&tid).unwrap();
+        // a kicked player comes back only with a code made after the kick
+        let made = arr(&tv["hub"]["invites"]).iter().find(|x| x["code"].as_str() == Some(&code)).map(|x| numf(&x["at"], 0.0)).unwrap_or(0.0);
+        let kicked_at = arr(&tv["hub"]["kicked"]).iter().find(|k| k["id"].as_str() == Some(&pid)).map(|k| numf(&k["at"], 0.0));
+        if kicked_at.is_some_and(|at| made <= at) { return Err(terr("not_allowed", "You were removed from this tournament. Ask the organizer for a new code.")); }
+        tv["hub"]["kicked"].as_array_mut().unwrap().retain(|k| k["id"].as_str() != Some(&pid));
         if let Some(x) = tv["hub"]["invites"].as_array_mut().unwrap().iter_mut().find(|x| x["code"].as_str() == Some(&code)) {
             x["used"] = json!(numf(&x["used"], 0.0) as i64 + 1);
         }
@@ -282,6 +290,10 @@ impl Hub {
                         let tvm = self.tournaments.get_mut(&tid).unwrap();
                         tvm["hub"]["pass"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target));
                         tvm["hub"]["watchers"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target));
+                        let now = self.now;
+                        let kicked = tvm["hub"]["kicked"].as_array_mut().unwrap();
+                        kicked.retain(|k| k["id"].as_str() != Some(&target));
+                        kicked.push(json!({ "id": target, "at": num(now) }));
                         let idv = tvm["id"].clone();
                         self.to_player(&target, json!({ "t": "tn.left", "id": idv, "reason": "kicked" }));
                     }

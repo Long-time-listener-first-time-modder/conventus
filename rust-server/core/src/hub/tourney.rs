@@ -64,6 +64,7 @@ impl Hub {
         for id in entrant_ids(tv) { names.insert(id.clone(), json!(self.name(&id))); }
         let host = js_string(&tv["hostId"]);
         names.insert(host.clone(), json!(self.name(&host)));
+        for (_, key, _) in ROLES { for p in strs(&tv["roles"][key]) { names.insert(p.clone(), json!(self.name(&p))); } }
         let mut bracket = tv.as_object().cloned().unwrap_or_default();
         let hub = bracket.shift_remove("hub").unwrap_or(Value::Null);
         let mut calls = serde_json::Map::new();
@@ -190,6 +191,7 @@ impl Hub {
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
         if is_entrant(&self.tournaments[&tid], &pid) { self.tn_send_state(cid, &tid); return Ok(()); }   // nothing changes: no broadcast
         let tv = &self.tournaments[&tid];
+        if is_kicked(tv, &pid) { return Err(terr("not_allowed", "You were removed from this tournament. Ask the organizer for a new code.")); }
         if !self.tn_may_enter(tv, &pid) { return Err(terr("private", "This tournament is invite only. Ask the organizer for a code.")); }
         if has_role(tv, "streams", &pid) || has_role(tv, "commentators", &pid) {
             return Err(terr("not_allowed", "A Stream or Commentator can't also play in the bracket."));
