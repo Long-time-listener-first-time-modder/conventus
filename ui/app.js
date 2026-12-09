@@ -535,10 +535,14 @@ function lockReason(c) {
   return null;
 }
 const isLocked = i => !!lockReason(gridItems()[i]);
+/** An unowned DLC fighter whose store page is known: locked, but the cursor (keys / pad / mouse) still stops on it so
+ *  confirming opens the Buy pop-up (lockedPick). */
+const buyable = c => !!(CONFIG?.launcher && c?.dlc && S.owned?.known && !S.owned.ids.includes(c.id) && S.owned.store?.[c.id]);
+const isBlocked = i => isLocked(i) && !buyable(gridItems()[i]);
 function tileHtml(c, i) {
   const lock = lockReason(c);
   const url = c.stage ? stageArt(S.art, c.id) : tileArt(S.art, c.id);
-  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
+  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
       <span class="ini">${esc(initials(c.name))}</span>
       ${url ? `<img src="${url}" alt="" onerror="this.remove()">` : ''}
       <span class="lbl">${esc(c.name)}</span>
@@ -565,12 +569,12 @@ function renderArtNote() { $('#cs-art-note').hidden = !(CONFIG?.launcher && S.ar
 $('#cs-grid').onclick = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match) return;
   if (S.locked || Date.now() - (S.stepAt ?? 0) < 300) return;      // the Enter that confirmed a step also clicks the focused tile
-  if (isLocked(Number(t.dataset.i))) { toast(lockReason(gridItems()[Number(t.dataset.i)])); return; }
+  if (isLocked(Number(t.dataset.i))) { if (!isBlocked(Number(t.dataset.i))) { S.cursor = Number(t.dataset.i); hover(); } lockedPick(gridItems()[Number(t.dataset.i)]); return; }
   S.cursor = Number(t.dataset.i); hover();
   if (e.detail >= 2) lock();
 };
 $('#cs-grid').onmouseover = e => {
-  const t = e.target.closest('.tile'); if (!t || !S.match || S.locked || isLocked(Number(t.dataset.i))) return;
+  const t = e.target.closest('.tile'); if (!t || !S.match || S.locked || isBlocked(Number(t.dataset.i))) return;
   if (Number(t.dataset.i) !== S.cursor) { S.cursor = Number(t.dataset.i); hover(); }
 };
 $('#cs-lock').onclick = () => S.locked ? unlock() : lock();
@@ -581,18 +585,35 @@ function hover() {
 }
 function lock() {
   sfx.play('decide');
-  if (isLocked(S.cursor)) { toast(lockReason(gridItems()[S.cursor])); return; }
+  if (isLocked(S.cursor)) { lockedPick(gridItems()[S.cursor]); return; }
   if (S.match.mode === 'practice') return startPractice(gridItems()[S.cursor].id);
   if (isTraining()) return trainingNext();
   S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: gridItems()[S.cursor].id, owned: ownedList() }); $('#cs-lock').textContent = 'Change fighter';
 }
+/** A locked fighter was picked: an unowned DLC fighter opens the Buy pop-up (its store page in the Steam client);
+ *  any other lock says why. */
+function lockedPick(c) {
+  const appid = c?.dlc && S.owned?.known && !S.owned.ids.includes(c.id) ? S.owned.store?.[c.id] : null;
+  if (!appid || !CONFIG?.launcher) { toast(lockReason(c)); return; }
+  const d = $('#dlc-dialog'); d.dataset.id = c.id;
+  $('#dlc-title').textContent = `${c.name} is DLC`;
+  $('#dlc-text').textContent = `You don't own ${c.name} yet. Open the DLC's store page in Steam? After buying it, restart Conventus to play this fighter.`;
+  d.showModal(); $('#dlc-buy').focus();
+}
+$('#dlc-no').onclick = () => $('#dlc-dialog').close();
+$('#dlc-buy').onclick = () => {
+  const d = $('#dlc-dialog'); d.close();
+  S.bridge.send({ t: 'store', id: d.dataset.id });
+  toast('Opening the store page in Steam…');
+};
+$('#dlc-dialog').addEventListener('close', () => { if (S.screen === 'select' && S.match) markCursor(); });
 function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
 function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
 
 document.addEventListener('keydown', e => {
-  if (S.screen !== 'select' || !S.match) return;
+  if (S.screen !== 'select' || !S.match || $('dialog[open]')) return;   // a pop-up (Buy DLC) takes the keys / pad
   const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
-  if (dir && !S.locked) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isLocked); hover(); }
+  if (dir && !S.locked) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isBlocked); hover(); }
   else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && !S.locked) lock(); }   // a held Enter must not run through the Practice steps
   else if (e.key === 'Escape' && isTraining()) { e.preventDefault(); trainingBack(); }
   else if (e.key === 'Escape' && S.match.mode === 'practice') { e.preventDefault(); S.match = null; go('casual'); }

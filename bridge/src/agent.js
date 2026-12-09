@@ -213,12 +213,14 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
     // relaunchDebounceMs: a game that disappears is restarted (parked) at most this often; startTimeoutMs: a match whose
     // game never reaches the Versus setup scene is ended with an error
+    // openUrl: opens a steam:// link in the Steam client (a DLC store page, from the launcher's Buy pop-up)
+    this.openUrl = openUrl ?? (url => spawnChild('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref());
     Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs, restartGame, ctype, pbConfirmMs, leaveWaitMs });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
@@ -653,6 +655,7 @@ export class Agent {
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining(msg);
     if (msg.t === 'creation') return this.openCreation();
+    if (msg.t === 'store') return this.openStore(msg.id);
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
       if (msg.state === 'hide' && this.trainingMode) this.trainingMode.hidden = true;   // mm.found during Practice
@@ -742,6 +745,15 @@ export class Agent {
       if (scene && !/^Creation\w*Scene_C/.test(scene)) this.creationLeaving(c);
     }, this.creationWatchMs ?? 100);
     c.watch.unref?.();
+  }
+
+  /** Buy pop-up: the DLC fighter's store page in the Steam client. The app id comes from the game's own DLC list
+   *  (sc6hook_dlc.txt), never from the page. */
+  openStore(id) {
+    const appid = readOwned(this.modDir, ROSTER).store?.[id];
+    if (!/^\d+$/.test(appid ?? '')) return this.toUi({ t: 'error', text: "Couldn't find this fighter's DLC in Steam's list. Look for it on the SOULCALIBUR VI store page in Steam." });
+    this.openUrl(`steam://store/${appid}`);
+    this.log(`bridge: opening the Steam store page for ${id} (app ${appid})`);
   }
 
   /** Launcher Character creator: the game's own Character Creation (mainmenu --"creation"--> creation). The game window

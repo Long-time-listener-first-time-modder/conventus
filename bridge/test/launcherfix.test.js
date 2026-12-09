@@ -224,3 +224,14 @@ test('character select: both fighters\' pictures in Practice, only yours (left) 
   assert.match(app, /classList\.toggle\('one-side', !\['practice', 'training'\]\.includes\(S\.match\?\.mode\)\)/);
   assert.match(style, /\.cs\.one-side \.cs-side\.p2 \.cs-portrait, \.cs\.one-side \.cs-side\.p2::after \{ display: none; \}/);
 });
+
+test('an unowned DLC fighter opens the Buy pop-up (Steam store page) instead of only a toast', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /<dialog class="frame" id="dlc-dialog">.*id="dlc-no".*id="dlc-buy">Open in Steam</);
+  assert.equal((app.match(/lockedPick\(gridItems\(\)\[/g) ?? []).length, 2);   // click and confirm (keys / pad)
+  assert.match(app, /S\.bridge\.send\(\{ t: 'store', id: d\.dataset\.id \}\)/);
+  // keys and pad reach it too: the cursor skips only locks that can't be bought
+  assert.match(app, /moveCursor\(S\.cursor, dir, S\.gridRows \?\? \[\], isBlocked\)/);
+  assert.match(app, /const isBlocked = i => isLocked\(i\) && !buyable\(gridItems\(\)\[i\]\);/);
+});
