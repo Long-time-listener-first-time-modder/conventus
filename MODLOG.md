@@ -1562,3 +1562,8 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   reported the same winner. PASS. Harness fix: wait for the game's creation list (it lands just after the main menu).
 - Tests: bridge 281, server 177, cargo test workspace, hook test_creation all pass. Launcher screens checked in a
   stand-in launcher (keyboard and mouse): compass, window, Training hand-off (override cleft=1), tournament switch.
+- Nameplates fix: the custom names did not show in the match HUD (NIGHTMARE / SEONG MI-NA instead of Paradox /
+  Queen Pink). The mod set them once at loading, on a field that was not the HUD on screen; the real HUD
+  (BPLuxGameInstance_C_0.CockpitBase_C_0) appears at the stage intro. Now the mod looks again at the stage intro and
+  at the first round, sets every live HUD instance (never a template), and puts the name back if the game rewrites it.
+  Live (Queen Pink vs Paradox): both custom names shown in the match, confirmed by the user.

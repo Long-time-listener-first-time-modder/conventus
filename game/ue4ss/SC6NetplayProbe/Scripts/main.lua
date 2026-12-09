@@ -349,18 +349,30 @@ end
 -- (Never the FUIDataObject route: that crashed. FString params from Lua strings are marshalled safely by UE4SS.)
 -- Cached per widget name; the FindAllOf scan runs only when the cached widget is gone (once per battle HUD), not at
 -- every mode/round change (periodic object scans crashed UE4SS twice, see battleManager()).
-local nameplateCache = {}
-local function findNameplate(which)
-  local c = nameplateCache[which]
-  if c and valid(c) and (safe(function() return c:GetFName():ToString() end) == which) then return c end
-  nameplateCache[which] = nil
+local nameplateCache = {}   -- which -> the live HUD instances of that field
+-- rescan: look again (stage intro and the first round's start: the HUD on screen may be created after loading).
+-- Only live HUD instances (CockpitBase_C_<n>), never the widget class's template tree or a Default__ object.
+local function findNameplates(which, rescan)
+  local list = nameplateCache[which]
+  if list and not rescan then
+    local live = {}
+    for _, c in ipairs(list) do
+      if valid(c) and safe(function() return c:GetFName():ToString() end) == which then live[#live + 1] = c end
+    end
+    if #live > 0 then nameplateCache[which] = live; return live end
+  end
+  local found = {}
   for _, w in ipairs(FindAllOf("UITextField") or {}) do
     if valid(w) and w:GetFName():ToString() == which then
       local full = w:GetFullName()
-      if full:find("CockpitBase") then nameplateCache[which] = w; return w end
+      if full:find("CockpitBase_C_%d") and not full:find("Default__") then
+        found[#found + 1] = w
+        log(string.format("nameplate %s: HUD field %X %s", which, w:GetAddress(), full))
+      end
     end
   end
-  return nil
+  nameplateCache[which] = (#found > 0) and found or nil
+  return found
 end
 
 local function readText(w)
@@ -368,14 +380,14 @@ local function readText(w)
 end
 
 local nameplateLast = {}
-local function applyNameplates(tag)
+local function applyNameplates(tag, rescan)
   local o = readOverride()
   if not o then return end
   for side, which in pairs({[0] = "P1CharacterName", [1] = "P2CharacterName"}) do
     local style = (side == 0) and o.left or o.right
     local want = creation.name[side == 0 and "L" or "R"] or (style and nameForStyle(style))
-    local w = want and findNameplate(which)
-    if w then
+    local list = want and findNameplates(which, rescan) or {}
+    for _, w in ipairs(list) do
       local src, disp = readText(w)
       if src ~= want or disp ~= want then
         local ok, err = pcall(function() w:SetOriginalText(want) end)
@@ -385,11 +397,14 @@ local function applyNameplates(tag)
           src2, disp2 = readText(w)
           log(string.format("nameplate %s (%s): SetOriginalText %s, SetConvertText %s -> source='%s' display='%s'",
             which, tag, ok and "ok" or tostring(err), ok2 and "ok" or "FAILED", tostring(src2), tostring(disp2)))
-        elseif nameplateLast[which] ~= want then
-          log(string.format("nameplate %s (%s): '%s' -> '%s' via SetOriginalText (display='%s')", which, tag, tostring(disp), want, tostring(disp2)))
+        else
+          -- first time, or the game wrote its own name over ours (logged: shows when the game refreshes the HUD)
+          log(string.format("nameplate %s %X (%s): '%s' -> '%s'%s", which, w:GetAddress(), tag, tostring(disp), want,
+            nameplateLast[which] == want and " (the game had overwritten it)" or ""))
         end
-        nameplateLast[which] = want
       end
+    end
+    if #list > 0 then nameplateLast[which] = want
     elseif want and nameplateLast[which] ~= "missing" then
       nameplateLast[which] = "missing"
       log("nameplate " .. which .. " not found (" .. tag .. ")")
@@ -487,7 +502,7 @@ local function poll()
     log(string.format("%s scFrame=%s time=%s | L=%s R=%s seed=%s | roundWinner=%s",
       key, tostring(tick.ScBattleFrame), tostring(tick.InputTime), tostring(l), tostring(r), tostring(seed),
       tostring(safe(function() return bm.BattleResult.Round.WinnerIndex end))))
-    pcall(applyNameplates, "mode " .. tostring(mode) .. " round " .. tostring(round))
+    pcall(applyNameplates, "mode " .. tostring(mode) .. " round " .. tostring(round), mode == 6 or (mode == 1 and round == 0))
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
