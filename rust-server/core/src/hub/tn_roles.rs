@@ -9,6 +9,8 @@ use crate::js::num;
 /// (role name in messages, key under `roles`, most per tournament)
 pub const ROLES: [(&str, &str, usize); 4] = [("mod", "mods", 8), ("tech", "streamTechs", 4), ("stream", "streams", 4), ("commentator", "commentators", 8)];
 pub const TN_LOG_KEEP: usize = 200;
+/// the Creator gone this long (no connection): a connected Mod becomes acting Creator
+pub const TN_ACTING_MS: f64 = 5.0 * 60_000.0;
 /// invite code letters: A-Z without I and O, 2-9 (32 symbols; 8 of them = 40 bits)
 const CODE_ABC: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_TRIES: usize = 5;
@@ -386,5 +388,50 @@ impl Hub {
         self.tn_log(&tid, &pid, "stream", json!(sid), Value::Null);
         self.tn_push(&tid);
         Ok(())
+    }
+
+    /// A line from the server in the tournament chat (tag "system").
+    pub(crate) fn tn_notice(&mut self, tid: &str, text: &str) {
+        let now = self.now;
+        let Some(tv) = self.tournaments.get_mut(tid) else { return };
+        let line = json!({ "from": "", "name": "Conventus", "text": text, "ts": num(now), "tag": "system" });
+        let chat = tv["hub"]["chat"].as_array_mut().unwrap();
+        chat.push(line.clone());
+        if chat.len() > 50 { chat.remove(0); }
+        let tv = &self.tournaments[tid];
+        let msg = json!({ "t": "tn.line", "id": tv["id"], "line": line });
+        for p in self.tn_audience(tv) { self.to_player(&p, msg.clone()); }
+    }
+
+    /// Once a second: the Creator gone TN_ACTING_MS -> the earliest-named connected Mod acts for them; the Creator
+    /// back -> no acting Creator.
+    pub(crate) fn tn_presence_tick(&mut self, tid: &str) {
+        let now = self.now;
+        let tv = &self.tournaments[tid];
+        let host = js_string(&tv["hostId"]);
+        let acting = tv["acting"].as_str().map(String::from);
+        if self.online.contains_key(&host) {
+            let tvm = self.tournaments.get_mut(tid).unwrap();
+            tvm["hub"]["creatorGoneAt"] = Value::Null;
+            if acting.is_some() {
+                tvm["acting"] = Value::Null;
+                self.tn_log(tid, &host, "creator_back", Value::Null, Value::Null);
+                self.tn_notice(tid, &format!("{} is back and runs the tournament again.", self.name(&host)));
+                self.tn_push(tid);
+            }
+            return;
+        }
+        let gone = numf(&tv["hub"]["creatorGoneAt"], f64::NAN);
+        if gone.is_nan() { self.tournaments.get_mut(tid).unwrap()["hub"]["creatorGoneAt"] = num(now); return; }
+        if now - gone < TN_ACTING_MS || acting.as_ref().is_some_and(|a| self.online.contains_key(a)) { return; }
+        let next = strs(&tv["roles"]["mods"]).into_iter().find(|p| self.online.contains_key(p));
+        if next == acting { return; }
+        self.tournaments.get_mut(tid).unwrap()["acting"] = next.clone().map(Value::String).unwrap_or(Value::Null);
+        if let Some(p) = next {
+            self.tn_log(tid, &p, "acting", json!(p), Value::Null);
+            let text = format!("{} is acting Creator while {} is away.", self.name(&p), self.name(&host));
+            self.tn_notice(tid, &text);
+        }
+        self.tn_push(tid);
     }
 }

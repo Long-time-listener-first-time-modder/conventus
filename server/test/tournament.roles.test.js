@@ -396,3 +396,69 @@ test('the stream tech puts a set on stream: streams and commentators watch it; a
   env.b.send({ t: 'tn.stream', id: env.id, setId: 'W1-1' });
   assert.equal(err(env.b), 'not_allowed');
 });
+
+// ---------- Task 4: acting Creator, hand-off before Start ----------
+
+const back = (env, p) => { const c = env.client(); c.send({ t: 'login', username: p.name, password: 'hunter22' }); c.pid = c.last('welcome').player.id; c.name = p.name; return c; };
+
+test('creator offline for 5 minutes: the earliest-named connected mod becomes acting creator, with a chat notice', () => {
+  const env = started();
+  role(env.a, env.id, env.b, 'mod');
+  role(env.a, env.id, env.c, 'mod');
+  env.a.close();
+  env.tick(1000);
+  env.tick(4 * 60_000);
+  assert.equal(T(env, env.id).acting, null);
+  env.tick(60_000);
+  assert.equal(T(env, env.id).acting, env.b.pid);
+  assert.ok(env.d.all('tn.line').some(m => m.line.tag === 'system' && /acting/i.test(m.line.text)));
+  assert.ok(view(env.b).staff.log.some(l => l.action === 'acting'));
+  assert.ok(view(env.b).me.roles.includes('mod'));
+});
+
+test('acting creator once: later ticks change nothing; if the acting mod leaves, the next connected mod takes over', () => {
+  const env = started();
+  role(env.a, env.id, env.b, 'mod');
+  role(env.a, env.id, env.c, 'mod');
+  env.a.close();
+  env.tick(1000); env.tick(5 * 60_000);
+  const n = env.d.all('tn.line').length;
+  env.tick(1000); env.tick(1000);
+  assert.equal(env.d.all('tn.line').length, n);
+  env.b.close();
+  env.tick(1000);
+  assert.equal(T(env, env.id).acting, env.c.pid);
+});
+
+test('the creator coming back ends the acting creator', () => {
+  const env = started();
+  role(env.a, env.id, env.b, 'mod');
+  env.a.close();
+  env.tick(1000); env.tick(5 * 60_000);
+  assert.equal(T(env, env.id).acting, env.b.pid);
+  const a2 = back(env, env.a);
+  env.tick(1000);
+  assert.equal(T(env, env.id).acting, null);
+  assert.ok(a2.pid === env.a.pid);
+});
+
+test('an acting creator can name stream techs but not mods', () => {
+  const env = started(1);
+  const [e] = env.rest;
+  e.send({ t: 'tn.watch', id: env.id });
+  role(env.a, env.id, env.b, 'mod');
+  env.a.close();
+  env.tick(1000); env.tick(5 * 60_000);
+  role(env.b, env.id, env.c, 'mod');
+  assert.equal(err(env.b), 'not_allowed');
+  role(env.b, env.id, e, 'tech');
+  assert.deepEqual(T(env, env.id).roles.streamTechs, [e.pid]);
+});
+
+test('a creator who leaves before the start hands the tournament to the first mod', () => {
+  const env = open();
+  role(env.a, env.id, env.c, 'mod');
+  env.a.send({ t: 'tn.leave', id: env.id });
+  assert.equal(T(env, env.id).hostId, env.c.pid);
+  assert.deepEqual(T(env, env.id).roles.mods, []);
+});

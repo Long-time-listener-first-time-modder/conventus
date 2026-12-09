@@ -210,7 +210,14 @@ impl Hub {
         self.to_player(&pid, json!({ "t": "tn.left", "id": tidv }));
         let tv = self.tournaments.get_mut(&tid).unwrap();
         if arr(&tv["entrants"]).is_empty() { self.tournaments.shift_remove(&tid); return Ok(()); }
-        if tv["hostId"].as_str() == Some(&pid) { tv["hostId"] = tv["entrants"][0]["id"].clone(); }
+        if tv["hostId"].as_str() == Some(&pid) {
+            // the first Mod takes over (and is a Mod no more), else the first entrant
+            let first_mod = tv["roles"]["mods"].get(0).cloned();
+            match first_mod {
+                Some(p) => { tv["hostId"] = p.clone(); tv["roles"]["mods"].as_array_mut().unwrap().retain(|x| *x != p); }
+                None => tv["hostId"] = tv["entrants"][0]["id"].clone(),
+            }
+        }
         self.tn_push(&tid);
         Ok(())
     }
@@ -502,6 +509,7 @@ impl Hub {
     pub(crate) fn tick_tournaments(&mut self, now: f64) {
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for tid in ids {
+            if self.tournaments.get(&tid).is_some_and(|tv| tv["state"] != "done") { self.tn_presence_tick(&tid); }
             let Some(tv) = self.tournaments.get(&tid) else { continue };
             if tv["state"] == "done" {
                 if now - numf(&tv["hub"]["doneAt"], f64::NAN) > TN_KEEP_DONE_MS { self.tournaments.shift_remove(&tid); }
