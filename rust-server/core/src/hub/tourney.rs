@@ -152,8 +152,10 @@ impl Hub {
     // ---------- messages ----------
     pub(crate) fn on_tn_list(&mut self, cid: u64) {
         let now = self.now;
+        let pid = self.me(cid);
         let items: Vec<Value> = self.tournaments.values()
             .filter(|tv| tv["state"] != "done" || now - numf(&tv["hub"]["doneAt"], f64::NAN) < TN_KEEP_DONE_MS)
+            .filter(|tv| !t(&tv["private"]) || self.tn_member(tv, &pid))
             .map(|tv| json!({ "id": tv["id"], "name": tv["name"], "host": self.name(&js_string(&tv["hostId"])),
                 "count": arr(&tv["entrants"]).len(), "size": tv["size"], "state": tv["state"] })).collect();
         self.send(cid, json!({ "t": "tn.list", "items": items }));
@@ -169,6 +171,7 @@ impl Hub {
         tt.extra.insert("hub".into(), json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }));
         let mut tv = tt.to_json();
         tn_norm(&mut tv);
+        tv["private"] = json!(t(&m["private"]));
         self.tournaments.insert(id.clone(), tv);
         let rating = self.accounts.get(&pid).map(|p| crate::ladders::ladder_rating(p, "purist")).unwrap_or(0.0);
         self.bracket(&id, |t| t.join(&pid, rating))?;
@@ -183,6 +186,7 @@ impl Hub {
         if other.is_some_and(|o| o != tid) { return Err(terr("busy", "You are already in a tournament.")); }
         if is_entrant(&self.tournaments[&tid], &pid) { self.tn_send_state(cid, &tid); return Ok(()); }   // nothing changes: no broadcast
         let tv = &self.tournaments[&tid];
+        if !self.tn_may_enter(tv, &pid) { return Err(terr("private", "This tournament is invite only. Ask the organizer for a code.")); }
         if has_role(tv, "streams", &pid) || has_role(tv, "commentators", &pid) {
             return Err(terr("not_allowed", "A Stream or Commentator can't also play in the bracket."));
         }
@@ -289,6 +293,7 @@ impl Hub {
     pub(crate) fn on_tn_watch(&mut self, cid: u64, m: &Value) -> HR {
         let tid = self.tn(&m["id"])?;
         let pid = self.me(cid);
+        if !self.tn_may_enter(&self.tournaments[&tid], &pid) { return Err(terr("private", "This tournament is invite only. Ask the organizer for a code.")); }
         let tv = self.tournaments.get_mut(&tid).unwrap();
         if !incl_s(&tv["hub"]["watchers"], &pid) { tv["hub"]["watchers"].as_array_mut().unwrap().push(json!(pid)); }
         if tv["hub"].get("watchSet").map(Value::is_null).unwrap_or(true) { tv["hub"]["watchSet"] = json!({}); }

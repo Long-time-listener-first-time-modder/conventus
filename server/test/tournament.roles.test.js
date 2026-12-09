@@ -35,10 +35,11 @@ function open(extra = 0, opts = {}) {
   const env = setup();
   const ps = NAMES.slice(0, 4 + extra).map(env.player);
   const [a, b, c, d] = ps;
-  a.send({ t: 'tn.create', name: 'Friday Cup', size: 8, ...opts });
+  a.send({ t: 'tn.create', name: 'Friday Cup', size: 8 });
   const id = a.last('tn.state').tournament.id;
   for (const p of [b, c, d]) p.send({ t: 'tn.join', id });
   for (const p of [a, b, c, d]) p.send({ t: 'tn.checkin', id });
+  if (opts.private) a.send({ t: 'tn.public', id, on: false });   // made public, entrants joined, then invite only
   return { ...env, ps, a, b, c, d, rest: ps.slice(4), id };
 }
 function started(extra = 0) {
@@ -154,4 +155,97 @@ test('tampered staff messages: no role, or a target from another tournament, are
   assert.equal(err(env.a), 'not_allowed');
   for (const p of [env.b, env.c, env.d, e, f, h]) assert.equal(p.all('tn.state').length, 0, p.name);
   assert.deepEqual(T(env, env.id).roles.mods, [env.b.pid]);
+});
+
+// ---------- Task 2: private tournaments, invite codes, Go public ----------
+
+const listed = (p, id) => { p.send({ t: 'tn.list' }); return p.last('tn.list').items.some(x => x.id === id); };
+const invite = (by, id, uses = 1) => { by.send({ t: 'tn.invite', id, uses }); return view(by).staff.invites.at(-1)?.code; };
+
+test('a private tournament is not listed until the creator goes public', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  assert.equal(listed(e, env.id), false);
+  assert.equal(listed(env.b, env.id), true);                  // members still see it
+  env.a.send({ t: 'tn.public', id: env.id, on: true });
+  assert.equal(listed(e, env.id), true);
+  assert.equal(T(env, env.id).private, false);
+});
+
+test('joining or watching a private tournament without a code is refused', () => {
+  const env = setup();
+  const [a, e] = ['Alpha', 'Echo'].map(env.player);
+  a.send({ t: 'tn.create', name: 'Secret', size: 8, private: true });
+  const id = a.last('tn.state').tournament.id;
+  e.send({ t: 'tn.join', id });
+  assert.equal(err(e), 'private');
+  e.send({ t: 'tn.watch', id });
+  assert.equal(err(e), 'private');
+  assert.equal(T(env, id).entrants.length, 1);
+});
+
+test('an invite code joins once, then it is used up', () => {
+  const env = open(2, { private: true });
+  const [e, f] = env.rest;
+  const code = invite(env.a, env.id);
+  assert.match(code, /^CNV-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  e.send({ t: 'tn.code', code: code.toLowerCase().replaceAll('-', ' ') });
+  assert.ok(T(env, env.id).entrants.some(x => x.id === e.pid));
+  assert.equal(view(e).id, env.id);
+  f.send({ t: 'tn.code', code });
+  assert.equal(err(f), 'bad_code');
+  assert.equal(view(env.a).staff.invites[0].used, 1);
+});
+
+test('a code for a running tournament lets the holder watch', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  const code = invite(env.a, env.id);
+  env.a.send({ t: 'tn.start', id: env.id });
+  e.send({ t: 'tn.code', code });
+  assert.ok(!T(env, env.id).entrants.some(x => x.id === e.pid));
+  e.send({ t: 'tn.watch', id: env.id });
+  assert.equal(err(e), undefined);
+  assert.equal(view(e).id, env.id);
+});
+
+test('a revoked code is refused', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  const code = invite(env.a, env.id, 3);
+  env.a.send({ t: 'tn.invite.revoke', id: env.id, code });
+  assert.equal(view(env.a).staff.invites.length, 0);
+  e.send({ t: 'tn.code', code });
+  assert.equal(err(e), 'bad_code');
+});
+
+test('code guessing: the 6th try in a minute is refused, and the lock lasts 5 minutes', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  const code = invite(env.a, env.id);
+  for (let i = 0; i < 5; i++) { e.send({ t: 'tn.code', code: 'CNV-AAAA-AAA' + 'BCDEF'[i] }); assert.equal(err(e), 'bad_code'); }
+  e.send({ t: 'tn.code', code });
+  assert.equal(err(e), 'slow_down');
+  env.tick(61_000);
+  e.send({ t: 'tn.code', code });
+  assert.equal(err(e), 'slow_down');
+  env.tick(4 * 60_000);
+  e.clear();
+  e.send({ t: 'tn.code', code });
+  assert.equal(err(e), undefined);
+  assert.ok(T(env, env.id).entrants.some(x => x.id === e.pid));
+});
+
+test('mods make codes, spectators cannot; going public is for the creator only', () => {
+  const env = open(1, { private: true });
+  const [e] = env.rest;
+  role(env.a, env.id, env.b, 'mod');
+  assert.ok(invite(env.b, env.id));
+  env.c.send({ t: 'tn.invite', id: env.id, uses: 1 });
+  assert.equal(err(env.c), 'not_allowed');
+  e.send({ t: 'tn.invite', id: env.id, uses: 1 });
+  assert.equal(err(e), 'not_allowed');
+  env.b.send({ t: 'tn.public', id: env.id, on: true });
+  assert.equal(err(env.b), 'not_allowed');
+  assert.equal(T(env, env.id).private, true);
 });
