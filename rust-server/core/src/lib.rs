@@ -7,6 +7,7 @@ pub mod ranked;
 pub mod ladders;
 pub mod tournament;
 pub mod accounts;
+pub mod namefilter;
 pub mod hub;
 pub mod reports;
 pub mod creation;
