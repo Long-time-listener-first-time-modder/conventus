@@ -33,6 +33,7 @@ static volatile LONG g_ov_capture;
 static CRITICAL_SECTION g_ov_cs;
 static OvView g_ov_view;
 static wchar_t g_ov_ct_me[16] = L"?", g_ov_ct_opp[16] = L"?";
+static wchar_t g_ov_name[2][20];                              /* Conventus account names, left / right (empty = none) */
 static ULONGLONG g_ov_view_at;
 static HWND g_ov_wnd;
 static SOCKET g_ov_sock = INVALID_SOCKET;
@@ -150,6 +151,8 @@ static void ov_parse_hud(const char *s, int n) {
     while (js_next_key(&j, key, 16)) {
         if (!wcscmp(key, L"me")) js_str(&j, g_ov_ct_me, 16);
         else if (!wcscmp(key, L"opp")) js_str(&j, g_ov_ct_opp, 16);
+        else if (!wcscmp(key, L"p1")) js_str(&j, g_ov_name[0], 20);
+        else if (!wcscmp(key, L"p2")) js_str(&j, g_ov_name[1], 20);
         else js_skip(&j);
     }
 }
@@ -325,6 +328,15 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     if (eopp) ov_eth_icon(dc, x, py + (ph - ez) / 2, ez); else ov_text_sh(dc, fopp, topp, x, py, wopp + 2, ph, OV_TEXT, DT_LEFT);
     x += wopp + gap;
     ov_text_sh(dc, f, rb, x, py, wrb + 2, ph, OV_TEXT, DT_LEFT);
+    /* name tags: the left / right player's Conventus name, a panel like the HUD's on either side of it */
+    int tg = (int)(8 * s);
+    for (int i = 0; i < 2; i++) {
+        if (!g_ov_name[i][0]) continue;
+        int tw = ov_text_w(dc, f, g_ov_name[i]) + 2 * pad, tx = i ? px + pw + tg : px - tg - tw;
+        ov_fill(dc, tx, py, tw, ph, OV_PANEL);
+        ov_frame2(dc, tx, py, tw, ph, bt);
+        ov_text_sh(dc, f, g_ov_name[i], tx + pad, py, tw - 2 * pad + 2, ph, OV_GOLD, DT_LEFT);
+    }
     DeleteObject(f); DeleteObject(ic);
 }
 
