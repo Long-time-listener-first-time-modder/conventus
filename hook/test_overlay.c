@@ -2,6 +2,7 @@
  *   out\test_overlay_view.bmp   the after-battle overlay (main menu, timer hot)
  *   out\test_overlay_list.bmp   the stage list
  *   out\test_overlay_hud.bmp    the in-fight HUD (no view)
+ *   out\test_overlay_chat.bmp   the spectator chat over the HUD; Tab sends TOGGLE (type 11), the game never sees it
  * The stand-in window takes the foreground; the views arrive as real UDP packets on the overlay's socket, as from the
  * bridge. PAD packets are not checked here (no controller); exit 0 when the three captures were written. */
 #include <winsock2.h>
@@ -31,7 +32,7 @@ static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in 
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
 
-static int g_game_keys, g_pad_a;                           /* keys the game saw; PAD 'A' packets the bridge got */
+static int g_game_keys, g_pad_a, g_toggles;                           /* keys the game saw; PAD 'A' packets the bridge got */
 static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_KEYDOWN) g_game_keys++;
     if (m == WM_PAINT) {                                  /* a "fight scene": a gradient stand-in */
@@ -70,6 +71,7 @@ static void pump(int ms) {
         int n = recvfrom(g_bridge, (char *)b, sizeof(b), 0, (struct sockaddr *)&from, &fl);
         if (n >= 4 && b[0] == 'S' && b[3] == 1) g_ov_addr = from;
         if (n >= 5 && b[0] == 'S' && b[3] == 3 && b[4] == 5) g_pad_a++;
+        if (n >= 4 && b[0] == 'S' && b[3] == 11) g_toggles++;
         Sleep(10);
     }
 }
@@ -128,5 +130,21 @@ int main(void) {
     send_pkt(4, view); pump(400);
     int json_ok = g_ov_view.shown && g_ov_view.nitems == 5;
     printf("odd JSON then a valid view: %s\n", json_ok ? "ok" : "FAILED (overlay thread stuck)");
-    return ok && keys_ok && json_ok ? 0 : 1;
+    /* spectator chat: drawn on the right over the HUD; Tab goes to the bridge as TOGGLE, not to the game */
+    send_pkt(4, ""); pump(300);
+    const char *chat = "{\"state\":\"shown\",\"unread\":0,\"lines\":["
+        "{\"tag\":\"creator\",\"name\":\"Alpha\",\"text\":\"Welcome to the Friday Cup! Winners final is next.\"},"
+        "{\"tag\":\"mod\",\"name\":\"Bravo\",\"text\":\"Check in please.\"},"
+        "{\"tag\":\"spectator\",\"name\":\"Echo\",\"text\":\"That guard impact was clean. A long line that has to wrap onto a second row and then be cut off with an ellipsis because it is far too long for two rows of chat.\"},"
+        "{\"tag\":\"system\",\"name\":\"Conventus\",\"text\":\"Bravo is acting Creator while Alpha is away.\"}]}";
+    send_pkt(10, chat); pump(600);
+    int chat_ok = save_bmp("out\\test_overlay_chat.bmp", g_game);
+    int keys0 = g_game_keys;
+    PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);
+    chat_ok = chat_ok && g_toggles == 1 && g_game_keys == keys0;
+    send_pkt(10, ""); pump(300);
+    PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);       /* chat hidden: Tab is the game's again */
+    chat_ok = chat_ok && g_toggles == 1 && g_game_keys == keys0 + 1;
+    printf("chat: capture and Tab toggle %s (toggles %d)\n", chat_ok ? "ok" : "FAILED", g_toggles);
+    return ok && keys_ok && json_ok && chat_ok ? 0 : 1;
 }

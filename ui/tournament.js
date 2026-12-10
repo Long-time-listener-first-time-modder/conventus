@@ -1,8 +1,14 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, specChatLines, followSet, specChatFor, setCards, obsState } from './tournament-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
+  // the in-game spectator chat: Shown / Minimized / Off, remembered; the bridge draws it only while watching in the game
+  S.specChat = ['shown', 'min', 'off'].includes(localStorage.getItem('sc6.specChat')) ? localStorage.getItem('sc6.specChat') : 'shown';
+  S.tnChatSeq = 0;                                   // chat lines received (the bridge counts the unread ones from it)
+  const pushSpecChat = () => { if (S.tnWatch && S.bridge?.live) S.bridge.send({ t: 'spec-chat', lines: specChatLines(S.tn?.chat), state: specChatFor(S.tn, S.me?.id, S.specChat), total: S.tnChatSeq }); };
+  const setSpecChat = st => { S.specChat = st; localStorage.setItem('sc6.specChat', st); $('#tn-spec-chat').value = st; };
+  S.onSpecChatState = st => { if (['shown', 'min', 'off'].includes(st)) setSpecChat(st); };
   let callTimer = null, specEndTimer = null;
 
   const wrap = (name, before) => { const orig = H[name]; H[name] = m => { before(m); orig?.(m); }; };
@@ -11,6 +17,11 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.list'(m) { S.tnList = m.items; renderList(); },
     'tn.state'(m) {
       S.tn = m.tournament;
+      const f = followSet(S.tn);                      // a Stream / Commentator follows the set on stream in the game
+      if (f && S.tnWatch !== f) S.tnWatch = f;
+      pushSpecChat();                                 // the Stream Tech may have switched this Stream's chat
+      // the Stream Tech's launcher keeps its OBS overlay page current on every update, on any screen
+      if ((S.tn.me?.roles ?? []).includes('tech') && S.bridge?.live) S.bridge.send({ t: 'obs', state: obsState(S.tn, S.tn.name) });
       if (S.tnWant) { S.tnWant = false; go('tournament'); }
       if (S.screen === 'tournament') render();
       if (S.tnCall && !S.tn.calls?.[S.tnCall.setId]) closeCall();   // the call was answered or timed out
@@ -24,7 +35,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.line'(m) {
       if (!S.tn || S.tn.id !== m.id) return;
       S.tn.chat = [...(S.tn.chat ?? []), m.line].slice(-50);
+      S.tnChatSeq++;
       if (S.screen === 'tournament') renderChat(S.tn);
+      pushSpecChat();
     },
     'tn.dropped'() { toast('You did not check in before the start, so you are not in this tournament.'); },
     // in-game spectating: the server hands out the watched set's match (each game of the set); the bridge replays it
@@ -33,6 +46,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       clearTimeout(specEndTimer);
       if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
       S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
+      pushSpecChat();
+      $('#tn-spec-chat-row').hidden = false;
       toast('Watching in the game, about 2 seconds behind the players.');
     },
     'sp.end'() {
@@ -141,7 +156,10 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // ---------- tournament roles: tags, tabs, organizer and crew panels ----------
   const tag = x => x && x !== 'spectator' && x !== 'player' ? `<span class="tn-tag ${esc(x)}">${esc(tagLabel(x))}</span>` : '';
   const nm = (t, id) => esc(t.names?.[id] ?? id ?? '?');
+  $('#tn-spec-chat').value = S.specChat;
+  $('#tn-spec-chat').addEventListener('change', e => { setSpecChat(e.target.value); pushSpecChat(); });
   function renderChat(t) {
+    $('#tn-spec-chat-row').hidden = !(S.tnWatch && S.bridge?.live);
     $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
     $('#tn-chat-log').scrollTop = 1e9;
   }
@@ -191,9 +209,20 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   function renderCrew(t) {
     const r = t.roles ?? {};
     const crew = [...(r.streams ?? []).map(id => ['stream', id]), ...(r.commentators ?? []).map(id => ['commentator', id])];
-    $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
-    const sets = (t.sets ?? []).filter(s => s.state === 'called' || s.state === 'playing');
-    $('#tn-stream-sets').innerHTML = sets.map(s => `<li>${esc(s.id)} ${nm(t, s.a)} vs ${nm(t, s.b)} ${t.streamSet === s.id ? '<span class="tn-tag stream">On stream</span>' : `<button class="btn" data-tn-stream="${esc(s.id)}">Put on stream</button>`}</li>`).join('') || '<li class="hint">No set is running.</li>';
+    const chatOn = id => (t.streamChat ?? []).includes(id);
+    $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}${k === 'stream' ? ` <button class="btn" data-tn-streamchat="${esc(id)}" data-on="${chatOn(id) ? 0 : 1}" title="The chat in this Stream's game window">Chat in game: ${chatOn(id) ? 'on' : 'off'}</button>` : ''}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
+    // the multiview board: every running set's players, seeds, score, state; close (both at match point) and upset flags
+    const pl = p => `${p.seed ? `<span class="hint">#${p.seed}</span> ` : ''}${esc(p.name)} <b>${p.wins}</b>`;
+    $('#tn-stream-sets').innerHTML = setCards(t).map(c => `<li class="tn-card${c.onStream ? ' on-stream' : ''}">
+      <div class="tn-card-h"><b>${esc(c.id)}</b> ${esc(c.round)} <span class="hint">${c.state}</span>${c.close ? ' <span class="tn-flag">Close</span>' : ''}${c.upset ? ' <span class="tn-flag">Upset</span>' : ''}</div>
+      <div>${pl(c.a)}</div><div>${pl(c.b)}</div>
+      ${c.onStream ? '<span class="tn-tag stream">On stream</span>' : `<button class="btn" data-tn-stream="${esc(c.id)}">Put on stream</button>`}</li>`).join('') || '<li class="hint">No set is running.</li>';
+    // OBS tools: the Stream Tech only (their launcher serves the overlay page and keeps it current)
+    const tech = (t.me?.roles ?? []).includes('tech');
+    $('#tn-obs').hidden = !tech;
+    if (tech) {
+      $('#tn-obs-url').textContent = `${location.origin.startsWith('http://127.0.0.1') || location.origin.startsWith('http://localhost') ? location.origin : 'http://127.0.0.1:7462'}/obs.html`;
+    }
   }
 
   // person: roles to give or take, and (staff) kick / disqualify / mute
@@ -268,6 +297,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     else if ((b = q('[data-tn-copy]'))) navigator.clipboard?.writeText(b.dataset.tnCopy).then(() => toast('Code copied.'), () => toast(b.dataset.tnCopy));
     else if ((b = q('[data-tn-revoke]'))) send({ t: 'tn.invite.revoke', id: t.id, code: b.dataset.tnRevoke });
     else if ((b = q('[data-tn-stream]'))) send({ t: 'tn.stream', id: t.id, setId: b.dataset.tnStream });
+    else if ((b = q('[data-tn-streamchat]'))) send({ t: 'tn.streamChat', id: t.id, player: b.dataset.tnStreamchat, on: b.dataset.on === '1' });
     else if ((b = q('[data-tn-seed-up]'))) {
       const o = seedOrder(t), i = Number(b.dataset.tnSeedUp);
       [o[i - 1], o[i]] = [o[i], o[i - 1]];
@@ -277,6 +307,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   $('#tn-public').onclick = () => S.tn && send({ t: 'tn.public', id: S.tn.id, on: !!S.tn.private });
   $('#tn-pause').onclick = () => S.tn && send({ t: 'tn.mod', id: S.tn.id, tool: S.tn.paused ? 'resume' : 'pause' });
   $('#tn-invite').onclick = () => S.tn && send({ t: 'tn.invite', id: S.tn.id, uses: Number($('#tn-invite-uses').value) });
+  $('#tn-obs-copy').onclick = () => { const u = $('#tn-obs-url').textContent; navigator.clipboard?.writeText(u).then(() => toast('Address copied.'), () => toast(u)); };
+  $('#tn-obs-folder').onclick = () => S.bridge?.live ? S.bridge.send({ t: 'obs-folder' }) : toast('Start the launcher with the game to open the assets folder.');
 
   function setHtml(s, me) {
     const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${esc(p.name)}</span><b>${p.wins}</b></div>`;

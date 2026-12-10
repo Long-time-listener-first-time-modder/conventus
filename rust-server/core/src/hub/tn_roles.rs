@@ -90,6 +90,7 @@ pub fn tn_norm(tv: &mut Value) {
     for k in ["private", "paused"] { if !tv[k].is_boolean() { tv[k] = json!(false); } }
     for k in ["streamSet", "acting"] { if tv.get(k).is_none() { tv[k] = Value::Null; } }
     if !tv["dq"].is_array() { tv["dq"] = json!([]); }
+    if !tv["streamChat"].is_array() { tv["streamChat"] = json!([]); }   // Streams whose in-game chat is on (default off)
     if !tv["hub"].is_object() { tv["hub"] = json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }); }
     for k in ["log", "invites", "muted", "pass", "kicked"] { if !tv["hub"][k].is_array() { tv["hub"][k] = json!([]); } }
 }
@@ -157,6 +158,7 @@ impl Hub {
         let tvm = self.tournaments.get_mut(&tid).unwrap();
         let list = tvm["roles"][key].as_array_mut().unwrap();
         if on { list.push(json!(target)); } else { list.retain(|x| x.as_str() != Some(&target)); }
+        if !on && role == "stream" { tvm["streamChat"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target)); }
         let detail = json!({ "role": role, "on": on });
         self.tn_log(&tid, &pid, "role", json!(target), detail);
         self.tn_push(&tid);
@@ -406,6 +408,20 @@ impl Hub {
         let crew: Vec<String> = strs(&tvm["roles"]["streams"]).into_iter().chain(strs(&tvm["roles"]["commentators"])).collect();
         for p in crew { self.tn_watch_pid(&tid, &p, Some(sid.clone())); }
         self.tn_log(&tid, &pid, "stream", json!(sid), Value::Null);
+        self.tn_push(&tid);
+        Ok(())
+    }
+
+    // tn.streamChat {id, player, on}: a Stream's in-game chat (off by default: the clean feed)
+    pub(crate) fn on_tn_stream_chat(&mut self, cid: u64, m: &Value) -> HR {
+        let (tid, pid) = self.tn_gate(cid, m, Act::StreamPick)?;
+        let target = m["player"].as_str().unwrap_or("").to_string();
+        let on = t(&m["on"]);
+        if !has_role(&self.tournaments[&tid], "streams", &target) { return Err(terr("bad_target", "That player is not a Stream of this tournament.")); }
+        let list = self.tournaments.get_mut(&tid).unwrap()["streamChat"].as_array_mut().unwrap();
+        list.retain(|x| x.as_str() != Some(&target));
+        if on { list.push(json!(target)); }
+        self.tn_log(&tid, &pid, "streamChat", json!(target), json!({ "on": on }));
         self.tn_push(&tid);
         Ok(())
     }
