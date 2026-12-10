@@ -1604,9 +1604,10 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   with such names are only logged at load. Known gap: a slur written with 3+ repeats of an inner letter and no other trick
   (e.g. "nnniiiggger") can slip past `sub:` terms; add variants to the file if one turns up.
 - Overlay name tags: the bridge's HUD packet (S6 1 type 5) now also carries `p1` / `p2` (the lobby account names from
-  `match.start`, left / right side); the DLL draws a panel in the HUD's own style on either side of the ping bar, gold text.
-  No names (practice, spectate) = no tags. Checked with test_overlay.exe (stand-in window, screenshot looked right). NOT checked
-  in the real game.
+  `match.start`, left / right side); the DLL draws slanted panels (gold text, the HUD's colours) at the top, above the game's health bars: left name at 11.7 % of the width,
+  right name ending at 88.3 %.
+  No names (practice, spectate) = no tags. Checked live with two_launchers --auto --overlay --lobby-port 7480
+  (real game, own lobby): tags show at the top with the right names, left = side 1. First version sat at the bottom; moved on the user's note.
 - Update check: `bridge/src/updatecheck.js` asks `api.github.com/repos/Long-time-listener-first-time-modder/conventus/releases`
   (unauthenticated, 8 s timeout, silent offline) at most once a day, picks the highest non-draft release (prereleases count,
   since /releases/latest skips them) and compares semver incl. prerelease with the launcher's VERSION. State
