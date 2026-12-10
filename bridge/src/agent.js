@@ -59,6 +59,15 @@ const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(),
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
 /** Server seeds are uint32; the game's RandomSeed is int32. */
+/** The HUD packet's JSON: connection types, and the lobby account names of the left (side 1) / right (side 2) player. */
+export function hudBody(m, ctype) {
+  const body = { me: ctype ?? '?', opp: m.peerCtype ?? '?' };
+  for (const side of [1, 2]) {
+    const n = String(m.players?.find(p => p.side === side)?.username ?? '').trim().slice(0, 16);
+    if (n) body['p' + side] = n;
+  }
+  return body;
+}
 export function toInt32(n) { return (Number(n) | 0); }
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
@@ -968,6 +977,7 @@ export class Agent {
       round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
       // what the overlay starts from: the stage the game loads (the template's when the server left it random)
       stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
+      players: msg.players.map(p => ({ side: p.side, username: p.username })),   // the HUD's name tags
       chars: { me: msg.players.find(p => p.side === msg.side)?.char, opp: msg.players.find(p => p.side !== msg.side)?.char },
     };
     try { for (const f of [this.rematchPath, this.restartPath, this.restartFailedPath, path.join(this.modDir, 'sc6probe_menu.txt')]) fs.rmSync(f, { force: true }); } catch {}
@@ -1320,7 +1330,7 @@ export class Agent {
   /** The HUD's connection types to the DLL ('S6' 1 type 5, JSON {me, opp}). */
   sendHud(m) {
     if (!this.dll || !this.dllSock) return;
-    const body = Buffer.from(JSON.stringify({ me: this.ctype ?? '?', opp: m.peerCtype ?? '?' }));
+    const body = Buffer.from(JSON.stringify(hudBody(m, this.ctype)));
     try { this.dllSock.send(Buffer.concat([Buffer.from([0x53, 0x36, 1, 5]), body]), this.dll.port, this.dll.address); } catch {}
   }
 

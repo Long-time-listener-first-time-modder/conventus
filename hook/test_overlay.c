@@ -95,7 +95,7 @@ int main(void) {
     ov_init();
     pump(1500);
     if (!g_ov_addr.sin_port) { printf("FAIL: no HELLO from the overlay\n"); return 1; }
-    send_pkt(5, "{\"me\":\"Wired\",\"opp\":\"Wi-Fi\"}");
+    send_pkt(5, "{\"me\":\"Wired\",\"opp\":\"Wi-Fi\",\"p1\":\"Alpha_One\",\"p2\":\"Bravo-Two\"}");
     const char *view = "{\"title\":\"YOU WIN\",\"timer\":8,\"timerHot\":true,\"list\":false,\"items\":["
         "{\"label\":\"Rematch\",\"sel\":true,\"dim\":false},{\"label\":\"Stage Select\",\"sel\":false,\"dim\":true},"
         "{\"label\":\"Character Select\",\"sel\":false,\"dim\":false},{\"label\":\"Return to Search\",\"sel\":false,\"dim\":false},"
