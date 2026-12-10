@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import dgram from 'node:dgram';
+import { createNetSim } from './netsim.js';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
 import { readGameSettings, writeGameSettings, GAME_SETTINGS_FILE } from './gamesettings.js';
@@ -242,7 +243,9 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null } = {}) {
+    // netsim: harness-only fake network conditions {delayMs, jitterMs, lossPct} on what we send to the peer (netsim.js)
+    this.netsim = netsim ? createNetSim(netsim) : null;
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -593,7 +596,7 @@ export class Agent {
       if (this.netcode === 'ggpo' && rinfo.port === this.ggpoPort) {                      // GGPO session -> peer
         const m = this.match;
         if (m?.linked && m.peerAddr && m.udp) {
-          m.udp.send(Buffer.concat([G6, buf]), m.peerAddr.port, m.peerAddr.address);
+          this.peerUdp(m, Buffer.concat([G6, buf]));
           this.relayed.toPeer++;
         }
         return;
@@ -608,7 +611,7 @@ export class Agent {
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
-        m.udp.send(buf, m.peerAddr.port, m.peerAddr.address);
+        this.peerUdp(m, buf);
         this.relayed.toPeer++;
       }
     });
@@ -1349,7 +1352,13 @@ export class Agent {
 
   sendPeer(m, obj) {
     if (!m.udp || !m.peerAddr) return;
-    try { m.udp.send(Buffer.from(JSON.stringify({ ...obj, matchId: m.id, from: m.me })), m.peerAddr.port, m.peerAddr.address); } catch {}
+    this.peerUdp(m, Buffer.from(JSON.stringify({ ...obj, matchId: m.id, from: m.me })));
+  }
+
+  /** One datagram to the linked peer, through the harness's fake network when --netsim is on (never otherwise). */
+  peerUdp(m, buf) {
+    const send = () => { try { if (m.udp && m.peerAddr) m.udp.send(buf, m.peerAddr.port, m.peerAddr.address); } catch {} };
+    if (this.netsim) this.netsim.send(send); else send();
   }
 
   /** The series ends: someone left the after-battle menu (or Leave in the launcher), or picked Random Stage. */

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "My theme",
+  "author": "Your name",
+  "values": {
+    "panel": "rgba(103,92,65,0.37)",
+    "button": "rgba(62,55,38,0.47)",
+    "buttonHover": "rgba(103,92,65,0.62)",
+    "selected": "rgba(196,156,72,1)",
+    "selectedText": "rgba(18,14,22,1)",
+    "highlight": "rgba(255,70,54,1)",
+    "border": "rgba(146,130,95,0.55)",
+    "text": "rgba(236,230,214,1)",
+    "muted": "rgba(236,230,214,0.68)",
+    "title": "rgba(196,156,72,1)",
+    "outline": "rgba(12,9,14,0.9)",
+    "glow": "rgba(255,220,150,0)",
+    "font": "game",
+    "scene": "crimson",
+    "dim": 0
+  }
+}

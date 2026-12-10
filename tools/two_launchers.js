@@ -34,6 +34,9 @@ const MODE = opt('--mode', 'casual');
 const LADDER = opt('--ladder', 'purist');          // ranked: purist | nhb (Purist / No Holds Barred ranked)
 const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;   // a private lobby next to a running one
 const SECONDS = Number(opt('--seconds', 300));
+// --netsim delay,jitter,loss: fake long-distance network on both bridges' peer UDP (one-way ms, +/- ms, % loss), e.g. 150,20,2
+const NETSIM = opt('--netsim', null);
+const SIM_ENV = NETSIM ? { SC6_HARNESS: '1', SC6_NETSIM: NETSIM } : {};
 const CHAR = opt('--char', null);
 // --creation i[,j]: Character Creation fighters (the index in the game's list) for A and B; both come from this PC's
 // game (A's bridge serves them), B's is relayed like a real opponent's
@@ -210,7 +213,7 @@ else {
 }
 const profiles = path.join(process.env.LOCALAPPDATA ?? OUT, 'SC6Netplay');
 run('a', ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(A.port), SC6_DLL_PORT: String(A.dll),
-  SC6_GGPO_PORT: String(A.ggpo), ...(AUTO ? { SC6_NO_EDGE: '1' } : { SC6_PROFILE: path.join(profiles, 'launcher') }) });
+  SC6_GGPO_PORT: String(A.ggpo), ...SIM_ENV, ...(AUTO ? { SC6_NO_EDGE: '1' } : { SC6_PROFILE: path.join(profiles, 'launcher') }) });
 // B: the opponent PC. Its fake game copies A's real result.txt so both bridges report the same winner.
 const modA = await (async () => {
   for (let i = 0; i < 50; i++) {
@@ -221,7 +224,7 @@ const modA = await (async () => {
 })();
 if (!modA) { console.error('launcher A did not start - see _lab/two-launchers/a.log'); process.exit(1); }
 const procB = run('b', ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(B.port), SC6_DLL_PORT: String(B.dll),
-  SC6_GGPO_PORT: String(B.ggpo), SC6_FAKE_GAME: '1', SC6_MOD_DIR: path.join(OUT, 'opponent-moddir'),
+  SC6_GGPO_PORT: String(B.ggpo), ...SIM_ENV, SC6_FAKE_GAME: '1', SC6_MOD_DIR: path.join(OUT, 'opponent-moddir'),
   SC6_FAKE_RESULT_FROM: path.join(modA, 'result.txt'), SC6_PEER_CHASE: '1',
   ...(AUTO ? { SC6_NO_EDGE: '1' } : { SC6_PROFILE: path.join(profiles, 'launcher-b') }) });
 await sleep(1500);
@@ -376,6 +379,7 @@ wait 100
     const stats = fs.readFileSync(path.join(modA, 'sc6hook.log'), 'utf8').split(/\r?\n/).filter(l => l.includes('ggpo: frame='));
     if (stats.length) summary.push('A ' + stats.at(-1).replace(/^\[[^\]]*\]\s*/, '').slice(0, 190));
   } catch {}
+  if (NETSIM) summary.unshift(`netsim ${NETSIM} (one-way delay ms, jitter ms, loss %) on both sides`);
   log('---- summary ----'); for (const s of summary) log(s);
   log(rc === 0 ? 'PASS' : 'FAIL', '(logs in _lab/two-launchers)');
   process.exit(rc);

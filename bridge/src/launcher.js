@@ -1,5 +1,6 @@
 // SC6 Netplay launcher: the bridge agent + the launcher UI in an Edge app window + the game preloaded in the background.
 //   npm run launcher        (SC6_LOBBY=ws://host:7460/ws, SC6_MOD_DIR, SC6_BRIDGE_PORT as for the bridge)
+import { netsimFromEnv } from './netsim.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -70,6 +71,7 @@ const agent = new Agent({
   // after the game's own Rematch (Random Stage): close the game; the watchdog starts it again, parked and hidden
   restartGame: noGame || fake ? null : () => restartGame(),
   onBootCover: on => launcherTopmost(on),
+  netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the
