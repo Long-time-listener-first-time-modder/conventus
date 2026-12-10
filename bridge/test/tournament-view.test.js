@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTournament, joinTournament, checkIn, startTournament, recordGame } from '../../server/src/tournament.js';
-import { specChatLines, bracketColumns, roundName, myStatus } from '../../ui/tournament-view.js';
+import { specChatLines, followSet, specChatFor, bracketColumns, roundName, myStatus } from '../../ui/tournament-view.js';
 
 function view(n) {
   const T = createTournament({ id: 't', name: 'Cup', hostId: 'p1', size: 16 });
@@ -107,4 +107,20 @@ test('specChatLines: the last 8 chat lines as {tag, name, text} for the in-game 
   assert.deepEqual(out[0], { tag: 'mod', name: 'P4', text: 't4' });
   assert.deepEqual(out.at(-1), { tag: 'system', name: 'P11', text: 't11' });
   assert.deepEqual(specChatLines(undefined), []);
+});
+
+test('followSet: Streams and Commentators follow the set on stream; others do not', () => {
+  const t = r => ({ streamSet: 'W1-2', me: { roles: r } });
+  assert.equal(followSet(t(['stream'])), 'W1-2');
+  assert.equal(followSet(t(['commentator'])), 'W1-2');
+  assert.equal(followSet(t(['spectator'])), null);
+  assert.equal(followSet({ streamSet: null, me: { roles: ['stream'] } }), null);
+});
+
+test('specChatFor: a Stream has no in-game chat unless the Stream Tech turned it on; others keep their choice', () => {
+  const t = (roles, on = []) => ({ me: { roles }, streamChat: on });
+  assert.equal(specChatFor(t(['stream']), 'P1', 'shown'), 'off');
+  assert.equal(specChatFor(t(['stream'], ['P1']), 'P1', 'min'), 'min');
+  assert.equal(specChatFor(t(['commentator']), 'P1', 'shown'), 'shown');
+  assert.equal(specChatFor(t(['spectator']), 'P1', 'off'), 'off');
 });

@@ -303,6 +303,7 @@ impl Hub {
             "tn_code" => self.on_tn_code(cid, m),
             "tn_mod" => self.on_tn_mod(cid, m),
             "tn_stream" => self.on_tn_stream(cid, m),
+            "tn_streamChat" => self.on_tn_stream_chat(cid, m),
             _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
         }
     }

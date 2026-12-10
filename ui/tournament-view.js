@@ -88,6 +88,18 @@ export function specChatLines(chat) {
   return (chat ?? []).slice(-8).map(c => ({ tag: c.tag ?? '', name: c.name ?? '', text: c.text ?? '' }));
 }
 
+/** Streams and Commentators follow the set on stream (the server already sends them there); null for anyone else. */
+export function followSet(t) {
+  const r = t?.me?.roles ?? [];
+  return t?.streamSet && (r.includes('stream') || r.includes('commentator')) ? t.streamSet : null;
+}
+
+/** The in-game chat state for me: a Stream is a clean feed (Off) unless the Stream Tech turned its chat on. */
+export function specChatFor(t, myId, chosen) {
+  if ((t?.me?.roles ?? []).includes('stream') && !(t.streamChat ?? []).includes(myId)) return 'off';
+  return chosen;
+}
+
 export function people(t) {
   const ids = [t.hostId, ...(t.entrants ?? []).map(e => e.id), ...Object.values(t.roles ?? {}).flat()];
   return [...new Set(ids.filter(Boolean))].map(id => ({ id, name: t.names?.[id] ?? id, tags: tagsOf(t, id) }));
