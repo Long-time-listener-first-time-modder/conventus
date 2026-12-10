@@ -1,0 +1,39 @@
+# Conventus player-name filter: the one word list. Everything is matched after normalizing the name
+# (lowercase, separators removed, leetspeak undone, letters repeated 3+ times collapsed to 2), so write terms in plain
+# lowercase letters. Keep this file the ONLY place the list lives.
+#
+#   sub:WORD     blocked anywhere inside the name (only for terms that never occur in ordinary words)
+#   tok:WORD     blocked only when a whole token of the name is the word (tokens = pieces between _ - . spaces,
+#                the name with its separators removed, and either with leading/trailing digits dropped);
+#                a trailing "s" is allowed.  This is what keeps Scunthorpe-style names (Spicy, Raccoon, Pakito) legal.
+#   ok:WORD      allowlist: removed from the name before sub: terms are matched (e.g. an English word that contains one)
+#
+# Racial, ethnic, religious, homophobic, transphobic and ableist slurs.
+sub:nigg
+sub:faggot
+sub:fagg
+sub:wetback
+sub:raghead
+sub:towelhead
+sub:jigaboo
+sub:porchmonkey
+sub:sandmonkey
+sub:coonass
+tok:nigger
+tok:fag
+tok:kike
+tok:chink
+tok:spic
+tok:gook
+tok:tranny
+tok:coon
+tok:dyke
+tok:paki
+tok:beaner
+tok:retard
+tok:retarded
+tok:tard
+tok:negroid
+ok:snigger
+ok:sniggered
+ok:sniggering
