@@ -242,7 +242,7 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -262,6 +262,8 @@ export class Agent {
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     this.themes = createThemeStore(themesDir);
+    // updateCheck: {check(), dismiss(version)} (updatecheck.js), launcher only; this.update is the release on offer
+    Object.assign(this, { updateChecker: updateCheck, update: null });
     // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
     // start, hide or cover it (its first-start screens are the player's to go through) and no match starts
     this.saveGamesDir = saveGamesDir;
@@ -712,6 +714,9 @@ export class Agent {
     if (msg.t === 'training') return this.openTraining(msg);
     if (msg.t === 'creation') return this.openCreation();
     if (msg.t === 'store') return this.openStore(msg.id);
+    if (msg.t === 'update-check') return this.checkUpdate();
+    if (msg.t === 'update-open') return this.update && this.openUrl(this.update.url);     // the URL is the stored release page, never the page's
+    if (msg.t === 'update-dismiss') { if (this.update) { this.updateChecker?.dismiss(this.update.version); this.update = null; } return; }
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
       if (msg.state === 'hide' && this.trainingMode) this.trainingMode.hidden = true;   // mm.found during Practice
@@ -810,6 +815,14 @@ export class Agent {
       if (scene && !/^Creation\w*Scene_C/.test(scene)) this.creationLeaving(c);
     }, this.creationWatchMs ?? 100);
     c.watch.unref?.();
+  }
+
+  /** Launcher start: is a newer release out? Silent when not (or offline); the UI shows a banner when {t:'update'} arrives. */
+  async checkUpdate() {
+    if (!this.updateChecker) return;
+    let u = null; try { u = await this.updateChecker.check(); } catch {}
+    this.update = u;
+    if (u) this.toUi({ t: 'update', version: u.version, url: u.url });
   }
 
   /** Buy pop-up: the DLC fighter's store page in the Steam client. The app id comes from the game's own DLC list

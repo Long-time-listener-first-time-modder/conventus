@@ -8,7 +8,8 @@ import { execFile, spawn } from 'node:child_process';
 import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './agent.js';
 import { ROOT, spawnPractice } from './practice.js';
 import { FakeGame } from './fakegame.js';
-import { loadConfig } from './config.js';
+import { loadConfig, VERSION } from './config.js';
+import { createUpdateChecker } from './updatecheck.js';
 import { openSessionLog } from './logfile.js';
 import { edgeAppArgs } from './appwindow.js';
 
@@ -58,6 +59,7 @@ const agent = new Agent({
   launch: noGame || fake ? null : launchGame,
   firstRunCheck: !noGame && !fake,                // the game never reached its main menu here: a guide first (firstrun.js)
   music: !fake,
+  updateCheck: fake || process.env.SC6_NO_UPDATE_CHECK === '1' ? null : createUpdateChecker({ file: path.join(path.dirname(PROFILE), 'update.json'), version: VERSION }),
   font: !fake,                                    // the in-game overlay font from the game files, before the game starts
   uiDir: path.join(ROOT, 'ui'),
   lobbyUrl: loadConfig(ROOT).lobby,               // installed builds: app/config.json; SC6_LOBBY wins
