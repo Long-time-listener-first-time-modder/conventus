@@ -44,6 +44,14 @@ typedef struct {
 } GSlot;
 static GSlot g_gs[GS_N];
 
+/* After the round's KO the game ignores both players' inputs until the next round, so a rollback whose oldest
+ * corrected frame comes after the KO changes nothing: it is not re-simulated. Re-simulating it ran the game's
+ * KO -> next-round transition inside a muted replayed step (live 100 ms test 2026-12-09: the next round started with
+ * the old round's clock, then with the KO replay left on screen for the rest of the match). */
+static volatile LONG g_ev_ko;                           /* events.inc.c: set when the battle phase becomes GAMESET (slot 11) */
+static int g_gg_ko_F = -1;                              /* GGPO frame whose tick raised the KO, -1 = none this round */
+static volatile LONG64 g_gg_kopause;                    /* rollbacks not re-simulated (all after the KO) */
+
 static GGPOSession *g_gg;
 static GGPOPlayerHandle g_gg_local = -1, g_gg_remote = -1;
 static volatile LONG g_gg_wait = 30000;                 /* gwait=: ms to wait for the peer at connect / frame 0 */
@@ -327,6 +335,14 @@ static void gg_commit(void) {
     if (g_gg_req == INT_MAX) { g_gg_replaying = 0; return; }
     int req = g_gg_req;
     g_gg_req = INT_MAX; g_gg_replaying = 0;
+    if (g_gg_ko_F >= 0 && req > g_gg_ko_F) { InterlockedIncrement64(&g_gg_kopause); return; }
+    /* A correction before the round-over frame re-simulates it: the event fires again (or not, if the KO was
+     * mispredicted). One AT that frame starts from a snapshot that already has it: keep the mark (live 150 ms run
+     * 2026-12-10: clearing it there let re-sims back into the KO pause until the game's replay raised it again). */
+    if (g_gg_ko_F >= 0 && req < g_gg_ko_F) {
+        hlog("ggpo: correction at frame %d before the round over (frame %d): re-simulated, round-over mark cleared", req, g_gg_ko_F);
+        g_gg_ko_F = -1; InterlockedExchange(&g_ev_ko, 0);
+    } else if (g_gg_ko_F >= 0) { InterlockedIncrement64(&g_gg_kopause); return; }
     /* The round's first frame is never a base: its tick block still holds the previous round's InputTime (the tick
      * resets it when it sees the new round), so loading it re-simulated the whole previous round (~2200 steps, 417 ms,
      * from a 512-frame log: in-game run 2). Corrections that reach it re-simulate from the frame after (xround). */
@@ -445,10 +461,13 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         }
         if (g_gg_dead) { g_out[g_side - 1] = local & 0xFFFF; return; }
         g_gg_started = 1; g_gg_F = 0; g_gg_rf0 = 0; g_gg_r = r; g_gg_g = gt;
+        g_gg_ko_F = -1; InterlockedExchange(&g_ev_ko, 0);
         gg_spec_reset();
         hlog("ggpo: frame 0 = round %d GameTime %d", r, gt);
     } else {
         int prev_r = g_gg_r;
+        if (InterlockedExchange(&g_ev_ko, 0) && g_gg_ko_F < 0) { g_gg_ko_F = g_gg_F; hlog("ggpo: round over (GAMESET) at frame %d (round %d): no re-sim until the next round", g_gg_F, prev_r); }
+        if (r != prev_r) { g_gg_ko_F = -1; InterlockedExchange(&g_ev_ko, 0); }
         if (r != prev_r) { g_gg_rf0 = g_gg_F + 1; hlog("ggpo: round %d -> %d at frame %d (GameTime %d)", prev_r, r, g_gg_rf0, gt); }
         else if (gt != g_gg_g + 1) InterlockedIncrement64(&g_gg_gtskip);
         g_gg_F++; g_gg_r = r; g_gg_g = gt;

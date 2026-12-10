@@ -1618,3 +1618,23 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   Compiled with ISCC and the wizard opened (not installed). Nothing game-derived, branding/ untouched.
 - Theme template (todo #13): tools/make_theme_template.js writes docs/theme-template/ (README with every setting and the part it
   paints, theme.json, preview.html that previews a pasted theme). Built from ui/themes.js TOKENS; a test fails if it is stale.
+
+## Round end under rollback: no re-sim after the round is over (2026-12-09/10, branch batch-b)
+- Bug (user, live 80-100 ms): after round 1's KO the replay played while the fight was live and round 2 timed out as it
+  ended. Log: a rollback at the round's last frame (F=2975) re-simulated 4 steps; the game ran its KO -> next-round change
+  inside a muted replayed step, the split re-sim then wrote the old round's GameTime back, so round 2 started at GameTime
+  2976 and the tick fast-simulated ~2975 steps of it (the 525 ms "SLOW re-sim").
+- Fix 1 (ticktime.inc.c): stop the split re-sim when the game changes round or GameTime itself, and keep its values.
+  Live: the clock was right, but the KO replay stayed on screen for the rest of the match and the game soft-locked.
+- Fix 2 (ggposess.inc.c, events.inc.c): after GAMESET (listener slot 11 with phase 3 = KO or time over) the game ignores
+  both players' inputs until the next round, so rollbacks whose oldest correction is at or after that frame are not
+  re-simulated. A correction from before it re-simulates normally and clears the mark (the event fires again if the KO
+  still happens). Slot 13 is NOT the KO: it fires at the next-round change (the first attempt used it: too late).
+  Fix 1 stays as a guard.
+- Probe (lab mod SC6ReplayProbe, not shipped, disabled in mods.txt): the round-end replay does not go through
+  LuxBattleManager RequestStart/StopShortReplay (never fired); BattleMode stays 3 for ~10 s while the game replays the
+  round internally, then 1 (next round). Skipping the replay needs more RE of the battle flow.
+- Verified unattended, real game vs the scripted GGPO peer, side A attacking (KO rounds), netsim on both bridges:
+  100 ms x2 and 150 ms x3 matches PASS (results agree, every round change at GameTime 0, no SLOW re-sim, no hang;
+  150 ms: 512 rollbacks, max 7 frames). Stand-in run_ggpo_test.py PASS (50+-15 ms 5 % loss; 100 ms delay 2).
+  Not covered: two real games (state equality across a round end needs a second PC).
