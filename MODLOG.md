@@ -1708,3 +1708,28 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   (status file + stale token, start -> UI), cargo test --workspace (hub_fuzz knows match.creations).
 - Not yet tested live: the real trigger, an opponent without the creation's base DLC fighter, still needs a match
   from such a PC.
+
+## Version guard: mismatched builds never play each other (2026-12-10)
+- Design: docs/superpowers/specs/2026-12-10-version-guard-design.md. The KO replay stays as it is (the round-end fix
+  holds); revisit only if problems show up.
+- One build stamp, NETCODE = 1, in four places that a bridge test keeps equal: SC6_NETCODE in hook/sc6hook.c (exported
+  marker "SC6HOOK-BUILD netcode=1;"), MOD_NETCODE in main.lua, NETCODE in bridge/src/config.js and in the Rust hub.
+  Bump all four when the netcode, input format, control files or the bridge protocol change.
+- Lobby server (rust-server hub): login / register / resume carry `netcode` (none = 0, an older launcher). The server
+  binary gates on its own NETCODE (HubOpts.netcode; unit tests without it stay ungated). A different stamp still logs in
+  (friends, chat, brackets) but gets {t:'version.guard', code:'update_required' | 'server_outdated'} and every way into a
+  match answers that error: mm.queue, lobby.queue / challenge / accepting a challenge, tn.join / code / checkin / ready,
+  match.rematch. match.start carries the server's netcode.
+- Launcher: a banner in the launcher's look, no Dismiss: "Update required - a newer Conventus is out. Download it from
+  GitHub to play online matches." with Download from GitHub (opens the releases page through the bridge). Keyboard and
+  pad reach the button. It hides the "Update available" banner while it is up.
+- Game files (bridge/src/versionguard.js): the launcher keeps its own copy of sc6hook.dll and main.lua (repo paths; the
+  installer now stages them in <app>) and checks the game's mod folder before every game start and every 15 s. Game
+  closed + old files -> replaced (logged). Old build loaded in a running game (sc6hook_info.txt / sc6probe_info.txt,
+  written at load) -> "Restart SOULCALIBUR VI". Files wrong and no good copy -> "Reinstall needed". The hook refusing the
+  game's code (hooks=refused) -> "SOULCALIBUR VI was updated ... Download the newest Conventus". Any of these blocks
+  match starts in the bridge; so does a match.start netcode other than the bridge's (backstop).
+- Checked: server 235 (versionguard.test.js +4), bridge 343 (versionguard.test.js +10), cargo test workspace 41, hook
+  stand-in PASS; release server binary over WebSocket (no netcode -> update_required + queue refused; netcode 1 -> no
+  warning); banner in the browser pane (mismatch case, keyboard focus); the game's mod files repaired from the build by
+  the guard (backup _lab/sc6hook.dll.before-vguard).

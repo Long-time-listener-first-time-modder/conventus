@@ -57,6 +57,17 @@ static wchar_t g_dir[MAX_PATH];
 static int g_inst;              /* 0 = first game process using this mod folder; 1 = a second one (files in inst1\) */
 static HANDLE g_inst_lock;
 static void scene_hook_init(void);
+/* Build stamp (version guard, docs/superpowers/specs/2026-12-10-version-guard-design.md). Bump SC6_NETCODE together with
+ * NETCODE in bridge/src/config.js, MOD_NETCODE in main.lua and NETCODE in rust-server hub/mod.rs whenever the netcode,
+ * the input format, a control file format or the bridge protocol changes: builds with different numbers never play
+ * each other. The exported marker is how the launcher reads the stamp from the file on disk. */
+#define SC6_NETCODE 1
+#define SC6_STR2(x) #x
+#define SC6_STR(x) SC6_STR2(x)
+__declspec(dllexport) const char sc6hook_build[] = "SC6HOOK-BUILD netcode=" SC6_STR(SC6_NETCODE) ";";
+/* sc6hook_info.txt: what this game process loaded (netcode) and whether the input hook went in (hooks=ok|refused:
+ * refused = the game code is not the one this build knows, i.e. SOULCALIBUR VI was updated). */
+static void write_info(const char *hooks);
 static void transition_hook_init(void);
 static volatile LONG g_two_inst;   /* instance 0: a second instance is running (the shared battle file is not ours) */
 static uint8_t *g_target;
@@ -801,7 +812,8 @@ static DWORD WINAPI worker(LPVOID arg) {
     }
     hlog("sc6hook loaded (pid %lu), target %p, instance %d", GetCurrentProcessId(), g_target, g_inst);
     rb_init(cbuf);
-    if (!install()) return 0;
+    if (!install()) { write_info("refused"); return 0; }
+    write_info("ok");
     pad_init();
     ov_init();
     tick_init();
@@ -857,6 +869,15 @@ static DWORD WINAPI worker(LPVOID arg) {
         Sleep(g_window_waiting ? 30 : 250);
     }
     return 0;
+}
+
+static void write_info(const char *hooks) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_info.txt", g_dir);
+    FILE *f = _wfopen(p, L"w");
+    if (!f) return;
+    fprintf(f, "netcode=%d\nhooks=%s\npid=%lu\n", SC6_NETCODE, hooks, GetCurrentProcessId());
+    fclose(f);
+    hlog("build: netcode %d, hooks %s", SC6_NETCODE, hooks);
 }
 
 #include "direct.inc.c"

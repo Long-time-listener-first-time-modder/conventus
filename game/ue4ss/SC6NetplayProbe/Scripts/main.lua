@@ -10,6 +10,10 @@ local function safe(f, ...) local ok, v = pcall(f, ...) if ok then return v end 
 local function valid(o) return o ~= nil and safe(function() return o:IsValid() end) == true end
 
 local MOD_DIR = "ue4ss/Mods/SC6NetplayProbe/"   -- relative to the exe folder (UE4SS working dir)
+-- Build stamp (version guard): must equal SC6_NETCODE in sc6hook.c and NETCODE in bridge/src/config.js. The launcher
+-- reads it from this file on disk; sc6probe_info.txt says what this game process loaded.
+local MOD_NETCODE = 1
+pcall(function() local f = io.open(MOD_DIR .. "sc6probe_info.txt", "w") if f then f:write("netcode=" .. MOD_NETCODE .. "\n") f:close() end end)
 
 -- ---------- battle manager (cached, never scanned for) ----------
 -- CRASH 2026-11-23 12:44 (UE4SS.dll+0xC7341D reading 0xA, inside process_lua_function, mid round 2 right after the

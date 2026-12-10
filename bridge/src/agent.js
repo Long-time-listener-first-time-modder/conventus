@@ -16,7 +16,9 @@ import { createNetSim } from './netsim.js';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
 import { readGameSettings, writeGameSettings, GAME_SETTINGS_FILE } from './gamesettings.js';
-import { VERSION } from './config.js';
+import { VERSION, NETCODE } from './config.js';
+import { checkModFiles } from './versionguard.js';
+import { RELEASES_PAGE } from './updatecheck.js';
 import http from 'node:http';
 import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
@@ -248,9 +250,14 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null, versionGuard = null } = {}) {
     // netsim: harness-only fake network conditions {delayMs, jitterMs, lossPct} on what we send to the peer (netsim.js)
     this.netsim = netsim ? createNetSim(netsim) : null;
+    // version guard: {bundleDir} = where the launcher's own copy of the mod files is (the repo / the installed app);
+    // null = no mod-file check (tests, the simulated opponent PC)
+    this.versionGuard = versionGuard;
+    this.guard = { state: 'ok', message: null };
+    this.guardAt = 0;
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -342,6 +349,7 @@ export class Agent {
     this.lastRelaunch = Date.now();
     this.startedGame = true;                               // launcher Exit / Alt+F4 close a game the launcher started
     if (!fs.existsSync(this.modDir)) return false;
+    await this.checkVersionGuard(null);                   // game closed: old mod files are replaced before it loads them
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
     await this.launch(this.log);
     return true;
@@ -349,9 +357,29 @@ export class Agent {
 
   gameState() { return this.game.state ?? 'missing'; }
 
+  /**
+   * Version guard: check (and repair while the game is closed) the mod files against this launcher's build, and what
+   * the running game loaded. A change of state goes to the UI ({t:'version-guard', state, message}); anything but 'ok'
+   * blocks match starts. proc = the game process ({startMs}) or null; undefined = look it up.
+   */
+  async checkVersionGuard(proc) {
+    if (!this.versionGuard) return this.guard;
+    if (proc === undefined) { proc = null; try { proc = await this.gameProcessFn?.(); } catch {} }
+    this.guardAt = Date.now();
+    const r = checkModFiles({ modDir: this.modDir, bundleDir: this.versionGuard.bundleDir, netcode: NETCODE, game: proc ?? null });
+    if (r.repaired.length) this.log(`version guard: replaced old mod files (${r.repaired.join(', ')}) with this launcher's build (netcode ${NETCODE})`);
+    if (r.state !== this.guard.state) {
+      this.log(`version guard: ${r.state}${r.message ? ' - ' + r.message : ''} (game folder ${JSON.stringify(r.disk)}, launcher ${NETCODE})`);
+      this.guard = { state: r.state, message: r.message };
+      this.toUi({ t: 'version-guard', ...this.guard });
+    }
+    return r;
+  }
+
   /** Poll: game process + the mod's scene file (ignored if older than the game process) -> game state, battle start. */
   async pollGame() {
     let proc = null; try { proc = await this.gameProcessFn(); } catch {}
+    if (this.versionGuard && Date.now() - this.guardAt > 15000) await this.checkVersionGuard(proc);
     let scene = null;
     if (proc) {
       try {
@@ -533,7 +561,7 @@ export class Agent {
     }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, netcode: NETCODE, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
     }
     const root = path.resolve(this.uiDir);
     let rel; try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { res.writeHead(400); return res.end(); }
@@ -669,6 +697,7 @@ export class Agent {
       ws.send(JSON.stringify(this.artMessage()));
       ws.send(JSON.stringify(this.musicMessage()));
       ws.send(JSON.stringify({ t: 'firstrun', needed: this.firstRunPending }));
+      if (this.guard.state !== 'ok') ws.send(JSON.stringify({ t: 'version-guard', ...this.guard }));
       if (this.windowState) ws.send(JSON.stringify({ t: 'window', state: this.windowState }));
       ws.on('message', data => {
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
@@ -743,6 +772,7 @@ export class Agent {
     if (msg.t === 'store') return this.openStore(msg.id);
     if (msg.t === 'update-check') return this.checkUpdate();
     if (msg.t === 'update-open') return this.update && this.openUrl(this.update.url);     // the URL is the stored release page, never the page's
+    if (msg.t === 'releases-open') return this.openUrl?.(this.update?.url ?? RELEASES_PAGE);   // version guard banner: the GitHub releases page
     if (msg.t === 'update-dismiss') { if (this.update) { this.updateChecker?.dismiss(this.update.version); this.update = null; } return; }
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
@@ -995,6 +1025,12 @@ export class Agent {
   // ---------- match lifecycle ----------
   async start(msg) {
     if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players)) throw new Error('bad start message');
+    // version guard backstop: nothing reaches the game when the builds differ (the lobby server should have refused)
+    if (msg.netcode != null && msg.netcode !== NETCODE) {
+      this.log(`version guard: match ${msg.matchId} is for netcode ${msg.netcode}, this build is ${NETCODE} - not started`);
+      throw new Error('This match is for another Conventus version. Update required: download the newest Conventus from GitHub to play online matches.');
+    }
+    if (this.versionGuard && this.guard.state !== 'ok') throw new Error(this.guard.message);
     msg = { ...msg, players: resolveLooks(msg.players) };   // colours / weapons checked, mirror rule (the same on both PCs)
     this.end('new match');
     this.endSpectate('new match');

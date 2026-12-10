@@ -54,6 +54,11 @@ if (-not (Test-Path $peer)) { throw 'hook\out\test_ggpo.exe is missing: run hook
 New-Item -ItemType Directory -Force (Join-Path $app 'hook\out'), (Join-Path $app 'tools') | Out-Null
 Copy-Item $peer (Join-Path $app 'hook\out')
 Copy-Item (Join-Path $root 'tools\netrelay.js') (Join-Path $app 'tools')
+# version guard (bridge\src\versionguard.js): the launcher's own copy of the mod files, same paths as in the repo; the
+# launcher puts them back into the game folder when they are from another build
+New-Item -ItemType Directory -Force (Join-Path $app 'game\ue4ss\SC6NetplayProbe\Scripts') | Out-Null
+Copy-Item (Join-Path $root 'hook\out\sc6hook.dll') (Join-Path $app 'hook\out')
+Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-Path $app 'game\ue4ss\SC6NetplayProbe\Scripts')
 $utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM (Windows PowerShell 5.1 would write one)
 [IO.File]::WriteAllText((Join-Path $app 'config.json'), (@{ lobby = $Lobby } | ConvertTo-Json), $utf8)
 Set-Content (Join-Path $app 'version.txt') $version -Encoding ascii

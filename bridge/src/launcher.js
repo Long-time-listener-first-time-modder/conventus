@@ -71,6 +71,7 @@ const agent = new Agent({
   // after the game's own Rematch (Random Stage): close the game; the watchdog starts it again, parked and hidden
   restartGame: noGame || fake ? null : () => restartGame(),
   onBootCover: on => launcherTopmost(on),
+  versionGuard: fake ? null : { bundleDir: ROOT },   // the mod files this launcher shipped with (repo / installed app)
   netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs

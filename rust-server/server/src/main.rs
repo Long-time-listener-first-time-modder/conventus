@@ -197,7 +197,7 @@ async fn main() {
         Ok(a) => a,
         Err(e) => { warn!("could not read the accounts file: {e}"); std::process::exit(1); }
     };
-    let mut hub = Hub::new(accounts, HubOpts { min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
+    let mut hub = Hub::new(accounts, HubOpts { netcode: Some(sc6_core::hub::NETCODE), min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
     // tournaments survive a restart: tournaments.json next to the accounts file, restored paused
     let mut backup = TnBackup::new(Some(cfg.data.with_file_name("tournaments.json")));
     let msg = backup.load(&mut hub, wall_ms());

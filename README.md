@@ -35,6 +35,27 @@ it replaced.
 The launcher checks GitHub for a newer release once a day. When there is one, a banner says **Update available**:
 **Download** opens the release page, and **Dismiss** hides that version.
 
+### Update required
+
+Both players must run the same Conventus build to play each other, because different builds would fall out of sync.
+
+**When your build is older than the lobby server's**, the launcher shows a red **Update required** banner: *a newer
+Conventus is out, download it from GitHub to play online matches.* You can still log in, chat, use Friends and watch
+brackets. Quick match, Ranked, lobby queues, challenges and tournament entry stay closed until you update.
+**Download from GitHub** opens the releases page. Install the new version over the old one.
+
+The launcher also checks the game's mod files on every start:
+
+| Banner | What it means | What to do |
+|---|---|---|
+| **Update required** | Your launcher is older than the lobby server | Download the newest release from GitHub |
+| **Reinstall needed** | The mod files in the game folder are from another build, and the launcher could not fix them | Reinstall Conventus from GitHub |
+| **Restart the game** | The game loaded old mod files before the launcher replaced them | Close SOULCALIBUR VI; the launcher starts it again |
+| **Conventus update needed** | SOULCALIBUR VI itself was updated, and this Conventus build does not support it yet | Wait for, then download, a new Conventus release |
+| **Server update needed** | Your launcher is newer than the lobby server | Wait for the server to be updated |
+
+When the game is closed, old mod files are replaced automatically, without a banner.
+
 ## First start
 
 Open **SC6 Netplay** from the Start menu. The launcher starts the game **hidden in the background**, so the game is
