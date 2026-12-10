@@ -31,7 +31,7 @@ impl NHub {
         let store = AccountStore::new(file.map(Into::into)).map_err(napi::Error::from_reason)?;
         Ok(NHub { h: Hub::new(store, HubOpts::default()) })
     }
-    /// { minVersion, downloadUrl, offerMs, fixedRandom }
+    /// { minVersion, downloadUrl, offerMs, fixedRandom, netcode }
     #[napi]
     pub fn configure(&mut self, o: Value) {
         let s = |k: &str| o.get(k).and_then(Value::as_str).map(String::from);
@@ -39,6 +39,7 @@ impl NHub {
         self.h.download_url = s("downloadUrl");
         if let Some(ms) = o.get("offerMs").and_then(Value::as_f64).filter(|x| *x != 0.0) { self.h.offer_ms = ms; }
         self.h.fixed_random = o.get("fixedRandom").and_then(Value::as_f64);
+        self.h.netcode = o.get("netcode").and_then(Value::as_i64);
     }
     #[napi] pub fn connect(&mut self, cid: f64, remote: Value, now: f64) -> Value { self.h.connect(cid as u64, remote, now); outs(self.h.drain()) }
     #[napi] pub fn disconnect(&mut self, cid: f64, now: f64) -> Value { self.h.disconnect(cid as u64, now); outs(self.h.drain()) }

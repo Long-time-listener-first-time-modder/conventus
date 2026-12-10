@@ -36,6 +36,7 @@ addEventListener('resize', fitScreen);
 fitScreen();
 
 const S = {
+  guard: { server: null, local: null },   // version guard: lobby server / bridge warnings (renderGuard)
   ws: null, me: null, token: sessionStorage.getItem('sc6.token') ?? localStorage.getItem('sc6.token'), roster: [], lobby: null, lobbies: [],
   match: null, start: null, cursor: 0, locked: false, search: null, stats: null, screen: 'title', bridge: null,
   game: null,
@@ -61,7 +62,7 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version }); };
+  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
@@ -92,6 +93,7 @@ const H = {
       toast(m.message);
       return;
     }
+    if (m.code === 'update_required' || m.code === 'server_outdated') { S.guard.server = { code: m.code, message: m.message }; renderGuard(); toast(m.message); return; }
     if (m.code === 'cooldown') { const t = new Date(m.until); toast(`Ranked search is locked until ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} after repeated disconnects.`); return; }
     if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
@@ -286,7 +288,7 @@ $('#login-form').onsubmit = e => {
   if (srv && !validServer(srv)) { $('#login-err').textContent = 'The server address must look like ws://host:7460/ws.'; return; }
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); setTimeout(() => $('#login-form').requestSubmit(), 600); return; }
   $('#login-err').textContent = '';
-  send({ t: loginMode, username: f.get('username'), password: f.get('password'), version: CONFIG?.version });
+  send({ t: loginMode, username: f.get('username'), password: f.get('password'), version: CONFIG?.version, netcode: CONFIG?.netcode });
 };
 
 function logout(tell = true) {
@@ -996,6 +998,7 @@ function renderMatchActions(phase) {
 function onBridge(m) {
   const start = S.start;
   if (m.t === 'update') { showUpdate(m); return; }
+  if (m.t === 'version-guard') { S.guard.local = m.state === 'ok' ? null : { code: m.state, message: m.message }; renderGuard(); return; }
   if (m.t === 'report-preview') {
     $('#report-files').innerHTML = m.files.length ? m.files.map(f => `<li>${esc(f.name)} <small>(${Math.ceil(f.size / 1024)} KB)</small></li>`).join('') : '<li>No mod logs found.</li>';
     $('#report-send').disabled = !m.files.length; return;
@@ -1313,9 +1316,28 @@ setInterval(renderHints, 400);            // dialogs opening / closing, lock sta
 // The bridge checks GitHub (bridge/src/updatecheck.js) and sends {t:'update', version}; Download opens the release page
 // in the default browser (the bridge knows the URL), Dismiss hides this version for good. Reachable by mouse, keyboard
 // and pad: both buttons are in focusables().
-const inUpdateBanner = el => !!el?.closest?.('#update-banner');
+const inUpdateBanner = el => !!el?.closest?.('#update-banner, #guard-banner');
+
+// ---------- version guard banner ----------
+// The lobby server ({t:'version.guard'} at login, update_required / server_outdated errors) and the bridge (the game's
+// mod files, {t:'version-guard'}) say when this build cannot play online. The banner stays up until it is fixed (no
+// Dismiss): Download opens the GitHub releases page through the bridge. Mouse, keyboard and pad reach the button.
+const GUARD_TITLES = { update_required: 'Update required', server_outdated: 'Server update needed', mismatch: 'Reinstall needed',
+  restart: 'Restart the game', 'game-updated': 'Conventus update needed' };
+const GUARD_DOWNLOAD = new Set(['update_required', 'mismatch', 'game-updated']);
+function renderGuard() {
+  const g = S.guard.server ?? S.guard.local;
+  $('#guard-banner').hidden = !g;
+  if (!g) return;
+  $('#guard-title').textContent = GUARD_TITLES[g.code] ?? 'Update required';
+  $('#guard-msg').textContent = g.message ?? '';
+  $('#guard-open').hidden = !GUARD_DOWNLOAD.has(g.code);
+  $('#update-banner').hidden = true;                    // the required update says it already
+}
+$('#guard-open').onclick = () => S.bridge?.send?.({ t: 'releases-open' });
 function showUpdate(m) {
   if (!/^[0-9A-Za-z.+-]{1,40}$/.test(m.version ?? '')) return;
+  if (!$('#guard-banner').hidden) return;
   $('#update-ver').textContent = 'v' + m.version;
   $('#update-banner').hidden = false;
 }
@@ -1332,7 +1354,7 @@ $('#update-dismiss').onclick = () => {
 function focusables(root = $(`#screen-${S.screen}`)) {
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel)];
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel)];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */

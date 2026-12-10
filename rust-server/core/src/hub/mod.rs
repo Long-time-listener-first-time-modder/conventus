@@ -57,6 +57,8 @@ pub(crate) const PAIR_CACHE_MS: f64 = 600_000.0;
 pub(crate) const DECLINE_BLOCK_MS: f64 = 600_000.0;
 
 pub struct Conn {
+    /// the build stamp the launcher sent at login / register / resume (0 = none: an older launcher)
+    pub netcode: i64,
     pub id: u64, pub player_id: Option<String>, pub lobby_id: Option<String>, pub chat_times: Vec<f64>, pub remote: Value,
     /// times of this connection's login / register attempts (AUTH_WINDOW_MS)
     pub auth_times: Vec<f64>,
@@ -95,6 +97,12 @@ pub enum AuthJob {
 #[derive(Debug, Clone)]
 pub enum AuthResult { Login(bool), Register(Value) }
 
+/// This build's stamp (version guard). Bump with SC6_NETCODE (hook/sc6hook.c), MOD_NETCODE (main.lua) and NETCODE
+/// (bridge/src/config.js) whenever the netcode, input format, control files or the bridge protocol change.
+pub const NETCODE: i64 = 1;
+pub const UPDATE_REQUIRED_MSG: &str = "Update required: a newer Conventus is out. Download it from GitHub to play online matches.";
+pub const SERVER_OUTDATED_MSG: &str = "This lobby server runs an older Conventus than your launcher. Online matches are off until the server is updated.";
+
 #[derive(Debug, Clone)]
 pub struct HubErr { pub code: String, pub message: String }
 pub(crate) fn herr(code: &str, message: &str) -> HubErr { HubErr { code: code.into(), message: message.into() } }
@@ -104,6 +112,9 @@ pub(crate) type HR = Result<(), HubErr>;
 
 #[derive(Debug, Clone, Default)]
 pub struct HubOpts {
+    /// The version guard: launchers must send this netcode to matchmake (the lobby server binary passes NETCODE).
+    /// None = no gate (unit tests that predate it).
+    pub netcode: Option<i64>,
     pub min_version: Option<String>,
     pub download_url: Option<String>,
     pub offer_ms: Option<f64>,
@@ -122,6 +133,7 @@ impl Queues {
 
 pub struct Hub {
     pub accounts: AccountStore,
+    pub netcode: Option<i64>,
     pub min_version: Option<String>,
     pub download_url: Option<String>,
     pub offer_ms: f64,
@@ -161,7 +173,7 @@ pub struct Hub {
 impl Hub {
     pub fn new(accounts: AccountStore, o: HubOpts) -> Hub {
         Hub {
-            accounts, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url,
+            accounts, netcode: o.netcode, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url,
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
@@ -183,7 +195,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY });
+        self.conns.insert(cid, Conn { netcode: 0, id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -231,6 +243,15 @@ impl Hub {
     fn route(&mut self, cid: u64, tt: &str, m: &Value) -> HR {
         let auth_free = matches!(tt, "register" | "login" | "resume" | "ping");
         if !auth_free && self.pid_of(cid).is_none() { self.err(cid, "not_logged_in", "Log in first.", m); return Ok(()); }
+        if matches!(tt, "register" | "login" | "resume") {
+            let n = m.get("netcode").and_then(Value::as_i64).unwrap_or(0);
+            if let Some(c) = self.conns.get_mut(&cid) { c.netcode = n; }
+        }
+        let plays = matches!(tt, "mm.queue" | "lobby.queue" | "lobby.challenge" | "tn.join" | "tn.code" | "tn.checkin" | "tn.ready" | "match.rematch")
+            || (tt == "lobby.answer" && m.get("accept").and_then(Value::as_bool) == Some(true));
+        if plays {
+            self.netcode_ok(cid)?;
+        }
         let name = tt.replacen('.', "_", 1);
         match name.as_str() {
             "ping" => { self.send(cid, json!({ "t": "pong", "ts": opt(m.get("ts")) })); Ok(()) }
@@ -454,6 +475,25 @@ impl Hub {
         Ok(())
     }
 
+    /// Version guard: a launcher whose build stamp differs from this server's can log in (friends, chat, brackets) but
+    /// not play: matchmaking, lobby queue / challenges, tournament entry and rematches answer update_required.
+    fn netcode_ok(&self, cid: u64) -> HR {
+        let Some(need) = self.netcode else { return Ok(()) };
+        let have = self.conns.get(&cid).map(|c| c.netcode).unwrap_or(0);
+        if have == need { return Ok(()); }
+        if have < need { return Err(herr("update_required", UPDATE_REQUIRED_MSG)); }
+        Err(herr("server_outdated", SERVER_OUTDATED_MSG))
+    }
+
+    /// Told once at login: the launcher shows its "update required" banner and keeps it up.
+    fn netcode_notice(&mut self, cid: u64) {
+        let Some(need) = self.netcode else { return };
+        let have = self.conns.get(&cid).map(|c| c.netcode).unwrap_or(0);
+        if have == need { return; }
+        let (code, msg) = if have < need { ("update_required", UPDATE_REQUIRED_MSG) } else { ("server_outdated", SERVER_OUTDATED_MSG) };
+        self.send(cid, json!({ "t": "version.guard", "code": code, "message": msg, "netcode": need, "yours": have }));
+    }
+
     fn version_ok(&mut self, cid: u64, m: &Value) -> bool {
         let Some(min) = self.min_version.clone() else { return true };
         if let Some(v) = m.get("version").and_then(Value::as_str) { if compare_versions(v, &min) >= 0 { return true; } }
@@ -480,6 +520,7 @@ impl Hub {
         let filters = opt(self.accounts.players.get(&pid).and_then(|p| p.get("filters")));
         let prof = self.profile(&pid);
         self.send(cid, json!({ "t": "welcome", "token": token, "player": prof, "filters": filters }));
+        self.netcode_notice(cid);
         self.tn_resend(&pid);
         self.broadcast_stats();
     }

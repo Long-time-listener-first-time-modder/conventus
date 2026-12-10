@@ -48,7 +48,7 @@ fn stats_are_sent_once_per_tick_not_per_change() {
     let n = 200u64;
     for cid in 1..=n {
         let pid = format!("SC6-P{cid:04}");
-        h.conns.insert(cid, Conn { id: cid, player_id: Some(pid.clone()), lobby_id: None, chat_times: vec![], remote: json!({}),
+        h.conns.insert(cid, Conn { netcode: 0, id: cid, player_id: Some(pid.clone()), lobby_id: None, chat_times: vec![], remote: json!({}),
             auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY });
         h.online.insert(pid, cid);
     }

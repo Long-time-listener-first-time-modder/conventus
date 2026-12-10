@@ -60,6 +60,11 @@ h3:first-child { margin-top: 0; }
 .update-banner b { white-space: nowrap; font-family: var(--display); font-weight: 900; font-size: 18px; letter-spacing: .04em; color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill;
   text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 14px rgba(255,220,150,.18); }
 .update-banner .btn { font-size: 13px; padding: var(--s1) var(--s3); }
+.guard-banner { width: min(92vw, 900px); }
+.guard-banner span { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--vellum); }
+.guard-banner .btn[hidden] { display: none; }
+.guard-banner .btn { white-space: nowrap; flex: none; }
+.guard-banner b { flex: none; }
 
 /* ---------- controls ---------- */
 .btn {

@@ -1,5 +1,11 @@
 # Version guard: no match, no crash on mismatched builds (design, 2026-12-10)
 
+**Status: approved and built 2026-12-10** (see MODLOG "Version guard"). The user added one requirement: the launcher
+must warn that an update from GitHub is required to matchmake. Decisions taken while building: the lobby server gates
+on its own compiled-in NETCODE (server and launcher ship together) instead of tracking the newest netcode seen, so a
+client sending a high number cannot lock others out; outdated players can still log in, chat and watch; the warning
+banner has no Dismiss.
+
 ## Why
 The user's idea, not yet seen in the wild: once testers install builds at different times, two players (or one player's
 launcher and their own game files) will run different builds. Different hook/netcode builds in one GGPO match desync on

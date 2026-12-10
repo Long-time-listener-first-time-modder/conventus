@@ -229,7 +229,8 @@ impl Hub {
         }).collect();
         for (i, pid) in players.iter().enumerate() {
             self.to_player(pid, json!({ "t": "match.start", "matchId": m["id"], "mode": m["mode"], "ladder": opt(m.get("ladder")), "side": i + 1, "seed": m["seed"],
-                "stage": m["stage"], "key": opt(m["keys"].get(pid.as_str())), "udp": true, "players": views }));
+                "stage": m["stage"], "key": opt(m["keys"].get(pid.as_str())), "udp": true, "players": views,
+                "netcode": self.netcode.map(Value::from).unwrap_or(Value::Null) }));
         }
         if t(&m["tournamentId"]) { self.tn_spec_start(mid, None); }
     }
