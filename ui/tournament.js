@@ -1,12 +1,12 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, specChatLines } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, specChatLines, followSet, specChatFor } from './tournament-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
   // the in-game spectator chat: Shown / Minimized / Off, remembered; the bridge draws it only while watching in the game
   S.specChat = ['shown', 'min', 'off'].includes(localStorage.getItem('sc6.specChat')) ? localStorage.getItem('sc6.specChat') : 'shown';
   S.tnChatSeq = 0;                                   // chat lines received (the bridge counts the unread ones from it)
-  const pushSpecChat = () => { if (S.tnWatch && S.bridge?.live) S.bridge.send({ t: 'spec-chat', lines: specChatLines(S.tn?.chat), state: S.specChat, total: S.tnChatSeq }); };
+  const pushSpecChat = () => { if (S.tnWatch && S.bridge?.live) S.bridge.send({ t: 'spec-chat', lines: specChatLines(S.tn?.chat), state: specChatFor(S.tn, S.me?.id, S.specChat), total: S.tnChatSeq }); };
   const setSpecChat = st => { S.specChat = st; localStorage.setItem('sc6.specChat', st); $('#tn-spec-chat').value = st; };
   S.onSpecChatState = st => { if (['shown', 'min', 'off'].includes(st)) setSpecChat(st); };
   let callTimer = null, specEndTimer = null;
@@ -17,6 +17,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.list'(m) { S.tnList = m.items; renderList(); },
     'tn.state'(m) {
       S.tn = m.tournament;
+      const f = followSet(S.tn);                      // a Stream / Commentator follows the set on stream in the game
+      if (f && S.tnWatch !== f) S.tnWatch = f;
+      pushSpecChat();                                 // the Stream Tech may have switched this Stream's chat
       if (S.tnWant) { S.tnWant = false; go('tournament'); }
       if (S.screen === 'tournament') render();
       if (S.tnCall && !S.tn.calls?.[S.tnCall.setId]) closeCall();   // the call was answered or timed out
@@ -204,7 +207,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   function renderCrew(t) {
     const r = t.roles ?? {};
     const crew = [...(r.streams ?? []).map(id => ['stream', id]), ...(r.commentators ?? []).map(id => ['commentator', id])];
-    $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
+    const chatOn = id => (t.streamChat ?? []).includes(id);
+    $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}${k === 'stream' ? ` <button class="btn" data-tn-streamchat="${esc(id)}" data-on="${chatOn(id) ? 0 : 1}" title="The chat in this Stream's game window">Chat in game: ${chatOn(id) ? 'on' : 'off'}</button>` : ''}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
     const sets = (t.sets ?? []).filter(s => s.state === 'called' || s.state === 'playing');
     $('#tn-stream-sets').innerHTML = sets.map(s => `<li>${esc(s.id)} ${nm(t, s.a)} vs ${nm(t, s.b)} ${t.streamSet === s.id ? '<span class="tn-tag stream">On stream</span>' : `<button class="btn" data-tn-stream="${esc(s.id)}">Put on stream</button>`}</li>`).join('') || '<li class="hint">No set is running.</li>';
   }
@@ -281,6 +285,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     else if ((b = q('[data-tn-copy]'))) navigator.clipboard?.writeText(b.dataset.tnCopy).then(() => toast('Code copied.'), () => toast(b.dataset.tnCopy));
     else if ((b = q('[data-tn-revoke]'))) send({ t: 'tn.invite.revoke', id: t.id, code: b.dataset.tnRevoke });
     else if ((b = q('[data-tn-stream]'))) send({ t: 'tn.stream', id: t.id, setId: b.dataset.tnStream });
+    else if ((b = q('[data-tn-streamchat]'))) send({ t: 'tn.streamChat', id: t.id, player: b.dataset.tnStreamchat, on: b.dataset.on === '1' });
     else if ((b = q('[data-tn-seed-up]'))) {
       const o = seedOrder(t), i = Number(b.dataset.tnSeedUp);
       [o[i - 1], o[i]] = [o[i], o[i - 1]];

@@ -80,15 +80,21 @@ draw testers. The user's words (part 1 brainstorm):
 - Hook C test: `ov_parse_chat` reads a normal message, caps lines and lengths, survives hostile input.
 - Live check (ask the user first): watch a set with a second launcher and see the chat, Tab and Back/View.
 
-## Project 2 — Stream clean feed and Commentators (outline)
+## Project 2 — Stream clean feed and Commentators
 
-- A launcher whose player is a **Stream** of the tournament watches the set on stream automatically (part 1 already
-  sends it there) and shows **no chat** in the game. Its HUD pieces — connection HUD, player names — are each On/Off;
-  default Off (clean feed) **(my call)**.
-- The Stream Tech (and Creator) set each Stream's HUD pieces from the Stream crew tab (`tn.streamHud {player, hud}`
-  on the server, checked like other crew actions, sent to that Stream in its view).
-- A **Commentator**'s launcher shows the set on stream in the bracket and follows it in the game like a Stream, but
-  keeps the chat (they read the room) **(my call)**.
+Found while building: watchers never get the connection HUD (it only runs in a live GGPO match) and the player-names
+HUD is not on master yet, so on master the only piece of our HUD on a watcher's game is the new chat. Part 1 also left
+a gap: the server sends Streams and Commentators to the set on stream, but the launcher dropped that `sp.start`
+unless the person had picked the set themself.
+
+- **Follow**: a launcher whose player is a Stream or Commentator follows the set on stream in the game
+  (`followSet(t)` sets the watched set from `tn.state`).
+- **Clean feed**: a Stream's in-game chat is Off unless the Stream Tech turns it on for that Stream
+  (`specChatFor`); a Commentator keeps their own chat choice **(my call: they read the room)**.
+- **Switch**: `tn.streamChat {id, player, on}` on the server, allowed for Creator, acting Creator and Stream Techs
+  (the crew's rule), only for Stream holders, logged, dropped when the Stream role goes; stored as `streamChat` (ids)
+  on the tournament and so kept by the backup. Stream crew tab: "Chat in game: on/off" per Stream.
+- Later, when the names HUD reaches master: the same per-Stream switch pattern for names (not built now).
 
 ## Project 3 — Stream Tech tools (outline)
 

@@ -546,3 +546,23 @@ test('review: a kicked player cannot reuse an older multi-use code, only a code 
   assert.equal(err(e), undefined);
   assert.ok(T(env, env.id).entrants.some(x => x.id === e.pid));
 });
+
+// ---------- tournament views (part 2): the Stream's in-game chat switch ----------
+test('tn.streamChat: a stream tech turns a Stream\'s in-game chat on; a mod cannot; only Streams; dropped with the role', () => {
+  const env = open(2);
+  const [e, f] = env.rest;
+  for (const p of [e, f]) p.send({ t: 'tn.watch', id: env.id });
+  role(env.a, env.id, env.b, 'mod');
+  role(env.a, env.id, env.c, 'tech');
+  role(env.c, env.id, e, 'stream');
+  assert.deepEqual(T(env, env.id).streamChat, [], 'off by default: a clean feed');
+  env.c.send({ t: 'tn.streamChat', id: env.id, player: e.pid, on: true });
+  assert.deepEqual(T(env, env.id).streamChat, [e.pid]);
+  assert.deepEqual(view(e).streamChat, [e.pid], 'the Stream sees its own switch');
+  env.b.send({ t: 'tn.streamChat', id: env.id, player: e.pid, on: false });
+  assert.equal(err(env.b), 'not_allowed');
+  env.c.send({ t: 'tn.streamChat', id: env.id, player: f.pid, on: true });
+  assert.equal(err(env.c), 'bad_target', 'not a Stream');
+  role(env.c, env.id, e, 'stream', false);
+  assert.deepEqual(T(env, env.id).streamChat, [], 'losing the Stream role drops the switch');
+});
