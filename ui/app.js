@@ -1,6 +1,7 @@
 // SOUL CALIBUR VI Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
+import { installFriends } from './friends.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
 import { looksOf } from './looks.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel } from './creations-ui.js';
@@ -1537,3 +1538,4 @@ window.addEventListener('focus', () => {
 })();
 
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
+installFriends({ S, H, $, send, esc, go, toast, onScreen });

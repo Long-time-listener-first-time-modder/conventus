@@ -7,6 +7,7 @@ mod lobby;
 mod mm;
 mod matches;
 mod tourney;
+mod friends;
 pub mod tn_roles;
 
 use crate::accounts::{AccountError, AccountStore};
@@ -148,6 +149,8 @@ pub struct Hub {
     pub floods: HashMap<String, (Vec<f64>, Vec<f64>, Vec<f64>)>,
     /// player id -> (times of invite code tries in the last minute, locked until)
     pub code_tries: HashMap<String, (Vec<f64>, f64)>,
+    /// player id -> times of their recent friend requests (FRIEND_WINDOW_MS)
+    pub friend_times: HashMap<String, Vec<f64>>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
     /// ladder -> its leaderboard top 50; cleared when a rating or a shown profile changes (findings PA-13)
@@ -162,7 +165,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -260,6 +263,14 @@ impl Hub {
             "logout" => {
                 if let Some(tok) = self.conns.get_mut(&cid).and_then(|c| c.token.take()) { self.accounts.logout(&tok); }
                 self.go_offline(cid); self.send(cid, json!({ "t": "logged_out" })); Ok(()) }
+            "friend_list" => self.on_friend_list(cid),
+            "friend_request" => self.on_friend_request(cid, m),
+            "friend_accept" => self.on_friend_accept(cid, m),
+            "friend_decline" => self.on_friend_decline(cid, m),
+            "friend_cancel" => self.on_friend_cancel(cid, m),
+            "friend_remove" => self.on_friend_remove(cid, m),
+            "friend_block" => self.on_friend_block(cid, m),
+            "friend_unblock" => self.on_friend_unblock(cid, m),
             "profile" => self.on_profile(cid, m),
             "profile_set" => self.on_profile_set(cid, m),
             "leaderboard" => { self.on_leaderboard(cid, m); Ok(()) }
@@ -400,6 +411,7 @@ impl Hub {
     pub(crate) fn prune_login_fails(&mut self) {
         let now = self.now;
         self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
+        self.friend_times.retain(|_, f| { f.retain(|t| now - t < friends::FRIEND_WINDOW_MS); !f.is_empty() });
         self.register_times.retain(|_, f| { f.retain(|t| now - t < REGISTER_WINDOW_MS); !f.is_empty() });
         self.floods.retain(|_, (c, k, f)| c.iter().chain(k.iter()).chain(f.iter()).any(|t| now - t < CHAT_WINDOW_MS));
     }
