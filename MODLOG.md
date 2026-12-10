@@ -1595,3 +1595,15 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - A kicked player can't rejoin (tn.join, or a code made before the kick); a code made after the kick lets them back.
 - Tests: server 203 incl. tournament.roles.test.js (36), bridge tournament-view helpers, cargo test (backup file round trip).
 
+
+## No pause in online matches (2026-12-09, branch no-pause)
+- Before: Start / Options (or a long press, or an unplugged controller) opened the game's pause menu in Casual, Ranked
+  and tournament matches; the paused PC stops sending frames, the opponent stalls and the link drops.
+- Mod (main.lua, 250 ms loop): while sc6hook_ctl.txt says mode=ggpo (a match) or mode=replay (watching one) and the
+  scene is VersusBattleScene_C, the battle scene's own switches are turned off: bAllowControllPauseMenu and
+  bEnableLongPressPause. A pause menu that opens anyway (RefPauseWindow valid) is closed with ClosePauseMenu. When the
+  link goes off in the same scene the switches go back on. Training (TrainingBattleScene_C) and offline Versus keep
+  their pause menu.
+- Live (two launchers, casual, private lobby 7480): Start pressed twice mid-fight -> no pause menu; virtual pad
+  unplugged mid-fight -> only the game's "connection status has changed" notice, the timer kept running (before this
+  an unplug paused the match, see 2026-11-23). One log line per battle ("no pause: online battle - pause menu off").
