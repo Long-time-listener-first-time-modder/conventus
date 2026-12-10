@@ -56,6 +56,15 @@ disconnects; after 5 minutes away the first connected Mod becomes acting Creator
 every tournament to `tournaments.json` (next to the accounts file) and loads it on restart, **paused**: a game that was
 being played is not counted, and nothing is forfeited until a Creator or Mod presses Resume.
 
+**Watching in the game.** Spectators see the tournament chat on the right of the game window: **Tab** or the pad's
+**Back / View** button minimizes it, and the tournament screen's **Chat in game** picks Shown, Minimized or Off.
+Streams and Commentators follow the set on stream automatically; a Stream's game shows no chat (a clean feed) unless
+the Stream Tech turns it on in the Stream crew tab.
+
+**Streaming with OBS (Stream Tech).** The Stream crew tab shows every running set (score, seeds, Close / Upset) with
+Put on stream. Add a Browser source in OBS at `http://127.0.0.1:7462/obs.html` (1920 × 1080): it shows the set on
+stream from your launcher. Put player pictures in the assets folder (Open assets folder) as `Name.png`.
+
 **How much data watching costs** (on the lobby server's upload, per watcher; players' connections are never used):
 
 | Watching | Data |

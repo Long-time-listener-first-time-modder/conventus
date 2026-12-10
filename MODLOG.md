@@ -1672,3 +1672,20 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   100 ms x2 and 150 ms x3 matches PASS (results agree, every round change at GameTime 0, no SLOW re-sim, no hang;
   150 ms: 512 rollbacks, max 7 frames). Stand-in run_ggpo_test.py PASS (50+-15 ms 5 % loss; 100 ms delay 2).
   Not covered: two real games (state equality across a round end needs a second PC).
+## Tournament views: spectator chat in the game, Stream clean feed, Stream Tech tools (2026-12-09, branch tournament-spectate)
+- Spec docs/superpowers/specs/2026-12-09-tournament-views-design.md (part 2 after tournament roles); built straight
+  through at the user's request (relayed by the main session); calls not quoted from the user are marked in the spec.
+- Spectator chat in the game: the launcher hands the last 8 tournament chat lines to its bridge (spec-chat); bridge ->
+  DLL S6 type 10 {state, unread, lines} re-sent every second while spectating (empty = hidden; never while playing);
+  the overlay draws a see-through panel on the right (newest at the bottom, 2 rows a line with an ellipsis, role tags)
+  or a "Chat (N new)" tab when minimized; Tab in the game window and Back / View on the pad send type 11 TOGGLE; the
+  launcher's "Chat in game" picks Shown / Minimized / Off (remembered). Hidden 3 s after the bridge stops sending.
+- Stream clean feed: Streams and Commentators now follow the set on stream in the game (part 1's sp.start was dropped
+  by the launcher unless they had picked the set); a Stream's chat is off unless the Stream Tech turns it on
+  (tn.streamChat, crew rule, kept in the backup). Watchers never had the connection HUD.
+- Stream Tech tools: multiview board in the Stream crew tab (players, seeds, round, score, state, Close / Upset);
+  OBS overlay page ui/obs.html served by the Stream Tech's bridge (/obs/state.json from the launcher); stream assets
+  folder %LOCALAPPDATA%/SC6Netplay/stream/assets (Name.png beside the player; file names only, own-host check).
+- Tests: bridge spectate (chat) + obs.test.js + tournament-view helpers; hook test_overlay_safety (chat parser caps,
+  hostile input, no GDI leak) and test_overlay (chat capture, Tab toggle, game never sees Tab); server roles
+  (tn.streamChat). Browser: crew board checked on a scratch server. Not yet live-tested in the game (ask first).

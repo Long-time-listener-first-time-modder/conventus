@@ -1052,6 +1052,7 @@ function onBridge(m) {
   }
   if (m.t === 'rematch') { setStatus(`Rematch ${m.round}: fight!`); return; }
   if (m.t === 'series-end') { endSeries(m.who, m.reason); return; }
+  if (m.t === 'spec-chat-state') { S.onSpecChatState?.(m.state); return; }   // Tab / Back in the game (tournament.js)
   if (m.t === 'result') {
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conventus stream overlay</title>
+<!-- OBS browser source: http://127.0.0.1:7462/obs.html (1920 x 1080, transparent). Shows the set on stream from the
+     Stream Tech's launcher (/obs/state.json). Player pictures: put Name.png in the stream assets folder. -->
+<style>
+  @font-face { font-family: "Game"; src: url("/art/overlay-font.otf"); }
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Game", Georgia, serif; }
+  .bar { position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); display: none; align-items: stretch;
+         gap: 0; color: #ece6d6; text-shadow: 0 0 3px #000, 1px 2px 2px #000; }
+  .bar.on { display: flex; }
+  .side { display: flex; align-items: center; gap: 14px; min-width: 420px; padding: 10px 22px;
+          background: rgba(40, 18, 22, .78); border: 2px solid #c49c48; }
+  .side.b { flex-direction: row-reverse; }
+  .side img { width: 64px; height: 64px; object-fit: cover; border: 1px solid #c49c48; }
+  .name { font-size: 36px; flex: 1; }
+  .side.b .name { text-align: right; }
+  .seed { font-size: 20px; color: #c49c48; }
+  .score { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 150px;
+           background: rgba(20, 8, 12, .86); border-top: 2px solid #c49c48; border-bottom: 2px solid #c49c48; }
+  .wins { font-size: 48px; color: #c49c48; letter-spacing: 6px; }
+  .round { font-size: 18px; text-transform: uppercase; letter-spacing: 2px; }
+  .title { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 22px; color: #c49c48;
+           letter-spacing: 3px; text-transform: uppercase; text-shadow: 0 0 3px #000; display: none; }
+  .title.on { display: block; }
+</style>
+</head>
+<body>
+<div class="title" id="title"></div>
+<div class="bar" id="bar">
+  <div class="side a"><img id="ia" alt=""><span class="seed" id="sa"></span><span class="name" id="na"></span></div>
+  <div class="score"><span class="wins" id="wins"></span><span class="round" id="round"></span></div>
+  <div class="side b"><img id="ib" alt=""><span class="seed" id="sb"></span><span class="name" id="nb"></span></div>
+</div>
+<script>
+  const $ = id => document.getElementById(id);
+  const pic = (img, name) => {
+    const src = '/obs/assets/' + encodeURIComponent(name) + '.png';
+    if (img.dataset.src === src) return;
+    img.dataset.src = src; img.hidden = true;
+    img.onload = () => { img.hidden = false; }; img.onerror = () => { img.hidden = true; };
+    img.src = src;
+  };
+  let last = '';
+  async function tick() {
+    try {
+      const s = await (await fetch('/obs/state.json', { cache: 'no-store' })).json();
+      const key = JSON.stringify(s);
+      if (key !== last) {
+        last = key;
+        $('bar').classList.toggle('on', !!s.live);
+        $('title').classList.toggle('on', !!s.live && !!s.title);
+        $('title').textContent = s.title ?? '';
+        if (s.live) {
+          $('na').textContent = s.a.name; $('nb').textContent = s.b.name;
+          $('sa').textContent = s.a.seed ? '#' + s.a.seed : ''; $('sb').textContent = s.b.seed ? '#' + s.b.seed : '';
+          $('wins').textContent = `${s.a.wins} - ${s.b.wins}`;
+          $('round').textContent = `${s.round} · best of ${s.bestOf}`;
+          pic($('ia'), s.a.name); pic($('ib'), s.b.name);
+        }
+      }
+    } catch {}
+    setTimeout(tick, 500);
+  }
+  tick();
+</script>
+</body>
+</html>

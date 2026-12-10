@@ -56,6 +56,7 @@ const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map
 export const DEFAULT_ART_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
 export const DEFAULT_MUSIC_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'music');
 export const DEFAULT_THEMES_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'themes');
+export const DEFAULT_STREAM_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'stream');   // the Stream Tech's assets
 const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'portraits');
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
@@ -71,6 +72,10 @@ export function hudBody(m, ctype) {
 }
 export function toInt32(n) { return (Number(n) | 0); }
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
+const CHAT_LINES = 8;            // in-game chat: the last lines shown
+const chatLine = l => ({ tag: String(l?.tag ?? '').slice(0, 12), name: String(l?.name ?? '').slice(0, 20), text: String(l?.text ?? '').slice(0, 160) });
+/** S6 type 10: the in-game chat (JSON body; empty body = hidden). */
+export const chatPacket = obj => Buffer.concat([Buffer.from([0x53, 0x36, 1, 10]), obj ? Buffer.from(JSON.stringify(obj)) : Buffer.alloc(0)]);
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
 const SPEC_RECENT = 4;            // a player's last inputs batches (~4 s), resent every second
 const PB_HOLD_AHEAD = 64;         // overlay messages held while an earlier one is missing (the opponent's overlay is never further ahead)
@@ -242,7 +247,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
+                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null } = {}) {
     // netsim: harness-only fake network conditions {delayMs, jitterMs, lossPct} on what we send to the peer (netsim.js)
     this.netsim = netsim ? createNetSim(netsim) : null;
@@ -267,6 +272,9 @@ export class Agent {
     this.themes = createThemeStore(themesDir);
     // updateCheck: {check(), dismiss(version)} (updatecheck.js), launcher only; this.update is the release on offer
     Object.assign(this, { updateChecker: updateCheck, update: null });
+    this.streamDir = streamDir;
+    this.obs = null;                                  // the OBS overlay page's data (the Stream Tech's launcher sends it)
+    this.openFolder = openFolder ?? (p => spawnChild('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref());
     // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
     // start, hide or cover it (its first-start screens are the player's to go through) and no match starts
     this.saveGamesDir = saveGamesDir;
@@ -488,6 +496,17 @@ export class Agent {
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
+    if (url.pathname === '/obs/state.json') {            // the OBS overlay page (obs.html) polls this
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.obs ?? { live: false }));
+    }
+    const om = url.pathname.match(/^\/obs\/assets\/([A-Za-z0-9 _-]{1,64}\.(png|jpg|webp))$/);
+    if (om) {                                            // player cards / flags from the stream assets folder (name only: no paths)
+      return fs.readFile(path.join(this.streamDir, 'assets', om[1]), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': om[2] === 'jpg' ? 'image/jpeg' : 'image/' + om[2], 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+    if (url.pathname.startsWith('/obs/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/music/index.json') {          // the menu music's manifest, or its state while there is none
       const body = this.music.state === 'ready' && this.music.manifest ? this.music.manifest : { state: this.music.state, text: this.music.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
@@ -608,6 +627,7 @@ export class Agent {
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
       if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
       if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4));    // NEED (spectator replay)
+      if (buf[3] === 11) return this.toggleChat();                                       // TOGGLE (spectator chat: Tab / Back)
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
@@ -687,6 +707,9 @@ export class Agent {
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'spectate') return this.spectate(msg);
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
+    if (msg.t === 'spec-chat') return this.specChat(msg);
+    if (msg.t === 'obs') { const j = JSON.stringify(msg.state ?? null); this.obs = msg.state && j.length < 4096 ? JSON.parse(j) : null; return; }
+    if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return msg.shown ? this.endShown(msg.shown) : this.end('ended by UI');
     if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
@@ -1270,6 +1293,7 @@ export class Agent {
     };
     sub();
     sp.timers.push(setInterval(sub, 1000));
+    sp.timers.push(setInterval(() => this.sendChat(), 1000));   // the in-game chat: the DLL drops it when not refreshed for 3 s
     if (this.direct) {
       writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
       writeAtomic(this.directPath, `match=${msg.matchId}\n`);
@@ -1315,8 +1339,9 @@ export class Agent {
     for (const t of sp.timers) clearInterval(t);
     try { sp.udp.close(); } catch {}
     this.writeCtl('mode=off\n');
-    for (const f of [this.overridePath, this.directPath]) { try { fs.rmSync(f, { force: true }); } catch {} }
     this.spec = null;
+    this.sendChat();                                              // hides the in-game chat at once
+    for (const f of [this.overridePath, this.directPath]) { try { fs.rmSync(f, { force: true }); } catch {} }
     this.log(`bridge: spectating ${sp.id} ended (${reason})`);
   }
 
@@ -1334,6 +1359,35 @@ export class Agent {
     for (const ms of [0, 100, 300]) setTimeout(() => { if (this.match === m && m.phase === 'battle') this.sendView(null); }, ms);
     this.log(`bridge: match ${m.id}: rematch ${m.round} confirmed by the server (${newMatchId}) - netplay on, battle restarting`);
     this.toUi({ t: 'rematch', round: m.round, kind: 'same' });
+  }
+
+  /** The launcher's tournament chat for the in-game chat panel: {lines:[{tag,name,text}], state, total?}. */
+  specChat(msg) {
+    const c = this.chat ??= { lines: [], state: 'shown', unread: 0, total: 0 };
+    const lines = (Array.isArray(msg.lines) ? msg.lines : []).slice(-CHAT_LINES).map(chatLine);
+    const total = Number.isInteger(msg.total) ? msg.total : lines.length;
+    if (['shown', 'min', 'off'].includes(msg.state) && msg.state !== c.state) { c.state = msg.state; if (c.state === 'shown') c.unread = 0; }
+    if (c.state === 'min' && total > c.total) c.unread += total - c.total;
+    c.total = total; c.lines = lines;
+    this.sendChat();
+  }
+
+  /** Tab / Back in the game: Shown <-> Minimized (Off stays off); the launcher hears the new state. */
+  toggleChat() {
+    const c = this.chat ??= { lines: [], state: 'shown', unread: 0, total: 0 };
+    if (c.state === 'off') return this.sendChat();
+    c.state = c.state === 'shown' ? 'min' : 'shown';
+    if (c.state === 'shown') c.unread = 0;
+    this.toUi({ t: 'spec-chat-state', state: c.state });
+    this.sendChat();
+  }
+
+  /** The in-game chat to the DLL ('S6' 1 type 10, JSON {state, unread, lines}; empty = hidden: not spectating or Off). */
+  sendChat() {
+    if (!this.dll || !this.dllSock) return;
+    const c = this.chat;
+    const on = this.spec && c && c.state !== 'off';
+    try { this.dllSock.send(chatPacket(on ? { state: c.state, unread: c.unread, lines: c.lines } : null), this.dll.port, this.dll.address); } catch {}
   }
 
   /** The overlay view to the DLL ('S6' 1 type 4, JSON; empty = hide). */
@@ -1504,7 +1558,7 @@ export class Agent {
       }
     }, 500);
     m.timers.push(watchdog);
-    this.status('Looking for your opponent on the networkâ€¦');
+    this.status('Looking for your opponent on the network…');
   }
 
   setPeer(peer, peerId) {

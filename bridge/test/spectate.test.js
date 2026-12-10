@@ -65,10 +65,12 @@ async function specRig(extra = {}) {
   await new Promise(r => server.bind(0, '127.0.0.1', r));
   const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
   const dll = dgram.createSocket('udp4'), toDll = [];
-  dll.on('message', b => { if (b[3] === 8) toDll.push(parseInputsPacket(b)); });
+  const chat = [];                                                          // type 10: the in-game chat (null = hidden)
+  dll.on('message', b => { if (b[3] === 8) toDll.push(parseInputsPacket(b)); if (b[3] === 10) chat.push(b.length > 4 ? JSON.parse(b.subarray(4).toString()) : null); });
   await new Promise(r => dll.bind(0, '127.0.0.1', r));
   dll.send(Buffer.from([0x53, 0x36, 1, 1]), agent.dllPort, '127.0.0.1');     // HELLO: the bridge learns the DLL's address
-  const ui = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`);
+  const ui = new WebSocket(`ws://127.0.0.1:${agent.wsPort}`), fromBridge = [];
+  ui.on('message', d => { try { fromBridge.push(JSON.parse(d.toString())); } catch {} });
   await new Promise(r => ui.once('open', r));
   await sleep(100);
   ui.send(JSON.stringify({ t: 'spectate', matchId: 'm9', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 77, stage: 'STG003', round: 0, seriesId: 'm9',
@@ -78,7 +80,7 @@ async function specRig(extra = {}) {
   const fromServer = obj => server.send(Buffer.from(JSON.stringify(obj)), subFrom.port, subFrom.address);
   const done = async () => { ui.close(); await agent.close(); server.close(); dll.close(); fs.rmSync(tmp, { recursive: true, force: true }); };
   const dllSay = b => dll.send(b, agent.dllPort, '127.0.0.1');
-  return { tmp, got, toDll, ui, fromServer, done, agent, dllSay };
+  return { tmp, got, toDll, ui, fromServer, done, agent, dllSay, chat, fromBridge };
 }
 
 test('spectate: replay control, override with the match setup, and a subscription to the server', { timeout: 10000 }, async () => {
@@ -175,5 +177,78 @@ test('review I3/I4: the DLL says which frame it needs; the bridge resends from t
     await sleep(300);
     assert.equal(sent()[0], 500);
     assert.equal(Math.max(...sent()), 999);
+  } finally { await r.done(); }
+});
+
+// ---------- spectator chat in the game (S6 type 10 to the DLL, type 11 TOGGLE from it) ----------
+const line = (i, tag = 'spectator') => ({ tag, name: `P${i}`, text: `line ${i}` });
+const lines = n => Array.from({ length: n }, (_, i) => line(i));
+
+test('spec-chat while spectating sends type 10 with the last 8 lines and the state', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(12), state: 'shown' }));
+    await sleep(200);
+    const c = r.chat.at(-1);
+    assert.equal(c.state, 'shown');
+    assert.equal(c.unread, 0);
+    assert.deepEqual(c.lines, lines(12).slice(-8));
+    const n = r.chat.length;
+    await sleep(1200);
+    assert.ok(r.chat.length > n, 'resent every second while spectating');
+  } finally { await r.done(); }
+});
+
+test('no type 10 when not spectating (players never get the chat)', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spectate-end' }));
+    await sleep(200);
+    const n = r.chat.length;
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'shown' }));
+    await sleep(1300);
+    assert.equal(r.chat.slice(n).filter(Boolean).length, 0);
+  } finally { await r.done(); }
+});
+
+test('Off sends an empty type 10, and a toggle while Off keeps it off', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'off' }));
+    await sleep(200);
+    assert.equal(r.chat.at(-1), null);
+    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
+    await sleep(200);
+    assert.equal(r.chat.at(-1), null);
+  } finally { await r.done(); }
+});
+
+test('type 11 flips shown/min, counts unread lines while minimized, tells the launcher', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'shown' }));
+    await sleep(150);
+    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
+    await sleep(150);
+    assert.equal(r.chat.at(-1).state, 'min');
+    assert.deepEqual(r.fromBridge.filter(m => m.t === 'spec-chat-state').at(-1), { t: 'spec-chat-state', state: 'min' });
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(5), state: 'min' }));
+    await sleep(150);
+    assert.equal(r.chat.at(-1).unread, 2);
+    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
+    await sleep(150);
+    assert.equal(r.chat.at(-1).state, 'shown');
+    assert.equal(r.chat.at(-1).unread, 0);
+  } finally { await r.done(); }
+});
+
+test('spectate-end hides the chat at once (empty type 10)', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(2), state: 'shown' }));
+    await sleep(150);
+    r.ui.send(JSON.stringify({ t: 'spectate-end' }));
+    await sleep(150);
+    assert.equal(r.chat.at(-1), null);
   } finally { await r.done(); }
 });
