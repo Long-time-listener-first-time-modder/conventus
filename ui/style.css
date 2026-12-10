@@ -53,6 +53,14 @@ h3:first-child { margin-top: 0; }
 .frame::before { top: -3px; left: -3px; border-right: 0; border-bottom: 0; }
 .frame::after { bottom: -3px; right: -3px; border-left: 0; border-top: 0; }
 
+/* ---------- update banner (launcher): crimson panel, white gold-outlined lettering, over every screen but a match ---------- */
+.update-banner { position: fixed; top: var(--s3); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s4); background: linear-gradient(180deg, rgba(120,24,36,.94), rgba(64,12,22,.94)); border: 1px solid var(--bronze); box-shadow: 0 4px 18px rgba(0,0,0,.55); }
+.update-banner[hidden], body[data-screen="match"] .update-banner, body[data-screen="select"] .update-banner { display: none; }
+.update-banner b { white-space: nowrap; font-family: var(--display); font-weight: 900; font-size: 18px; letter-spacing: .04em; color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill;
+  text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 14px rgba(255,220,150,.18); }
+.update-banner .btn { font-size: 13px; padding: var(--s1) var(--s3); }
+
 /* ---------- controls ---------- */
 .btn {
   font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .06em;

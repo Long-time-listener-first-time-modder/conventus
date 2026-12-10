@@ -90,6 +90,7 @@ impl AccountStore {
             if pl.is_object() && pl.get("ladders").is_none() { migrated += 1; }
             with_ranked_defaults(&mut pl);
             let (Some(id), Some(name)) = (pl.get("id").and_then(Value::as_str).map(String::from), pl.get("username").and_then(Value::as_str).map(str::to_lowercase)) else { continue };
+            if crate::namefilter::is_blocked(&name) { eprintln!("accounts: existing account {id} has a name the filter would refuse (kept)"); }
             self.by_name.insert(name, id.clone());
             self.players.insert(id, pl);
         }
@@ -156,6 +157,7 @@ impl AccountStore {
         if password.as_str().filter(|p| { let n = p.encode_utf16().count(); (6..=128).contains(&n) }).is_none() {
             return Err(aerr("bad_password", "Password must be 6-128 characters."));
         }
+        if crate::namefilter::is_blocked(username) { return Err(aerr("bad_name", "That name isn't allowed. Please pick another.")); }
         if self.by_name.contains_key(&username.to_lowercase()) { return Err(aerr("name_taken", "That name is already taken.")); }
         Ok(())
     }
