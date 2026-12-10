@@ -32,6 +32,7 @@ static void *volatile g_ev_self;
 typedef struct { int32_t round, frame; uint32_t epoch; uint8_t delivered[EV_SLOTS], seen[EV_SLOTS]; } LedgerRow;
 static LedgerRow g_ledger[LEDGER_N];
 static volatile LONG g_ev_dedupe, g_ev_epoch;          /* also tentatively declared in rblab.inc.c */
+static volatile LONG g_ev_ko;                          /* also tentatively declared in ggposess.inc.c */
 static volatile LONG g_dd_dup, g_dd_new, g_dd_muted, g_ev_loading;
 
 static LedgerRow *ledger_row(int32_t rd, int32_t fr, int replay) {
@@ -65,6 +66,12 @@ static int ledger_cancelled(int32_t rd, int32_t f0, int32_t f1, char *buf, size_
 static int ev_hook(int i, const uint8_t *p, void *self) {
     InterlockedIncrement64(&g_ev_count[i]);
     g_ev_self = self;
+    if (i == 11) {   /* battle phase change, first int = the new BattleMode; 3 = GAMESET (KO / time over): GGPO stops
+                      * re-simulating the round's tail. (Slot 13 fires only at the next-round change, too late.) */
+        int32_t ph = -1;
+        __try { ph = *(const int32_t *)p; } __except (EXCEPTION_EXECUTE_HANDLER) { ph = -1; }
+        if (ph == 3) InterlockedExchange(&g_ev_ko, 1);
+    }
     int presentation = (i < 32 ? g_ev_mute_mask_lo >> i : g_ev_mute_mask_hi >> (i - 32)) & 1;
     int mute = g_ev_mute && presentation;
     if (g_ev_dedupe && !g_ev_loading) {     /* events raised by BattleDeserialize itself are delivered, not ledgered */

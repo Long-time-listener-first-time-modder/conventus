@@ -43,20 +43,27 @@ static uint64_t tick_hook(void *mgr) {
     LARGE_INTEGER a, b, fq;
     QueryPerformanceCounter(&a);
     g_tick_split_calls = 0;
+    int moved = 0;
     if (InterlockedExchange(&g_tick_split_pending, 0)) {
         __try {
             uint8_t *lg = *(uint8_t **)((uint8_t *)mgr + 0x478);
             int32_t G = *(int32_t *)(lg + 0x3A4), I = *(int32_t *)((uint8_t *)mgr + 0x148C);
+            int32_t R = *(int32_t *)(lg + 0x3A0);
             InterlockedIncrement(&g_ev_epoch);                              /* a new re-sim pass for the ledger */
             if (g_rb_mute_resim || g_ev_dedupe) InterlockedExchange(&g_ev_mute, 1);   /* replayed steps */
             for (int32_t t = I + 1; t < G; t++) {
                 *(int32_t *)(lg + 0x3A4) = t;
                 g_tick_tramp(mgr);
                 g_tick_split_calls++;
+                /* The game ran its KO -> next-round transition inside this step: it set the new round and reset
+                 * GameTime. Stop here and keep its values; writing the old round's GameTime back started the next
+                 * round with the old clock and fast-simulated that many steps of it (live 100 ms test, 2026-12-09). */
+                if (*(int32_t *)(lg + 0x3A0) != R || *(int32_t *)(lg + 0x3A4) != t) { moved = 1; break; }
                 gg_after_inner_step(mgr);                                   /* GGPO: fill the re-simulated frame's slot */
             }
             InterlockedExchange(&g_ev_mute, 0);                             /* the real (newest) step runs normally */
-            *(int32_t *)(lg + 0x3A4) = G;
+            if (!moved) *(int32_t *)(lg + 0x3A4) = G;
+            else hlog("re-sim: the game changed round during the re-sim (round %d -> %d, GameTime %d) - kept its values", R, *(int32_t *)(lg + 0x3A0), *(int32_t *)(lg + 0x3A4));
         } __except (EXCEPTION_EXECUTE_HANDLER) { g_tick_split_calls = -1; }
     }
     uint64_t r = g_tick_tramp(mgr);
