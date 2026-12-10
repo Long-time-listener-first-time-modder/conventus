@@ -786,3 +786,15 @@ dialog.cc { max-width: 760px; }
 .tn-code-form { display: flex; gap: 4px; }
 .tn-code-form input { width: 12em; }
 #tn-person-dialog, #tn-set-dialog { min-width: 320px; }
+
+/* friends */
+.fr-title { padding: var(--s3) var(--s4) 0; margin: 0; }
+.fr-count { font-family: var(--body); font-weight: 400; color: var(--vellum-dim); letter-spacing: 0; margin-left: var(--s3); }
+.fr-block { margin-top: var(--s4); }
+.fr-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--s3); border: 1px solid var(--bronze); background: transparent; }
+.is-online .fr-dot { background: var(--gilt); box-shadow: 0 0 6px var(--gilt); }
+.is-offline td { color: var(--vellum-dim); }
+.fr-status { color: var(--vellum-dim); }
+.fr-actions { text-align: right; white-space: nowrap; }
+.fr-actions .btn + .btn { margin-left: var(--s2); }
+#friends-badge { color: var(--gilt); font-weight: 400; }

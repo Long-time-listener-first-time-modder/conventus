@@ -22,6 +22,9 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputBaseFilename=Conventus-Setup-{#AppVersion}
 SetupIconFile=conventus.ico
+; the launcher's look: own artwork (installer\make_wizard_art.py), crimson moon, gold-outlined white lettering
+WizardImageFile=wizard.bmp,wizard-192.bmp,wizard-246.bmp,wizard-328.bmp
+WizardSmallImageFile=wizard-small.bmp,wizard-small-64.bmp,wizard-small-83.bmp,wizard-small-110.bmp
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -202,6 +205,41 @@ begin
   FirstRunStatus.Top := b.Top + b.Height + ScaleY(16); FirstRunStatus.Font.Style := [fsBold];
 end;
 
+{ the launcher's colours: night lacquer pages, vellum text, gold headings (same values as ui/style.css) }
+const
+  LACQUER = $220E12;   { #120e22 as BGR: the launcher's night lacquer }
+  VELLUM = $CCE3EC;    { #ece3cc }
+  GILT = $6FC3E6;      { #e6c36f }
+
+procedure ThemeControl(c: TControl);
+var i: Integer;
+begin
+  if c is TNewStaticText then begin TNewStaticText(c).Font.Color := VELLUM; end
+  else if c is TPanel then TPanel(c).Color := LACQUER
+  else if c is TNewCheckBox then TNewCheckBox(c).Font.Color := VELLUM
+  else if c is TNewRadioButton then TNewRadioButton(c).Font.Color := VELLUM;
+  if c is TWinControl then
+    for i := 0 to TWinControl(c).ControlCount - 1 do ThemeControl(TWinControl(c).Controls[i]);
+end;
+
+procedure ThemeWizard();
+begin
+  WizardForm.Color := LACQUER;
+  WizardForm.InnerPage.Color := LACQUER;
+  WizardForm.MainPanel.Color := LACQUER;
+  ThemeControl(WizardForm.InnerPage);
+  ThemeControl(WizardForm.MainPanel);
+  ThemeControl(WizardForm.WelcomePage);
+  ThemeControl(WizardForm.FinishedPage);
+  WizardForm.PageNameLabel.Font.Color := GILT;
+  WizardForm.PageNameLabel.Font.Style := [fsBold];
+  WizardForm.PageDescriptionLabel.Font.Color := VELLUM;
+  WizardForm.WelcomeLabel1.Font.Color := GILT;
+  WizardForm.FinishedHeadingLabel.Font.Color := GILT;
+  WizardForm.WelcomePage.Color := LACQUER;
+  WizardForm.FinishedPage.Color := LACQUER;
+end;
+
 procedure InitializeWizard();
 begin
   GamePage := CreateInputDirPage(wpWelcome, 'SOULCALIBUR VI', 'Where is the game installed?',
@@ -211,6 +249,7 @@ begin
   GamePage.Values[0] := SteamGameDir();
   CreateFirstRunPage();
   CheckSystem();
+  ThemeWizard();
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

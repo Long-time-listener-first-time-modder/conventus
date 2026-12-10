@@ -1629,3 +1629,46 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   `SC6_NO_UPDATE_CHECK=1` turns it off.
 - Tests: Rust namefilter (3) + server badname (2), bridge hudnames (3) + updatecheck (11). Banner checked in the browser against a
   stub bridge (mouse, arrow keys + Enter); pad path goes through the same keydown handling, not run with a real pad.
+
+
+
+## Batch B: netsim harness, friends list, themed installer, theme template (2026-12-09, branch batch-b)
+- Netsim (todo #4): bridge/src/netsim.js = fake one-way delay, jitter and loss on the datagrams a bridge sends to its peer
+  (GGPO relay, lockstep inputs, JSON peer messages; hello / punch / keepalives stay clean). Needs SC6_HARNESS=1 AND
+  SC6_NETSIM=delay,jitter,loss in the environment, so a normal launcher never has it. `two_launchers.js --netsim 150,20,2`
+  sets both for both launchers. 8 unit tests with a fake clock (bridge/test/netsim.test.js). Live matches at 80/150/250 ms
+  are NOT run yet (waiting for the user's yes).
+- Friends (todo #21): rust-server/core/src/hub/friends.rs. friend.list / request (by name) / accept / decline / cancel /
+  remove / block / unblock; fields friends, friendIn, friendOut, blocked on the player record (saved in the accounts file,
+  stripped from public profiles). Status offline / menu / queue / match / tournament. Limits: 200 friends, 50 pending in
+  and out, 200 blocked, 8 requests a minute per player. Blocked players (and full inboxes) are dropped silently. There is no
+  ban system in the server yet, so "banned" is covered by block only. Launcher: Friends menu entry + screen (ui/friends.js,
+  friends-view.js): online first, request inbox with Accept / Decline / Block, add by name, Remove, Block, sent requests,
+  blocked list; refreshes every 10 s while open. Buttons and one text field only, so mouse, keys, d-pad and the on-screen
+  keyboard work. Invite to casual match is NOT built: the server's direct challenge only works inside a shared lobby.
+  server/test/friends.test.js (13), bridge/test/friends-view.test.js (5); checked live in the browser pane (request, accept).
+- Installer (todo #22): installer/make_wizard_art.py draws its own crimson-moon side picture (4 DPI sizes) and badge, gold-outlined
+  white lettering; the .iss uses them and themes the wizard pages in the launcher's colours (night lacquer, vellum, gold).
+  Compiled with ISCC and the wizard opened (not installed). Nothing game-derived, branding/ untouched.
+- Theme template (todo #13): tools/make_theme_template.js writes docs/theme-template/ (README with every setting and the part it
+  paints, theme.json, preview.html that previews a pasted theme). Built from ui/themes.js TOKENS; a test fails if it is stale.
+
+## Round end under rollback: no re-sim after the round is over (2026-12-09/10, branch batch-b)
+- Bug (user, live 80-100 ms): after round 1's KO the replay played while the fight was live and round 2 timed out as it
+  ended. Log: a rollback at the round's last frame (F=2975) re-simulated 4 steps; the game ran its KO -> next-round change
+  inside a muted replayed step, the split re-sim then wrote the old round's GameTime back, so round 2 started at GameTime
+  2976 and the tick fast-simulated ~2975 steps of it (the 525 ms "SLOW re-sim").
+- Fix 1 (ticktime.inc.c): stop the split re-sim when the game changes round or GameTime itself, and keep its values.
+  Live: the clock was right, but the KO replay stayed on screen for the rest of the match and the game soft-locked.
+- Fix 2 (ggposess.inc.c, events.inc.c): after GAMESET (listener slot 11 with phase 3 = KO or time over) the game ignores
+  both players' inputs until the next round, so rollbacks whose oldest correction is at or after that frame are not
+  re-simulated. A correction from before it re-simulates normally and clears the mark (the event fires again if the KO
+  still happens). Slot 13 is NOT the KO: it fires at the next-round change (the first attempt used it: too late).
+  Fix 1 stays as a guard.
+- Probe (lab mod SC6ReplayProbe, not shipped, disabled in mods.txt): the round-end replay does not go through
+  LuxBattleManager RequestStart/StopShortReplay (never fired); BattleMode stays 3 for ~10 s while the game replays the
+  round internally, then 1 (next round). Skipping the replay needs more RE of the battle flow.
+- Verified unattended, real game vs the scripted GGPO peer, side A attacking (KO rounds), netsim on both bridges:
+  100 ms x2 and 150 ms x3 matches PASS (results agree, every round change at GameTime 0, no SLOW re-sim, no hang;
+  150 ms: 512 rollbacks, max 7 frames). Stand-in run_ggpo_test.py PASS (50+-15 ms 5 % loss; 100 ms delay 2).
+  Not covered: two real games (state equality across a round end needs a second PC).
