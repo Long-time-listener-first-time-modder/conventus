@@ -33,6 +33,7 @@ static volatile LONG g_ov_capture;
 static CRITICAL_SECTION g_ov_cs;
 static OvView g_ov_view;
 static wchar_t g_ov_ct_me[16] = L"?", g_ov_ct_opp[16] = L"?";
+static wchar_t g_ov_name[2][20];                              /* Conventus account names, left / right (empty = none) */
 static ULONGLONG g_ov_view_at;
 static HWND g_ov_wnd;
 static SOCKET g_ov_sock = INVALID_SOCKET;
@@ -150,6 +151,8 @@ static void ov_parse_hud(const char *s, int n) {
     while (js_next_key(&j, key, 16)) {
         if (!wcscmp(key, L"me")) js_str(&j, g_ov_ct_me, 16);
         else if (!wcscmp(key, L"opp")) js_str(&j, g_ov_ct_opp, 16);
+        else if (!wcscmp(key, L"p1")) js_str(&j, g_ov_name[0], 20);
+        else if (!wcscmp(key, L"p2")) js_str(&j, g_ov_name[1], 20);
         else js_skip(&j);
     }
 }
@@ -184,6 +187,17 @@ static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
 static void ov_frame2(HDC dc, int x, int y, int w, int h, int t) {
     ov_frame(dc, x, y, w, h, t, OV_LINE);
     ov_frame(dc, x + 2 * t, y + 2 * t, w - 4 * t, h - 4 * t, t, OV_LINE);
+}
+/* a parallelogram panel (the game's health bars are slanted): fill OV_PANEL, border OV_LINE; lean +1 = "/", -1 = "\" */
+static void ov_slant_panel(HDC dc, int x, int y, int w, int h, int sl, int lean, int t) {
+    int top = lean > 0 ? sl : 0, bot = lean > 0 ? 0 : sl;           /* x offset of the top / bottom edge's left end */
+    POINT p[4] = { { x + top, y }, { x + top + w - sl, y }, { x + bot + w - sl, y + h }, { x + bot, y + h } };
+    HBRUSH b = CreateSolidBrush(OV_PANEL); HPEN np = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN)); HBRUSH ob = (HBRUSH)SelectObject(dc, b);
+    Polygon(dc, p, 4);
+    SelectObject(dc, ob); DeleteObject(b);
+    HPEN pen = CreatePen(PS_SOLID, t, OV_LINE); SelectObject(dc, pen);
+    Polyline(dc, (POINT[]){ p[0], p[1], p[2], p[3], p[0] }, 5);
+    SelectObject(dc, np); DeleteObject(pen);
 }
 static void ov_text(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c, UINT align) {
     RECT r = { x, y, x + w, y + h };
@@ -325,6 +339,15 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     if (eopp) ov_eth_icon(dc, x, py + (ph - ez) / 2, ez); else ov_text_sh(dc, fopp, topp, x, py, wopp + 2, ph, OV_TEXT, DT_LEFT);
     x += wopp + gap;
     ov_text_sh(dc, f, rb, x, py, wrb + 2, ph, OV_TEXT, DT_LEFT);
+    /* name tags: the left / right player's Conventus name at the top, above the game's health bars (which start at about
+     * 4 % / end at 96 % of the width, 5 % down); slanted panels like the bars, left one "/", right one "\" */
+    int sl = (int)(10 * s), th = (int)(30 * s), ty = (int)(8 * s);
+    for (int i = 0; i < 2; i++) {
+        if (!g_ov_name[i][0]) continue;
+        int tw = ov_text_w(dc, f, g_ov_name[i]) + 2 * pad + 2 * sl, tx = i ? (int)(W * 0.883) - tw : (int)(W * 0.117);
+        ov_slant_panel(dc, tx, ty, tw, th, sl, i ? -1 : 1, bt);
+        ov_text_sh(dc, f, g_ov_name[i], tx + pad + sl, ty, tw - 2 * pad - 2 * sl + 2, th, OV_GOLD, i ? DT_RIGHT : DT_LEFT);
+    }
     DeleteObject(f); DeleteObject(ic);
 }
 

@@ -59,6 +59,15 @@ const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(),
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
 /** Server seeds are uint32; the game's RandomSeed is int32. */
+/** The HUD packet's JSON: connection types, and the lobby account names of the left (side 1) / right (side 2) player. */
+export function hudBody(m, ctype) {
+  const body = { me: ctype ?? '?', opp: m.peerCtype ?? '?' };
+  for (const side of [1, 2]) {
+    const n = String(m.players?.find(p => p.side === side)?.username ?? '').trim().slice(0, 16);
+    if (n) body['p' + side] = n;
+  }
+  return body;
+}
 export function toInt32(n) { return (Number(n) | 0); }
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
@@ -233,7 +242,7 @@ export class Agent {
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
-                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null } = {}) {
+                extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
     // spawnPractice = start the scripted test opponent for practice matches
@@ -253,6 +262,8 @@ export class Agent {
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     this.themes = createThemeStore(themesDir);
+    // updateCheck: {check(), dismiss(version)} (updatecheck.js), launcher only; this.update is the release on offer
+    Object.assign(this, { updateChecker: updateCheck, update: null });
     // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
     // start, hide or cover it (its first-start screens are the player's to go through) and no match starts
     this.saveGamesDir = saveGamesDir;
@@ -703,6 +714,9 @@ export class Agent {
     if (msg.t === 'training') return this.openTraining(msg);
     if (msg.t === 'creation') return this.openCreation();
     if (msg.t === 'store') return this.openStore(msg.id);
+    if (msg.t === 'update-check') return this.checkUpdate();
+    if (msg.t === 'update-open') return this.update && this.openUrl(this.update.url);     // the URL is the stored release page, never the page's
+    if (msg.t === 'update-dismiss') { if (this.update) { this.updateChecker?.dismiss(this.update.version); this.update = null; } return; }
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
       if (msg.state === 'hide' && this.trainingMode) this.trainingMode.hidden = true;   // mm.found during Practice
@@ -801,6 +815,14 @@ export class Agent {
       if (scene && !/^Creation\w*Scene_C/.test(scene)) this.creationLeaving(c);
     }, this.creationWatchMs ?? 100);
     c.watch.unref?.();
+  }
+
+  /** Launcher start: is a newer release out? Silent when not (or offline); the UI shows a banner when {t:'update'} arrives. */
+  async checkUpdate() {
+    if (!this.updateChecker) return;
+    let u = null; try { u = await this.updateChecker.check(); } catch {}
+    this.update = u;
+    if (u) this.toUi({ t: 'update', version: u.version, url: u.url });
   }
 
   /** Buy pop-up: the DLC fighter's store page in the Steam client. The app id comes from the game's own DLC list
@@ -968,6 +990,7 @@ export class Agent {
       round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
       // what the overlay starts from: the stage the game loads (the template's when the server left it random)
       stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
+      players: msg.players.map(p => ({ side: p.side, username: p.username })),   // the HUD's name tags
       chars: { me: msg.players.find(p => p.side === msg.side)?.char, opp: msg.players.find(p => p.side !== msg.side)?.char },
     };
     try { for (const f of [this.rematchPath, this.restartPath, this.restartFailedPath, path.join(this.modDir, 'sc6probe_menu.txt')]) fs.rmSync(f, { force: true }); } catch {}
@@ -1320,7 +1343,7 @@ export class Agent {
   /** The HUD's connection types to the DLL ('S6' 1 type 5, JSON {me, opp}). */
   sendHud(m) {
     if (!this.dll || !this.dllSock) return;
-    const body = Buffer.from(JSON.stringify({ me: this.ctype ?? '?', opp: m.peerCtype ?? '?' }));
+    const body = Buffer.from(JSON.stringify(hudBody(m, this.ctype)));
     try { this.dllSock.send(Buffer.concat([Buffer.from([0x53, 0x36, 1, 5]), body]), this.dll.port, this.dll.address); } catch {}
   }
 
