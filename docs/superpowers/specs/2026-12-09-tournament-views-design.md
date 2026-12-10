@@ -96,13 +96,18 @@ unless the person had picked the set themself.
   on the tournament and so kept by the backup. Stream crew tab: "Chat in game: on/off" per Stream.
 - Later, when the names HUD reaches master: the same per-Stream switch pattern for names (not built now).
 
-## Project 3 — Stream Tech tools (outline)
+## Project 3 — Stream Tech tools
 
-- **Multiview board** in the Stream crew tab, one card per live or called set: both players (with seeds), round,
-  score, state (called / playing / done) and a "close" or "upset" flag — a set is *close* when the score is level at
-  match point, an *upset* is on when the lower seed leads **(my call, as the main session proposed)**. "Put on stream"
-  from each card.
-- **OBS overlay page**: a local page from the Stream Tech's launcher (`/obs/overlay`) showing the set on stream —
-  names, score, round — to add as an OBS browser source. Only the Stream Tech's launcher serves it.
-- **Plugins and assets**: a `stream/` folder under the launcher data with `assets/` (player card images, flags) and
-  `plugins/` (simple HTML widgets the overlay page includes); "Open folder" button for the Stream Tech only.
+- **Multiview board** (Stream crew tab, Creator / acting Creator / Stream Tech): one card per called or playing set:
+  both players with seeds, round, score, state, a **Close** flag (both players at match point) and an **Upset** flag
+  (the lower seed leads), "Put on stream" on each card **(my call, as the main session proposed)** — `setCards(t)`.
+- **OBS overlay page**: `ui/obs.html`, served by the Stream Tech's own launcher (bridge) at
+  `http://127.0.0.1:7462/obs.html` for an OBS Browser source (1920 × 1080, transparent): the set on stream's names,
+  seeds, score, round and best-of, in the launcher look. Its launcher sends `{t:'obs', state: obsState(t)}` with
+  every tournament update; the page polls `/obs/state.json` twice a second. Only a Stream Tech sees the OBS section
+  (the user: "Only Stream Tech can access the OBS tools ... and local folders").
+- **Assets folder**: `%LOCALAPPDATA%\SC6Netplay\stream\assets`; "Open assets folder" (Stream Tech) makes and opens it.
+  `Name.png` (or .jpg / .webp) shows next to that player on the overlay. Served at `/obs/assets/<file>` by file name
+  only (letters, digits, space, `_`, `-`; no paths), with the bridge's own-host check.
+- **Plugins**: later, as the user said ("plugins we add later"); the overlay page and assets folder are where they
+  will plug in.

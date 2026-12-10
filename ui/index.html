@@ -311,9 +311,14 @@
           <h4>Still to come</h4><div class="tn-organizer" id="tn-organizer"></div>
         </div>
         <div class="tn-panel" id="tn-panel-crew" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
-          <p class="hint">Put a set on stream: every Stream watches it and Commentators follow. OBS tools and overlays come later.</p>
+          <p class="hint">Put a set on stream: every Stream watches it and Commentators follow.</p>
           <ul class="tn-list" id="tn-crew"></ul>
-          <h4>Sets</h4><ul class="tn-list" id="tn-stream-sets"></ul>
+          <h4>Sets</h4><ul class="tn-list tn-cards" id="tn-stream-sets"></ul>
+          <div id="tn-obs" hidden>
+            <h4>OBS</h4>
+            <p class="hint">Add a Browser source in OBS (1920 × 1080): <code id="tn-obs-url">http://127.0.0.1:7462/obs.html</code>. It shows the set on stream. Put player pictures in the assets folder as <i>Name</i>.png.</p>
+            <div class="row"><button class="btn" id="tn-obs-copy" type="button">Copy address</button><button class="btn" id="tn-obs-folder" type="button">Open assets folder</button></div>
+          </div>
         </div>
       </div>
       <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
