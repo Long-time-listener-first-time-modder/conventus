@@ -111,6 +111,7 @@
     <nav class="menu" aria-label="Main menu">
       <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
       <button class="menu-item" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
@@ -253,6 +254,32 @@
         <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Open lobby</button></div>
       </form>
     </dialog>
+  </section>
+
+  <!-- FRIENDS -->
+  <section class="screen" id="screen-friends" hidden>
+    <div class="screen-head">
+      <button class="back" data-go="home">‹ Menu</button>
+      <h2>Friends</h2>
+      <div class="head-tools"><form class="tn-code-form" id="fr-add-form"><input id="fr-add-name" data-autofocus maxlength="16" placeholder="Player name" autocomplete="off" aria-label="Add a friend by name"><button class="btn btn-gilt">Add friend</button></form><button class="btn" id="fr-refresh" type="button">Refresh</button></div>
+    </div>
+    <div class="frame table-wrap fr-block" id="fr-in" hidden data-back-to="#fr-add-name">
+      <h3 class="fr-title">Friend requests</h3>
+      <table class="lobbies"><tbody id="fr-in-rows"></tbody></table>
+    </div>
+    <div class="frame table-wrap" data-back-to="#fr-add-name">
+      <h3 class="fr-title">Your friends <span id="fr-count" class="fr-count"></span></h3>
+      <table class="lobbies"><thead><tr><th>Fighter</th><th>Doing</th><th></th></tr></thead><tbody id="fr-rows"></tbody></table>
+      <p class="empty" id="fr-empty" hidden>Add a friend by their fighter name. They get a request and can accept it.</p>
+    </div>
+    <div class="frame table-wrap fr-block" id="fr-out" hidden data-back-to="#fr-add-name">
+      <h3 class="fr-title">Waiting for an answer</h3>
+      <table class="lobbies"><tbody id="fr-out-rows"></tbody></table>
+    </div>
+    <div class="frame table-wrap fr-block" id="fr-blocked" hidden data-back-to="#fr-add-name">
+      <h3 class="fr-title">Blocked</h3>
+      <table class="lobbies"><tbody id="fr-blocked-rows"></tbody></table>
+    </div>
   </section>
 
   <!-- TOURNAMENTS -->

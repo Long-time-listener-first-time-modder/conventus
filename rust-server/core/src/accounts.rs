@@ -240,7 +240,7 @@ impl AccountStore {
     pub fn public_profile(&self, id: &str) -> Value {
         let Some(p) = self.players.get(id) else { return Value::Null };
         let mut o: Map<String, Value> = p.as_object().cloned().unwrap_or_default();
-        for k in ["pw", "recent", "filters"] { o.shift_remove(k); }
+        for k in ["pw", "recent", "filters", "friends", "friendIn", "friendOut", "blocked"] { o.shift_remove(k); }
         let mut views = Map::new();
         for name in crate::ladders::LADDERS {
             let l = crate::ladders::ladder(p, name);
