@@ -778,3 +778,7 @@ dialog.cc { max-width: 760px; }
 .tn-code-form { display: flex; gap: 4px; }
 .tn-code-form input { width: 12em; }
 #tn-person-dialog, #tn-set-dialog { min-width: 320px; }
+
+/* in-game spectator chat selector (tournament chat panel, shown while watching in the game) */
+.tn-spec-chat { display: flex; align-items: center; justify-content: space-between; gap: .6em; font-size: .85em; color: var(--t-dim, #b9ad93); margin-bottom: .4em; }
+.tn-spec-chat select { flex: 0 0 auto; }
