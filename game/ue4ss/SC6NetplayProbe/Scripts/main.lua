@@ -993,6 +993,44 @@ gameLoop(1000, function()
   end
 end)
 
+-- ---------- no pause in online matches ----------
+-- An online battle runs on both PCs in lockstep (GGPO): the game's pause menu stops this PC's frames, the opponent
+-- stalls and the link drops. While sc6hook_ctl.txt says mode=ggpo (a match) or mode=replay (watching one) and the
+-- scene is a Versus battle, the battle scene's own switches are turned off: bAllowControllPauseMenu (Start / Options)
+-- and bEnableLongPressPause (long press). A pause menu that opens anyway (a controller unplugged:
+-- RequestControllerDisconnectPause) is closed again. Training (TrainingBattleScene_C) and offline Versus keep pausing.
+local function netplayMode()
+  local s = readAll(MOD_DIR .. "sc6hook_ctl.txt") or ""
+  return s:match("^%s*mode=(%a+)") == "ggpo" or s:match("^%s*mode=(%a+)") == "replay"
+end
+local pauseBlockedOn = nil      -- the full name of the scene the switches were turned off on (wrappers differ per read)
+local pauseClosedAt = 0
+gameLoop(250, function()
+  if not valid(flowLauncher) then return end
+  local scene = safe(function() return flowLauncher:GetOuter().CurrentScene end)
+  if not valid(scene) then return end
+  local name = safe(function() return scene:GetFName():ToString() end) or ""
+  if not name:find("^VersusBattleScene_C") then pauseBlockedOn = nil; return end
+  local id = safe(function() return scene:GetFullName() end) or name
+  local online = netplayMode()
+  if online then
+    if pauseBlockedOn ~= id then log("no pause: online battle - pause menu off") end
+    pauseBlockedOn = id
+    pcall(function() scene.bAllowControllPauseMenu = false end)
+    pcall(function() scene.bEnableLongPressPause = false end)
+    if valid(safe(function() return scene.RefPauseWindow end)) and os.clock() - pauseClosedAt > 0.5 then
+      pauseClosedAt = os.clock()
+      local ok, err = pcall(function() scene:ClosePauseMenu() end)
+      log("no pause: a pause menu opened in an online battle - closed (" .. tostring(ok and "ok" or err) .. ")")
+    end
+  elseif pauseBlockedOn == id then
+    pauseBlockedOn = nil      -- the same scene used offline after the match (the after-battle menu's own Versus)
+    pcall(function() scene.bAllowControllPauseMenu = true end)
+    pcall(function() scene.bEnableLongPressPause = true end)
+    log("no pause: online link off - pause menu back on")
+  end
+end)
+
 -- ---------- stage list for the launcher's overlay ----------
 -- Once on the main menu: the game's regular stages (GetStageCodes) with their
 -- display names, one "CODE<tab>Name" line each, to sc6probe_stages.txt. The bridge shows these in Stage Select and
