@@ -1595,3 +1595,24 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - A kicked player can't rejoin (tn.join, or a code made before the kick); a code made after the kick lets them back.
 - Tests: server 203 incl. tournament.roles.test.js (36), bridge tournament-view helpers, cargo test (backup file round trip).
 
+
+## Batch A: slur filter, overlay name tags, update check (branch batch-a-cheap-wins, 2026-12-09)
+- Slur filter: `rust-server/core/src/namefilter.rs` + the one word list `namefilter_words.txt` (sub: anywhere, tok: whole token
+  only, ok: allowlist). Names are normalized (lowercase, separators dropped, leetspeak, runs of 3+ collapsed) before matching;
+  token words stay legal inside ordinary names (Spicy, Raccoon, Pakito, Niger, Scunthorpe). Register answers `bad_name`
+  ("That name isn't allowed. Please pick another."), shown on the login screen. There is no rename path. Existing accounts
+  with such names are only logged at load. Known gap: a slur written with 3+ repeats of an inner letter and no other trick
+  (e.g. "nnniiiggger") can slip past `sub:` terms; add variants to the file if one turns up.
+- Overlay name tags: the bridge's HUD packet (S6 1 type 5) now also carries `p1` / `p2` (the lobby account names from
+  `match.start`, left / right side); the DLL draws a panel in the HUD's own style on either side of the ping bar, gold text.
+  No names (practice, spectate) = no tags. Checked with test_overlay.exe (stand-in window, screenshot looked right). NOT checked
+  in the real game.
+- Update check: `bridge/src/updatecheck.js` asks `api.github.com/repos/Long-time-listener-first-time-modder/conventus/releases`
+  (unauthenticated, 8 s timeout, silent offline) at most once a day, picks the highest non-draft release (prereleases count,
+  since /releases/latest skips them) and compares semver incl. prerelease with the launcher's VERSION. State
+  (`update.json` next to the launcher profile folder: last check, latest, dismissed version). The launcher shows a banner
+  "Update available: vX" with Download (opens the release page via the bridge, URL never taken from the page) and Dismiss;
+  both reachable with mouse, arrows / pad (also on the title screen). Hidden in a match and the select screen.
+  `SC6_NO_UPDATE_CHECK=1` turns it off.
+- Tests: Rust namefilter (3) + server badname (2), bridge hudnames (3) + updatecheck (11). Banner checked in the browser against a
+  stub bridge (mouse, arrow keys + Enter); pad path goes through the same keydown handling, not run with a real pad.

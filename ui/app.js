@@ -245,7 +245,7 @@ function go(name) {
     S.match = null; S.start = null;
   }
   if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
-  S.screen = name;
+  S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
   if (name === 'leaderboard') send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
@@ -992,6 +992,7 @@ function renderMatchActions(phase) {
 // Messages from the bridge: status, linked, battle, result, game (launcher: the preloaded game's state).
 function onBridge(m) {
   const start = S.start;
+  if (m.t === 'update') { showUpdate(m); return; }
   if (m.t === 'report-preview') {
     $('#report-files').innerHTML = m.files.length ? m.files.map(f => `<li>${esc(f.name)} <small>(${Math.ceil(f.size / 1024)} KB)</small></li>`).join('') : '<li>No mod logs found.</li>';
     $('#report-send').disabled = !m.files.length; return;
@@ -1079,6 +1080,7 @@ function openLauncherBridge() {
   const ws = new WebSocket(BRIDGE_URL);
   ws.onopen = () => {
     S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
+    S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     renderGame();
   };
@@ -1297,13 +1299,30 @@ function renderHints() {
 document.addEventListener('focusin', renderHints);
 setInterval(renderHints, 400);            // dialogs opening / closing, lock state
 
+// ---------- update banner ----------
+// The bridge checks GitHub (bridge/src/updatecheck.js) and sends {t:'update', version}; Download opens the release page
+// in the default browser (the bridge knows the URL), Dismiss hides this version for good. Reachable by mouse, keyboard
+// and pad: both buttons are in focusables().
+const inUpdateBanner = el => !!el?.closest?.('#update-banner');
+function showUpdate(m) {
+  if (!/^[0-9A-Za-z.+-]{1,40}$/.test(m.version ?? '')) return;
+  $('#update-ver').textContent = 'v' + m.version;
+  $('#update-banner').hidden = false;
+}
+$('#update-open').onclick = () => S.bridge?.send?.({ t: 'update-open' });
+$('#update-dismiss').onclick = () => {
+  S.bridge?.send?.({ t: 'update-dismiss' });
+  $('#update-banner').hidden = true;
+  if (document.activeElement && document.activeElement !== document.body && document.activeElement.offsetParent === null) document.activeElement.blur();
+};
+
 // ---------- keyboard / gamepad navigation ----------
 // d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc steps back one
 // level (a region's data-back-to control), and only at the top level of a screen does it leave the screen.
 function focusables(root = $(`#screen-${S.screen}`)) {
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel)];
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel)];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
@@ -1333,7 +1352,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !e.isTrusted) dlg.close();
     return;
   }
-  if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
+  if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ') && !inUpdateBanner(del)) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
@@ -1387,7 +1406,7 @@ function padKey(key) {
   if (key === 'Enter' && isTextField(el)) { osk.open(el); return; }                          // A on a text field: type
   if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
   if (key === 'Enter' && el?.tagName === 'INPUT' && (el.type === 'range' || el.type === 'color')) return;   // ◀▶ change these
-  if (key === 'Enter' && el && el !== document.body && S.screen !== 'title' && S.screen !== 'select') { el.click(); return; }
+  if (key === 'Enter' && el && el !== document.body && (inUpdateBanner(el) || S.screen !== 'title' && S.screen !== 'select')) { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 /** The game, not the launcher, is what the player is using. */
