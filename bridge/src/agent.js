@@ -28,7 +28,7 @@ import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } f
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
-import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForStyle } from './creations.js';
+import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle } from './postbattle.js';
 import { collectReport, systemInfo } from './report.js';
 import zlib from 'node:zlib';
@@ -421,10 +421,11 @@ export class Agent {
     }
   }
 
-  /** creation build files for a match / spectated match; tells the player about a side that falls back */
-  matchCreations(msg) {
+  /** creation build files for a match / spectated match; a spectator is told about a side that falls back (a player's
+   *  match is cancelled instead: see watchCreations) */
+  matchCreations(msg, spectating = false) {
     const cr = writeMatchCreations(this.modDir, msg.players);
-    for (const side of cr.fallback) {
+    for (const side of spectating ? cr.fallback : []) {
       const base = fighterForStyle(msg.players.find(p => p.side === side)?.creation?.style)?.name ?? 'their base fighter';
       this.toUi({ t: 'error', text: side === msg.side ? `Your created fighter could not be loaded; you fight as ${base} instead.`
         : `The opponent's created fighter could not be loaded; they fight as ${base} instead.` });
@@ -957,7 +958,8 @@ export class Agent {
     if (this.trainingMode) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
     if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
-    const text = overrideText(msg, this.matchCreations(msg));
+    const cr = this.matchCreations(msg);
+    const text = overrideText(msg, cr);
     writeAtomic(this.overridePath, text);
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
@@ -977,6 +979,7 @@ export class Agent {
     this.match.sawGame = !!this.game.state && this.game.state !== 'missing';
     this.watchResult();
     this.watchLink();
+    this.watchCreations(cr);
     this.setWindow('hide');
     if (this.gameProcessFn && this.direct) {
       // launcher: the game must reach the Versus setup scene in time, or the player is stuck on the VS screen
@@ -1073,6 +1076,27 @@ export class Agent {
         else if (m.sawGame && this.game.state === 'missing') return this.linkLost(m, 'self', 'game');
       }
     }, 500);
+    m.timers.push(t);
+  }
+
+  // ---------- created fighters: both PCs must build them ----------
+  // A side the mod could not build (sc6probe_creation_status.txt, written per ctoken) or that the bridge refused fights
+  // as its base fighter on this PC only: the two games would desync. The UI tells the lobby server, which cancels the
+  // match (no contest) before the battle. Sent once per match, also when every side built (ok).
+  watchCreations(cr) {
+    const m = this.match;
+    if (!m || !(cr.left || cr.right || cr.fallback.length)) return;
+    const send = st => { m.creationsSent = true; this.log(`bridge: match ${m.id}: created fighters ${JSON.stringify(st.sides)}`); this.toUi({ t: 'match.creations', matchId: m.id, ...st }); };
+    if (cr.fallback.length) {
+      const sides = {};
+      for (const s of cr.fallback) sides[s === 1 ? 'L' : 'R'] = 'refused';
+      return send({ ok: false, sides });
+    }
+    const t = setInterval(() => {
+      if (this.match !== m || m.creationsSent) return clearInterval(t);
+      const st = readCreationStatus(this.modDir, cr.token, cr);
+      if (st) { clearInterval(t); send(st); }
+    }, Math.min(this.pollMs, 100));
     m.timers.push(t);
   }
 
@@ -1228,7 +1252,7 @@ export class Agent {
     this.endSpectate('new spectate');
     // a same-setup rematch restarts in place with rematchSeed (players' bridges); a changed setup starts anew with the server seed
     const seed = msg.round > 0 && msg.kind !== 'change' ? rematchSeed(msg.seriesId ?? msg.matchId, msg.round) : msg.seed;
-    writeAtomic(this.overridePath, overrideText({ ...msg, seed }, this.matchCreations(msg)));
+    writeAtomic(this.overridePath, overrideText({ ...msg, seed }, this.matchCreations(msg, true)));
     this.writeCtl(`mode=replay rbuf=${SPEC_BUFFER_FRAMES} rid=${msg.matchId}\n`);
     const sp = this.spec = { id: msg.matchId, key: msg.key, me: msg.me, rv: msg.rendezvous, next: 0, pend: new Map(), frames: [], need: 0, sentTo: 0, timers: [] };
     sp.udp = dgram.createSocket('udp4');

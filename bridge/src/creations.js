@@ -157,3 +157,17 @@ export function writeMatchCreations(modDir, players) {
   }
   return r;
 }
+
+/** The mod's build result for a match (sc6probe_creation_status.txt: "token <n>" then "L|R ok|refused|differs|missing"),
+ *  or null until it is written for this token. expect = {left, right}: the sides the mod was asked to build; one it
+ *  does not mention counts as missing (the build failed before it got there). ok = every expected side built. */
+export function readCreationStatus(modDir, token, expect = {}) {
+  const txt = readText(path.join(modDir, 'sc6probe_creation_status.txt'));
+  const m = txt && /^token (\d+)\r?\n/.exec(txt);
+  if (!m || Number(m[1]) !== token) return null;
+  const sides = {};
+  for (const [, s, res] of txt.matchAll(/^([LR]) ([a-z]+)\r?$/gm)) sides[s] = res;
+  if (expect.left && !sides.L) sides.L = 'missing';
+  if (expect.right && !sides.R) sides.R = 'missing';
+  return { ok: Object.values(sides).every(r => r === 'ok'), sides };
+}
