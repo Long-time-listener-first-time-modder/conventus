@@ -782,3 +782,11 @@ dialog.cc { max-width: 760px; }
 /* in-game spectator chat selector (tournament chat panel, shown while watching in the game) */
 .tn-spec-chat { display: flex; align-items: center; justify-content: space-between; gap: .6em; font-size: .85em; color: var(--t-dim, #b9ad93); margin-bottom: .4em; }
 .tn-spec-chat select { flex: 0 0 auto; }
+
+/* Stream crew: the multiview board (one card per running set) */
+.tn-cards .tn-card { display: grid; gap: .15em; padding: .4em .5em; margin-bottom: .4em; border: 1px solid rgba(196, 156, 72, .35); }
+.tn-cards .tn-card.on-stream { border-color: #c49c48; }
+.tn-card-h { font-size: .85em; }
+.tn-flag { font-size: .75em; color: #1a0f12; background: #c49c48; padding: 0 .35em; margin-left: .2em; }
+#tn-obs code { user-select: all; word-break: break-all; }
+#tn-obs .row { display: flex; gap: .4em; flex-wrap: wrap; }

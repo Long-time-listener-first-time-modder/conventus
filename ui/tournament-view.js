@@ -100,6 +100,38 @@ export function specChatFor(t, myId, chosen) {
   return chosen;
 }
 
+/** A set's round label from its id (W1-2, L3-1, GF, GF2), with the side's last round named "final". */
+function setRound(t, id) {
+  if (id === 'GF' || id === 'GF2') return roundName('GF', id === 'GF2' ? 2 : 1);
+  const m = /^([WL])(\d+)-/.exec(id ?? '');
+  if (!m) return id ?? '';
+  const last = Math.max(...(t.sets ?? []).map(s => (s.id ?? '').startsWith(m[1]) ? Number(/^[WL](\d+)-/.exec(s.id)?.[1] ?? 0) : 0));
+  return roundName(m[1], Number(m[2]), last);
+}
+const cardPlayer = (t, s, id) => ({ id, name: t.names?.[id] ?? id ?? '?', seed: t.seeds?.[id] ?? null, wins: s.wins?.[id] ?? 0 });
+
+/** The Stream Tech's multiview board: one card per called or playing set. close = both players at match point;
+ * upset = the lower seed (the bigger number) leads. */
+export function setCards(t) {
+  return (t?.sets ?? []).filter(s => s.state === 'called' || s.state === 'playing').map(s => {
+    const a = cardPlayer(t, s, s.a), b = cardPlayer(t, s, s.b), need = Math.ceil((s.bestOf ?? 3) / 2);
+    const lead = a.wins > b.wins ? a : b.wins > a.wins ? b : null, other = lead === a ? b : a;
+    return {
+      id: s.id, round: setRound(t, s.id), state: s.state, bestOf: s.bestOf, a, b, onStream: t.streamSet === s.id,
+      close: a.wins === need - 1 && b.wins === need - 1,
+      upset: !!lead && lead.seed != null && other.seed != null && lead.seed > other.seed,
+    };
+  });
+}
+
+/** What the OBS overlay page shows: the set on stream (names, seeds, score, round), or live:false. */
+export function obsState(t, title) {
+  const s = (t?.sets ?? []).find(x => x.id === t?.streamSet);
+  if (!s) return { live: false, title };
+  const p = id => { const c = cardPlayer(t, s, id); return { name: c.name, seed: c.seed, wins: c.wins }; };
+  return { live: true, title, round: setRound(t, s.id), bestOf: s.bestOf, a: p(s.a), b: p(s.b) };
+}
+
 export function people(t) {
   const ids = [t.hostId, ...(t.entrants ?? []).map(e => e.id), ...Object.values(t.roles ?? {}).flat()];
   return [...new Set(ids.filter(Boolean))].map(id => ({ id, name: t.names?.[id] ?? id, tags: tagsOf(t, id) }));

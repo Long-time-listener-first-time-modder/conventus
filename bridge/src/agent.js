@@ -55,6 +55,7 @@ const STYLE_BY_CHAR = new Map(ROSTER.filter(c => Number.isInteger(c.gameId)).map
 export const DEFAULT_ART_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
 export const DEFAULT_MUSIC_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'music');
 export const DEFAULT_THEMES_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'themes');
+export const DEFAULT_STREAM_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'stream');   // the Stream Tech's assets
 const LEGACY_PORTRAITS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'portraits');
 export const DEFAULT_MOD_DIR = 'E:\\Game Libraries\\SteamLibrary\\steamapps\\common\\SoulcaliburVI\\SoulcaliburVI\\Binaries\\Win64\\ue4ss\\Mods\\SC6NetplayProbe';
 
@@ -236,7 +237,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR,
+                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null } = {}) {
     // launcher: uiDir = serve the launcher UI (+ /config.json) on the WebSocket port; gameProcess = poll the game and the
     // mod's scene file for the game state; windowControl = keep the game window hidden except during a battle;
@@ -257,6 +258,9 @@ export class Agent {
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     this.themes = createThemeStore(themesDir);
+    this.streamDir = streamDir;
+    this.obs = null;                                  // the OBS overlay page's data (the Stream Tech's launcher sends it)
+    this.openFolder = openFolder ?? (p => spawnChild('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref());
     // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
     // start, hide or cover it (its first-start screens are the player's to go through) and no match starts
     this.saveGamesDir = saveGamesDir;
@@ -478,6 +482,17 @@ export class Agent {
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
+    if (url.pathname === '/obs/state.json') {            // the OBS overlay page (obs.html) polls this
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.obs ?? { live: false }));
+    }
+    const om = url.pathname.match(/^\/obs\/assets\/([A-Za-z0-9 _-]{1,64}\.(png|jpg|webp))$/);
+    if (om) {                                            // player cards / flags from the stream assets folder (name only: no paths)
+      return fs.readFile(path.join(this.streamDir, 'assets', om[1]), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': om[2] === 'jpg' ? 'image/jpeg' : 'image/' + om[2], 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+    if (url.pathname.startsWith('/obs/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/music/index.json') {          // the menu music's manifest, or its state while there is none
       const body = this.music.state === 'ready' && this.music.manifest ? this.music.manifest : { state: this.music.state, text: this.music.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
@@ -679,6 +694,8 @@ export class Agent {
     if (msg.t === 'spectate') return this.spectate(msg);
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
     if (msg.t === 'spec-chat') return this.specChat(msg);
+    if (msg.t === 'obs') { const j = JSON.stringify(msg.state ?? null); this.obs = msg.state && j.length < 4096 ? JSON.parse(j) : null; return; }
+    if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return msg.shown ? this.endShown(msg.shown) : this.end('ended by UI');
     if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
