@@ -8,6 +8,9 @@
  *   DLL -> bridge  'S' '6' 1 1               HELLO (every second, so the bridge knows where to send)
  *   DLL -> bridge  'S' '6' 1 3 <u8 btn>      PAD: 1 up 2 down 3 left 4 right 5 A 6 B (player 1's controller, edges)
  *   DLL -> bridge  'S' '6' 1 6 <text>        WARN (exclusive fullscreen: the overlay cannot show)
+ *   bridge -> DLL  'S' '6' 1 10 <JSON>       the spectator chat {state:"shown"|"min", unread, lines:[{tag,name,text}]};
+ *                                             an empty body hides it. Re-sent every second while spectating.
+ *   DLL -> bridge  'S' '6' 1 11              TOGGLE the spectator chat (Tab in the game window, Back / View on the pad)
  * Drawing: a click-through, never-activated, topmost layered popup over the game window's client area (colour key
  * magenta), redrawn with GDI. Shown only while the game window is visible and in the foreground.
  * Controller: while a view is shown, g_ov_capture is set and the XInputGetState hook (autopad.inc.c) gives the game an
@@ -27,6 +30,9 @@ typedef struct {
     wchar_t lines[6][128];
 } OvView;
 typedef struct { int running; int ping; LONG64 rollbacks, rbframes, stalls; } OvStats;
+#define OV_CHAT_LINES 8
+typedef struct { wchar_t tag[12], name[20], text[160]; } OvChatLine;
+typedef struct { int state; int unread; int n; OvChatLine l[OV_CHAT_LINES]; } OvChat;   /* state 0 hidden, 1 shown, 2 minimized */
 static void ov_stats(OvStats *o);                             /* provided by the includer */
 
 static volatile LONG g_ov_capture;
@@ -37,6 +43,8 @@ static ULONGLONG g_ov_view_at;
 static HWND g_ov_wnd;
 static SOCKET g_ov_sock = INVALID_SOCKET;
 static int g_ov_hud_on, g_ov_hud_ping, g_ov_hud_bars;
+static OvChat g_ov_chat;                                      /* guarded by g_ov_cs */
+static ULONGLONG g_ov_chat_at;
 static double g_ov_hud_rb;
 
 /* ---------- minimal JSON reader for the view (the bridge's own output, so a smallf subset is enough) ---------- */
@@ -99,6 +107,47 @@ static int js_next_elem(Js *j) {                              /* call with *j at
     if (j->p < j->e && (*j->p == '[' || *j->p == ',')) j->p++;
     js_ws(j);
     if (j->p >= j->e || *j->p == ']') { if (j->p < j->e) j->p++; return 0; }
+    return 1;
+}
+
+/* a JSON string cut to cap - 1 characters (the last one an ellipsis when cut); 0 on error */
+static int js_str_cut(Js *j, wchar_t *out, int cap) {
+    wchar_t big[520];
+    if (!js_str(j, big, 520)) return 0;
+    for (wchar_t *q = big; *q; q++) if (*q < 32) *q = L' ';   /* control characters never reach GDI */
+    if ((int)wcslen(big) < cap) { wcscpy(out, big); return 1; }
+    wmemcpy(out, big, cap - 2); out[cap - 2] = 0x2026; out[cap - 1] = 0;
+    return 1;
+}
+/* the spectator chat; keeps the last OV_CHAT_LINES lines; 0 when it is not an object */
+static int ov_parse_chat(const char *s, int n, OvChat *c) {
+    Js j = { s, s + n };
+    wchar_t key[16];
+    memset(c, 0, sizeof(*c));
+    js_ws(&j);
+    if (j.p >= j.e || *j.p != '{') return 0;
+    while (js_next_key(&j, key, 16)) {
+        if (!wcscmp(key, L"state")) { wchar_t st[8] = L""; js_str(&j, st, 8); c->state = !wcscmp(st, L"min") ? 2 : 1; }
+        else if (!wcscmp(key, L"unread")) { c->unread = js_int(&j); if (c->unread < 0) c->unread = 0; if (c->unread > 999) c->unread = 999; }
+        else if (!wcscmp(key, L"lines")) {
+            js_ws(&j);
+            while (js_next_elem(&j)) {
+                js_ws(&j);
+                if (j.p < j.e && *j.p != '{') { js_skip(&j); continue; }
+                OvChatLine ln; memset(&ln, 0, sizeof(ln));
+                wchar_t k2[8];
+                while (js_next_key(&j, k2, 8)) {
+                    if (!wcscmp(k2, L"tag")) js_str_cut(&j, ln.tag, 12);
+                    else if (!wcscmp(k2, L"name")) js_str_cut(&j, ln.name, 20);
+                    else if (!wcscmp(k2, L"text")) js_str_cut(&j, ln.text, 160);
+                    else js_skip(&j);
+                }
+                if (c->n == OV_CHAT_LINES) { memmove(c->l, c->l + 1, sizeof(c->l[0]) * (OV_CHAT_LINES - 1)); c->n--; }
+                c->l[c->n++] = ln;
+            }
+        } else js_skip(&j);
+    }
+    if (!c->state) c->state = 1;
     return 1;
 }
 
@@ -328,6 +377,83 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     DeleteObject(f); DeleteObject(ic);
 }
 
+/* wrapped text in at most two rows: cut at a word with an ellipsis when longer; returns the rows' height */
+static int ov_fit2(HDC dc, HFONT f, const wchar_t *s, int w, wchar_t *out, int cap) {
+    SelectObject(dc, f);
+    TEXTMETRICW tm; GetTextMetricsW(dc, &tm);
+    int rowh = tm.tmHeight + tm.tmExternalLeading;           /* the font's own line height (DrawText's row step) */
+    wcsncpy(out, s, cap - 1); out[cap - 1] = 0;
+    int len = (int)wcslen(out);
+    for (;;) {
+        RECT m = { 0, 0, w, 0 };
+        DrawTextW(dc, out, -1, &m, DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_CALCRECT | DT_NOPREFIX);
+        if (m.bottom <= 2 * rowh + rowh / 3 || len <= 1) return m.bottom > rowh + rowh / 3 ? 2 * rowh : rowh;
+        len = len * 9 / 10;                                   /* shorter, then end at a space when there is one near */
+        int k = len; while (k > len - 12 && k > 1 && out[k - 1] != L' ') k--;
+        if (out[k - 1] == L' ') len = k - 1;
+        out[len] = 0x2026; out[len + 1] = 0;
+    }
+}
+static void ov_wrap_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c) {
+    static const int d[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 1, 2 } };
+    SelectObject(dc, f); SetBkMode(dc, TRANSPARENT);
+    for (int i = 0; i <= 5; i++) {
+        int dx = i < 5 ? d[i][0] : 0, dy = i < 5 ? d[i][1] : 0;
+        RECT r = { x + dx, y + dy, x + w + dx, y + h + dy };
+        SetTextColor(dc, i < 5 ? OV_SHADOW : c);
+        DrawTextW(dc, s, -1, &r, DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
+    }
+}
+static const wchar_t *ov_tag_label(const wchar_t *t) {
+    if (!wcscmp(t, L"creator")) return L"Creator";
+    if (!wcscmp(t, L"mod")) return L"Mod";
+    if (!wcscmp(t, L"tech")) return L"Stream Tech";
+    if (!wcscmp(t, L"stream")) return L"Stream";
+    if (!wcscmp(t, L"commentator")) return L"Commentator";
+    return NULL;                                              /* players, spectators, system: no tag */
+}
+/* spectator chat: a see-through panel on the right, as tall as its lines (newest at the bottom, the lower two thirds
+ * at most); minimized = a small "Chat" tab */
+static void ov_draw_chat(HDC dc, int W, int H, const OvChat *c) {
+    double s = H / 1080.0;
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
+    int pad = (int)(14 * s), margin = (int)(16 * s);
+    HFONT nf = ov_font((int)(20 * s), 1), tf = ov_font((int)(20 * s), 0), hf = ov_font((int)(16 * s), 0);
+    if (c->state == 2) {
+        wchar_t lab[32];
+        if (c->unread > 0) swprintf(lab, 32, L"Chat (%d new)", c->unread); else wcscpy(lab, L"Chat");
+        int tw = ov_text_w(dc, nf, lab) + 2 * pad, th = (int)(36 * s), tx = W - tw - margin, ty = (int)(H * 0.62);
+        ov_fill(dc, tx, ty, tw, th, OV_PANEL); ov_frame2(dc, tx, ty, tw, th, bt);
+        ov_text_sh(dc, nf, lab, tx, ty, tw, th, c->unread > 0 ? OV_GOLD : OV_TEXT, DT_CENTER);
+    } else {
+        int pw = (int)(W * 0.26), px = W - pw - margin, top = H / 3, bottom = H - (int)(70 * s);
+        int iw = pw - 2 * pad, rowh = (int)(24 * s), hinth = (int)(22 * s), gap = (int)(8 * s);
+        static wchar_t fit[OV_CHAT_LINES][160]; int th[OV_CHAT_LINES];
+        int first = c->n, used = pad + hinth + (int)(4 * s) + pad;
+        for (int i = c->n - 1; i >= 0; i--) {                 /* newest first, while there is room */
+            th[i] = ov_fit2(dc, tf, c->l[i].text, iw, fit[i], 160);
+            int need = rowh + th[i] + gap;
+            if (used + need > bottom - top) break;
+            used += need; first = i;
+        }
+        int py = bottom - used;
+        ov_fill(dc, px, py, pw, used, OV_PANEL); ov_frame2(dc, px, py, pw, used, bt);
+        int y = py + pad;
+        for (int i = first; i < c->n; i++) {
+            const OvChatLine *ln = &c->l[i];
+            int sys = !wcscmp(ln->tag, L"system");
+            const wchar_t *tl = ov_tag_label(ln->tag);
+            wchar_t head[48];
+            if (tl) swprintf(head, 48, L"%s \x00B7 %s", tl, ln->name); else wcscpy(head, ln->name);
+            ov_text_sh(dc, nf, head, px + pad, y, iw, rowh, sys ? OV_DIMTEXT : OV_GOLD, DT_LEFT);
+            ov_wrap_sh(dc, tf, fit[i], px + pad, y + rowh, iw, th[i], OV_TEXT);
+            y += rowh + th[i] + gap;
+        }
+        ov_text_sh(dc, hf, L"Tab / Back: minimize", px + pad, bottom - pad - hinth, iw, hinth, OV_DIMTEXT, DT_RIGHT);
+    }
+    DeleteObject(nf); DeleteObject(tf); DeleteObject(hf);
+}
+
 /* GDI colour -> the matching 0x00RRGGBB pixel in a 32-bit DIB */
 #define OV_PX(c) (((uint32_t)GetRValue(c) << 16) | ((uint32_t)GetGValue(c) << 8) | (uint32_t)GetBValue(c))
 /* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
@@ -344,9 +470,13 @@ static void ov_present(HWND w, int W, int H) {
     ov_fill(mem, 0, 0, W, H, OV_KEY);
     EnterCriticalSection(&g_ov_cs);
     OvView v = g_ov_view;
+    OvChat ch = g_ov_chat;
     LeaveCriticalSection(&g_ov_cs);
     if (v.shown) ov_draw_view(mem, W, H, &v);
-    else if (g_ov_hud_on) ov_draw_hud(mem, W, H);
+    else {
+        if (g_ov_hud_on) ov_draw_hud(mem, W, H);
+        if (ch.state) ov_draw_chat(mem, W, H, &ch);
+    }
     GdiFlush();
     const uint32_t key = OV_PX(OV_KEY), panel = OV_PX(OV_PANEL), box = OV_PX(OV_BOX), line = OV_PX(OV_LINE);
     for (size_t i = 0, n = (size_t)W * H; i < n; i++) {
@@ -383,6 +513,10 @@ static HWND g_ov_game_sub;
 static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     static int seen;
     if ((msg == WM_KEYDOWN || msg == WM_INPUT) && seen < 8) { seen++; hlog("overlay: game window got %s vk %d (capture %ld)", msg == WM_KEYDOWN ? "WM_KEYDOWN" : "WM_INPUT", (int)wp, g_ov_capture); }
+    if (!g_ov_capture && g_ov_chat.state && wp == VK_TAB && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
+        if (msg == WM_KEYDOWN && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }   /* chat: Tab toggles */
+        return 0;
+    }
     if (g_ov_capture && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
         if (msg == WM_KEYDOWN) {
             int rep = (lp & 0x40000000) != 0;            /* auto-repeat: moves repeat, A / B do not */
@@ -471,12 +605,29 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 InterlockedExchange(&g_ov_capture, ok);
                 dirty = 1;
             } else if (buf[3] == 5) { ov_parse_hud((const char *)buf + 4, n - 4); dirty = 1; }
+            else if (buf[3] == 10) {                          /* spectator chat (empty = hide) */
+                OvChat c; int ok = n > 4 && ov_parse_chat((const char *)buf + 4, n - 4, &c);
+                EnterCriticalSection(&g_ov_cs);
+                if (ok) { g_ov_chat = c; g_ov_chat_at = now; } else g_ov_chat.state = 0;
+                LeaveCriticalSection(&g_ov_cs);
+                dirty = 1;
+            }
             else if (buf[3] == 8) rp_feed(buf, n);              /* spectator replay inputs (replay.inc.c) */
         }
         if (g_ov_view.shown && now - g_ov_view_at > 3000) {   /* the bridge stopped refreshing: give the game its pad back */
             EnterCriticalSection(&g_ov_cs); g_ov_view.shown = 0; LeaveCriticalSection(&g_ov_cs);
             InterlockedExchange(&g_ov_capture, 0); dirty = 1;
             hlog("overlay: view not refreshed for 3 s - hidden, controller back to the game");
+        }
+        if (g_ov_chat.state && now - g_ov_chat_at > 3000) {   /* the bridge stopped sending the chat: hide it */
+            EnterCriticalSection(&g_ov_cs); g_ov_chat.state = 0; LeaveCriticalSection(&g_ov_cs); dirty = 1;
+        }
+        if (!g_ov_capture && g_ov_chat.state) {               /* chat: Back / View on the pad toggles (edge) */
+            static WORD back_prev;
+            XState st; memset(&st, 0, sizeof(st));
+            WORD b = ov_read_pad(&st) == ERROR_SUCCESS ? (WORD)(st.Gamepad.wButtons & 0x0020) : 0;
+            if (b && !back_prev) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
+            back_prev = b;
         }
         if (g_ov_capture) {                                   /* controller: edges, d-pad/stick repeat every 180 ms */
             XState st; memset(&st, 0, sizeof(st));
@@ -511,7 +662,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 hlog("overlay: game window %p subclassed (old proc %p, err %lu)", (void *)g, (void *)g_ov_game_old, GetLastError());
             }
             RECT cr = { 0 }; POINT o = { 0, 0 };
-            int want = g && IsWindowVisible(g) && !IsIconic(g) && ov_game_focused(g) && (g_ov_view.shown || g_ov_hud_on);
+            int want = g && IsWindowVisible(g) && !IsIconic(g) && ov_game_focused(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_chat.state);
             if (want && GetClientRect(g, &cr) && ClientToScreen(g, &o) && cr.right > 0) {
                 RECT r = { o.x, o.y, o.x + cr.right, o.y + cr.bottom };
                 if (!shown || memcmp(&r, &placed, sizeof(r))) {
