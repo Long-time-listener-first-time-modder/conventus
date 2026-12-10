@@ -1,8 +1,14 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, specChatLines } from './tournament-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
+  // the in-game spectator chat: Shown / Minimized / Off, remembered; the bridge draws it only while watching in the game
+  S.specChat = ['shown', 'min', 'off'].includes(localStorage.getItem('sc6.specChat')) ? localStorage.getItem('sc6.specChat') : 'shown';
+  S.tnChatSeq = 0;                                   // chat lines received (the bridge counts the unread ones from it)
+  const pushSpecChat = () => { if (S.tnWatch && S.bridge?.live) S.bridge.send({ t: 'spec-chat', lines: specChatLines(S.tn?.chat), state: S.specChat, total: S.tnChatSeq }); };
+  const setSpecChat = st => { S.specChat = st; localStorage.setItem('sc6.specChat', st); $('#tn-spec-chat').value = st; };
+  S.onSpecChatState = st => { if (['shown', 'min', 'off'].includes(st)) setSpecChat(st); };
   let callTimer = null, specEndTimer = null;
 
   const wrap = (name, before) => { const orig = H[name]; H[name] = m => { before(m); orig?.(m); }; };
@@ -24,7 +30,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.line'(m) {
       if (!S.tn || S.tn.id !== m.id) return;
       S.tn.chat = [...(S.tn.chat ?? []), m.line].slice(-50);
+      S.tnChatSeq++;
       if (S.screen === 'tournament') renderChat(S.tn);
+      pushSpecChat();
     },
     'tn.dropped'() { toast('You did not check in before the start, so you are not in this tournament.'); },
     // in-game spectating: the server hands out the watched set's match (each game of the set); the bridge replays it
@@ -33,6 +41,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       clearTimeout(specEndTimer);
       if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
       S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
+      pushSpecChat();
+      $('#tn-spec-chat-row').hidden = false;
       toast('Watching in the game, about 2 seconds behind the players.');
     },
     'sp.end'() {
@@ -141,7 +151,10 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // ---------- tournament roles: tags, tabs, organizer and crew panels ----------
   const tag = x => x && x !== 'spectator' && x !== 'player' ? `<span class="tn-tag ${esc(x)}">${esc(tagLabel(x))}</span>` : '';
   const nm = (t, id) => esc(t.names?.[id] ?? id ?? '?');
+  $('#tn-spec-chat').value = S.specChat;
+  $('#tn-spec-chat').addEventListener('change', e => { setSpecChat(e.target.value); pushSpecChat(); });
   function renderChat(t) {
+    $('#tn-spec-chat-row').hidden = !(S.tnWatch && S.bridge?.live);
     $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
     $('#tn-chat-log').scrollTop = 1e9;
   }

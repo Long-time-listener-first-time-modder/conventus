@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTournament, joinTournament, checkIn, startTournament, recordGame } from '../../server/src/tournament.js';
-import { bracketColumns, roundName, myStatus } from '../../ui/tournament-view.js';
+import { specChatLines, bracketColumns, roundName, myStatus } from '../../ui/tournament-view.js';
 
 function view(n) {
   const T = createTournament({ id: 't', name: 'Cup', hostId: 'p1', size: 16 });
@@ -98,4 +98,13 @@ test('people: entrants and role holders once each, with their tags highest first
     { id: 'p3', name: 'Cy', tags: ['player'] },
     { id: 'p9', name: 'Zed', tags: ['tech'] },
   ]);
+});
+
+test('specChatLines: the last 8 chat lines as {tag, name, text} for the in-game chat', () => {
+  const chat = Array.from({ length: 12 }, (_, i) => ({ from: `p${i}`, name: `P${i}`, text: `t${i}`, ts: i, tag: i === 11 ? 'system' : 'mod' }));
+  const out = specChatLines(chat);
+  assert.equal(out.length, 8);
+  assert.deepEqual(out[0], { tag: 'mod', name: 'P4', text: 't4' });
+  assert.deepEqual(out.at(-1), { tag: 'system', name: 'P11', text: 't11' });
+  assert.deepEqual(specChatLines(undefined), []);
 });

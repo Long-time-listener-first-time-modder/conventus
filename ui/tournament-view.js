@@ -83,6 +83,11 @@ export function roleMenu(t, me, id) {
 }
 
 /** Entrants, then role holders not in the bracket: [{id, name, tags}]. */
+/** The in-game spectator chat: the last 8 tournament chat lines as {tag, name, text}. */
+export function specChatLines(chat) {
+  return (chat ?? []).slice(-8).map(c => ({ tag: c.tag ?? '', name: c.name ?? '', text: c.text ?? '' }));
+}
+
 export function people(t) {
   const ids = [t.hostId, ...(t.entrants ?? []).map(e => e.id), ...Object.values(t.roles ?? {}).flat()];
   return [...new Set(ids.filter(Boolean))].map(id => ({ id, name: t.names?.[id] ?? id, tags: tagsOf(t, id) }));
