@@ -1689,3 +1689,22 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Tests: bridge spectate (chat) + obs.test.js + tournament-view helpers; hook test_overlay_safety (chat parser caps,
   hostile input, no GDI leak) and test_overlay (chat capture, Tab toggle, game never sees Tab); server roles
   (tn.streamChat). Browser: crew board checked on a scratch server. Not yet live-tested in the game (ask first).
+
+## Created fighters: a one-sided build failure cancels the match (2026-12-10)
+- Risk closed: the mod on only one PC fails to build a created fighter (`sc6hook_creation_built.txt` refused / differs /
+  missing). That PC would fight the base fighter while the other fights the creation, so the games desync and nobody is told.
+- Bridge: after a match `start`, `watchCreations` reads `sc6probe_creation_status.txt` (the mod's `creation.sync`:
+  `token <n>`, then `L|R ok|refused|differs|missing`) for this match's ctoken. A stale token is ignored. A side the mod
+  was asked to build but does not mention counts as missing. It sends `match.creations {matchId, ok, sides}` to the
+  launcher once. A side the bridge itself refuses (bad data) is reported as `refused` at once, and is no longer a
+  silent "you fight as <base> instead" fallback. Spectators still get the fallback note.
+- Lobby core (`on_match_creations`, matches.rs): in phase connecting / playing, before any report, a non-ok side whose
+  player picked a creation ends the match as `no_contest` with `why: "creation"` for both. There is no winner, so
+  nothing is rated or counted; a tournament game is voided and re-called. A failure for a side without a creation,
+  ok reports and anything after a result report are ignored.
+- Launcher: forwards the status to the lobby and shows "A created fighter could not be loaded on one PC; the match
+  was cancelled. Nothing was counted." It offers no report button for this case.
+- Tests: server 215 (creations.test.js +3: no contest for both, ranked unrated, ignored cases), bridge 288
+  (status file + stale token, start -> UI), cargo test --workspace (hub_fuzz knows match.creations).
+- Not yet tested live: the real trigger, an opponent without the creation's base DLC fighter, still needs a match
+  from such a PC.

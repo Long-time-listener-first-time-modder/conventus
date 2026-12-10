@@ -2,10 +2,10 @@ use sc6_core::accounts::AccountStore;
 use sc6_core::hub::{Hub, HubOpts, Out};
 use serde_json::{json, Value};
 
-const TYPES: [&str; 40] = ["ping", "register", "login", "resume", "logout", "profile", "profile.set", "leaderboard", "lobby.list",
+const TYPES: [&str; 41] = ["ping", "register", "login", "resume", "logout", "profile", "profile.set", "leaderboard", "lobby.list",
     "lobby.create", "lobby.join", "lobby.leave", "lobby.kick", "lobby.chat", "lobby.queue", "lobby.challenge", "lobby.answer",
     "mm.queue", "mm.cancel", "mm.probe_result", "mm.answer", "cs.hover", "cs.lock", "cs.unlock", "match.ready", "match.report",
-    "match.disconnect", "match.rematch", "match.rematch_cancel", "tn.list", "tn.create", "tn.join", "tn.leave", "tn.checkin",
+    "match.disconnect", "match.creations", "match.rematch", "match.rematch_cancel", "tn.list", "tn.create", "tn.join", "tn.leave", "tn.checkin",
     "tn.start", "tn.ready", "tn.chat", "tn.watch", "tn.unwatch", "no.such"];
 
 fn junk() -> Vec<Value> {

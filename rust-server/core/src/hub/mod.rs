@@ -294,6 +294,7 @@ impl Hub {
             "match_ready" => self.on_match_ready(cid, m),
             "match_report" => self.on_match_report(cid, m),
             "match_disconnect" => self.on_match_disconnect(cid, m),
+            "match_creations" => self.on_match_creations(cid, m),
             "match_rematch" => self.on_match_rematch(cid, m),
             "match_rematch_cancel" => self.on_match_rematch_cancel(cid, m),
             "tn_list" => { self.on_tn_list(cid); Ok(()) }

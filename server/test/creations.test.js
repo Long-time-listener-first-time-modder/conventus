@@ -122,3 +122,56 @@ test('a created fighter keeps its own colour and weapon: none is relayed for it'
   assert.equal(p.weapon, undefined);
   assert.equal(me(b.last('match.start'), b).color, 1);
 });
+
+// a created fighter one PC could not build would desync the match (that PC fights the base fighter): no contest
+const creationMatch = (env, names) => {
+  const m = casual(env, names);
+  m.a.send({ t: 'cs.lock', matchId: m.matchId, charId: 'creation', creation: creation() });
+  m.b.send({ t: 'cs.lock', matchId: m.matchId, charId: 'taki' });
+  return m;
+};
+
+test('a failed creation build on one PC ends the match as an unrated no contest for both, with the reason', () => {
+  const env = setup();
+  const { a, b, matchId } = creationMatch(env, ['CfA', 'CfB']);
+  a.send({ t: 'match.creations', matchId, ok: true, sides: { L: 'ok' } });
+  assert.equal(a.last('match.result'), undefined);
+  b.send({ t: 'match.creations', matchId, ok: false, sides: { L: 'refused' } });
+  for (const c of [a, b]) {
+    const r = c.last('match.result');
+    assert.equal(r.matchId, matchId);
+    assert.equal(r.reason, 'no_contest');
+    assert.equal(r.why, 'creation');
+    assert.equal(r.winner, null);
+    assert.equal(r.deltas, null);
+    assert.equal(r.player.casualGames ?? 0, 0);
+  }
+});
+
+test('a ranked (No Holds Barred) creation failure is not rated', () => {
+  const env = setup();
+  const { a, b, matchId } = ranked(env, ['CrkA', 'CrkB'], 'nhb');
+  a.send({ t: 'cs.lock', matchId, charId: 'taki' });
+  b.send({ t: 'cs.lock', matchId, charId: 'creation', creation: creation() });
+  a.send({ t: 'match.ready', matchId }); b.send({ t: 'match.ready', matchId });
+  a.send({ t: 'match.creations', matchId, ok: false, sides: { R: 'differs' } });
+  const r = b.last('match.result');
+  assert.equal(r.reason, 'no_contest');
+  assert.equal(r.why, 'creation');
+  assert.equal(r.deltas, null);
+  assert.equal(r.rankChange, null);
+});
+
+test('a creation failure is ignored for a side without a creation, after a report, and when all built', () => {
+  const env = setup();
+  const { a, b, matchId } = creationMatch(env, ['CiA', 'CiB']);
+  a.send({ t: 'match.creations', matchId, ok: false, sides: { R: 'refused' } });   // side 2 picked Taki
+  a.send({ t: 'match.creations', matchId, ok: true, sides: { L: 'ok' } });
+  assert.equal(a.last('match.result'), undefined);
+  a.send({ t: 'match.ready', matchId }); b.send({ t: 'match.ready', matchId });
+  a.send({ t: 'match.report', matchId, winner: a.player.id });
+  b.send({ t: 'match.creations', matchId, ok: false, sides: { L: 'missing' } });
+  assert.equal(a.last('match.result'), undefined);
+  b.send({ t: 'match.report', matchId, winner: a.player.id });
+  assert.equal(a.last('match.result').reason, 'reported');
+});
