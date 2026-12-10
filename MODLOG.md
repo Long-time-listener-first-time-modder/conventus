@@ -1595,3 +1595,26 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - A kicked player can't rejoin (tn.join, or a code made before the kick); a code made after the kick lets them back.
 - Tests: server 203 incl. tournament.roles.test.js (36), bridge tournament-view helpers, cargo test (backup file round trip).
 
+
+
+
+## Batch B: netsim harness, friends list, themed installer, theme template (2026-12-09, branch batch-b)
+- Netsim (todo #4): bridge/src/netsim.js = fake one-way delay, jitter and loss on the datagrams a bridge sends to its peer
+  (GGPO relay, lockstep inputs, JSON peer messages; hello / punch / keepalives stay clean). Needs SC6_HARNESS=1 AND
+  SC6_NETSIM=delay,jitter,loss in the environment, so a normal launcher never has it. `two_launchers.js --netsim 150,20,2`
+  sets both for both launchers. 8 unit tests with a fake clock (bridge/test/netsim.test.js). Live matches at 80/150/250 ms
+  are NOT run yet (waiting for the user's yes).
+- Friends (todo #21): rust-server/core/src/hub/friends.rs. friend.list / request (by name) / accept / decline / cancel /
+  remove / block / unblock; fields friends, friendIn, friendOut, blocked on the player record (saved in the accounts file,
+  stripped from public profiles). Status offline / menu / queue / match / tournament. Limits: 200 friends, 50 pending in
+  and out, 200 blocked, 8 requests a minute per player. Blocked players (and full inboxes) are dropped silently. There is no
+  ban system in the server yet, so "banned" is covered by block only. Launcher: Friends menu entry + screen (ui/friends.js,
+  friends-view.js): online first, request inbox with Accept / Decline / Block, add by name, Remove, Block, sent requests,
+  blocked list; refreshes every 10 s while open. Buttons and one text field only, so mouse, keys, d-pad and the on-screen
+  keyboard work. Invite to casual match is NOT built: the server's direct challenge only works inside a shared lobby.
+  server/test/friends.test.js (13), bridge/test/friends-view.test.js (5); checked live in the browser pane (request, accept).
+- Installer (todo #22): installer/make_wizard_art.py draws its own crimson-moon side picture (4 DPI sizes) and badge, gold-outlined
+  white lettering; the .iss uses them and themes the wizard pages in the launcher's colours (night lacquer, vellum, gold).
+  Compiled with ISCC and the wizard opened (not installed). Nothing game-derived, branding/ untouched.
+- Theme template (todo #13): tools/make_theme_template.js writes docs/theme-template/ (README with every setting and the part it
+  paints, theme.json, preview.html that previews a pasted theme). Built from ui/themes.js TOKENS; a test fails if it is stale.
