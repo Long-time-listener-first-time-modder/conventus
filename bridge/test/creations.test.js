@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { readCreations, validateSyncText, packText, unpackText, thumbTile, thumbSmall, writeMatchCreations, creationOf } from '../src/creations.js';
+import { readCreations, validateSyncText, packText, unpackText, thumbTile, thumbSmall, writeMatchCreations, creationOf, readCreationStatus } from '../src/creations.js';
 import { Agent, overrideText } from '../src/agent.js';
 import { fileURLToPath } from 'node:url';
 const UI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
@@ -125,7 +125,6 @@ test('match start writes the creation build files and an override with its token
     assert.match(o, /right=1\n/); assert.match(o, /cright=1\n/); assert.match(o, /ctoken=\d+\n/);
     await r.agent.start(startMsg([P(1, 'taki'), P(2, 'creation', { creation: { name: 'Bad', style: 1, data: 'junk' } })]));
     assert.equal(fs.existsSync(path.join(r.modDir, 'creation_right.txt')), false);
-    assert.ok(r.ui.some(m => m.t === 'error' && /could not be loaded; they fight as Seong Mi-na instead/.test(m.text)), JSON.stringify(r.ui));
   } finally { await r.done(); }
 });
 
@@ -154,5 +153,41 @@ test('HTTP: the creation list, one creation and its tile picture', { timeout: 10
     assert.equal(png.subarray(0, 8).toString('hex'), PNG_SIG);
     assert.equal((await fetch(base + '/creations/9.json')).status, 404);
     assert.equal((await fetch(base + '/art/creation/..%2f0.png')).status, 404);
+  } finally { await r.done(); }
+});
+
+test('readCreationStatus: this match\'s token only; every side the mod was asked to build must say ok', () => {
+  const dir = tmp();
+  const f = path.join(dir, 'sc6probe_creation_status.txt');
+  assert.equal(readCreationStatus(dir, 42, { left: true }), null);                 // not written yet
+  fs.writeFileSync(f, 'token 41\nL ok\n');
+  assert.equal(readCreationStatus(dir, 42, { left: true }), null);                 // a stale file from the last match
+  fs.writeFileSync(f, 'token 42\r\nL ok\r\n');
+  assert.deepEqual(readCreationStatus(dir, 42, { left: true }), { ok: true, sides: { L: 'ok' } });
+  fs.writeFileSync(f, 'token 42\nL ok\nR refused\n');
+  assert.deepEqual(readCreationStatus(dir, 42, { left: true, right: true }), { ok: false, sides: { L: 'ok', R: 'refused' } });
+  fs.writeFileSync(f, 'token 42\n\n');                                             // the build itself failed: no lines
+  assert.deepEqual(readCreationStatus(dir, 42, { right: true }), { ok: false, sides: { R: 'missing' } });
+});
+
+test('match start: the mod\'s build status goes to the UI once (stale token ignored); a bridge fallback fails at once', { timeout: 10000 }, async () => {
+  const r = await agentRig();
+  try {
+    const status = path.join(r.modDir, 'sc6probe_creation_status.txt');
+    fs.writeFileSync(status, 'token 1\nR ok\n');
+    await r.agent.start(startMsg([P(1, 'taki'), P(2, 'creation', { creation: cr() })]));
+    const tok = Number(/ctoken=(\d+)/.exec(fs.readFileSync(path.join(r.modDir, 'override.txt'), 'utf8'))[1]);
+    await new Promise(res => setTimeout(res, 200));
+    assert.equal(r.ui.filter(m => m.t === 'match.creations').length, 0);
+    fs.writeFileSync(status, `token ${tok}\nR differs\n`);
+    await new Promise(res => setTimeout(res, 300));
+    assert.deepEqual(r.ui.filter(m => m.t === 'match.creations'), [{ t: 'match.creations', matchId: 'm1', ok: false, sides: { R: 'differs' } }]);
+    r.ui.length = 0;
+    await r.agent.start(startMsg([P(1, 'taki'), P(2, 'creation', { creation: { name: 'Bad', style: 1, data: 'junk' } })]));
+    assert.deepEqual(r.ui.filter(m => m.t === 'match.creations'), [{ t: 'match.creations', matchId: 'm1', ok: false, sides: { R: 'refused' } }]);
+    r.ui.length = 0;
+    await r.agent.start(startMsg([P(1, 'taki'), P(2, 'ivy')]));
+    await new Promise(res => setTimeout(res, 200));
+    assert.equal(r.ui.filter(m => m.t === 'match.creations').length, 0);              // no creation: nothing to report
   } finally { await r.done(); }
 });

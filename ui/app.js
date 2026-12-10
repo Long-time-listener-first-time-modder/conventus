@@ -13,6 +13,7 @@ import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 const $ = s => document.querySelector(s);
+const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
 let BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).get('bridge')) || 7462}`;
@@ -153,10 +154,11 @@ const H = {
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
-    if (['forfeit', 'no_contest', 'disputed'].includes(m.reason)) offerReport();
+    if (['forfeit', 'no_contest', 'disputed'].includes(m.reason) && m.why !== 'creation') offerReport();
     const won = m.winner === S.me.id;
     let txt = m.reason === 'disputed' ? 'Results did not agree. The match was not counted.'
       : m.reason === 'forfeit' ? (won ? 'Your opponent left or lost their connection. You win by forfeit.' : 'You left the ranked match or lost your connection, and lost by forfeit.')
+      : m.reason === 'no_contest' && m.why === 'creation' ? CREATION_FAILED
       : m.reason === 'no_contest' ? 'No contest: the match could not be finished. Nothing was counted.'
       : won ? 'Victory.' : 'Defeat.';
     if (m.deltas) {
@@ -1057,6 +1059,12 @@ function onBridge(m) {
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });
     } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
+  }
+  // the created fighters this PC built for the match: a failure on either PC cancels it (the lobby server decides)
+  if (m.t === 'match.creations') {
+    if (start.mode !== 'practice' && m.matchId === start.matchId) send({ t: 'match.creations', matchId: start.matchId, ok: !!m.ok, sides: m.sides });
+    if (!m.ok) setStatus('A created fighter could not be loaded on this PC. Cancelling the match…');
+    return;
   }
   if (m.t === 'status') setStatus(m.text);
   // lost while in the after-battle menu or waiting for the opponent's pick: the series is over, nothing to decide

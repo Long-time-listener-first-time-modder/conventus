@@ -340,6 +340,28 @@ impl Hub {
         Ok(())
     }
 
+    /// `match.creations {matchId, ok, sides: {L|R: ok|refused|differs|missing}}`: whether this player's PC built the
+    /// match's created fighters. A side one PC could not build fights as its base fighter there only, so the games
+    /// would desync: before any result, a failure on a creation side ends the match as an unrated no contest for both.
+    pub(crate) fn on_match_creations(&mut self, cid: u64, msg: &Value) -> HR {
+        let mid = self.my_match(cid, &msg["matchId"])?;
+        let me = self.me(cid);
+        let m = &self.matches[&mid];
+        if (m["phase"] != "connecting" && m["phase"] != "playing") || m["reports"].as_object().is_some_and(|r| !r.is_empty()) { return Ok(()); }
+        if msg["ok"] != json!(false) { return Ok(()); }
+        let players = strs(&m["players"]);
+        let failed: Vec<String> = [("L", 0usize), ("R", 1)].iter()
+            .filter(|(s, _)| msg["sides"].get(*s).and_then(Value::as_str).is_some_and(|r| r != "ok"))
+            .filter_map(|(s, i)| players.get(*i).filter(|p| creation_view(m, p, false).is_some()).map(|_| s.to_string()))
+            .collect();
+        if failed.is_empty() { return Ok(()); }
+        let line = format!("match {}: {} could not build the created fighter on side(s) {}", mid, self.name(&me), failed.join(","));
+        self.log(line);
+        self.matches.get_mut(&mid).unwrap()["why"] = json!("creation");
+        self.finish_match(&mid, None, "no_contest");
+        Ok(())
+    }
+
     pub(crate) fn finish_match(&mut self, mid: &str, winner: Option<&str>, reason: &str) {
         let Some(m) = self.matches.get(mid).cloned() else { return };
         let round_s = if t(&m["round"]) { format!(" round {}", js_string(&m["round"])) } else { String::new() };
@@ -398,7 +420,7 @@ impl Hub {
             let rc = rank_changes.get(pid.as_str()).cloned().unwrap_or(Value::Null);
             let prof = self.profile(pid);
             self.to_player(pid, json!({ "t": "match.result", "matchId": mid, "winner": winner, "reason": reason, "deltas": deltas,
-                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof, "ladder": opt(m.get("ladder")) }));
+                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof, "ladder": opt(m.get("ladder")), "why": opt(m.get("why")) }));
         }
         self.release_lobby(mid, winner);
         self.broadcast_stats();
