@@ -56,3 +56,14 @@ test('panelSlot: you are always on the left, the opponent on the right; spectato
   assert.equal(panelSlot({ side: 2, id: 'x' }, 'me', true), 2);
   assert.equal(panelSlot({ side: 1, id: 'y' }, 'me', true), 1);
 });
+
+test('stageTurn: the first to lock in chooses, the other waits, then both see the stage', async () => {
+  const { stageTurn } = await import('../../ui/select-layout.js');
+  const m = { phase: 'select', stagePicker: 'A' };
+  assert.equal(stageTurn({ phase: 'select' }, 'A', true), null, 'no stage choice (older launcher locked first)');
+  assert.equal(stageTurn(m, 'A', true), 'choose');
+  assert.equal(stageTurn(m, 'A', false), null, 'unlocked again: back to the fighter');
+  assert.equal(stageTurn(m, 'B', false), 'wait');
+  assert.equal(stageTurn({ ...m, stage: 'STG018' }, 'A', true), 'chosen');
+  assert.equal(stageTurn({ ...m, spectating: true }, 'C', false), null);
+});

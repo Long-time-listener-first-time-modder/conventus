@@ -50,3 +50,12 @@ export function panelSlot(p, meId, spectating) {
   if (p.local && p.id != null && p.id !== meId) return p.side;
   return p.local || p.id === meId ? 1 : 2;
 }
+
+/** Online stage choice (the first to lock in picks it) from a cs.state: 'choose' (you, locked in, no stage yet),
+ *  'wait' (the other player picks), 'chosen' (m.stage set) or null (no stage choice in this match). */
+export function stageTurn(m, meId, locked) {
+  if (!m?.stagePicker || m.spectating) return null;
+  if (m.stage) return 'chosen';
+  if (m.stagePicker === meId) return locked && m.phase === 'select' ? 'choose' : null;
+  return 'wait';
+}

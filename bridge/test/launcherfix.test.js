@@ -245,7 +245,7 @@ test('after a fighter: Color then Weapon then Confirm (A / Enter), B / Esc back 
   assert.match(app, /const then = fn => item\.stage \? fn\(\{\}\) : openLook\(item\.id, fn\);/);
   assert.match(app, /then\(look => startPractice\(item\.id, look\)\)/);
   assert.match(app, /then\(look => trainingNext\(look\)\)/);
-  assert.match(app, /send\(\{ t: 'cs\.lock', matchId: S\.match\.id, charId: item\.id, owned: ownedList\(\), \.\.\.look \}\)/);
+  assert.match(app, /send\(\{ t: 'cs\.lock', matchId: S\.match\.id, charId: item\.id, owned: ownedList\(\), stages: true, \.\.\.look \}\)/);
   // keys / pad (the pad sends the same keys): left / right choose, Enter next, Esc back; clicks pick and move on
   assert.match(app, /if \(S\.look\) \{[^]*?ArrowLeft: -1, ArrowRight: 1[^]*?lookNext\(\)[^]*?lookBack\(\)/);
   assert.match(app, /\$\('#cs-lock'\)\.onclick = \(\) => S\.look \? lookNext\(\)/);
