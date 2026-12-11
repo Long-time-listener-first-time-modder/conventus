@@ -3,6 +3,9 @@
  *
  * The bridge decides everything (bridge/src/postbattle.js); this file only draws what it is sent and reports buttons:
  *   bridge -> DLL  'S' '6' 1 4 <JSON view>   the overlay ({title,timer,timerHot,list,items:[{label,sel,dim,mark}],lines:[]});
+ *                                            with "total" (the window's seconds) it is the after-battle menu: a countdown
+ *                                            bar, rows with right-aligned "hint"s, "sep" = a rule above the row, "score";
+ *                                            {"hold":true} = take the pads from the game but draw nothing (win animation);
  *                                             an empty body hides it. Re-sent every 250 ms while open.
  *   bridge -> DLL  'S' '6' 1 5 <JSON>        HUD connection types {me, opp}
  *   DLL -> bridge  'S' '6' 1 1               HELLO (every second, so the bridge knows where to send)
@@ -31,10 +34,10 @@
  */
 #pragma comment(lib, "gdi32.lib")
 
-typedef struct { wchar_t label[64]; int sel, dim, mark; } OvItem;
+typedef struct { wchar_t label[64], hint[64]; int sel, dim, mark, sep; } OvItem;
 typedef struct {
-    int shown, timer, hot, list, nitems, nlines;
-    wchar_t title[48];
+    int shown, timer, hot, list, nitems, nlines, total, hold;
+    wchar_t title[48], score[64];
     OvItem items[12];
     wchar_t lines[6][128];
 } OvView;
@@ -175,6 +178,9 @@ static int ov_parse_view(const char *s, int n, OvView *v) {
         if (!wcscmp(key, L"title")) js_str(&j, v->title, 48);
         else if (!wcscmp(key, L"timer")) v->timer = js_int(&j);
         else if (!wcscmp(key, L"timerHot")) v->hot = js_bool(&j);
+        else if (!wcscmp(key, L"total")) v->total = ov_clamp(js_int(&j), 0, 600);
+        else if (!wcscmp(key, L"hold")) v->hold = js_bool(&j);
+        else if (!wcscmp(key, L"score")) js_str(&j, v->score, 64);
         else if (!wcscmp(key, L"list")) v->list = js_bool(&j);
         else if (!wcscmp(key, L"items")) {
             js_ws(&j);
@@ -188,6 +194,8 @@ static int ov_parse_view(const char *s, int n, OvView *v) {
                     else if (!wcscmp(k2, L"sel")) it.sel = js_bool(&j);
                     else if (!wcscmp(k2, L"dim")) it.dim = js_bool(&j);
                     else if (!wcscmp(k2, L"mark")) it.mark = js_bool(&j);
+                    else if (!wcscmp(k2, L"hint")) js_str(&j, it.hint, 64);
+                    else if (!wcscmp(k2, L"sep")) it.sep = js_bool(&j);
                     else js_skip(&j);
                 }
                 if (v->nitems < 12) v->items[v->nitems++] = it;
@@ -233,6 +241,7 @@ static void ov_parse_hud(const char *s, int n) {
 #define OV_TEXT RGB(236, 230, 214)
 #define OV_DIMTEXT RGB(110, 104, 96)
 #define OV_HOT RGB(232, 64, 56)
+#define OV_HINT RGB(188, 178, 156)       /* the after-battle menu's row hints: quieter than labels, still legible */
 
 #define OV_A_PANEL 94     /* 37%: measured from the game weapon icon over dark and blue backgrounds */
 #define OV_A_BOX 120
@@ -250,6 +259,28 @@ static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
 static void ov_frame2(HDC dc, int x, int y, int w, int h, int t) {
     ov_frame(dc, x, y, w, h, t, OV_LINE);
     ov_frame(dc, x + 2 * t, y + 2 * t, w - 4 * t, h - 4 * t, t, OV_LINE);
+}
+/* the launcher's panel corners (ui/style.css body[data-look="game"] .frame::before/::after): on each corner a gold
+ * bracket (2 px arms, 28 px long, 5 px outside the panel), a finer one inside it (1 px, 12 px, 7 px further in) and a
+ * stud at the very corner; all sizes scale with s (1080p = 1) */
+static void ov_corners(HDC dc, int x, int y, int w, int h, double s) {
+    int o = (int)(5 * s + 0.5), L = (int)(28 * s + 0.5), T = (int)(2 * s + 0.5), io = (int)(7 * s + 0.5), il = (int)(12 * s + 0.5), it = (int)(s + 0.5);
+    if (T < 1) T = 1; if (it < 1) it = 1;
+    int X0 = x - o, Y0 = y - o, X1 = x + w + o, Y1 = y + h + o;        /* the outer bracket box */
+    for (int c = 0; c < 4; c++) {
+        int right = c & 1, bottom = c >> 1;
+        int cx = right ? X1 : X0, cy = bottom ? Y1 : Y0, dx = right ? -1 : 1, dy = bottom ? -1 : 1;
+        ov_fill(dc, dx > 0 ? cx : cx - L, dy > 0 ? cy : cy - T, L, T, OV_GOLD);          /* outer: horizontal arm */
+        ov_fill(dc, dx > 0 ? cx : cx - T, dy > 0 ? cy : cy - L, T, L, OV_GOLD);          /* outer: vertical arm */
+        int ix = cx + dx * io, iy = cy + dy * io;
+        ov_fill(dc, dx > 0 ? ix : ix - il, dy > 0 ? iy : iy - it, il, it, OV_GOLD);     /* inner bracket */
+        ov_fill(dc, dx > 0 ? ix : ix - it, dy > 0 ? iy : iy - il, it, il, OV_GOLD);
+        int sx = cx - dx * (int)(4 * s + 0.5), sy = cy - dy * (int)(4 * s + 0.5), r = (int)(2.6 * s + 0.5);   /* stud */
+        if (r < 2) r = 2;
+        HBRUSH b = CreateSolidBrush(OV_GOLD); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+        Ellipse(dc, sx - r, sy - r, sx + r + 1, sy + r + 1);
+        SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(b);
+    }
 }
 /* a parallelogram panel (the game's health bars are slanted): fill OV_PANEL, border OV_LINE; lean +1 = "/", -1 = "\" */
 static void ov_slant_panel(HDC dc, int x, int y, int w, int h, int sl, int lean, int t) {
@@ -336,7 +367,56 @@ static void ov_eth_icon(HDC dc, int x, int y, int z) {
     }
 }
 
+/* the after-battle menu (a view with "total"): title + score, countdown bar, one row per choice (label left, hint right),
+ * a rule above "sep" rows, then the status lines; bottom centre so the fighters stay visible */
+static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
+    double s = H / 1080.0;
+    HFONT big = ov_font((int)(46 * s), 1), mid = ov_font((int)(30 * s), 1), smallf = ov_font((int)(23 * s), 0);
+    int pw = (int)(W * 0.50), px = (W - pw) / 2, pad = (int)(24 * s);
+    int headh = (int)(58 * s), barh = (int)(12 * s), barrow = (int)(40 * s), rowh = (int)(46 * s), gap = (int)(6 * s);
+    int seph = (int)(16 * s), lineh = (int)(31 * s);
+    int itemsh = 0;
+    for (int i = 0; i < v->nitems; i++) itemsh += rowh + gap + (v->items[i].sep && i ? seph : 0);
+    int ph = pad + headh + barrow + (int)(8 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
+    int py = H - ph - (int)(H * 0.05);
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
+    ov_fill(dc, px, py, pw, ph, OV_PANEL);
+    ov_frame2(dc, px, py, pw, ph, bt);
+    ov_corners(dc, px, py, pw, ph, s);
+    int x0 = px + pad, iw = pw - 2 * pad, y = py + pad;
+    ov_text_sh(dc, big, v->title, x0, y, iw / 2, headh, OV_GOLD, DT_LEFT);
+    if (v->score[0]) ov_text_sh(dc, smallf, v->score, x0 + iw / 2, y, iw / 2, headh, OV_TEXT, DT_RIGHT);
+    y += headh;
+    /* countdown: a bar that empties, the seconds at its right end; red in the last 10 s */
+    wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer < 0 ? 0 : v->timer > 99 ? 99 : v->timer);
+    int tw = ov_text_w(dc, mid, L"0:00") + (int)(14 * s), bw = iw - tw, by = y + (barrow - barh) / 2;
+    int fillw = v->total > 0 ? bw * (v->timer < 0 ? 0 : v->timer > v->total ? v->total : v->timer) / v->total : 0;
+    ov_fill(dc, x0, by, bw, barh, OV_BOX);
+    if (fillw > 0) ov_fill(dc, x0, by, fillw, barh, v->hot ? OV_HOT : OV_GOLD);
+    ov_text_sh(dc, mid, t, x0 + bw, y, tw, barrow, v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
+    y += barrow + (int)(8 * s);
+    for (int i = 0; i < v->nitems; i++) {
+        const OvItem *it = &v->items[i];
+        if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt > 1 ? bt : 1, OV_LINE); y += seph; }
+        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_GOLD : OV_BOX);
+        int lx = x0 + pad, lw = iw * 11 / 20 - pad, hx = x0 + iw * 11 / 20, hw = iw - (hx - x0) - pad;
+        COLORREF tc = it->dim ? OV_DIMTEXT : OV_TEXT;
+        if (it->sel) {
+            ov_text(dc, mid, it->label, lx, y, lw, rowh, OV_SELTEXT, DT_LEFT);
+            if (it->hint[0]) ov_text(dc, smallf, it->hint, hx, y, hw, rowh, OV_SELTEXT, DT_RIGHT);
+        } else {
+            ov_text_sh(dc, mid, it->label, lx, y, lw, rowh, tc, DT_LEFT);
+            if (it->hint[0]) ov_text_sh(dc, smallf, it->hint, hx, y, hw, rowh, it->dim ? OV_DIMTEXT : OV_HINT, DT_RIGHT);
+        }
+        y += rowh + gap;
+    }
+    y += pad / 2;
+    for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_sh(dc, smallf, v->lines[i], x0, y, iw, lineh, OV_TEXT, DT_LEFT);
+    DeleteObject(big); DeleteObject(mid); DeleteObject(smallf);
+}
+
 static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
+    if (v->total > 0 && !v->list) { ov_draw_menu(dc, W, H, v); return; }
     double s = H / 1080.0;
     HFONT big = ov_font((int)(44 * s), 1), mid = ov_font((int)(30 * s), 1), smallf = ov_font((int)(24 * s), 0);
     int pw = (int)(W * 0.78), px = (W - pw) / 2, pad = (int)(22 * s);
@@ -347,6 +427,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
     ov_fill(dc, px, py, pw, ph, OV_PANEL);
     ov_frame2(dc, px, py, pw, ph, bt);
+    ov_corners(dc, px, py, pw, ph, s);
     int y = py + pad;
     ov_text_sh(dc, big, v->title, px + pad, y, pw / 2, (int)(56 * s), OV_GOLD, DT_LEFT);
     wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer);
@@ -634,7 +715,7 @@ static void ov_present(HWND w, int W, int H) {
     OvWatch wt = g_ov_watch;
     LeaveCriticalSection(&g_ov_cs);
     wt.pad = g_ov_pad_in_use != 0;
-    if (v.shown) ov_draw_view(mem, W, H, &v);
+    if (v.shown) { if (!v.hold) ov_draw_view(mem, W, H, &v); }   /* hold: the pads are ours, nothing drawn */
     else {
         if (g_ov_hud_on) ov_draw_hud(mem, W, H);
         if (wt.view == 2) ov_draw_watch(mem, W, H, &wt);

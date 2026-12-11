@@ -1,5 +1,8 @@
 /* test_overlay.exe - draws overlay.inc.c over a stand-in "game" window and saves what is on screen there:
- *   out\test_overlay_view.bmp   the after-battle overlay (main menu, timer hot)
+ *   out\test_overlay_view.bmp   the old row view (match offer / end notice style)
+ *   out\test_overlay_menu.bmp   the after-battle menu (vertical rows, hints, countdown bar, score)
+ *   out\test_overlay_hot.bmp    the after-battle menu in its last 10 s (bar and seconds red), Leave selected
+ *   out\test_overlay_hold.bmp   the hold view (win animation): pads taken, nothing drawn
  *   out\test_overlay_list.bmp   the stage list
  *   out\test_overlay_hud.bmp    the in-fight HUD (no view)
  *   out\test_overlay_watch.bmp  the watch view in fullscreen: names/score bar at the bottom centre, chat widget bottom-right;
@@ -107,6 +110,27 @@ int main(void) {
         "\"Opponent is choosing the stage\"]}";
     send_pkt(4, view); pump(600);
     int ok = save_bmp("out\\test_overlay_view.bmp", g_game);
+    const char *menu = "{\"title\":\"YOU WIN\",\"timer\":24,\"total\":30,\"timerHot\":false,\"score\":\"Set 2-1  (first to 3)\",\"list\":false,\"items\":["
+        "{\"label\":\"Rematch\",\"hint\":\"Same fighters, same stage\",\"sel\":true},"
+        "{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\",\"sel\":false},"
+        "{\"label\":\"Change stage\",\"hint\":\"Same fighters, new stage\",\"sel\":false},"
+        "{\"label\":\"Leave\",\"hint\":\"Forfeit the set\",\"sep\":true,\"sel\":false}],"
+        "\"lines\":[\"Stage: Ostrheinsburg Castle\",\"You: Gr\xc3\xb8h    Opponent: Astaroth  (Ready)\",\"Opponent wants a rematch\"]}";
+    send_pkt(4, menu); pump(600);
+    ok &= save_bmp("out\\test_overlay_menu.bmp", g_game);
+    const char *hot = "{\"title\":\"YOU LOSE\",\"timer\":7,\"total\":30,\"timerHot\":true,\"score\":\"\",\"list\":false,\"items\":["
+        "{\"label\":\"Ready\",\"hint\":\"Start with Sophitia\",\"sel\":false},"
+        "{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\",\"sel\":false},"
+        "{\"label\":\"Change stage\",\"hint\":\"Opponent is choosing\",\"dim\":true,\"sel\":false},"
+        "{\"label\":\"Leave\",\"hint\":\"Back to the lobby\",\"sep\":true,\"sel\":true}],"
+        "\"lines\":[\"Stage: Lakeside Coliseum\",\"You: Sophitia    Opponent: Kilik\",\"Opponent changed fighter - press Ready to fight\"]}";
+    send_pkt(4, hot); pump(600);
+    ok &= save_bmp("out\\test_overlay_hot.bmp", g_game);
+    send_pkt(4, "{\"hold\":true}"); pump(600);
+    ok &= save_bmp("out\\test_overlay_hold.bmp", g_game);
+    int hold_ok = g_ov_capture == 1 && g_ov_view.hold;
+    printf("hold view: capture %ld, hold %d %s\n", g_ov_capture, g_ov_view.hold, hold_ok ? "ok" : "FAILED");
+    ok &= hold_ok;
     char list[2048] = "{\"title\":\"YOU LOSE\",\"timer\":22,\"timerHot\":false,\"list\":true,\"items\":[";
     for (int i = 0; i < 10; i++) {
         char it[128]; sprintf(it, "%s{\"label\":\"STG%03d\",\"sel\":%s,\"mark\":%s}", i ? "," : "", i + 1, i == 3 ? "true" : "false", i == 0 ? "true" : "false");
