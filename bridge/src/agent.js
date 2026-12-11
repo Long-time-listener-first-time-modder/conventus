@@ -75,6 +75,7 @@ export function hudBody(m, ctype) {
   return body;
 }
 export function toInt32(n) { return (Number(n) | 0); }
+const SPEC_NODATA_MS = 15000;     // no frame of a watched fight in this long: nothing to show (e.g. bot vs bot, no game)
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
 const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 /** The watch view's names/score bar as the DLL takes it (names 20 characters, scores 0-99, first-to 1-99). */
@@ -1406,6 +1407,14 @@ export class Agent {
     sub();
     sp.timers.push(setInterval(sub, 1000));
     sp.timers.push(setInterval(() => this.sendWatch(), 1000));  // the watch view: the DLL drops it when not refreshed for 3 s
+    // no frames at all: neither player's game sends any (a fight between bots has no game). Without this the replay
+    // waited at frame 0 for minutes with the game hidden (2026-12-11).
+    sp.timers.push(setTimeout(() => {
+      if (this.spec !== sp || sp.next > 0) return;
+      this.toUi({ t: 'spec-nodata', matchId: sp.id });
+      this.endSpectate('no game data from the players');
+    }, this.specNoDataMs ?? SPEC_NODATA_MS));
+    try { fs.rmSync(path.join(this.modDir, 'sc6probe_menu.txt'), { force: true }); } catch {}
     if (this.direct) {
       writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
       writeAtomic(this.directPath, `match=${msg.matchId}\n`);
@@ -1448,10 +1457,15 @@ export class Agent {
   endSpectate(reason) {
     const sp = this.spec;
     if (!sp) return;
-    for (const t of sp.timers) clearInterval(t);
+    for (const t of sp.timers) { clearInterval(t); clearTimeout(t); }
     try { sp.udp.close(); } catch {}
     this.writeCtl('mode=off\n');
     this.spec = null;
+    // stopped (not replaced by another fight): the game leaves the replay for its main menu, so it is not left in a
+    // hidden battle and the next Watch starts from the menu
+    if (this.direct && !['new spectate', 'new match'].includes(reason)) {
+      try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {}
+    }
     const docked = this.watch && ['side', 'full'].includes(this.windowState);
     this.watch = null;
     this.sendWatch();                                             // ends the overlay's watch view at once
