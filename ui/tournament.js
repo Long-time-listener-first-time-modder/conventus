@@ -1,14 +1,21 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
-import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, specChatLines, followSet, specChatFor, setCards, obsState } from './tournament-view.js';
+import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, followSet, setCards, obsState } from './tournament-view.js';
+import { installWatch } from './watch.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
-  // the in-game spectator chat: Shown / Minimized / Off, remembered; the bridge draws it only while watching in the game
-  S.specChat = ['shown', 'min', 'off'].includes(localStorage.getItem('sc6.specChat')) ? localStorage.getItem('sc6.specChat') : 'shown';
   S.tnChatSeq = 0;                                   // chat lines received (the bridge counts the unread ones from it)
-  const pushSpecChat = () => { if (S.tnWatch && S.bridge?.live) S.bridge.send({ t: 'spec-chat', lines: specChatLines(S.tn?.chat), state: specChatFor(S.tn, S.me?.id, S.specChat), total: S.tnChatSeq }); };
-  const setSpecChat = st => { S.specChat = st; localStorage.setItem('sc6.specChat', st); $('#tn-spec-chat').value = st; };
-  S.onSpecChatState = st => { if (['shown', 'min', 'off'].includes(st)) setSpecChat(st); };
+  // the watch view: the chat column beside the spectated game, or fullscreen (watch.js)
+  const watch = installWatch({ S, $, esc, toast, chatHtml: t => chatHtml(t), sendChat: txt => { if (S.tn) send({ t: 'tn.chat', id: S.tn.id, text: txt }); },
+    stopWatching: () => stopWatching() });
+  S.onSpecViewState = (v, reason) => watch.onState(v, reason);
+  S.watchStop = () => { if (watch.view) { clearTimeout(specEndTimer); S.tnWatch = null; watch.stop(); } };   // the bridge ends the replay itself
+  const pushSpecChat = () => watch.refresh();
+  function stopWatching() {
+    clearTimeout(specEndTimer);
+    if (S.tnWatch && S.tn) send({ t: 'tn.watch', id: S.tn.id });   // still watching the tournament, not this set
+    S.tnWatch = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' });
+  }
   let callTimer = null, specEndTimer = null;
 
   const wrap = (name, before) => { const orig = H[name]; H[name] = m => { before(m); orig?.(m); }; };
@@ -46,15 +53,14 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       clearTimeout(specEndTimer);
       if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
       S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
-      pushSpecChat();
-      $('#tn-spec-chat-row').hidden = false;
+      watch.start();
       toast('Watching in the game, about 2 seconds behind the players.');
     },
     'sp.end'() {
       // the replay runs a little behind the players and the next game of the set brings a new sp.start; if none
       // comes within a minute, stop the replay
       clearTimeout(specEndTimer);
-      specEndTimer = setTimeout(() => S.bridge?.send?.({ t: 'spectate-end' }), 60_000);
+      specEndTimer = setTimeout(() => { watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }, 60_000);
     },
     'sp.wait'() { toast('This fight is already well under way. You will watch from the next game of the set.'); },
   });
@@ -98,7 +104,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const t = S.tn;
     if (t && t.state === 'open' && t.entrants.some(x => x.id === S.me?.id)) send({ t: 'tn.leave', id: t.id });
     else if (t) send({ t: 'tn.unwatch', id: t.id });
-    if (S.tnWatch) { S.tnWatch = null; S.bridge?.send?.({ t: 'spectate-end' }); }
+    if (S.tnWatch) { S.tnWatch = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
     go('tournaments');
   };
   $('#tn-chat-form').onsubmit = e => {
@@ -156,11 +162,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // ---------- tournament roles: tags, tabs, organizer and crew panels ----------
   const tag = x => x && x !== 'spectator' && x !== 'player' ? `<span class="tn-tag ${esc(x)}">${esc(tagLabel(x))}</span>` : '';
   const nm = (t, id) => esc(t.names?.[id] ?? id ?? '?');
-  $('#tn-spec-chat').value = S.specChat;
-  $('#tn-spec-chat').addEventListener('change', e => { setSpecChat(e.target.value); pushSpecChat(); });
+  const chatHtml = t => (t?.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
   function renderChat(t) {
-    $('#tn-spec-chat-row').hidden = !(S.tnWatch && S.bridge?.live);
-    $('#tn-chat-log').innerHTML = (t.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
+    $('#tn-chat-log').innerHTML = chatHtml(t);
     $('#tn-chat-log').scrollTop = 1e9;
   }
   function renderTabs(t) {

@@ -264,6 +264,7 @@ function go(name) {
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
   setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start, #screen-${name} [data-autofocus]`)?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
+  if (S.match) S.watchStop?.();                           // a match of my own: the watch view (tournament.js) ends
   renderHints();
 }
 
@@ -1059,7 +1060,7 @@ function onBridge(m) {
   }
   if (m.t === 'rematch') { setStatus(`Rematch ${m.round}: fight!`); return; }
   if (m.t === 'series-end') { endSeries(m.who, m.reason); return; }
-  if (m.t === 'spec-chat-state') { S.onSpecChatState?.(m.state); return; }   // Tab / Back in the game (tournament.js)
+  if (m.t === 'spec-view-state') { S.onSpecViewState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
   if (m.t === 'result') {
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });

@@ -74,8 +74,10 @@ export function hudBody(m, ctype) {
 }
 export function toInt32(n) { return (Number(n) | 0); }
 const SPEC_BUFFER_FRAMES = 120;   // a spectator's game starts about 2 s behind the players
-const CHAT_LINES = 8;            // in-game chat: the last lines shown
-const chatLine = l => ({ tag: String(l?.tag ?? '').slice(0, 12), name: String(l?.name ?? '').slice(0, 20), text: String(l?.text ?? '').slice(0, 160) });
+const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+/** The watch view's names/score bar as the DLL takes it (names 20 characters, scores 0-99, first-to 1-99). */
+export const watchBar = b => ({ left: String(b?.left ?? '').slice(0, 20), right: String(b?.right ?? '').slice(0, 20),
+  sl: clampInt(b?.sl, 0, 99, 0), sr: clampInt(b?.sr, 0, 99, 0), ft: clampInt(b?.ft, 1, 99, 1) });
 /** S6 type 10: the in-game chat (JSON body; empty body = hidden). */
 export const chatPacket = obj => Buffer.concat([Buffer.from([0x53, 0x36, 1, 10]), obj ? Buffer.from(JSON.stringify(obj)) : Buffer.alloc(0)]);
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
@@ -309,7 +311,7 @@ export class Agent {
   get scenePath() { return path.join(this.modDir, 'sc6probe_scene.txt'); }
   get windowPath() { return path.join(this.modDir, 'sc6hook_window.txt'); }
 
-  /** Game window (sc6hook.dll applies it): 'hide' | 'show'. Only in launcher mode (windowControl). */
+  /** Game window (sc6hook.dll applies it): 'hide' | 'show' | 'side' | 'full' (the watch view). Only in launcher mode (windowControl). */
   // The DLL treats a 'hide' file older than a few seconds as stale and shows the window again, so the bridge rewrites
   // it on every game poll (heartbeat) and removes it on close: a game started later without the launcher is never hidden.
   setWindow(state) {
@@ -406,8 +408,8 @@ export class Agent {
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
       this.updateBootCover(state);
       // (not while Character Creation is closing: its way out to the main menu stays hidden, see creationLeaving)
-      if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow('show');     // let the player get back to the menu
-      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && this.windowState === 'show') this.setWindow('hide');
+      if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow(state === 'busy' ? this.watchWindow() : 'show');     // let the player get back to the menu
+      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full'].includes(this.windowState)) this.setWindow('hide');
     }
     if (state === 'ready') this.ensureArt();
     const t = this.trainingMode;
@@ -656,7 +658,7 @@ export class Agent {
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
       if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
       if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4));    // NEED (spectator replay)
-      if (buf[3] === 11) return this.toggleChat();                                       // TOGGLE (spectator chat: Tab / Back)
+      if (buf[3] === 11) return this.toggleView();                                       // TOGGLE (watch view: Tab / widget / Back)
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
@@ -737,7 +739,7 @@ export class Agent {
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'spectate') return this.spectate(msg);
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
-    if (msg.t === 'spec-chat') return this.specChat(msg);
+    if (msg.t === 'spec-view') return this.specView(msg);
     if (msg.t === 'obs') { const j = JSON.stringify(msg.state ?? null); this.obs = msg.state && j.length < 4096 ? JSON.parse(j) : null; return; }
     if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
@@ -1353,7 +1355,7 @@ export class Agent {
     };
     sub();
     sp.timers.push(setInterval(sub, 1000));
-    sp.timers.push(setInterval(() => this.sendChat(), 1000));   // the in-game chat: the DLL drops it when not refreshed for 3 s
+    sp.timers.push(setInterval(() => this.sendWatch(), 1000));  // the watch view: the DLL drops it when not refreshed for 3 s
     if (this.direct) {
       writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
       writeAtomic(this.directPath, `match=${msg.matchId}\n`);
@@ -1400,7 +1402,10 @@ export class Agent {
     try { sp.udp.close(); } catch {}
     this.writeCtl('mode=off\n');
     this.spec = null;
-    this.sendChat();                                              // hides the in-game chat at once
+    const docked = this.watch && ['side', 'full'].includes(this.windowState);
+    this.watch = null;
+    this.sendWatch();                                             // ends the overlay's watch view at once
+    if (docked) this.setWindow('hide');                           // the game window back behind the launcher, normal size
     for (const f of [this.overridePath, this.directPath]) { try { fs.rmSync(f, { force: true }); } catch {} }
     this.log(`bridge: spectating ${sp.id} ended (${reason})`);
   }
@@ -1421,33 +1426,52 @@ export class Agent {
     this.toUi({ t: 'rematch', round: m.round, kind: 'same' });
   }
 
-  /** The launcher's tournament chat for the in-game chat panel: {lines:[{tag,name,text}], state, total?}. */
-  specChat(msg) {
-    const c = this.chat ??= { lines: [], state: 'shown', unread: 0, total: 0 };
-    const lines = (Array.isArray(msg.lines) ? msg.lines : []).slice(-CHAT_LINES).map(chatLine);
-    const total = Number.isInteger(msg.total) ? msg.total : lines.length;
-    if (['shown', 'min', 'off'].includes(msg.state) && msg.state !== c.state) { c.state = msg.state; if (c.state === 'shown') c.unread = 0; }
-    if (c.state === 'min' && total > c.total) c.unread += total - c.total;
-    c.total = total; c.lines = lines;
-    this.sendChat();
+  /** The watch view while spectating (launcher: {view:'side'|'full', widget, total, bar}): the game window beside the
+   *  launcher's chat column or fullscreen with the overlay's chat widget and names/score bar. `total` = chat lines so far
+   *  (lines that arrive while fullscreen count as unread). Exclusive fullscreen cannot be placed: today's 'show' stays. */
+  specView(msg) {
+    if (!this.spec) return;
+    const w = this.watch ??= { view: 'side', widget: true, unread: 0, total: Number.isInteger(msg.total) ? msg.total : 0, bar: watchBar(null) };   // lines before watching are not new
+    if (this.exclusiveFullscreen()) {
+      if (w.view !== 'show') { w.view = 'show'; this.toUi({ t: 'spec-view-state', view: 'show', reason: 'exclusive' }); }
+      return this.sendWatch();
+    }
+    if (['side', 'full'].includes(msg.view)) w.view = msg.view;
+    w.widget = msg.widget !== false;
+    w.bar = watchBar(msg.bar);
+    const total = Number.isInteger(msg.total) && msg.total >= 0 ? msg.total : w.total;
+    if (w.view === 'full' && total > w.total) w.unread += total - w.total;
+    if (w.view === 'side') w.unread = 0;
+    w.total = total;
+    this.placeWatch();
+    this.sendWatch();
   }
 
-  /** Tab / Back in the game: Shown <-> Minimized (Off stays off); the launcher hears the new state. */
-  toggleChat() {
-    const c = this.chat ??= { lines: [], state: 'shown', unread: 0, total: 0 };
-    if (c.state === 'off') return this.sendChat();
-    c.state = c.state === 'shown' ? 'min' : 'shown';
-    if (c.state === 'shown') c.unread = 0;
-    this.toUi({ t: 'spec-chat-state', state: c.state });
-    this.sendChat();
+  /** Tab / the widget / Back in the game: side <-> full; the launcher hears the new view. */
+  toggleView() {
+    const w = this.watch;
+    if (!this.spec || !w || !['side', 'full'].includes(w.view)) return;
+    w.view = w.view === 'side' ? 'full' : 'side';
+    if (w.view === 'side') w.unread = 0;
+    this.toUi({ t: 'spec-view-state', view: w.view });
+    this.placeWatch();
+    this.sendWatch();
   }
 
-  /** The in-game chat to the DLL ('S6' 1 type 10, JSON {state, unread, lines}; empty = hidden: not spectating or Off). */
-  sendChat() {
+  /** The window state for a visible spectated game: the watch view's, else 'show'. */
+  watchWindow() { return this.spec && ['side', 'full'].includes(this.watch?.view) ? this.watch.view : 'show'; }
+  /** While the game window is on screen, it follows the watch view. */
+  placeWatch() { if (['show', 'side', 'full'].includes(this.windowState)) this.setWindow(this.watchWindow()); }
+  /** The game is set to exclusive fullscreen (an explicit FullscreenMode=0, as the DLL checks): its window cannot be placed. */
+  exclusiveFullscreen() {
+    try { return /^FullscreenMode=0\s*$/m.test(fs.readFileSync(this.gameSettingsFile ?? GAME_SETTINGS_FILE, 'utf8')); } catch { return false; }
+  }
+
+  /** The watch view to the DLL ('S6' 1 type 10, JSON {view, unread, widget, bar}; empty = none: not spectating, or 'show'). */
+  sendWatch() {
     if (!this.dll || !this.dllSock) return;
-    const c = this.chat;
-    const on = this.spec && c && c.state !== 'off';
-    try { this.dllSock.send(chatPacket(on ? { state: c.state, unread: c.unread, lines: c.lines } : null), this.dll.port, this.dll.address); } catch {}
+    const w = this.watch, on = this.spec && w && ['side', 'full'].includes(w.view);
+    try { this.dllSock.send(chatPacket(on ? { view: w.view, unread: w.unread, widget: w.widget, bar: w.bar } : null), this.dll.port, this.dll.address); } catch {}
   }
 
   /** The overlay view to the DLL ('S6' 1 type 4, JSON; empty = hide). */

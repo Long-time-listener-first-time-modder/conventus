@@ -1,0 +1,34 @@
+/* test_dock.exe - the watch view's window placement maths (dock.inc.c); the same table as bridge/test/watch-view.test.js. */
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include "dock.inc.c"
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+int main(void) {
+    static const int T[][6] = {   /* W, H -> game x, y, w, h (column = [x + w, W)) */
+        { 2560, 1440, 0, 187, 1895, 1065 }, { 1920, 1080, 0, 140, 1421, 799 }, { 1280, 720, 0, 101, 920, 517 },
+        { 3440, 1440, 0, 4, 2546, 1432 }, { 5120, 1440, 0, 0, 2560, 1440 } };
+    for (int i = 0; i < 5; i++) {
+        RECT g; dock_rect(T[i][0], T[i][1], &g);
+        CHECK(g.left == T[i][2] && g.top == T[i][3] && g.right - g.left == T[i][4] && g.bottom - g.top == T[i][5],
+              "dock_rect %dx%d -> %ld,%ld %ldx%ld", T[i][0], T[i][1], g.left, g.top, g.right - g.left, g.bottom - g.top);
+    }
+    CHECK(window_mode("side") == WMODE_SIDE && window_mode("full") == WMODE_FULL, "window_mode side/full");
+    CHECK(window_mode("show") == WMODE_SHOW && window_mode("hide") == WMODE_HIDE, "window_mode show/hide");
+    CHECK(window_mode("sidex") == 0 && window_mode("") == 0 && window_mode("Side") == 0, "window_mode unknown -> 0");
+    /* what window_poll does for each state: topmost, side-by-side rect (else the whole monitor), visible */
+    static const struct { int mode, stale, top, side, show; } P[] = {
+        { WMODE_SIDE, 0, 1, 1, 1 }, { WMODE_FULL, 0, 1, 0, 1 }, { WMODE_SHOW, 0, 0, 0, 1 }, { WMODE_HIDE, 0, 0, 0, 0 },
+        /* stale side/full restores: the launcher is gone, the game must be a normal window again */
+        { WMODE_SIDE, 1, 0, 0, 1 }, { WMODE_FULL, 1, 0, 0, 1 }, { WMODE_HIDE, 1, 0, 0, 1 } };
+    for (int i = 0; i < 7; i++) {
+        DockPlan d = dock_plan(P[i].mode, P[i].stale);
+        CHECK(d.topmost == P[i].top && d.side == P[i].side && d.show == P[i].show, "dock_plan mode %d stale %d", P[i].mode, P[i].stale);
+    }
+    if (fails) { printf("test_dock: %d failed\n", fails); return 1; }
+    printf("test_dock: OK\n");
+    return 0;
+}

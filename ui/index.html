@@ -358,11 +358,9 @@
       </div>
       <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
       <div class="frame chat" data-back-to="#tn-action, #tn-start, #tn-back">
-        <label class="tn-spec-chat" id="tn-spec-chat-row" hidden>Chat in game
-          <select id="tn-spec-chat"><option value="shown">Shown</option><option value="min">Minimized</option><option value="off">Off</option></select>
-        </label>
         <div class="chat-log" id="tn-chat-log" aria-live="polite"></div>
-        <form class="chat-input" id="tn-chat-form"><input id="tn-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn">Send</button></form>
+        <form class="chat-input" id="tn-chat-form"><input id="tn-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn emoji-btn" type="button" aria-label="Emoji">&#x263A;</button><button class="btn">Send</button></form>
+        <div class="emoji-picker" id="emoji-picker" role="group" aria-label="Emoji" hidden></div>
       </div>
     </div>
   </section>
@@ -492,5 +490,13 @@
 </div>
 <script type="module" src="app.js"></script>
 <script type="module" src="scene.js"></script>
+  <!-- WATCH VIEW: the chat column beside the spectated game (ui/watch.js) -->
+  <dialog class="frame watch" id="watch" aria-label="Watching">
+    <div class="watch-bar"><span id="w-left"></span><b id="w-score"></b><span id="w-right"></span><small id="w-ft"></small></div>
+    <div class="chat-log" id="w-chat-log" aria-live="polite"></div>
+    <form class="chat-input" id="w-chat-form"><input id="w-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn emoji-btn" type="button" aria-label="Emoji">&#x263A;</button><button class="btn">Send</button></form>
+    <div class="watch-actions"><button class="btn" id="w-full" type="button" autofocus>Fullscreen</button><button class="btn" id="w-stop" type="button">Stop watching</button></div>
+    <p class="hint" id="w-hint"></p>
+  </dialog>
 </body>
 </html>
