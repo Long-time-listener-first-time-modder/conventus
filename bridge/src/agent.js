@@ -560,6 +560,12 @@ export class Agent {
       });
     }
     if (url.pathname.startsWith('/music/')) { res.writeHead(404); return res.end(); }
+    if (url.pathname === '/focus') {                     // a second launcher start: bring this launcher's window forward
+      if (req.method !== 'POST' || req.headers.origin) { res.writeHead(403); return res.end(); }
+      const open = !!(this.ui && this.ui.readyState === this.ui.OPEN);
+      if (open) { this.log('launcher: started again - bringing its window forward'); try { this.focusWindowFn?.(); } catch {} }
+      req.resume(); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ open }));
+    }
     if (url.pathname === '/closing') {                   // the launcher page is closing (navigator.sendBeacon on pagehide)
       if (req.method !== 'POST' || (req.headers.origin && !this.ownOrigins().includes(req.headers.origin))) { res.writeHead(403); return res.end(); }
       this.uiClosingAt = Date.now();
@@ -1142,6 +1148,11 @@ export class Agent {
   }
 
   async close() {
+    // a battle on screen that we drive (a match or a replay being watched): back to the main menu, so the game is not
+    // left in a fight with the pad in it (2026-12-11: the launcher closed while watching a lobby fight)
+    if (this.direct && (this.spec || this.match) && /^VersusBattle/.test(this.game?.lastScene ?? '')) {
+      try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {}
+    }
     this.end('agent closing');
     this.endSpectate('agent closing');
     try { this.dllSock?.close(); } catch {}

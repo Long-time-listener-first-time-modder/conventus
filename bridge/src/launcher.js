@@ -78,7 +78,8 @@ agent.logsDir = path.dirname(sessionLog.path);                    // Send report
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the
 // game closes too). Alt+F4 / Close tell the bridge first (the page's /closing beacon), so that takes about a second.
 if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 500).unref();
-agent.closeGameFn = noGame || fake ? null : () => closeGame();   // Options > game graphics: restart to apply
+agent.closeGameFn = noGame || fake ? null : () => closeGame();
+agent.focusWindowFn = () => focusWindow();   // Options > game graphics: restart to apply
 
 // While the game starts, the launcher window is always-on-top: the game creates its window a moment before its mod can
 // hide it (2026-11-25), and this keeps even that moment behind the launcher. Released once the game is parked, so the
@@ -91,6 +92,26 @@ function launcherTopmost(on) {
     `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
     `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.U]::SetWindowPos($h, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x13) | Out-Null } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
+}
+
+/** Brings the launcher window to the front (restored if minimised): a second start of the launcher calls this. */
+function focusWindow() {
+  if (noEdge) return;
+  const ps = `Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'; ` +
+    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { if ([W.F]::IsIconic($h)) { [W.F]::ShowWindow($h, 9) | Out-Null }; [W.F]::SetForegroundWindow($h) | Out-Null } }`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
+}
+
+/** Asks the launcher already on this port to bring its window forward; false when it has no window open. */
+function askRunningToFocus() {
+  return new Promise(res => {
+    const req = http.request(`http://127.0.0.1:${port}/focus`, { method: 'POST', timeout: 2000 }, r => {
+      let b = ''; r.on('data', d => b += d); r.on('end', () => { try { res(JSON.parse(b).open === true); } catch { res(false); } });
+    });
+    req.on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); });
+    req.end();
+  });
 }
 
 // Exit from the launcher menu: close the game if the launcher started it (a game that was already running is left
@@ -125,8 +146,10 @@ try {
   await agent.listen();
 } catch (e) {
   if (e.code === 'EADDRINUSE' && await launcherRunning()) {
-    console.log('launcher: already running - opening its window');
-    openWindow(`http://127.0.0.1:${port}/`);
+    // its window is open: only bring it forward. Opening a second Edge window with the same profile reloaded the
+    // running window, and the running launcher took that for the window closing and exited (2026-12-11).
+    if (await askRunningToFocus()) console.log('launcher: already running - its window was brought forward');
+    else { console.log('launcher: already running - opening its window'); openWindow(`http://127.0.0.1:${port}/`); }
     process.exit(0);
   }
   console.error(`launcher: could not start (${e.code ?? e.message}). Is another Conventus launcher running on port ${port}?`);
