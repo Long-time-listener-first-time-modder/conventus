@@ -1,13 +1,15 @@
 // Lobby bots for testing a launcher against a local server: N bot players, each a simulated PC (a launcher bridge with
 // FakeGame + the scripted GGPO peer, like launcher B in tools/two_launchers.js) driven by this script in place of its UI.
 //
-//   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet]
+//   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet] [--keep-cups]
 //
 // Starts a lobby server on 7460/7461 if none runs (accounts in _lab/bots), then the bots. What they do:
 //   - all sit in the "Bot Lounge" lobby (bot 1 creates it), looking to fight while free, chat now and then, accept
 //     challenges, and now and then challenge a person who is looking to fight ("!challenge" in chat: one does at once)
+//   - while a person is in the lounge they stay there (no Casual / Ranked search) and two free bots fight each other
+//     every couple of minutes, a fight to watch ("!fight" in chat: at once)
 //   - accept every friend request
-//   - bot 2 queues Casual, bot 3 queues Ranked (Purist) whenever idle; later bots alternate
+//   - bot 2 queues Casual, bot 3 queues Ranked (Purist) whenever idle and no person is in the lounge; later bots alternate
 //   - join any open tournament and check in; bot 1 opens "Bot Cup" (4 players) when none is open and starts it once
 //     it is full and everyone has checked in; they answer every match call and chat in tournament chat
 //   - play every match: random fighter (never Talim), real rendezvous + GGPO link to the opponent. Against your real
@@ -80,7 +82,8 @@ else {
   // each run starts with no tournaments: one restored from an earlier run comes back paused and keeps the bots (its
   // entrants) out of challenges and the lounge queue. The old file is kept as tournaments.json.old.
   const tnFile = path.join(OUT, 'tournaments.json');
-  if (fs.existsSync(tnFile)) fs.renameSync(tnFile, tnFile + '.old');
+  // --keep-cups: keep them (to check what a restart does to an open cup)
+  if (fs.existsSync(tnFile) && !process.argv.includes('--keep-cups')) fs.renameSync(tnFile, tnFile + '.old');
   run('server', ['server/src/index.js', '--port', String(LOBBY_PORT), '--udp-port', String(RDV_PORT)], { SC6_DATA: path.join(OUT, 'server-accounts.json') });
   for (let i = 0; i < 50 && !(await health()); i++) await sleep(200);
   if (!(await health())) { console.error('bots: the lobby server did not start - see _lab/bots/server.log'); process.exit(1); }
@@ -131,6 +134,7 @@ class Bot {
   L_error(m) {
     if (m.re === 'login' && !this.registered) { this.registered = true; return this.send({ t: 'register', username: this.name, password: this.password, version: VERSION, netcode: NETCODE }); }
     if (m.re === 'register' && m.code === 'name_taken') { this.name = `${NAMES[this.i]}${crypto.randomBytes(2).toString('hex')}`; return this.send({ t: 'register', username: this.name, password: this.password, version: VERSION, netcode: NETCODE }); }
+    if (m.code === 'no_lobby') { this.lounge = null; return; }   // out of the lounge (a search takes you out): the loop rejoins
     if (!['lobby.chat', 'tn.chat', 'lobby.challenge'].includes(m.re)) this.log(`server said no (${m.re ?? '?'}): ${m.code} ${m.message ?? ''}`);
   }
   L_welcome(m) {
@@ -152,6 +156,11 @@ class Bot {
   // testing aid: "!ft 3" from a person in the lounge -> the bot hosting it sets the lounge's set length (First to 3)
   L_lobby_chat(m) {
     // "!challenge" from a person: the first free bot challenges them (to see the challenge pop-up)
+    // "!fight": two free bots fight each other in the lounge (a fight to watch)
+    if (/^!fight$/i.test(String(m.text ?? '').trim()) && !m.system && !bots.some(b => b.me?.id === m.from)) {
+      if (bots.find(b => b.lounge && !b.busy() && !b.searching) === this) this.fightABot();
+      return;
+    }
     if (/^!challenge$/i.test(String(m.text ?? '').trim()) && !m.system && !bots.some(b => b.me?.id === m.from)) {
       if (bots.find(b => b.lounge && !b.busy() && !b.searching) === this) { this.log('challenging on request'); this.send({ t: 'lobby.challenge', playerId: m.from }); }
       return;
@@ -208,7 +217,8 @@ class Bot {
   // ---------- matchmaking ----------
   queueIfIdle() {
     if (!this.queue || this.busy() || this.searching) return;
-    this.searching = true;
+    if (personInLounge()) return;          // a person in the lounge: stay there (fights to challenge and to watch)
+    this.searching = true; this.lounge = null;   // the server takes a searching player out of their lobby
     this.send({ t: 'mm.queue', mode: this.queue, ...(this.queue === 'ranked' ? { ladder: 'purist', owned: [] } : {}), ctype: 'wired', hubRtt: 1 });
   }
   L_mm_status(m) { this.searching = !!m.searching; }
@@ -353,6 +363,14 @@ class Bot {
     }
   }
 
+  /** Challenge another free bot in the lounge (it is looking to fight and accepts). */
+  fightABot() {
+    const other = bots.find(b => b !== this && b.lounge && !b.busy() && !b.searching);
+    if (!other) return this.say('Nobody free to fight right now.');
+    this.log(`challenging ${other.name} (a lounge fight)`);
+    this.send({ t: 'lobby.challenge', playerId: other.me.id });
+  }
+
   // ---------- idle life ----------
   async loop() {
     let tick = 0;
@@ -360,11 +378,14 @@ class Bot {
       await sleep(5000); tick++;
       if (!this.lounge && tick % 3 === 0) this.send({ t: 'lobby.list' });
       if (!this.tn && tick % 4 === this.i % 4) this.send({ t: 'tn.list' });
+      if (this.searching && personInLounge()) { this.send({ t: 'mm.cancel' }); this.searching = false; }   // back to the lounge
       this.queueIfIdle();
       // looking to fight in the lounge whenever free (people can challenge them), just chatting while busy
       const me = this.lounge?.members?.find(x => x.id === this.me?.id);
       if (me && me.looking !== !this.busy()) this.send({ t: 'lobby.looking', on: !this.busy() });
       if (tick % 24 === (this.i * 7) % 24 && !this.match) this.say(LINES[crypto.randomInt(LINES.length)]);
+      // with a person in the lounge, two free bots fight now and then (something to watch)
+      if (tick % 24 === 12 && personInLounge() && bots.find(b => b.lounge && !b.busy() && !b.searching) === this) this.fightABot();
       // now and then challenge a person (not a bot) idling in the lounge
       if (tick % 60 === 30 + this.i && this.lounge && !this.busy() && !this.searching) {
         const people = (this.lounge.members ?? this.lounge.players ?? []).filter(p => !bots.some(b => b.me?.id === p.id) && p.looking && !p.playing);
@@ -372,6 +393,12 @@ class Bot {
       }
     }
   }
+}
+
+/** A person (not a bot) is in the Bot Lounge. */
+function personInLounge() {
+  const L = bots.find(b => b.lounge)?.lounge;
+  return !!L && (L.members ?? []).some(p => !bots.some(b => b.me?.id === p.id));
 }
 
 // a bot's fake game copies its result source: for a match against the real game, that is the real game's result.txt
