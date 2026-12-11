@@ -1363,12 +1363,12 @@ function switchTab(dir) {
 }
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
-const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), LBRB: padIcon('LB') + padIcon('RB'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
+const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), LBRB: padIcon('LB') + padIcon('RB'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>', LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
 function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
   const dlg = $('dialog[open]:not(#osk)');
-  if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.START, 'Done']);
+  if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.LT, 'Hold: Shift'], [HINT.L3, 'Caps lock'], [HINT.START, 'Done']);
   else if (dlg?.id === 'watch') {                  // the watch column covers this corner: its own hints, in the column (watch.js)
     const wh = watchHintHtml(document.body.classList.contains('pad-nav'), isTextField(document.activeElement));
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
@@ -1506,11 +1506,11 @@ function stepControl(el, dir) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.defaultPrevented || $('dialog[open]'))) sfx.play('cancel'); });
 // Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, X / Y / Start (the on-screen
 // keyboard's delete / space / done; Start is Enter elsewhere), LB / RB = tabs.
-const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext' };
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext', 10: 'PadL3' };
 const padPrev = {};
 function padKey(key) {
   if (osk.isOpen()) { osk.padKey(key); return; }
-  if (key === 'PadX' || key === 'PadY') return;
+  if (key === 'PadX' || key === 'PadY' || key === 'PadL3') return;
   const el = document.activeElement;
   // Start on a text field sends its form (the chat's Send, Log in), like Enter on a keyboard
   if (key === 'PadStart' && isTextField(el) && el.form && el.form.getAttribute('method') !== 'dialog' && el.tagName !== 'TEXTAREA') { el.form.requestSubmit(); return; }
@@ -1539,6 +1539,7 @@ function pollPads() {
     // Only when the launcher has lost the focus too: while the game boots the bridge marks it shown, but the launcher
     // covers it and has the focus (the title screen's A must work then; 0.2.0-alpha retest)
     if (gameInFront()) continue;
+    if (osk.isOpen()) osk.setHeld((gp.buttons[6]?.value ?? 0) > 0.5 || !!gp.buttons[6]?.pressed);   // LT held: Shift
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
     const fresh = Object.keys(down).filter(key => !prev[key]);
     if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);

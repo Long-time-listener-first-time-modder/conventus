@@ -252,3 +252,17 @@ test('after a fighter: Color then Weapon then Confirm (A / Enter), B / Esc back 
   assert.match(app, /\$\('#cs-back'\)\.onclick = \(\) => lookBack\(\);/);
   assert.match(app, /S\.screen === 'select' && S\.look\) h\.push\(\[HINT\.DPAD, 'Choose'\]/);
 });
+
+test('OSK: LT held types capitals (held), L3 toggles caps lock (caps); holding LT with caps on types small letters', async () => {
+  const { oskApply, oskUpper } = await import('../../ui/osk.js');
+  const s0 = { value: '', caret: 0, shift: false, sym: false };
+  assert.equal(oskApply({ ...s0, held: true }, 'a').value, 'A');
+  const c = oskApply(s0, 'caps');
+  assert.equal(c.caps, true);
+  const two = oskApply(oskApply(c, 'a'), 'b');
+  assert.equal(two.value, 'AB', 'caps lock stays on');
+  assert.equal(oskApply({ ...c, held: true }, 'a').value, 'a', 'shift with caps lock: small');
+  assert.equal(oskApply(c, 'caps').caps, false);
+  assert.equal(oskUpper({ caps: false, shift: false, held: false }), false);
+  assert.equal(oskApply({ ...s0, held: true }, '1').value, '1');
+});

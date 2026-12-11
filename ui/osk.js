@@ -25,19 +25,23 @@ export function isTextField(el) {
   return el.tagName === 'INPUT' && ['text', 'password', 'search', 'url', 'email', 'tel', ''].includes(el.type ?? '');
 }
 
-/** One key on the text: { value, caret, shift, sym } -> the new state. max: the field's maxlength (0 = none). */
+/** Capitals now: Shift (the key, or LT held) or caps lock (L3) - both together give small letters, like a keyboard. */
+export const oskUpper = st => !!st.caps !== !!(st.shift || st.held);
+
+/** One key on the text: { value, caret, shift, sym, caps, held } -> the new state. max: the field's maxlength (0 = none). */
 export function oskApply(st, key, max = 0) {
-  let { value, caret, shift, sym } = st;
+  let { value, caret, shift, sym, caps = false, held = false } = st;
   caret = Math.min(Math.max(0, caret ?? value.length), value.length);
   const insert = ch => { if (max > 0 && value.length >= max) return; value = value.slice(0, caret) + ch + value.slice(caret); caret += ch.length; };
   if (key === 'shift') shift = !shift;
   else if (key === 'sym') sym = !sym;
+  else if (key === 'caps') caps = !caps;
   else if (key === 'space') insert(' ');
   else if (key === 'back') { if (caret > 0) { value = value.slice(0, caret - 1) + value.slice(caret); caret--; } }
   else if (key === 'left') caret = Math.max(0, caret - 1);
   else if (key === 'right') caret = Math.min(value.length, caret + 1);
-  else if (typeof key === 'string' && [...key].length === 1) insert(shift ? key.toUpperCase() : key);
-  return { value, caret, shift, sym };
+  else if (typeof key === 'string' && [...key].length === 1) insert(oskUpper({ shift, caps, held }) ? key.toUpperCase() : key);
+  return { value, caret, shift, sym, caps, held };
 }
 
 /** The field's name for the keyboard's heading. */
@@ -60,8 +64,8 @@ export function createOsk({ doc = document, onSound = () => {} } = {}) {
   function renderKeys() {
     const page = st.sym ? OSK_PAGES.sym : OSK_PAGES.abc;
     const focusedKey = doc.activeElement?.dataset?.k, focusedIdx = [...keysBox.querySelectorAll('.osk-key')].indexOf(doc.activeElement);
-    keysBox.innerHTML = page.map(row => `<div class="osk-row">${row.map(k => `<button type="button" class="btn osk-key" data-k="${k === '"' ? '&quot;' : k}">${st.shift && !st.sym ? k.toUpperCase() : k.replace('&', '&amp;').replace('<', '&lt;')}</button>`).join('')}</div>`).join('')
-      + `<div class="osk-row osk-funcs">${OSK_FUNCS.map(([k, label, w]) => `<button type="button" class="btn osk-key osk-fn${(k === 'shift' && st.shift) || (k === 'sym' && st.sym) ? ' is-on' : ''}" data-k="${k}" style="flex-grow:${w}">${k === 'sym' && st.sym ? 'abc' : label}</button>`).join('')}</div>`;
+    keysBox.innerHTML = page.map(row => `<div class="osk-row">${row.map(k => `<button type="button" class="btn osk-key" data-k="${k === '"' ? '&quot;' : k}">${oskUpper(st) && !st.sym ? k.toUpperCase() : k.replace('&', '&amp;').replace('<', '&lt;')}</button>`).join('')}</div>`).join('')
+      + `<div class="osk-row osk-funcs">${OSK_FUNCS.map(([k, label, w]) => `<button type="button" class="btn osk-key osk-fn${(k === 'shift' && (st.shift || st.held || st.caps)) || (k === 'sym' && st.sym) ? ' is-on' : ''}" data-k="${k}" style="flex-grow:${w}">${k === 'sym' && st.sym ? 'abc' : k === 'shift' && st.caps ? '⇪ Caps' : label}</button>`).join('')}</div>`;
     // keep the highlight where it was (a function key by name; a letter by position, the page may have changed)
     const keys = [...keysBox.querySelectorAll('.osk-key')];
     const again = keys.find(b => b.dataset.k === focusedKey && b.classList.contains('osk-fn')) ?? (focusedIdx >= 0 ? keys[Math.min(focusedIdx, keys.length - 1)] : null);
@@ -87,13 +91,13 @@ export function createOsk({ doc = document, onSound = () => {} } = {}) {
     st = oskApply(st, k, target?.maxLength > 0 ? target.maxLength : 0);
     if (sound) onSound(k === 'back' ? 'cancel' : 'decide');
     write();
-    if (st.shift !== was.shift || st.sym !== was.sym) renderKeys();
+    if (st.shift !== was.shift || st.sym !== was.sym || st.caps !== was.caps) renderKeys();
   }
   function open(el) {
     if (!isTextField(el)) return false;
     target = el;
     let caret = el.value.length; try { if (el.selectionStart != null) caret = el.selectionStart; } catch {}
-    st = { value: el.value, caret, shift: false, sym: false };
+    st = { value: el.value, caret, shift: false, sym: false, caps: false, held: false };
     dlg.querySelector('.osk-label').textContent = fieldLabel(el);
     renderKeys(); renderText();
     if (!dlg.open) dlg.showModal();
@@ -135,6 +139,7 @@ export function createOsk({ doc = document, onSound = () => {} } = {}) {
     if (key === 'TabPrev') return press('left');
     if (key === 'TabNext') return press('right');
     if (key === 'PadStart') return close(true);
+    if (key === 'PadL3') return press('caps');
   }
   // a click on a key (mouse, or A through padKey above)
   keysBox.addEventListener('click', e => { const b = e.target.closest('.osk-key'); if (b) press(b.dataset.k, false); });
@@ -152,11 +157,14 @@ export function createOsk({ doc = document, onSound = () => {} } = {}) {
     if (e.key === 'Tab') return;
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      const was = st.shift; st.shift = false;                  // the real keyboard's own case
-      st = oskApply(st, e.key, target?.maxLength > 0 ? target.maxLength : 0); st.shift = was;
+      const was = st;                                          // the real keyboard's own case
+      st = { ...oskApply({ ...st, shift: false, caps: false, held: false }, e.key, target?.maxLength > 0 ? target.maxLength : 0), shift: was.shift, caps: was.caps, held: was.held };
       write();
     }
   }, { capture: true });
 
-  return { open, close, padKey, isOpen: () => dlg.open, element: dlg };
+  /** LT held (app.js pollPads, every frame while the keyboard is open): Shift for as long as it is held. */
+  function setHeld(on) { if (!st || !!st.held === !!on) return; st = { ...st, held: !!on }; renderKeys(); }
+
+  return { open, close, padKey, setHeld, isOpen: () => dlg.open, element: dlg };
 }
