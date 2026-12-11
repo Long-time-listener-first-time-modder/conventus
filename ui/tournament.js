@@ -44,6 +44,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.call'(m) { S.tnCall = { ...m, until: Date.now() + m.secondsLeft * 1000, sent: false }; openCall(); },
     'tn.left'(m) {
       if (m.reason === 'kicked') toast('An organizer removed you from the tournament.');
+      if (m.reason === 'dropped') toast('You dropped out. Your sets go to your opponents.');
       S.tn = null; if (S.screen === 'tournament') go('tournaments');
     },
     // a chat line: just that line, not the whole tournament (tournament roles)
@@ -131,6 +132,18 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     else if (st.kind === 'called') openCall();
   };
   $('#tn-start').onclick = () => S.tn && send({ t: 'tn.start', id: S.tn.id });
+  // drop out of a running cup: press twice (the first press asks), like the organizer's Disqualify
+  let dropArmed = 0, dropTimer = null;
+  $('#tn-drop').onclick = () => {
+    if (!S.tn) return;
+    if (Date.now() - dropArmed > 4000) {
+      dropArmed = Date.now(); $('#tn-drop').textContent = 'Press again to drop out';
+      clearTimeout(dropTimer); dropTimer = setTimeout(() => { dropArmed = 0; $('#tn-drop').textContent = 'Drop out'; }, 4000);
+      return;
+    }
+    clearTimeout(dropTimer); dropArmed = 0; $('#tn-drop').textContent = 'Drop out';
+    send({ t: 'tn.leave', id: S.tn.id });
+  };
   // created fighters: the host's switch (before the start); everyone else sees the setting
   $('#tn-cr').onchange = e => { if (S.tn) send({ t: 'tn.settings', id: S.tn.id, allowCreations: e.target.checked }); };
 
@@ -158,6 +171,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const label = st.kind === 'spectator' && t.state === 'open' ? 'Join' : st.kind === 'open' && !st.checkedIn ? 'Check in' : st.kind === 'called' ? 'Ready' : '';
     act.hidden = !label; act.textContent = label;
     $('#tn-start').hidden = !(t.state === 'open' && t.hostId === me);
+    $('#tn-drop').hidden = !(t.state === 'running' && ['called', 'playing', 'waiting'].includes(st.kind));
     const cs = creationSetting(t, me);
     $('#tn-cr').checked = cs.on; $('#tn-cr').disabled = !cs.canToggle; $('#tn-cr-text').textContent = cs.text;
     renderTabs(t);
