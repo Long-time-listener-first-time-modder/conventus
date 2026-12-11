@@ -123,10 +123,12 @@
       <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
-      <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
-    <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
+    <div class="home-side">
+      <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
+      <button class="btn wide" id="report-home" type="button" hidden title="Something went wrong? Send the mod's logs to the developers.">Send report</button>
+    </div>
   </section>
 
   <!-- CASUAL -->

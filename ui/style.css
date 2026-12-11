@@ -133,6 +133,7 @@ body:not(.offline) .offline-only, body.offline .needs-server, body.offline #prof
 
 /* ---------- home ---------- */
 #screen-home { display: grid; grid-template-columns: 1fr 360px; gap: var(--s6); align-items: start; }
+.home-side { display: flex; flex-direction: column; gap: var(--s3); }   /* the profile card, Send report under it */
 .menu { display: flex; flex-direction: column; gap: var(--s2); }
 .menu-item {
   text-align: left; background: linear-gradient(90deg, rgba(32,39,63,.9), rgba(32,39,63,0)); border: 0; border-left: 3px solid transparent;
