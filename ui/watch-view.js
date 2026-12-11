@@ -10,11 +10,26 @@ export function dockLayout(W, H) {
   return { game: { x: 0, y: Math.floor((H - gh) / 2), w: gw, h: gh }, col: { x: gw, w: W - gw } };
 }
 
+/** The chat column's place in CSS px on a W x H screen (physical px): the launcher page is zoomed (app.js fitScreen), so
+ *  physical px / devicePixelRatio / zoom, or the column lands to the right of the game and runs off the screen. */
+export function columnCss(W, H, dpr, zoom) {
+  const L = dockLayout(W, H), k = dpr * (zoom || 1);
+  return { left: L.col.x / k, width: L.col.w / k, height: H / k };
+}
+
 /** The names/score bar of the set being watched: names, wins and first-to (ceil(bestOf / 2)). */
 export function watchBar(t, setId) {
   const s = (t?.sets ?? []).find(x => x.id === setId);
   const name = id => (id && t?.names?.[id]) ?? id ?? 'TBD';
   return { left: name(s?.a), right: name(s?.b), sl: s?.wins?.[s?.a] ?? 0, sr: s?.wins?.[s?.b] ?? 0, ft: Math.ceil((s?.bestOf ?? 3) / 2) };
+}
+
+/** The names/score bar of a watched lobby game (sp.start): side 1 left; the set's score and length (no "First to" for
+ *  single games). */
+export function lobbyWatchBar(sp) {
+  const ps = [...(sp?.players ?? [])].sort((a, b) => a.side - b.side);
+  const name = p => p?.username ?? p?.name ?? '?', wins = p => sp?.set?.wins?.[p?.id] ?? 0, ft = sp?.set?.firstTo ?? 1;
+  return { left: name(ps[0]), right: name(ps[1]), sl: wins(ps[0]), sr: wins(ps[1]), ft: ft > 1 ? ft : 0 };
 }
 
 /** What the watch view offers me: a Stream is a clean feed (fullscreen only, no widget unless the Stream Tech turned its
