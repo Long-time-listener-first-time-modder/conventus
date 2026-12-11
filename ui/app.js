@@ -14,6 +14,7 @@ import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { watchHintHtml } from './watch-view.js';
+import { fitZoom } from './fit.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
@@ -26,9 +27,8 @@ let CONFIG = null;
 // The layout is designed for a 1280 x 900 window. Bigger windows (full screen 1080p/1440p/4K, 16:9 or 21:9) zoom the
 // whole page so it fills the height; the width that is left over on wide screens goes to the background (content
 // widths are capped). Never below 1: small windows keep the normal layout and its breakpoints.
-const DESIGN_W = 1280, DESIGN_H = 900;
 function fitScreen() {
-  const z = Math.max(1, Math.min(innerHeight / DESIGN_H, innerWidth / DESIGN_W));
+  const z = fitZoom(innerWidth, innerHeight);
   const root = document.documentElement;
   root.style.zoom = z;
   root.style.setProperty('--vh', `${innerHeight / z / 100}px`);
