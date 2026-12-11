@@ -46,6 +46,8 @@ pub fn has_role(tv: &Value, key: &str, pid: &str) -> bool { incl_s(&tv["roles"][
 pub fn is_creator(tv: &Value, pid: &str) -> bool { !pid.is_empty() && tv["hostId"].as_str() == Some(pid) }
 pub fn is_acting(tv: &Value, pid: &str) -> bool { !pid.is_empty() && tv["acting"].as_str() == Some(pid) }
 pub fn is_entrant(tv: &Value, pid: &str) -> bool { arr(&tv["entrants"]).iter().any(|e| e["id"].as_str() == Some(pid)) }
+/// Disqualified by a Mod or dropped out (tv["dq"]).
+pub fn is_dq(tv: &Value, pid: &str) -> bool { arr(&tv["dq"]).iter().any(|x| x.as_str() == Some(pid)) }
 
 /// Creator, acting Creator or Mod: may use the Mod tools (and, later, switches such as allowCreations).
 pub fn can_organize(tv: &Value, pid: &str) -> bool { is_creator(tv, pid) || is_acting(tv, pid) || has_role(tv, "mods", pid) }
@@ -269,6 +271,18 @@ impl Hub {
         }
     }
 
+    /// Disqualifies `target` in a running tournament (a Mod's dq, or the player's own drop out: action "drop"): their
+    /// running set goes to the opponent and every later set is forfeited as it comes up; logged for staff.
+    pub(crate) fn tn_disqualify(&mut self, tid: &str, by: &str, target: &str, action: &str) -> HR {
+        let ready = self.bracket(tid, |t| t.disqualify(target))?;
+        let decided: Vec<String> = arr(&self.tournaments[tid]["sets"]).iter()
+            .filter(|s| s["state"] == "done" && s["loser"].as_str() == Some(target)).filter_map(|s| s["id"].as_str().map(String::from)).collect();
+        self.tn_stop_decided(tid, &decided);
+        self.tn_log(tid, by, action, json!(target), Value::Null);
+        self.tn_after(tid, ready);
+        Ok(())
+    }
+
     // tn.mod {id, tool, ...}: kick dq score winner recall extend pause resume seeds mute
     pub(crate) fn on_tn_mod(&mut self, cid: u64, m: &Value) -> HR {
         let (tid, pid) = self.tn_gate(cid, m, Act::Staff)?;
@@ -301,13 +315,7 @@ impl Hub {
                     }
                     "dq" => {
                         running()?;
-                        let ready = self.bracket(&tid, |t| t.disqualify(&target))?;
-                        let decided: Vec<String> = arr(&self.tournaments[&tid]["sets"]).iter()
-                            .filter(|s| s["state"] == "done" && s["loser"].as_str() == Some(&target)).filter_map(|s| s["id"].as_str().map(String::from)).collect();
-                        self.tn_stop_decided(&tid, &decided);
-                        self.tn_log(&tid, &pid, "dq", logged_target, Value::Null);
-                        self.tn_after(&tid, ready);
-                        return Ok(());
+                        return self.tn_disqualify(&tid, &pid, &target, "dq");
                     }
                     _ => {
                         let on = t(&m["on"]);

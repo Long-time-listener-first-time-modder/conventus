@@ -39,6 +39,7 @@ export function myStatus(t, pid) {
   if (!inIt) return { kind: 'spectator' };
   if (t.state === 'open') return { kind: 'open', checkedIn: t.entrants.find(e => e.id === pid).checkedIn };
   if (t.champion === pid) return { kind: 'champion' };
+  if ((t.dq ?? []).includes(pid)) return { kind: 'eliminated' };      // disqualified, or dropped out
   const mine = (t.sets ?? []).find(s => (s.state === 'called' || s.state === 'playing') && (s.a === pid || s.b === pid));
   if (mine) return { kind: mine.state, setId: mine.id };
   const losses = (t.sets ?? []).filter(s => s.state === 'done' && s.loser === pid).length;

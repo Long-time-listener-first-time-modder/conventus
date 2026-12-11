@@ -286,6 +286,22 @@ test('dq after start: the running set is forfeited and later sets are forfeited 
   assert.deepEqual(T(env, env.id).dq, [env.d.pid]);
 });
 
+test('drop out after start: tn.leave disqualifies me (my set forfeited), frees me for other modes, tells me tn.left', () => {
+  const env = started();
+  env.d.send({ t: 'mm.queue', mode: 'casual' });
+  assert.equal(err(env.d), 'busy');                              // in a running cup: nothing else
+  env.d.clear();
+  env.d.send({ t: 'tn.leave', id: env.id });
+  assert.equal(setById(env, 'W1-1').winner, env.a.pid);
+  assert.deepEqual(T(env, env.id).dq, [env.d.pid]);
+  assert.equal(env.d.last('tn.left')?.reason, 'dropped');
+  assert.ok(view(env.a).staff.log.some(l => l.action === 'drop'));
+  env.d.send({ t: 'mm.queue', mode: 'casual' });
+  assert.notEqual(err(env.d), 'busy');                           // out of the cup: free again
+  env.c.send({ t: 'tn.leave', id: env.id });                     // c is still waiting for a set: drops out too
+  assert.deepEqual(T(env, env.id).dq, [env.d.pid, env.c.pid]);
+});
+
 test('score correction: a running set gets the given score and finishes at the needed wins; logged for staff only', () => {
   const env = started();
   tool(env.a, env.id, 'score', { setId: 'W1-2', a: 1, b: 0 });

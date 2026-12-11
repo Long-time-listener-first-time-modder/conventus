@@ -48,7 +48,7 @@ impl Hub {
     /// still in a running tournament (not eliminated): can't queue or play elsewhere
     pub(crate) fn tn_busy(&self, pid: &str) -> Option<String> {
         for (id, tv) in &self.tournaments {
-            if tv["state"] != "running" || !is_entrant(tv, pid) { continue; }
+            if tv["state"] != "running" || !is_entrant(tv, pid) || is_dq(tv, pid) { continue; }   // disqualified / dropped out: free
             let losses = arr(&tv["sets"]).iter().filter(|s| s["state"] == "done" && s["loser"].as_str() == Some(pid)).count();
             if losses < 2 { return Some(id.clone()); }
         }
@@ -222,6 +222,13 @@ impl Hub {
         let tid = self.tn(&m["id"])?;
         let pid = self.me(cid);
         if is_entrant(&self.tournaments[&tid], &pid) { self.fanout_slow(cid)?; }
+        if self.tournaments[&tid]["state"] == "running" && is_entrant(&self.tournaments[&tid], &pid) {
+            // dropping out of a running cup: disqualified (sets forfeited), free for other modes, the bracket goes on
+            if !is_dq(&self.tournaments[&tid], &pid) { self.tn_disqualify(&tid, &pid, &pid, "drop")?; }
+            let tidv = self.tournaments[&tid]["id"].clone();
+            self.to_player(&pid, json!({ "t": "tn.left", "id": tidv, "reason": "dropped" }));
+            return Ok(());
+        }
         self.bracket(&tid, |t| t.leave(&pid))?;
         let tidv = self.tournaments[&tid]["id"].clone();
         self.to_player(&pid, json!({ "t": "tn.left", "id": tidv }));

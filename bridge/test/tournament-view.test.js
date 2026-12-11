@@ -55,6 +55,12 @@ test('myStatus: called, waiting, eliminated, champion', () => {
   assert.equal(myStatus(t(), 'nobody').kind, 'spectator');
 });
 
+test('myStatus: disqualified or dropped out (t.dq) is out, even with a set still listed', () => {
+  const { ready, t } = view(4);
+  const me = ready[0].a;
+  assert.equal(myStatus({ ...t(), dq: [me] }, me).kind, 'eliminated');
+});
+
 // ---------- tournament roles: tags, panels, role menus ----------
 import { tagLabel, panels, roleMenu, people } from '../../ui/tournament-view.js';
 
