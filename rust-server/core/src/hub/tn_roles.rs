@@ -494,6 +494,9 @@ impl Hub {
             let mut tv = tv.clone();
             tn_norm(&mut tv);
             for (k, e) in [("watchers", json!([])), ("calls", json!({})), ("watchSet", json!({})), ("creatorGoneAt", Value::Null)] { tv["hub"][k] = e; }
+            if tv["state"] == "open" {             // a check-in means "here now": after a restart everyone checks in again
+                if let Some(es) = tv["entrants"].as_array_mut() { for e in es { e["checkedIn"] = json!(false); } }
+            }
             if tv["state"] == "running" {
                 tv["paused"] = json!(true);
                 tv["hub"]["pausedAt"] = num(now);

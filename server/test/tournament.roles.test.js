@@ -492,6 +492,17 @@ test('snapshot and restore: roles, invites, log and chat kept; a running tournam
   assert.equal(view(env.a).calls['W1-1'].secondsLeft, 120);
 });
 
+test('restore: an open tournament keeps its entrants but everyone checks in again (a check-in means here now)', () => {
+  const env = open();
+  assert.ok(T(env, env.id).entrants.every(e => e.checkedIn));
+  env.hub.tnRestore(JSON.parse(JSON.stringify(env.hub.tnSnapshot())));
+  const tv = T(env, env.id);
+  assert.equal(tv.entrants.length, 4);
+  assert.ok(tv.entrants.every(e => !e.checkedIn), 'nobody is checked in after a restart');
+  env.a.send({ t: 'tn.start', id: env.id });
+  assert.equal(T(env, env.id).state, 'open', 'it cannot start on old check-ins');
+});
+
 test('restore old shape: a tournament saved before roles existed loads with defaults', () => {
   const env = open();
   const snap = env.hub.tnSnapshot();
