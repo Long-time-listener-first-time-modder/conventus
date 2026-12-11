@@ -266,3 +266,37 @@ test('OSK: LT held types capitals (held), L3 toggles caps lock (caps); holding L
   assert.equal(oskUpper({ caps: false, shift: false, held: false }), false);
   assert.equal(oskApply({ ...s0, held: true }, '1').value, '1');
 });
+
+// ---------- 2026-12-11: starting the launcher again while it runs ----------
+test('/focus: a second launcher start brings the window forward and never makes the running launcher exit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws' }).listen();
+  let focused = 0; agent.focusWindowFn = () => focused++;
+  const focus = (headers = {}) => new Promise((res, rej) => {
+    const r = http.request({ host: '127.0.0.1', port: agent.wsPort, path: '/focus', method: 'POST', headers: { 'content-length': 0, ...headers } }, x => {
+      let b = ''; x.on('data', d => b += d); x.on('end', () => res({ status: x.statusCode, body: b ? JSON.parse(b) : null }));
+    });
+    r.on('error', rej); r.end();
+  });
+  try {
+    assert.deepEqual((await focus()).body, { open: false }, 'no window yet: the second start opens one');
+    assert.equal(focused, 0);
+    const ws = new WebSocket(`ws://127.0.0.1:${agent.wsPort}?w=1`); await new Promise(r => ws.once('open', r));
+    assert.deepEqual((await focus()).body, { open: true });
+    assert.equal(focused, 1);
+    assert.equal(agent.uiClosingAt ?? null, null, 'not taken for the window closing');
+    assert.equal(agent.orphaned(), false);
+    assert.equal((await focus({ origin: 'http://evil.example' })).status, 403, 'pages cannot call it');
+    ws.close();
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('launcher closing while a watched fight is on screen sends the game back to its main menu', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true }).listen();
+  agent.spec = { id: 's1', timers: [], udp: { close() {} } };
+  agent.game.lastScene = 'VersusBattleScene_C_0';
+  await agent.close();
+  try { assert.equal(fs.readFileSync(path.join(dir, 'sc6probe_menu.txt'), 'utf8'), 'menu\n'); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
