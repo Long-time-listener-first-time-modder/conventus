@@ -561,7 +561,7 @@ export class Agent {
     }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, netcode: NETCODE, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, netcode: NETCODE, roster: ROSTER, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
     }
     const root = path.resolve(this.uiDir);
     let rel; try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { res.writeHead(400); return res.end(); }

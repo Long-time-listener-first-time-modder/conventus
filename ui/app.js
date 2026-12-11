@@ -67,7 +67,7 @@ function connect() {
   ws.onclose = () => {
     if (S.ws !== ws) return;
     const was = S.online; S.online = false; renderTitle();
-    if (S.screen === 'login') $('#login-err').textContent = `Server unreachable (${url}). Check the address below or in Options.`;
+    if (S.screen === 'login') $('#login-err').textContent = CONFIG?.launcher ? `Server unreachable (${url}). Change it with Server…, or Play offline.` : `Server unreachable (${url}). Check the address below or in Options.`;
     else if (was !== false) toast('Lost connection to the server. Reconnecting…');
     setTimeout(connect, 2000);
   };
@@ -79,6 +79,7 @@ function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.pr
 const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
+    setOffline(false);
     S.me = m.player; S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login' || S.screen === 'firstrun'; renderMe();
     if (S.screen === 'login') go('home');
@@ -243,6 +244,7 @@ const H = {
 const SCREEN_HOOKS = {};
 function onScreen(name, fn) { SCREEN_HOOKS[name] = fn; }
 function go(name) {
+  if (S.offline && name === 'casual') name = 'home';           // offline: Practice returns to the offline menu
   if (S.series && S.screen === 'match' && name !== 'match' && S.start) {
     const left = S.series; S.series = null;                     // e.g. the top bar: leave the series for both players
     S.bridge?.send?.({ t: 'leave-series' });
@@ -1164,7 +1166,7 @@ function renderTitle() {
   else if (S.me) parts.push(`Signed in as ${S.me.username}`);
   t.textContent = parts.join(' · ');
 }
-function leaveTitle() { sfx.play('decide'); go(S.me ? 'home' : 'login'); }
+function leaveTitle() { sfx.play('decide'); go(S.me || S.offline ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
 
 // ---------- first run: the game has never reached its main menu here (bridge/src/firstrun.js) ----------
@@ -1249,6 +1251,38 @@ function openCreator() {
   toast('Opening Character Creation in the game…');
 }
 $('#creator-btn').onclick = openCreator;
+
+// ---------- offline menu and server address (login screen, launcher) ----------
+// With the lobby server down (or no account yet) the launcher still offers Practice, the character creator, Options
+// and Exit; the online entries are hidden until a log in. The roster comes from the launcher's own copy then.
+function setOffline(on) {
+  S.offline = on; document.body.classList.toggle('offline', on);
+  if (on && !S.roster.length && Array.isArray(CONFIG?.roster)) S.roster = CONFIG.roster;
+}
+$('#login-offline').onclick = () => { setOffline(true); go('home'); };
+$('#offline-login').onclick = () => { setOffline(false); go('login'); };
+$('#offline-practice').onclick = openTraining;
+$('#login-exit').onclick = () => $('#exit-btn').click();
+$('#login-server').onclick = () => {
+  const custom = localStorage.getItem('sc6.server');
+  $('#server-dialog-url').value = serverUrl();
+  $('#server-dialog-cur').textContent = `Now: ${serverUrl()}${custom ? ' (your own address)' : ' (default)'}${S.online ? ' · connected' : ' · not reachable'}`;
+  $('#server-dialog-reset').disabled = !custom;
+  $('#server-dialog-err').textContent = '';
+  $('#server-dialog').showModal(); $('#server-dialog-url').focus();
+};
+$('#server-dialog-cancel').onclick = () => $('#server-dialog').close();
+$('#server-dialog-reset').onclick = () => {
+  localStorage.removeItem('sc6.server'); $('#server-dialog').close();
+  S.ws?.close(); connect(); toast('Back to the default server. Connecting…');
+};
+$('#server-form').onsubmit = e => {
+  e.preventDefault();
+  const srv = $('#server-dialog-url').value.trim();
+  if (!validServer(srv)) { $('#server-dialog-err').textContent = 'The address must look like ws://host:7460/ws (or wss://host/ws).'; return; }
+  $('#server-dialog').close();
+  if (srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); toast(`Server saved: ${srv}. Connecting…`); }
+};
 function renderPracticeSelect() {
   const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
   renderSelect({ mode: 'practice', phase: 'practice', players: [

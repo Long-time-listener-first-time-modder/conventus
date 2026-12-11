@@ -126,6 +126,10 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .login-card .btn-gilt { width: 100%; padding: var(--s3); font-size: 16px; }
 .server-field { margin: var(--s5) 0 0; font-size: 13px; }
 .server-field input { font-size: 14px; }
+.login-extra { display: none; gap: var(--s2); margin-top: var(--s4); }
+body.launcher .login-extra { display: flex; }
+.login-extra .btn { flex: 1; font-size: 13px; padding: var(--s2) var(--s2); }
+body:not(.offline) .offline-only, body.offline .needs-server, body.offline #profile-card { display: none; }
 
 /* ---------- home ---------- */
 #screen-home { display: grid; grid-template-columns: 1fr 360px; gap: var(--s6); align-items: start; }
