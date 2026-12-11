@@ -12,7 +12,7 @@ const TN_KEEP_DONE_MS: f64 = 30.0 * 60_000.0;
 const TN_CHAT_KEEP: usize = 50;
 const SP_CHUNK: usize = 120;
 const SP_PEND_MAX: usize = 4000;
-const SP_LATE_FRAMES: usize = 600;
+pub(crate) const SP_LATE_FRAMES: usize = 600;
 /// most frames kept per spectated game: a 30-minute game (MATCH_MAX_MS) is about 108,000 (findings PA-2)
 const SP_LOG_MAX: usize = 120_000;
 /// frames a spectator subscription may be sent per second, and at once. An sp.sub comes over UDP, whose source
@@ -392,13 +392,13 @@ impl Hub {
                 mm["specKeys"][pid.as_str()].clone()
             };
             self.to_player(&pid, json!({ "t": "sp.start", "matchId": m["id"], "mode": m["mode"], "key": key, "seed": m["seed"], "stage": m["stage"],
-                "players": players, "setId": opt(m.get("setId")), "seriesId": series_id,
+                "players": players, "setId": opt(m.get("setId")), "lobbyId": opt(m.get("lobbyId")), "set": opt(m.get("set")), "seriesId": series_id,
                 "round": if m["round"].is_null() { json!(0) } else { m["round"].clone() },
                 "kind": if m["kind"].is_null() { json!("same") } else { m["kind"].clone() } }));
         }
     }
 
-    fn tn_spec_end(&mut self, mid: &str) {
+    pub(crate) fn tn_spec_end(&mut self, mid: &str) {
         let Some(m) = self.matches.get(mid) else { return };
         let ks: Vec<String> = m["specKeys"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
         for pid in ks { self.to_player(&pid, json!({ "t": "sp.end", "matchId": mid })); }
@@ -411,7 +411,7 @@ impl Hub {
         let pkey = js_string(&pv);
         if packet["t"] == "sp.in" {
             if !incl(&m["players"], &pv) || m["keys"].get(&pkey).cloned().unwrap_or_else(undef) != *packet.get("key").unwrap_or(&undef()) { return; }
-            if !t(&m["tournamentId"]) { return; }                 // only tournament games have spectators
+            if !t(&m["tournamentId"]) && !t(&m["lobbyId"]) { return; }   // only tournament and lobby games have spectators
             let (Some(inputs), true) = (packet["inputs"].as_array(), is_integer(&packet["from"]) && packet["from"].as_f64().unwrap() >= 0.0) else { return };
             let from = packet["from"].as_f64().unwrap() as i64;
             if m.get("inputLog").map(Value::is_null).unwrap_or(true) { m["inputLog"] = json!([]); }
@@ -518,6 +518,9 @@ impl Hub {
     }
 
     pub(crate) fn tn_watchers(&self, m: &Value) -> Vec<String> {
+        if let Some(l) = m["lobbyId"].as_str().filter(|s| !s.is_empty()).and_then(|id| self.lobbies.get(id)) {
+            return self.lobby_watchers_of(l, m);
+        }
         let Some(tv) = m["tournamentId"].as_str().filter(|s| !s.is_empty()).and_then(|id| self.tournaments.get(id)) else { return vec![] };
         let players = &m["players"];
         strs(&tv["hub"]["watchers"]).into_iter()

@@ -221,22 +221,33 @@ test('select timer auto-picks; connect timeout aborts', () => {
   assert.equal(a.last('match.aborted').reason, 'connect_timeout');
 });
 
-test('lobby winner-stays rotation', () => {
-  const { hub, clock, player, udpOut } = setup();
-  const a = player('KingA'), b = player('KingB'), c = player('KingC');
-  a.send({ t: 'lobby.create', name: 'KOTH' });
+test('lobby: challenges only reach players looking to fight; two pairs play at once', () => {
+  const { player } = setup();
+  const a = player('KingA'), b = player('KingB'), c = player('KingC'), d = player('KingD');
+  a.send({ t: 'lobby.create', name: 'Many' });
   const id = a.last('lobby.state').lobby.id;
-  b.send({ t: 'lobby.join', lobbyId: id }); c.send({ t: 'lobby.join', lobbyId: id });
-  a.send({ t: 'lobby.queue' }); b.send({ t: 'lobby.queue' }); c.send({ t: 'lobby.queue' });
-  assert.ok(a.last('mm.found') && b.last('mm.found'));
-  assert.equal(c.last('cs.state').spectating, true, 'lobby members spectate the select screen');
-  playThrough(hub, a, b, udpOut, a);
-  assert.equal(c.last('mm.found'), undefined, 'next match waits so players see the result');
-  clock.advance(6000); hub.tickMatchmaking();
-  // a won: a vs c next
-  const next = c.last('mm.found');
-  assert.ok(next, 'next match starts');
-  assert.equal(next.opponent.id, a.player.id);
+  for (const x of [b, c, d]) x.send({ t: 'lobby.join', lobbyId: id });
+  assert.equal(a.last('lobby.state').lobby.members.find(m => m.id === b.player.id).looking, false, 'joining: just chatting');
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  assert.equal(a.last('error').code, 'not_looking');
+  b.send({ t: 'lobby.looking', on: true }); d.send({ t: 'lobby.looking', on: true });
+  assert.equal(a.last('lobby.state').lobby.members.find(m => m.id === b.player.id).looking, true);
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
+  const m1 = a.last('mm.found').matchId;
+  assert.equal(c.last('cs.state'), undefined, 'members who are not watching are not pulled into the select screen');
+  c.send({ t: 'lobby.challenge', playerId: b.player.id });
+  assert.equal(c.last('error').code, 'busy', 'someone in a match cannot be challenged');
+  c.send({ t: 'lobby.challenge', playerId: d.player.id });
+  d.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
+  const m2 = c.last('mm.found').matchId;
+  assert.notEqual(m1, m2);
+  const st = a.last('lobby.state').lobby;
+  assert.deepEqual(st.matches.map(m => m.id).sort(), [m1, m2].sort(), 'both matches run in the lobby');
+  assert.equal(st.members.find(m => m.id === d.player.id).playing, m2);
+  assert.equal(st.inMatch, true);
+  a.send({ t: 'lobby.queue' });   // an older launcher's Join queue: looking to fight
+  assert.equal(c.last('lobby.state').lobby.members.find(m => m.id === a.player.id).looking, true);
 });
 
 test('elo math and tiers', () => {
@@ -958,4 +969,237 @@ test('a No Holds Barred offer and select screen show the opponent\'s No Holds Ba
   b.send({ t: 'mm.answer', offerId: a.last('mm.offer').offerId, accept: true });
   assert.equal(a.last('mm.found').opponent.rating, 1700);
   assert.equal(a.last('cs.state').players.find(p => p.id === b.player.id).rating, 1700);
+});
+
+// ---------- lobby: after-battle rematches and First-to-N sets ----------
+function lobbyPair(env, names, firstTo, waiting = []) {
+  const a = env.player(names[0]), b = env.player(names[1]);
+  a.send({ t: 'lobby.create', name: 'Sets', firstTo });
+  const lid = a.last('lobby.state').lobby.id;
+  b.send({ t: 'lobby.join', lobbyId: lid });
+  const others = waiting.map(n => { const c = env.player(n); c.send({ t: 'lobby.join', lobbyId: lid }); return c; });
+  b.send({ t: 'lobby.looking', on: true });
+  a.send({ t: 'lobby.challenge', playerId: b.player.id });
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'taki' }); b.send({ t: 'cs.lock', matchId, charId: 'voldo' });
+  a.send({ t: 'match.ready', matchId }); b.send({ t: 'match.ready', matchId });
+  return { a, b, others, lid, matchId };
+}
+const win = (r, matchId, w) => { r.a.send({ t: 'match.report', matchId, winner: w.player.id }); r.b.send({ t: 'match.report', matchId, winner: w.player.id }); return r.a.last('match.result'); };
+const again = (r, matchId) => { r.a.send({ t: 'match.rematch', matchId, kind: 'same' }); r.b.send({ t: 'match.rematch', matchId, kind: 'same' }); return r.a.last('match.rematched'); };
+
+test('lobby: nobody else waiting -> rematch allowed; the new match stays in the lobby', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['LobA', 'LobB'], 1);
+  const res = win(r, r.matchId, r.a);
+  assert.equal(res.canRematch, true);
+  assert.deepEqual(res.set, { firstTo: 1, wins: { [r.a.player.id]: 1, [r.b.player.id]: 0 } });
+  const n = again(r, r.matchId);
+  assert.ok(n, 'rematched');
+  assert.equal(r.a.last('lobby.state').lobby.matchId, n.matchId, 'the lobby shows the rematch as its running match');
+  const res2 = win(r, n.matchId, r.b);
+  assert.deepEqual(res2.set.wins, { [r.a.player.id]: 0, [r.b.player.id]: 1 }, 'first to 1: every game is a new set');
+});
+
+test('lobby: others in the lobby do not stop a rematch; after a decided set the rematch starts a new set', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['LobC', 'LobD'], 1, ['LobE']);
+  r.others[0].send({ t: 'lobby.looking', on: true });
+  const res = win(r, r.matchId, r.a);
+  assert.equal(res.canRematch, true);
+  const n = again(r, r.matchId);
+  assert.ok(n, 'rematched');
+  const res2 = win(r, n.matchId, r.a);
+  assert.deepEqual(res2.set.wins, { [r.a.player.id]: 1, [r.b.player.id]: 0 }, 'a new set');
+});
+
+test('lobby first to 3: the score travels across rematches; the set result goes to chat', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['SetA', 'SetB'], 3, ['SetC']);
+  let mid = r.matchId;
+  const order = [r.a, r.b, r.a, r.a];
+  for (let i = 0; i < order.length; i++) {
+    const res = win(r, mid, order[i]);
+    const wa = order.slice(0, i + 1).filter(p => p === r.a).length;
+    assert.deepEqual(res.set, { firstTo: 3, wins: { [r.a.player.id]: wa, [r.b.player.id]: i + 1 - wa } });
+    if (i < order.length - 1) {
+      assert.equal(res.canRematch, true, `game ${i + 1}: the set is not decided`);
+      mid = again(r, mid).matchId;
+    }
+  }
+  assert.ok(r.others[0].all('lobby.chat').some(m => m.system && /SetA defeats SetB 3-1/.test(m.text)));
+});
+
+test('lobby set: leaving mid-set forfeits it; the match leaves the lobby list', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['ForA', 'ForB'], 3, ['ForC']);
+  const res = win(r, r.matchId, r.b);
+  assert.equal(res.canRematch, true);
+  r.b.send({ t: 'match.rematch_cancel', matchId: r.matchId });
+  assert.equal(r.a.last('match.rematch_off').reason, 'left');
+  assert.ok(r.others[0].all('lobby.chat').some(m => m.system && /ForA defeats ForB/.test(m.text)), 'the leaver loses the set');
+  assert.deepEqual(r.a.last('lobby.state').lobby.matches, []);
+});
+
+test('lobby.settings: host only; firstTo kept within 1..5; shown in the lobby state', () => {
+  const env = setup();
+  const a = env.player('SetHost'), b = env.player('SetGuest');
+  a.send({ t: 'lobby.create', name: 'Cfg', firstTo: 2 });
+  const lid = a.last('lobby.state').lobby.id;
+  assert.equal(a.last('lobby.state').lobby.firstTo, 2);
+  b.send({ t: 'lobby.join', lobbyId: lid });
+  b.send({ t: 'lobby.settings', firstTo: 3 });
+  assert.equal(b.last('error').code, 'not_host');
+  a.send({ t: 'lobby.settings', firstTo: 9 });
+  assert.equal(b.last('lobby.state').lobby.firstTo, 5);
+  a.send({ t: 'lobby.settings', firstTo: 0 });
+  assert.equal(b.last('lobby.state').lobby.firstTo, 1);
+});
+
+test('lobby: Leave ends the pair\'s games - nothing starts again by itself', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['LoopA', 'LoopB'], 1);
+  win(r, r.matchId, r.a);
+  r.b.send({ t: 'match.rematch_cancel', matchId: r.matchId });
+  assert.deepEqual(r.a.last('lobby.state').lobby.matches, []);
+  const found = r.a.all('mm.found').length;
+  env.clock.advance(6000); env.hub.tickMatchmaking();
+  assert.equal(r.a.all('mm.found').length, found, 'no new match');
+});
+
+test('lobby: nobody chooses in the after-battle window -> the match leaves the lobby', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['IdleA', 'IdleB'], 1);
+  win(r, r.matchId, r.a);
+  env.clock.advance(171_000); env.hub.tickMatchmaking();
+  assert.deepEqual(r.a.last('lobby.state').lobby.matches, []);
+  assert.equal(r.a.last('lobby.state').lobby.matchId, null);
+});
+
+test('lobby watch: with two matches running, a watcher picks one (matchId) and gets only that pair', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['PickA', 'PickB'], 1);
+  const c = env.player('PickC'), d = env.player('PickD'), w = env.player('PickW');
+  for (const x of [c, d, w]) x.send({ t: 'lobby.join', lobbyId: r.lid });
+  d.send({ t: 'lobby.looking', on: true });
+  c.send({ t: 'lobby.challenge', playerId: d.player.id }); d.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
+  const m2 = c.last('mm.found').matchId;
+  c.send({ t: 'cs.lock', matchId: m2, charId: 'taki' }); d.send({ t: 'cs.lock', matchId: m2, charId: 'voldo' });
+  w.send({ t: 'lobby.watch', on: true, matchId: m2 });
+  assert.equal(w.last('sp.start').matchId, m2);
+  assert.equal(w.all('sp.start').length, 1);
+  win(r, r.matchId, r.a);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' }); r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  assert.equal(w.all('sp.start').length, 1, 'the other pair\'s rematch does not reach this watcher');
+});
+
+test('lobby watch: a member who opts in gets the running game (sp.start), its inputs relayed, and sp.end at the result', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['WatchA', 'WatchB'], 1);
+  const c = env.player('WatchC');
+  c.send({ t: 'lobby.join', lobbyId: r.lid });
+  c.send({ t: 'lobby.watch', on: true });
+  assert.ok(c.last('lobby.state').lobby.watching.includes(c.player.id), 'the lobby shows who is watching');
+  const sp = c.last('sp.start');
+  assert.ok(sp, 'the watcher gets the running game');
+  assert.equal(sp.matchId, r.matchId); assert.equal(sp.lobbyId, r.lid); assert.equal(sp.players.length, 2);
+  assert.equal(sp.set.firstTo, 1, 'the set length and score for the names bar');
+  const keyA = r.a.last('match.start').key;
+  const pairs = n => Array.from({ length: n }, () => [0, 0]);
+  env.hub.onUdp({ t: 'sp.in', matchId: r.matchId, playerId: r.a.player.id, key: keyA, from: 0, inputs: pairs(30) }, { address: '10.0.0.1', port: 5001 });
+  env.hub.onUdp({ t: 'sp.sub', matchId: r.matchId, playerId: c.player.id, key: sp.key, have: 0 }, { address: '10.0.0.3', port: 5003 });
+  assert.ok(env.udpOut.some(o => o.ep.port === 5003 && o.obj.t === 'sp.in' && o.obj.inputs.length === 30), 'inputs reach the watcher');
+  win(r, r.matchId, r.a);
+  assert.ok(c.all('sp.end').some(x => x.matchId === r.matchId));
+});
+
+test('lobby watch: the next game of the lobby starts for watchers too; players and non-watchers get no sp.start; off stops it', () => {
+  const env = setup();
+  const r = lobbyPair(env, ['NextA', 'NextB'], 2);
+  const c = env.player('NextC'), d = env.player('NextD');
+  c.send({ t: 'lobby.join', lobbyId: r.lid }); d.send({ t: 'lobby.join', lobbyId: r.lid });
+  c.send({ t: 'lobby.watch', on: true });
+  win(r, r.matchId, r.a);
+  r.a.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' }); r.b.send({ t: 'match.rematch', matchId: r.matchId, kind: 'same' });
+  const next = r.a.last('match.rematched')?.matchId;
+  assert.ok(next && next !== r.matchId, 'the set goes on');
+  assert.equal(c.last('sp.start').matchId, next);
+  assert.equal(d.all('sp.start').length, 0);
+  assert.equal(r.a.all('sp.start').length + r.b.all('sp.start').length, 0);
+  c.send({ t: 'lobby.watch', on: false });
+  assert.ok(!c.last('lobby.state').lobby.watching.includes(c.player.id));
+});
+
+test('stage choice: the first to lock in (a launcher that can choose) picks the stage; both get it in match.start', () => {
+  const { player } = setup();
+  const a = player('StageA'), b = player('StageB');
+  a.send({ t: 'mm.queue', mode: 'casual' }); b.send({ t: 'mm.queue', mode: 'casual' });
+  const matchId = a.last('mm.found').matchId;
+  b.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true });
+  assert.equal(a.last('cs.state').stagePicker, b.player.id, 'the first to lock picks');
+  a.send({ t: 'cs.stage', matchId, stage: 'STG003' });
+  assert.equal(a.last('error')?.code, 'not_picker', 'only the picker');
+  a.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true });
+  assert.equal(a.last('match.start'), undefined, 'waits for the stage');
+  assert.equal(a.last('cs.state').stagePicker, b.player.id, 'the second lock does not take it over');
+  b.send({ t: 'cs.stage', matchId, stage: 'STG999X' });
+  assert.equal(b.last('error')?.code, 'bad_stage');
+  b.send({ t: 'cs.stage', matchId, stage: 'STG018' });
+  assert.equal(a.last('match.start').stage, 'STG018');
+  assert.equal(b.last('match.start').stage, 'STG018');
+});
+
+test('stage choice: the picker chooses while the other is still choosing; the match starts when both lock', () => {
+  const { player } = setup();
+  const a = player('StageC'), b = player('StageD');
+  a.send({ t: 'mm.queue', mode: 'casual' }); b.send({ t: 'mm.queue', mode: 'casual' });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true });
+  a.send({ t: 'cs.stage', matchId, stage: 'random' });
+  const chosen = b.last('cs.state').stage;
+  assert.ok(/^STG\d{3}/.test(chosen), 'Random stage becomes one stage for both: ' + chosen);
+  b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true });
+  assert.equal(a.last('match.start').stage, chosen);
+  assert.equal(b.last('match.start').stage, chosen);
+});
+
+test('stage choice: no stage when the time runs out gives a random stage, the same for both', () => {
+  const { player, clock, hub } = setup();
+  const a = player('StageE'), b = player('StageF');
+  a.send({ t: 'mm.queue', mode: 'casual' }); b.send({ t: 'mm.queue', mode: 'casual' });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true });
+  b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true });
+  assert.ok(a.last('cs.state').secondsLeft <= 15, 'a short stage timer once both are in');
+  clock.advance(16_000); hub.tickMatchmaking();
+  const st = a.last('match.start').stage;
+  assert.ok(/^STG\d{3}/.test(st), st);
+  assert.equal(b.last('match.start').stage, st);
+});
+
+test('stage choice: older launchers (no stages flag) start at once as before', () => {
+  const { player } = setup();
+  const a = player('StageG'), b = player('StageH');
+  a.send({ t: 'mm.queue', mode: 'casual' }); b.send({ t: 'mm.queue', mode: 'casual' });
+  const matchId = a.last('mm.found').matchId;
+  a.send({ t: 'cs.lock', matchId, charId: 'taki' });
+  b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true });
+  assert.equal(a.last('match.start').stage, 'random');
+});
+
+test('lobby.net: each member shows their ping and connection type in the lobby (bad values cleaned)', () => {
+  const env = setup();
+  const a = env.player('NetA'), b = env.player('NetB');
+  a.send({ t: 'lobby.create', name: 'Net' });
+  const lid = a.last('lobby.state').lobby.id;
+  b.send({ t: 'lobby.join', lobbyId: lid });
+  a.send({ t: 'lobby.net', ping: 42.6, ctype: 'wired' });
+  b.send({ t: 'lobby.net', ping: -5, ctype: '<b>' });
+  const ms = b.last('lobby.state').lobby.members;
+  const ma = ms.find(m => m.id === a.player.id), mb = ms.find(m => m.id === b.player.id);
+  assert.deepEqual([ma.ping, ma.ctype], [43, 'wired']);
+  assert.deepEqual([mb.ping, mb.ctype], [null, 'unknown']);
+  b.send({ t: 'lobby.leave' }); b.send({ t: 'lobby.join', lobbyId: lid });
+  assert.equal(a.last('lobby.state').lobby.members.find(m => m.id === b.player.id).ping, null, 'a new join starts unmeasured');
 });
