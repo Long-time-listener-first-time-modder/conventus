@@ -2,7 +2,7 @@
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
-import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot } from './select-layout.js';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf } from './looks.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel } from './creations-ui.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
@@ -156,6 +156,7 @@ const H = {
     S.cursor = 0;
     go('select');
     buildGrid();
+    if (!S.stages?.length) fetch('/stages.json', { cache: 'no-store' }).then(r => r.json()).then(l => { S.stages = l; }).catch(() => {});
   },
   'cs.state'(m) {
     if (m.spectating) { S.spectate = m; if (S.screen !== 'select' && !S.match) { go('select'); buildGrid(); } }
@@ -165,6 +166,7 @@ const H = {
       S.match.allowCreations = m.allowCreations; if (!S.locked && !S.look) { buildGrid(); markCursor(); }
     }
     renderSelect(m);
+    if (S.match && m.matchId === S.match.id && !m.spectating) syncStageStep(m);
   },
   'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus(); startBridge(m); },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
@@ -547,7 +549,40 @@ Object.assign(H, {
 // Online (one step, your fighter) and Practice (your fighter, the training dummy, the stage). Art comes from the art
 // cache the launcher builds from this PC's own game files (/art/index.json); names are shown where there is none.
 const isTraining = () => S.match?.mode === 'training';
-const stepOf = () => isTraining() ? selectSteps('training')[S.match.step] : selectSteps('online')[0];
+const STAGE_STEP = { id: 'stage', title: 'Choose the stage' };
+const stepOf = () => isTraining() ? selectSteps('training')[S.match.step] : S.match?.stageStep ? STAGE_STEP : selectSteps('online')[0];
+/** Online: the first to lock in chooses the stage (the server's cs.state stagePicker); the grid turns into the stages
+ *  while it is your turn, and the step line tells the other player who is choosing and then which stage it is. */
+function syncStageStep(m) {
+  const turn = stageTurn(m, S.me?.id, S.locked);
+  const want = turn === 'choose' && !S.match.stageSent;
+  if (want !== !!S.match.stageStep) {
+    S.match.stageStep = want; S.cursor = 0; S.stepAt = Date.now();
+    if (want) S.cursor = Math.max(0, gridItems().length - 1);   // starts on Random stage
+    buildGrid(); markCursor(); renderOnlineStage(); renderHints();
+  }
+  const stName = code => S.stages?.find(s => s.code === code)?.name ?? code;
+  $('#cs-step').textContent = turn === 'choose' && want ? 'Choose the stage' : turn === 'wait' ? 'Your opponent chooses the stage' : turn === 'chosen' ? `Stage: ${stName(m.stage)}` : '';
+}
+function renderOnlineStage() {
+  const on = !!S.match?.stageStep;
+  $('#cs-stage').hidden = !on;
+  $('#cs-lock').textContent = on ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
+  $('#cs-hint').textContent = on ? 'Arrows to move, Enter to choose the stage, Esc to change your fighter.' : 'Arrows to move, Enter to confirm, Esc to change.';
+  if (!on) return;
+  const st = gridItems()[S.cursor];
+  const url = st && st.id !== 'random' ? stageArt(S.art, st.id) : null;
+  $('#cs-stage-art').style.backgroundImage = url ? `url(${url})` : '';
+  $('#cs-stage-art').classList.toggle('silhouette', !url);
+  $('#cs-stage-name').textContent = st?.name ?? '';
+}
+function chooseStage() {
+  const st = gridItems()[S.cursor]; if (!st) return;
+  sfx.play('decide');
+  S.match.stageSent = true; S.match.stageStep = false;
+  send({ t: 'cs.stage', matchId: S.match.id, stage: st.id });
+  buildGrid(); markCursor(); renderOnlineStage(); renderHints();
+}
 function gridItems() {
   if (stepOf().id === 'stage') return [...(S.stages ?? []).map(st => ({ id: st.code, name: st.name, stage: true })), { id: 'random', name: 'Random stage', stage: true }];
   // Character Creation's compass (the player's created fighters) where they are allowed and the game listed some
@@ -603,8 +638,9 @@ function buildGrid() {
   $('#screen-select').classList.toggle('stage-step', stepOf().id === 'stage');
   // both fighters' pictures in Practice (you set up both sides); elsewhere only yours, on the left
   $('#screen-select').classList.toggle('one-side', !['practice', 'training'].includes(S.match?.mode));
-  $('#cs-step').textContent = isTraining() ? stepOf().title : '';
-  $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : 'Confirm fighter';
+  if (isTraining()) $('#cs-step').textContent = stepOf().title;
+  else if (!S.match) $('#cs-step').textContent = '';
+  $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : S.match?.stageStep ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
   $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';
   renderArtNote();
   if (S.look) renderLook();                  // rebuilt while choosing a colour / weapon (art or DLC list arrived)
@@ -613,7 +649,8 @@ function renderArtNote() { $('#cs-art-note').hidden = !(CONFIG?.launcher && S.ar
 
 $('#cs-grid').onclick = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match) return;
-  if (S.locked || Date.now() - (S.stepAt ?? 0) < 300) return;      // the Enter that confirmed a step also clicks the focused tile
+  if ((S.locked && !S.match.stageStep) || Date.now() - (S.stepAt ?? 0) < 300) return;      // the Enter that confirmed a step also clicks the focused tile
+  if (S.match.stageStep) { S.cursor = Number(t.dataset.i); hover(); if (e.detail >= 2) chooseStage(); return; }
   if (isLocked(Number(t.dataset.i))) { if (!isBlocked(Number(t.dataset.i))) { S.cursor = Number(t.dataset.i); hover(); } lockedPick(gridItems()[Number(t.dataset.i)]); return; }
   S.cursor = Number(t.dataset.i); hover();
   if (e.detail >= 2) lock();
@@ -622,10 +659,11 @@ $('#cs-grid').onmouseover = e => {
   const t = e.target.closest('.tile'); if (!t || !S.match || S.locked || isBlocked(Number(t.dataset.i))) return;
   if (Number(t.dataset.i) !== S.cursor) { S.cursor = Number(t.dataset.i); hover(); }
 };
-$('#cs-lock').onclick = () => S.look ? lookNext() : S.locked ? unlock() : lock();
+$('#cs-lock').onclick = () => S.look ? lookNext() : S.match?.stageStep ? chooseStage() : S.locked ? unlock() : lock();
 function hover() {
   if (S.match.mode === 'practice') { renderPracticeSelect(); markCursor(); return; }
   if (isTraining()) { renderTrainingSelect(); markCursor(); return; }
+  if (S.match.stageStep) { renderOnlineStage(); markCursor(); return; }
   send({ t: 'cs.hover', matchId: S.match.id, charId: gridItems()[S.cursor].id }); markCursor();
 }
 function lock() {
@@ -637,7 +675,7 @@ function lock() {
   const then = fn => item.stage ? fn({}) : openLook(item.id, fn);
   if (S.match.mode === 'practice') return then(look => startPractice(item.id, look));
   if (isTraining()) return then(look => trainingNext(look));
-  then(look => { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: item.id, owned: ownedList(), ...look }); $('#cs-lock').textContent = 'Change fighter'; renderHints(); });
+  then(look => { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: item.id, owned: ownedList(), stages: true, ...look }); $('#cs-lock').textContent = 'Change fighter'; renderHints(); });
 }
 
 // ---------- colour and weapon: A through Color -> Weapon -> Confirm, B steps back (Back at Color: the grid again) ----------
@@ -740,10 +778,13 @@ async function creationPicked(t) {
   S.myCreation = { index: t.index };
   S.locked = true;
   if (c.thumb) send({ t: 'cs.thumb', matchId: S.match.id, png: c.thumb });   // the opponent's screen shows its picture
-  send(creationLock(S.match.id, c, ownedList()));
+  send({ ...creationLock(S.match.id, c, ownedList()), stages: true });
   $('#cs-lock').textContent = 'Change fighter'; renderHints();
 }
-function unlock() { S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter'; }
+function unlock() {
+  S.locked = false; send({ t: 'cs.unlock', matchId: S.match.id }); $('#cs-lock').textContent = 'Confirm fighter';
+  if (S.match.stageStep) { S.match.stageStep = false; buildGrid(); markCursor(); renderOnlineStage(); renderHints(); }
+}
 function markCursor() { $$('.tile').forEach((t, i) => t.classList.toggle('mine', i === S.cursor)); if (!S.look) $$('.tile')[S.cursor]?.focus({ preventScroll: true }); }
 
 document.addEventListener('keydown', e => {
@@ -757,7 +798,8 @@ document.addEventListener('keydown', e => {
     return;
   }
   const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
-  if (dir && !S.locked) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isBlocked); hover(); }
+  if (dir && (!S.locked || S.match.stageStep)) { e.preventDefault(); S.cursor = moveCursor(S.cursor, dir, S.gridRows ?? [], isBlocked); hover(); }
+  else if (e.key === 'Enter' && S.match.stageStep) { e.preventDefault(); if (!e.repeat && Date.now() - (S.stepAt ?? 0) > 300) chooseStage(); }
   else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && !S.locked) lock(); }   // a held Enter must not run through the Practice steps
   else if (e.key === 'Escape' && isTraining()) { e.preventDefault(); trainingBack(); }
   else if (e.key === 'Escape' && S.match.mode === 'practice') { e.preventDefault(); S.match = null; go('casual'); }
@@ -930,8 +972,11 @@ function renderVersus() {
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
   for (const p of st.players) {
     $(`#vs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
-    $(`#vs-p${p.side}`).textContent = `${p.username} · ${p.tier}`;
+    $(`#vs-p${p.side}`).textContent = p.tier ? `${p.username} · ${p.tier}` : p.username;
+    renderSideArt($(`#vs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
   }
+  // both picked: the select's close-up pulls back to the two fighters facing off (style.css .vs-in)
+  const scr = $('#screen-match'); scr.classList.remove('vs-in'); void scr.offsetWidth; scr.classList.add('vs-in');
 }
 /** The after-battle overlay's options from the server's match.result: can the pair play on, the lobby set's score,
  *  and what Leave does (a lobby has no queue: the pair may always play on). */
@@ -1378,6 +1423,7 @@ function renderHints() {
   else if (dlg) { const de = document.activeElement; h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
+  else if (S.screen === 'select' && S.match?.stageStep) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Choose stage'], [HINT.B, 'Change fighter']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
