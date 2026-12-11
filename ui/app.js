@@ -431,6 +431,7 @@ function renderLobby() {
   $('#toggle-queue').setAttribute('aria-pressed', String(looking));
   $('#toggle-queue').classList.toggle('btn-gilt', !looking);
   $('#lobby-watch').hidden = !watching;
+  if (S.watch?.kind === 'lobby') S.watch.refresh();               // the other fights in the strip under the game
   checkLobbyWatchOver();
 }
 $('#member-list').onclick = $('#idle-list').onclick = e => {
@@ -442,6 +443,10 @@ $('#lobby-matches').onclick = e => {
   const w = e.target.closest('[data-watch]'); if (!w) return;
   const mid = w.dataset.watch;
   if ((S.lobby?.watching ?? []).includes(S.me.id) && S.lobbyWatchMid === mid) return stopLobbyWatch(true);
+  lobbyWatch(mid);
+};
+/** Watch one of the lobby's fights (its Watch button, or the strip under the game while watching another). */
+function lobbyWatch(mid) {
   if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fights in the game.'); return; }
   if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
   S.lobbyWatchMid = mid;
@@ -449,7 +454,7 @@ $('#lobby-matches').onclick = e => {
   S.lobbySpecEndAt = null;
   send({ t: 'lobby.watch', on: true, matchId: mid });
   toast('Watching in the game, about 2 seconds behind the players.');
-};
+}
 $('#lobby-ft').onchange = e => send({ t: 'lobby.settings', firstTo: Number(e.target.value) });   // host: set length
 $('#leave-lobby').onclick = () => send({ t: 'lobby.leave' });
 // ---------- lobby watch: the lobby's fights replayed in my game, the lobby chat in the watch column (watch.js) ----------
@@ -461,6 +466,14 @@ const lobbyWatchSrc = {
   chatHtml: () => (S.lobbyChat ?? []).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join(''),
   sendChat: text => send({ t: 'lobby.chat', text }),
   stop: () => stopLobbyWatch(true),
+  // the lobby's other fights, for the strip under the game
+  others: () => {
+    const l = S.lobby, pair = S.lobbyWatchPair ?? [];
+    const name = id => l?.members.find(m => m.id === id)?.username ?? '?';
+    return (l?.matches ?? []).filter(m => !(pair.length && m.players.includes(pair[0]) && m.players.includes(pair[1])) && !m.players.includes(S.me.id))
+      .map(m => ({ id: m.id, a: name(m.players[0]), b: name(m.players[1]) }));
+  },
+  watchOther: mid => lobbyWatch(mid),
 };
 /** Stop watching the lobby's fights (tell = also tell the server, which stops sending the next ones). */
 function stopLobbyWatch(tell) {

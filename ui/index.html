@@ -504,6 +504,9 @@
 <script type="module" src="scene.js"></script>
   <!-- WATCH VIEW: the chat column beside the spectated game (ui/watch.js) -->
   <dialog class="frame watch" id="watch" aria-label="Watching">
+    <!-- above and below the game when side by side (watch.js places them): the name plate, the other fights + hints -->
+    <div class="watch-strip top" id="w-top" hidden></div>
+    <div class="watch-strip bottom" id="w-bottom" hidden><ul class="w-others" id="w-others"></ul></div>
     <div class="watch-bar"><span id="w-left"></span><b id="w-score"></b><span id="w-right"></span><small id="w-ft"></small></div>
     <div class="chat-log" id="w-chat-log" aria-live="polite"></div>
     <form class="chat-input" id="w-chat-form"><input id="w-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn emoji-btn" type="button" aria-label="Emoji">&#x263A;</button><button class="btn">Send</button></form>

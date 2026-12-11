@@ -17,6 +17,13 @@ export function columnCss(W, H, dpr, zoom) {
   return { left: L.col.x / k, width: L.col.w / k, height: H / k };
 }
 
+/** The strips above and below the game when side by side (CSS px, like columnCss): the launcher fills them with the
+ *  name plate (top) and the other fights + button hints (bottom). Heights are 0 where the game takes the full height. */
+export function stripsCss(W, H, dpr, zoom) {
+  const L = dockLayout(W, H), k = dpr * (zoom || 1);
+  return { width: L.game.w / k, top: L.game.y / k, bottomAt: (L.game.y + L.game.h) / k, bottom: (H - L.game.y - L.game.h) / k };
+}
+
 /** The names/score bar of the set being watched: names, wins and first-to (ceil(bestOf / 2)). */
 export function watchBar(t, setId) {
   const s = (t?.sets ?? []).find(x => x.id === setId);

@@ -821,6 +821,7 @@ dialog.watch { position: fixed; inset: 0 auto 0 auto; margin: 0; height: 100vh; 
   display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze);
   background: linear-gradient(180deg, rgba(24,20,32,.97) 0, rgba(18,20,34,.98)); }   /* dark behind the crimson names */
 dialog.watch[open] { display: flex; }
+dialog.watch.strips { overflow: visible; }
 dialog.watch::backdrop { background: rgba(4,5,12,.55); }
 dialog.watch.full { opacity: 0; pointer-events: none; }
 dialog.watch.full::backdrop { background: transparent; }
@@ -1002,3 +1003,21 @@ body[data-look="game"] .pad-nav .emoji-picker .emoji:focus, body[data-look="game
 /* the lobby chat keeps its size and scrolls (a grid item grows with its content unless its minimum is 0) */
 .lobby-grid > .chat { min-height: 0; overflow: hidden; }
 .lobby-grid > .chat .chat-log { min-height: 0; }
+
+/* watch view, side by side: the strips above and below the game (the launcher's dark watch panel with a gold rule on
+   the game's side). Top: the name plate, larger than in the column; bottom: the lobby's other fights + button hints. */
+dialog.watch .watch-strip { position: fixed; display: flex; flex-direction: column; justify-content: center;
+  background: linear-gradient(180deg, rgba(24,20,32,.97) 0, rgba(18,20,34,.98)); overflow: hidden; }
+dialog.watch .watch-strip[hidden] { display: none; }
+dialog.watch .watch-strip.top { top: 0; border-bottom: 2px solid var(--bronze); }
+dialog.watch .watch-strip.bottom { border-top: 2px solid var(--bronze); flex-direction: row; align-items: center; gap: var(--s5); padding: 0 var(--s5); }
+dialog.watch .watch-strip.top .watch-bar { border-bottom: 0; padding: 0 var(--s5); }
+dialog.watch .watch-strip.top .watch-bar span { font-size: clamp(22px, 3.2vh, 40px); }
+dialog.watch .watch-strip.top .watch-bar b { font-size: clamp(30px, 4.4vh, 56px); }
+dialog.watch .watch-strip.top .watch-bar small { font-size: 14px; }
+.w-others { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); flex: 1; min-width: 0; }
+.w-others li { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.w-others li span { font-family: var(--display); color: var(--vellum); } .w-others li i { font-style: normal; color: var(--gilt); margin: 0 4px; }
+.w-others .w-others-h { color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.w-others button { font-size: 13px; padding: 3px var(--s3); }
+dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
