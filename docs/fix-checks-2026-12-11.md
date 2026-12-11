@@ -22,6 +22,7 @@ For a two-player check, run the test server with bots (`node tools/bots.js`) and
 | 10 | `2122573` | Character select: your fighter in the centre, first to lock in picks the stage, VS screen |
 | 11 | `ca3fca9` | Lobby screen: Looking to fight toggle, two lists, Watch per fight, set length, ping |
 | 12 | `7e4c209` | Test bots follow the new lobby rules |
+| 13 | `b8effee` | Tournaments: Drop out of a running cup |
 
 ## 1. `69e4a17` Tournament check-in after a restart
 1. Create a tournament (Bot Cup or your own), join it, then stop and restart the server while it is still open.
@@ -82,3 +83,8 @@ For a two-player check, run the test server with bots (`node tools/bots.js`) and
 1. Start `node tools/bots.js`, join the Bot Lounge.
 2. The bots show as Looking to fight while free and Fighting while in a match.
 3. With your toggle On, type `!challenge` in chat: one free bot challenges you.
+
+## 13. `b8effee` Drop out of a running tournament
+1. Join the Bot Cup (4 of 4: it starts). Under Check in / Ready a Drop out button shows.
+2. Press Drop out once: it says "Press again to drop out" (for 4 s). Press again: you're back on the tournament list with a toast, and your set goes to your opponent.
+3. Queue Casual or challenge in the lounge: it works (before, a running cup blocked everything until you lost twice).
