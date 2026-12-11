@@ -57,15 +57,17 @@ test('casual match: inputs from the DLL are never sent anywhere', { timeout: 100
 });
 
 // ---------- the spectator's bridge ----------
-async function specRig(extra = {}) {
+async function specRig(extra = {}, opts = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6spec-'));
   const server = dgram.createSocket('udp4'), got = [];
   let subFrom = null;
   server.on('message', (b, rinfo) => { const m = JSON.parse(b.toString()); got.push(m); subFrom = rinfo; });
   await new Promise(r => server.bind(0, '127.0.0.1', r));
-  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {} }).listen();
+  const agent = new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, log: () => {}, ...opts });
+  agent.gameSettingsFile = path.join(tmp, 'GameUserSettings.ini');            // none: not exclusive fullscreen
+  await agent.listen();
   const dll = dgram.createSocket('udp4'), toDll = [];
-  const chat = [];                                                          // type 10: the in-game chat (null = hidden)
+  const chat = [];                                                          // type 10: the watch view (null = none)
   dll.on('message', b => { if (b[3] === 8) toDll.push(parseInputsPacket(b)); if (b[3] === 10) chat.push(b.length > 4 ? JSON.parse(b.subarray(4).toString()) : null); });
   await new Promise(r => dll.bind(0, '127.0.0.1', r));
   dll.send(Buffer.from([0x53, 0x36, 1, 1]), agent.dllPort, '127.0.0.1');     // HELLO: the bridge learns the DLL's address
@@ -184,71 +186,109 @@ test('review I3/I4: the DLL says which frame it needs; the bridge resends from t
 const line = (i, tag = 'spectator') => ({ tag, name: `P${i}`, text: `line ${i}` });
 const lines = n => Array.from({ length: n }, (_, i) => line(i));
 
-test('spec-chat while spectating sends type 10 with the last 8 lines and the state', { timeout: 10000 }, async () => {
-  const r = await specRig();
+const BAR = { left: 'Alpha', right: 'Bravo', sl: 2, sr: 1, ft: 3 };
+const view = (v, more = {}) => JSON.stringify({ t: 'spec-view', view: v, widget: true, total: 0, bar: BAR, ...more });
+const windowFile = r => { try { return fs.readFileSync(path.join(r.tmp, 'sc6hook_window.txt'), 'utf8'); } catch { return null; } };
+const TOGGLE = Buffer.from([0x53, 0x36, 1, 11]);
+
+test('spec-view while spectating writes side to the window file and sends type 10 every second', { timeout: 10000 }, async () => {
+  const r = await specRig({}, { windowControl: true });
   try {
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(12), state: 'shown' }));
+    r.agent.setWindow('show');                                  // the spectated battle is on screen
+    r.ui.send(view('side'));
     await sleep(200);
-    const c = r.chat.at(-1);
-    assert.equal(c.state, 'shown');
-    assert.equal(c.unread, 0);
-    assert.deepEqual(c.lines, lines(12).slice(-8));
+    assert.equal(windowFile(r), 'side');
+    assert.deepEqual(r.chat.at(-1), { view: 'side', unread: 0, widget: true, bar: BAR });
     const n = r.chat.length;
     await sleep(1200);
     assert.ok(r.chat.length > n, 'resent every second while spectating');
   } finally { await r.done(); }
 });
 
-test('no type 10 when not spectating (players never get the chat)', { timeout: 10000 }, async () => {
-  const r = await specRig();
+test('no type 10 and no side/full when not spectating (players never get it)', { timeout: 10000 }, async () => {
+  const r = await specRig({}, { windowControl: true });
   try {
     r.ui.send(JSON.stringify({ t: 'spectate-end' }));
     await sleep(200);
     const n = r.chat.length;
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'shown' }));
+    r.agent.setWindow('show');
+    r.ui.send(view('full'));
     await sleep(1300);
     assert.equal(r.chat.slice(n).filter(Boolean).length, 0);
+    assert.equal(windowFile(r), 'show');
   } finally { await r.done(); }
 });
 
-test('Off sends an empty type 10, and a toggle while Off keeps it off', { timeout: 10000 }, async () => {
-  const r = await specRig();
+test('type 11 flips side <-> full, rewrites the window file, tells the launcher', { timeout: 10000 }, async () => {
+  const r = await specRig({}, { windowControl: true });
   try {
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'off' }));
-    await sleep(200);
-    assert.equal(r.chat.at(-1), null);
-    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
-    await sleep(200);
-    assert.equal(r.chat.at(-1), null);
+    r.agent.setWindow('show');
+    r.ui.send(view('side'));
+    await sleep(150);
+    r.dllSay(TOGGLE);
+    await sleep(150);
+    assert.equal(r.chat.at(-1).view, 'full');
+    assert.equal(windowFile(r), 'full');
+    assert.deepEqual(r.fromBridge.filter(m => m.t === 'spec-view-state').at(-1), { t: 'spec-view-state', view: 'full' });
+    r.dllSay(TOGGLE);
+    await sleep(150);
+    assert.equal(r.chat.at(-1).view, 'side');
+    assert.equal(windowFile(r), 'side');
   } finally { await r.done(); }
 });
 
-test('type 11 flips shown/min, counts unread lines while minimized, tells the launcher', { timeout: 10000 }, async () => {
+test('unread counts only while full, resets on side', { timeout: 10000 }, async () => {
   const r = await specRig();
   try {
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(3), state: 'shown' }));
+    r.ui.send(view('side', { total: 3 }));
     await sleep(150);
-    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
+    r.ui.send(view('side', { total: 5 }));
     await sleep(150);
-    assert.equal(r.chat.at(-1).state, 'min');
-    assert.deepEqual(r.fromBridge.filter(m => m.t === 'spec-chat-state').at(-1), { t: 'spec-chat-state', state: 'min' });
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(5), state: 'min' }));
+    assert.equal(r.chat.at(-1).unread, 0);
+    r.ui.send(view('full', { total: 5 }));
     await sleep(150);
-    assert.equal(r.chat.at(-1).unread, 2);
-    r.dllSay(Buffer.from([0x53, 0x36, 1, 11]));
+    r.ui.send(view('full', { total: 8 }));
     await sleep(150);
-    assert.equal(r.chat.at(-1).state, 'shown');
+    assert.equal(r.chat.at(-1).unread, 3);
+    r.dllSay(TOGGLE);
+    await sleep(150);
+    assert.equal(r.chat.at(-1).view, 'side');
     assert.equal(r.chat.at(-1).unread, 0);
   } finally { await r.done(); }
 });
 
-test('spectate-end hides the chat at once (empty type 10)', { timeout: 10000 }, async () => {
-  const r = await specRig();
+test('exclusive fullscreen: view stays show, launcher told reason exclusive', { timeout: 10000 }, async () => {
+  const r = await specRig({}, { windowControl: true });
   try {
-    r.ui.send(JSON.stringify({ t: 'spec-chat', lines: lines(2), state: 'shown' }));
+    fs.writeFileSync(r.agent.gameSettingsFile, '[/Script/Engine.GameUserSettings]\r\nFullscreenMode=0\r\n');
+    r.agent.setWindow('show');
+    r.ui.send(view('side'));
+    await sleep(200);
+    assert.equal(windowFile(r), 'show');
+    assert.equal(r.chat.at(-1) ?? null, null);
+    assert.deepEqual(r.fromBridge.filter(m => m.t === 'spec-view-state').at(-1), { t: 'spec-view-state', view: 'show', reason: 'exclusive' });
+  } finally { await r.done(); }
+});
+
+test('spectate-end restores hide and sends an empty type 10', { timeout: 10000 }, async () => {
+  const r = await specRig({}, { windowControl: true });
+  try {
+    r.agent.setWindow('show');
+    r.ui.send(view('full'));
     await sleep(150);
+    assert.equal(windowFile(r), 'full');
     r.ui.send(JSON.stringify({ t: 'spectate-end' }));
     await sleep(150);
     assert.equal(r.chat.at(-1), null);
+    assert.equal(windowFile(r), 'hide');
+  } finally { await r.done(); }
+});
+
+test('widget:false (a Stream) sends full with widget false; hostile bar values are cut and clamped', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(view('full', { widget: false, bar: { left: 'x'.repeat(500), right: 7, sl: 1e9, sr: -3, ft: 'many' } }));
+    await sleep(150);
+    assert.deepEqual(r.chat.at(-1), { view: 'full', unread: 0, widget: false, bar: { left: 'x'.repeat(20), right: '7', sl: 99, sr: 0, ft: 1 } });
   } finally { await r.done(); }
 });

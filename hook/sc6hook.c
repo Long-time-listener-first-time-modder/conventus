@@ -532,9 +532,11 @@ static void parse_pattern(const char *s) {
     InterlockedExchange(&g_nphases, n);
 }
 
-/* sc6hook_window.txt: "hide" | "show" (written by the launcher/bridge). hide keeps the game window (this process's
- * top-level UnrealWindow) hidden, re-applied whenever the game shows it again (it is created after the DLL loads);
- * show makes it visible and brings it to the front once per change. */
+/* sc6hook_window.txt: "hide" | "show" | "side" | "full" (written by the launcher/bridge). hide keeps the game window
+ * (this process's top-level UnrealWindow) hidden, re-applied whenever the game shows it again (it is created after the
+ * DLL loads); show makes it visible and brings it to the front once per change. side / full are the spectator watch
+ * view (dock.inc.c): the window is placed beside the launcher's chat column or over the whole monitor, topmost, and
+ * never takes the foreground (the launcher keeps it). Leaving side / full gives a normal whole-monitor window back. */
 static BOOL CALLBACK window_enum(HWND h, LPARAM lp) {
     DWORD pid = 0; char cls[64] = "";
     GetWindowThreadProcessId(h, &pid);
@@ -651,19 +653,33 @@ static void window_cloak(HWND h, BOOL cloak) {
 }
 
 #include "fade.inc.c"
+#include "dock.inc.c"
+
+/* places the game window as `d` says on its monitor; only when it is not there yet (or force). 1 = moved */
+static int window_place(HWND h, DockPlan d, int force) {
+    MONITORINFO mi; mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) return 0;
+    RECT m = mi.rcMonitor, r = { 0, 0, m.right - m.left, m.bottom - m.top }, cur;
+    if (d.side) dock_rect(m.right - m.left, m.bottom - m.top, &r);
+    OffsetRect(&r, m.left, m.top);
+    int top = (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (!force && GetWindowRect(h, &cur) && EqualRect(&cur, &r) && top == d.topmost) return 0;
+    SetWindowPos(h, d.topmost ? HWND_TOPMOST : HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+    return 1;
+}
 
 static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */
 static void window_poll(void) {
-    static char applied[8]; static HWND applied_h;
+    static char applied[8]; static HWND applied_h; static int docked;   /* docked: side / full applied */
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_window.txt", g_dir);
     char s[16] = ""; FILE *f = _wfopen(p, L"r");
     if (!f) { audio_poll(0); return; }
     fgets(s, sizeof(s), f); fclose(f);
     for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
-    int hide = !strcmp(s, "hide");
-    if (!hide && strcmp(s, "show")) { audio_poll(0); return; }
+    int mode = window_mode(s), hide = mode == WMODE_HIDE, dock = mode == WMODE_SIDE || mode == WMODE_FULL;
+    if (!mode) { audio_poll(0); return; }
     int stale = 0;
-    if (hide) {   /* the launcher rewrites the file every second: an old "hide" is left over (launcher gone) -> show */
+    if (mode != WMODE_SHOW) {   /* the launcher rewrites the file every second: an old one is left over (launcher gone) -> a normal window */
         WIN32_FILE_ATTRIBUTE_DATA fa; FILETIME now; GetSystemTimeAsFileTime(&now);
         if (GetFileAttributesExW(p, GetFileExInfoStandard, &fa)) {
             ULONGLONG t = ((ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
@@ -676,12 +692,29 @@ static void window_poll(void) {
     g_window_waiting = !h && hide && !stale;
     if (!h) return;
     if (stale) {
-        if (strcmp(applied, "stale")) { window_cloak(h, FALSE); ShowWindow(h, SW_SHOW); hlog("window: stale hide file (launcher gone) - window shown"); strcpy(applied, "stale"); applied_h = h; }
+        if (strcmp(applied, "stale")) {
+            if (docked) { window_place(h, dock_plan(mode, 1), 1); docked = 0; }   /* back to a normal whole-monitor window */
+            window_cloak(h, FALSE); ShowWindow(h, SW_SHOW); hlog("window: stale %s file (launcher gone) - window shown", s); strcpy(applied, "stale"); applied_h = h;
+        }
         return;
     }
     int changed = strcmp(s, applied) || h != applied_h;
     if (g_fade_active) return;                          /* a fade owns the game window right now */
-    if (hide && changed && !strcmp(applied, "show") && h == applied_h && IsWindowVisible(h)) {
+    if (!dock && docked) { window_place(h, dock_plan(mode, 0), 1); docked = 0; hlog("window: watch view off - whole monitor, not topmost"); }
+    if (dock) {
+        if (changed) {
+            int from_hide = !strcmp(applied, "hide") || !IsWindowVisible(h);
+            window_cloak(h, FALSE);
+            if (IsIconic(h) || !IsWindowVisible(h)) ShowWindow(h, IsIconic(h) ? SW_SHOWNOACTIVATE : SW_SHOWNA);
+            window_place(h, dock_plan(mode, 0), 1);
+            hlog("window: watch view %s (hwnd %p)", s, (void *)h);
+            if (from_hide) fade_reveal(h);              /* black -> game */
+        } else if (window_place(h, dock_plan(mode, 0), 0)) {
+            static int replaced; if (replaced++ < 20) hlog("window: the game moved its window - placed again (%s, %d)", s, replaced);
+        }
+        docked = 1; strcpy(applied, s); applied_h = h; return;
+    }
+    if (hide && changed && (!strcmp(applied, "show") || !strcmp(applied, "side") || !strcmp(applied, "full")) && h == applied_h && IsWindowVisible(h)) {
         fade_conceal_hide(h);                           /* game -> black, then hidden: the launcher behind it fades in */
         hlog("window: hide with fade (hwnd %p)", (void *)h);
         strcpy(applied, s); applied_h = h; return;

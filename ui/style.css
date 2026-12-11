@@ -808,8 +808,31 @@ dialog.cc { max-width: 760px; }
 .fr-actions .btn + .btn { margin-left: var(--s2); }
 #friends-badge { color: var(--gilt); font-weight: 400; }
 /* in-game spectator chat selector (tournament chat panel, shown while watching in the game) */
-.tn-spec-chat { display: flex; align-items: center; justify-content: space-between; gap: .6em; font-size: .85em; color: var(--t-dim, #b9ad93); margin-bottom: .4em; }
-.tn-spec-chat select { flex: 0 0 auto; }
+/* ---------- watch view: the chat column beside the spectated game (ui/watch.js) ---------- */
+dialog.watch { position: fixed; inset: 0 auto 0 auto; margin: 0; height: 100vh; max-height: none; max-width: none; padding: 0;
+  display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze);
+  background: linear-gradient(180deg, rgba(96,16,28,.96) 0, rgba(28,20,34,.97) 120px, rgba(18,20,34,.98)); }
+dialog.watch[open] { display: flex; }
+dialog.watch::backdrop { background: rgba(4,5,12,.55); }
+dialog.watch.full { opacity: 0; pointer-events: none; }
+dialog.watch.full::backdrop { background: transparent; }
+.watch-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s2) var(--s3); padding: var(--s4) var(--s4) var(--s3);
+  border-bottom: 1px solid rgba(184,145,74,.45); }
+.watch-bar span { font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .03em; color: #fff; -webkit-text-stroke: 1px #c9a14a;
+  paint-order: stroke fill; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-bar span:first-child { text-align: right; }
+.watch-bar b { font-family: var(--display); font-size: 28px; color: var(--gilt); white-space: nowrap; }
+.watch-bar small { grid-column: 1 / -1; text-align: center; color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+dialog.watch .chat-log { flex: 1; min-height: 0; }
+dialog.watch .chat-input { padding: var(--s3) var(--s4); }
+dialog.watch .chat-input input { flex: 1; min-width: 0; }
+.watch-actions { display: flex; gap: var(--s3); justify-content: center; padding: 0 var(--s4) var(--s2); }
+dialog.watch .hint { text-align: center; margin: 0 0 var(--s3); font-size: 13px; color: var(--vellum-dim); }
+.emoji-btn { padding: var(--s2) var(--s3); font-size: 18px; line-height: 1; }
+.emoji-picker { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s1); padding: var(--s2) var(--s3) var(--s3); }
+.emoji-picker[hidden] { display: none; }
+.emoji-picker .emoji { font-size: 22px; line-height: 1.2; padding: var(--s1); background: var(--lacquer-3); border: 1px solid rgba(184,145,74,.45); color: var(--vellum); cursor: pointer; }
+.emoji-picker .emoji:hover:not(.pad-nav *), .emoji-picker .emoji:focus-visible { border-color: var(--gilt); background: #2b3352; }
 
 /* Stream crew: the multiview board (one card per running set) */
 .tn-cards .tn-card { display: grid; gap: .15em; padding: .4em .5em; margin-bottom: .4em; border: 1px solid rgba(196, 156, 72, .35); }

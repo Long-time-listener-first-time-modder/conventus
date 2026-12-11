@@ -1733,3 +1733,27 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   stand-in PASS; release server binary over WebSocket (no netcode -> update_required + queue refused; netcode 1 -> no
   warning); banner in the browser pane (mismatch case, keyboard focus); the game's mod files repaired from the build by
   the guard (backup _lab/sc6hook.dll.before-vguard).
+
+## Spectator watch view: game left, chat column right, fullscreen with widget (2026-12-10, branch watch-view)
+- Design: docs/superpowers/specs/2026-12-10-spectator-watch-view-design.md. Replaces the floating in-game chat panel and
+  its "Chat in game" selector.
+- Spike in the real game (before building): borderless SC6 at 2560x1440 resized live with SetWindowPos to 1920x1080 on
+  the left and back; the picture scales cleanly, and the title screen keeps animating while another window has the
+  focus. Not yet seen: a replayed battle keeps drawing while the launcher has the focus (an older note says UE4 can stop
+  presenting when not in front).
+- Built: sc6hook_window.txt gains `side` / `full` (hook/dock.inc.c, same layout formula as
+  ui/watch-view.js dockLayout); the game window goes topmost without taking the focus. Overlay packet type 10 draws the
+  names/score bar (bottom centre, clear of the round timer) and a "Chat" widget (bottom right) in fullscreen; Tab, a click
+  on the widget, or the pad's Back send type 11 (toggle). Exclusive fullscreen (FullscreenMode=0) keeps the old view and
+  the launcher asks for Borderless.
+- Live run in the game (2026-12-10, new DLL deployed, old one in _lab/sc6hook.dll.before-watchview): a node script stood
+  in for the bridge (window file + type 10 packets on UDP 7471, flips on type 11); no launcher, no second player, so no
+  real replay and no launcher column. Seen: title screen and a Training fight (Kilik vs Groh) in side (game left,
+  vertically centred) and full (bar + "Chat (3 new)" widget); Tab and a click on the widget toggled (driver got type
+  11, DLL logged the view change); the fight kept animating in both views while Notepad had the focus (two screenshots
+  2 s apart differ); stopping the driver -> "stale full file - window shown" within 8 s; ending the view -> normal
+  window. The widget did not cover anything in Training.
+- Found and fixed live: (1) clicking the game raised its topmost window above the overlay, so the bar and widget
+  vanished -> the overlay re-raises itself when the game covers it (test_overlay: "overlay above a topmost game
+  window"); (2) the bar used the 37% weapon-icon panel fill, unreadable over the title screen's text -> own dark crimson
+  fill OV_BAR at 215/255 (test_overlay_safety). Not checked: the pad's Back (no pad driven), a real spectated replay.
