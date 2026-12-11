@@ -271,6 +271,7 @@ function go(name) {
     S.match = null; S.start = null;
   }
   if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
+  if (TOURNAMENTS_OFF && (name === 'tournaments' || name === 'tournament')) { toast('Tournaments are in development. They come in a later version.'); return; }
   S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
@@ -287,6 +288,9 @@ function go(name) {
   renderHints();
 }
 
+// tournaments are greyed out on Home while they are in development (go() refuses their screens)
+const TOURNAMENTS_OFF = true;
+$('#tn-soon').onclick = () => toast('Tournaments are in development. They come in a later version.');
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   const q = e.target.closest('[data-queue]');
@@ -397,16 +401,19 @@ function renderLobby() {
   $('#lobby-ft').hidden = !iAmHost;
   if (document.activeElement !== $('#lobby-ft')) $('#lobby-ft').value = String(ft);
   const me = l.members.find(m => m.id === S.me.id), meBusy = !!me?.playing;
-  // two lists: who is free (looking to fight / just chatting) here, who fights whom under "Fighting now"
-  const free = l.members.filter(m => !m.playing);
-  $('#member-list').innerHTML = free.length ? free.map(m => `
+  // right side, top: who is looking to fight (challenge them); bottom: who is not searching (the fights, then chatters)
+  const canChallenge = m => m.id !== S.me.id && m.looking && !meBusy, canKick = m => iAmHost && m.id !== S.me.id;
+  const row = m => `
     <li class="member">
-      <div class="mrow"><span class="nm">${esc(m.username)}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
+      <div class="mrow"><span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
         ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
-      <div class="mrow"><span class="lstat ${m.looking ? 'looking' : 'chatting'}">${m.looking ? 'Looking to fight' : 'Just chatting'}</span>
-        ${m.id !== S.me.id && m.looking && !meBusy ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
-        ${iAmHost && m.id !== S.me.id ? `<button class="btn" data-kick="${esc(m.id)}" title="Remove from lobby">✕</button>` : ''}</div>
-    </li>`).join('') : '<li class="hint">Everyone here is fighting.</li>';
+      ${canChallenge(m) || canKick(m) ? `<div class="mrow"><span class="lstat"></span>
+        ${canChallenge(m) ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
+        ${canKick(m) ? `<button class="btn" data-kick="${esc(m.id)}" title="Remove from lobby">✕</button>` : ''}</div>` : ''}
+    </li>`;
+  const lookers = l.members.filter(m => !m.playing && m.looking), chatters = l.members.filter(m => !m.playing && !m.looking);
+  $('#member-list').innerHTML = lookers.length ? lookers.map(row).join('') : '<li class="hint">Nobody is looking to fight. Join the list so others can challenge you.</li>';
+  $('#idle-list').innerHTML = chatters.map(row).join('');
   const name = id => l.members.find(m => m.id === id)?.username ?? '?';
   // the fights running in the lobby (any number at once), each with its set score and a Watch button
   const watching = (l.watching ?? []).includes(S.me.id);
@@ -417,14 +424,15 @@ function renderLobby() {
     const score = ft > 1 ? ` <small>${w[a] ?? 0}-${w[b] ?? 0} · First to ${ft}</small>` : '';
     const mine = m.players.includes(S.me.id), on = watching && S.lobbyWatchMid === m.id;
     return `<li class="lmatch"><span class="nm">${esc(name(a))} <i>vs</i> ${esc(name(b))}${score}</span>${mine ? '<span class="hint">Your fight</span>' : `<button class="btn wide" type="button" data-watch="${esc(m.id)}">${on ? 'Stop watching' : 'Watch'}</button>`}</li>`;
-  }).join('') : '<li class="hint">No fights right now. Turn on Looking to fight, then challenge someone who is looking.</li>';
+  }).join('') : '';
+  if (!ms.length && !chatters.length) $('#idle-list').innerHTML = '<li class="hint">Nobody else here.</li>';
   const looking = !!me?.looking;
-  $('#toggle-queue').textContent = `Looking to fight: ${looking ? 'On' : 'Off'}`;
+  $('#toggle-queue').textContent = looking ? 'Leave the list' : 'Join the list';
   $('#toggle-queue').setAttribute('aria-pressed', String(looking));
   $('#toggle-queue').classList.toggle('btn-gilt', !looking);
   $('#lobby-watch').hidden = !watching;
 }
-$('#member-list').onclick = e => {
+$('#member-list').onclick = $('#idle-list').onclick = e => {
   const c = e.target.closest('[data-challenge]'); if (c) { send({ t: 'lobby.challenge', playerId: c.dataset.challenge }); toast('Challenge sent.'); }
   const k = e.target.closest('[data-kick]'); if (k) send({ t: 'lobby.kick', playerId: k.dataset.kick });
 };
@@ -1475,6 +1483,20 @@ function showTab(btn) {
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
 $$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
 /** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
+/** Lobby: LB / RB (Q / E) jump between the chat, the Looking to fight list and the Not searching list; the first
+ *  control there gets focus (the chat's text box, a Challenge / Watch button, else the list itself). */
+function lobbyZone(dir) {
+  const zones = [...$$('#screen-lobby [data-zone]')];
+  if (!zones.length) return false;
+  const i = zones.findIndex(z => z.contains(document.activeElement));
+  const next = i < 0 ? (dir > 0 ? 0 : zones.length - 1) : (i + dir + zones.length) % zones.length;
+  const z = zones[next];
+  const first = z.dataset.zone === 'chat' ? $('#chat-text') : z.querySelector('button:not([hidden]):not([disabled])');
+  (first ?? z).focus({ preventScroll: true });
+  first?.scrollIntoView?.({ block: 'nearest' });
+  renderHints();
+  return true;
+}
 function switchTab(dir) {
   const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);
   if (tabs.length < 2) return false;
@@ -1503,6 +1525,7 @@ function renderHints() {
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
+    if (S.screen === 'lobby') h.push([HINT.LBRB, 'Chat / players']);
     h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
@@ -1597,7 +1620,9 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
-    if (switchTab(e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1)) { e.preventDefault(); return; }
+    const dir = e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1;
+    if (S.screen === 'lobby' && lobbyZone(dir)) { e.preventDefault(); return; }
+    if (switchTab(dir)) { e.preventDefault(); return; }
   }
   if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
     if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
