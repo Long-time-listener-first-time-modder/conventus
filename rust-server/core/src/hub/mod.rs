@@ -25,7 +25,8 @@ pub(crate) const CHAT_MAX: usize = 240;
 pub(crate) const LOBBY_NAME_MAX: usize = 32;
 pub(crate) const SELECT_SECONDS: f64 = 45.0;
 pub(crate) const CONNECT_SECONDS: f64 = 30.0;
-pub(crate) const ROTATE_DELAY_MS: f64 = 6000.0;
+/// Once both fighters are in and the stage picker has not chosen yet: this long, then a random stage.
+pub(crate) const STAGE_SECONDS: f64 = 15.0;
 pub(crate) const LOST_WAIT_MS: f64 = 20_000.0;
 pub(crate) const REPORT_WAIT_MS: f64 = 90_000.0;
 pub(crate) const REMATCH_WAIT_MS: f64 = 170_000.0;
@@ -304,6 +305,10 @@ impl Hub {
             "lobby_queue" => self.on_lobby_queue(cid, m),
             "lobby_challenge" => self.on_lobby_challenge(cid, m),
             "lobby_answer" => self.on_lobby_answer(cid, m),
+            "lobby_settings" => self.on_lobby_settings(cid, m),
+            "lobby_watch" => self.on_lobby_watch(cid, m),
+            "lobby_net" => self.on_lobby_net(cid, m),
+            "lobby_looking" => self.on_lobby_looking(cid, m),
             "mm_queue" => self.on_mm_queue(cid, m),
             "mm_cancel" => { let p = self.me(cid); self.leave_queue(&p); self.send(cid, json!({ "t": "mm.status", "searching": false })); self.broadcast_stats(); Ok(()) }
             "mm_probe_result" => { self.on_mm_probe_result(cid, m); Ok(()) }
@@ -312,6 +317,7 @@ impl Hub {
             "cs_lock" => self.on_cs_lock(cid, m),
             "cs_unlock" => self.on_cs_unlock(cid, m),
             "cs_thumb" => self.on_cs_thumb(cid, m),
+            "cs_stage" => self.on_cs_stage(cid, m),
             "match_ready" => self.on_match_ready(cid, m),
             "match_report" => self.on_match_report(cid, m),
             "match_disconnect" => self.on_match_disconnect(cid, m),
@@ -350,6 +356,12 @@ impl Hub {
         match self.accounts.get(pid).and_then(|p| p.get("username")) { Some(v) => js_string(v), None => "undefined".into() }
     }
     fn err(&mut self, cid: u64, code: &str, message: &str, req: &Value) {
+        // a refused match / rematch / lobby step is worth a line in the server log (why a series or report went missing)
+        let kind = req.get("t").and_then(Value::as_str).unwrap_or("");
+        if kind.starts_with("match") || kind.starts_with("cs") || kind.starts_with("lobby") {
+            let who = self.pid_of(cid).map(|p| self.name(&p)).unwrap_or_else(|| "?".into());
+            self.log(format!("refused {} from {}: {}", kind, who, code));
+        }
         self.send(cid, json!({ "t": "error", "code": code, "message": message, "re": opt(req.get("t")) }));
     }
 

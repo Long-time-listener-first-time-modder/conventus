@@ -24,6 +24,7 @@ function lobbyOf3(env) {
   a.send({ t: 'lobby.create', name: 'x' });
   const lobbyId = a.last('lobby.state').lobby.id;
   b.send({ t: 'lobby.join', lobbyId }); c.send({ t: 'lobby.join', lobbyId });
+  for (const x of [a, b, c]) x.send({ t: 'lobby.looking', on: true });   // challenges reach players looking to fight
   return { a, b, c };
 }
 
@@ -141,17 +142,15 @@ test('F1 a challenge ends when the challenger leaves the lobby', () => {
 test('F1 an accept refused as busy keeps the challenge open', () => {
   const env = setup();
   const { a, b, c } = lobbyOf3(env);
-  const d = env.player('Delta');
-  d.send({ t: 'lobby.join', lobbyId: a.last('lobby.state').lobby.id });
+  c.send({ t: 'lobby.challenge', playerId: a.player.id });
   a.send({ t: 'lobby.challenge', playerId: b.player.id });
-  c.send({ t: 'lobby.challenge', playerId: d.player.id });               // c and d fight first: the lobby is busy
-  d.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
-  assert.ok(d.last('mm.found'));
-  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
-  assert.equal(b.last('error')?.code, 'busy');
-  b.inbox.length = 0;
-  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });
-  assert.equal(b.last('error')?.code, 'busy', 'still the same challenge, still busy - not "no longer open"');
+  b.send({ t: 'lobby.answer', playerId: a.player.id, accept: true });   // a and b play: a is busy
+  assert.ok(a.last('mm.found'));
+  a.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
+  assert.equal(a.last('error')?.code, 'busy');
+  a.inbox.length = 0;
+  a.send({ t: 'lobby.answer', playerId: c.player.id, accept: true });
+  assert.equal(a.last('error')?.code, 'busy', 'still the same challenge, still busy - not "no longer open"');
 });
 
 test('F1 starting a lobby match ends the players\' other open challenges', () => {

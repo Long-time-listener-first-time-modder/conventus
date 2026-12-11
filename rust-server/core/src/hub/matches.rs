@@ -17,6 +17,11 @@ fn is_stage(s: &str) -> bool {
     true
 }
 
+/// The regular stages every copy of the game has (the bridge's OVERLAY_STAGES): a random stage is one of these.
+pub(crate) const STAGES: [&str; 24] = ["STG001", "STG002", "STG003", "STG004", "STG005", "STG006", "STG008", "STG009", "STG010",
+    "STG011", "STG012", "STG013", "STG014", "STG011_R", "STG006_R", "STG015", "STG015_R", "STG016", "STG017", "STG018",
+    "STG001_V", "STG011_R_V", "STG006_V", "STG017_V"];
+
 /// The ladder whose numbers a match shows: its own for ranked, Purist (the main rating) otherwise.
 fn match_ladder(m: &Value) -> &'static str { if m["mode"] == "ranked" { crate::ladders::ladder_name(m.get("ladder")) } else { "purist" } }
 
@@ -28,6 +33,31 @@ pub(crate) fn creation_view(m: &Value, pid: &str, with_data: bool) -> Option<Val
     if with_data { v["data"] = c["data"].clone(); }
     if let Some(th) = m["thumbs"].get(pid) { v["thumb"] = th.clone(); }
     Some(v)
+}
+
+/// A new lobby set: wins per player, First to N.
+fn new_set(first_to: f64, players: &[String]) -> Value {
+    let mut wins = serde_json::Map::new();
+    for p in players { wins.insert(p.clone(), num(0.0)); }
+    json!({ "firstTo": num(first_to.clamp(1.0, 5.0)), "wins": wins })
+}
+/// Someone reached the set's First to N.
+fn set_decided(set: &Value) -> bool {
+    let ft = numf(&set["firstTo"], 1.0);
+    set["wins"].as_object().map(|o| o.values().any(|v| numf(v, 0.0) >= ft)).unwrap_or(true)
+}
+/// Who takes the set when the pair stops: the one who reached First to N; else the other player of a leaver; else the
+/// one with more wins (a tie: the last game's winner).
+fn set_winner(m: &Value, by: Option<&str>) -> Option<String> {
+    let set = &m["set"];
+    let ft = numf(&set["firstTo"], 1.0);
+    let wins: Vec<(String, f64)> = set["wins"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), numf(v, 0.0))).collect()).unwrap_or_default();
+    if let Some((p, _)) = wins.iter().find(|(_, n)| *n >= ft) { return Some(p.clone()); }
+    if let Some(l) = by { return other(&m["players"], l); }
+    match wins.as_slice() {
+        [(a, x), (b, y)] if x != y => Some(if x > y { a.clone() } else { b.clone() }),
+        _ => m["lastWinner"].as_str().map(String::from),
+    }
 }
 
 impl Hub {
@@ -48,12 +78,15 @@ impl Hub {
             "seed": seed32(), "stage": "random", "owned": owned,
         });
         if let Some(Value::Object(x)) = extra { for (k, v) in x { m[k.as_str()] = v; } }
+        if let Some(l) = lobby.and_then(|lid| self.lobbies.get(lid)) {
+            m["set"] = new_set(numf(&l["firstTo"], 1.0), &players);
+        }
         for pid in &players { m["keys"][pid.as_str()] = json!(uid(12)); }
         self.matches.insert(id.clone(), m.clone());
         if let Some(lid) = lobby {
             if let Some(l) = self.lobbies.get_mut(lid) {
-                l["matchId"] = json!(id);
-                l["queue"] = Value::Array(arr(&l["queue"]).iter().filter(|p| !players.iter().any(|x| p.as_str() == Some(x))).cloned().collect());
+                if !l["matches"].is_array() { l["matches"] = json!([]); }
+                l["matches"].as_array_mut().unwrap().push(json!(id));
             }
             self.push_lobby(lid);
         }
@@ -80,6 +113,10 @@ impl Hub {
         }).collect();
         let mut st = json!({ "t": "cs.state", "matchId": m["id"], "mode": m["mode"], "phase": m["phase"], "secondsLeft": num(left), "players": players });
         if m["mode"] == "tournament" { st["allowCreations"] = json!(m["allowCreations"] == true); }   // the launcher's compass tile
+        if let Some(sp) = m.get("stagePicker").filter(|v| v.is_string()) {   // the first to lock in chooses the stage
+            st["stagePicker"] = sp.clone();
+            if m["stageChosen"] == true { st["stage"] = m["stage"].clone(); }
+        }
         st
     }
 
@@ -90,11 +127,6 @@ impl Hub {
         for pid in &players { self.to_player(pid, s.clone()); }
         let mut spec = s.clone();
         spec["spectating"] = json!(true);
-        if let Some(lid) = m["lobbyId"].as_str() {
-            if let Some(l) = self.lobbies.get(lid) {
-                for pid in strs(&l["members"]) { if !players.contains(&pid) { self.to_player(&pid, spec.clone()); } }
-            }
-        }
         for pid in self.tn_watchers(&m) { self.to_player(&pid, spec.clone()); }
     }
 
@@ -130,6 +162,11 @@ impl Hub {
         let cr = if ch == "creation" { Some(self.creation_pick(&mid, &me, msg)?) } else { None };
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
+        // the first to lock in chooses the stage, if their launcher can (older ones send no `stages`); not in tournaments
+        if m["firstLock"] != true {
+            m["firstLock"] = json!(true);
+            if msg["stages"] == true && m["mode"] != "tournament" { m["stagePicker"] = json!(me); }
+        }
         // the fighter's colour and weapon (small indexes; the launchers check them against the fighter); a created fighter
         // keeps its own, so it gets none
         let is_cr = cr.is_some();
@@ -141,8 +178,46 @@ impl Hub {
         if m.get("looks").map(Value::is_null).unwrap_or(true) { m["looks"] = json!({}); }
         m["looks"][me.as_str()] = json!({ "color": idx("color"), "weapon": idx("weapon") });
         self.push_select(&mid);
-        let m = &self.matches[&mid];
-        if strs(&m["players"]).iter().all(|p| t(&m["picks"][p.as_str()])) { self.to_connect(&mid); }
+        self.select_done(&mid);
+        Ok(())
+    }
+
+    /// Both fighters in: connect, unless the stage picker is still choosing (then a short stage timer, random at its end).
+    fn select_done(&mut self, mid: &str) {
+        let m = &self.matches[mid];
+        if !strs(&m["players"]).iter().all(|p| t(&m["picks"][p.as_str()])) { return; }
+        if m["stagePicker"].is_string() && m["stageChosen"] != true {
+            let end = self.now + STAGE_SECONDS * 1000.0;
+            if numf(&m["deadline"], f64::NAN) > end || m["stageWait"] != true {
+                let m = self.matches.get_mut(mid).unwrap();
+                m["deadline"] = num(end); m["stageWait"] = json!(true);
+                self.push_select(mid);
+            }
+            return;
+        }
+        self.to_connect(mid);
+    }
+
+    fn random_stage(&self) -> Value {
+        let i = ((self.random() * STAGES.len() as f64).floor() as usize).min(STAGES.len() - 1);
+        json!(STAGES[i])
+    }
+
+    /// `cs.stage {matchId, stage}`: the stage picker's choice (a stage code or "random", which is drawn here for both).
+    pub(crate) fn on_cs_stage(&mut self, cid: u64, msg: &Value) -> HR {
+        let mid = self.my_match(cid, &msg["matchId"])?;
+        let me = self.me(cid);
+        if self.matches[&mid]["phase"] != "select" { return Ok(()); }
+        if self.matches[&mid]["stagePicker"].as_str() != Some(me.as_str()) { return Err(herr("not_picker", "The other player chooses the stage.")); }
+        let st = match msg["stage"].as_str() {
+            Some("random") => self.random_stage(),
+            Some(s) if STAGES.contains(&s) => json!(s),
+            _ => return Err(herr("bad_stage", "Unknown stage.")),
+        };
+        let m = self.matches.get_mut(&mid).unwrap();
+        m["stage"] = st; m["stageChosen"] = json!(true);
+        self.push_select(&mid);
+        self.select_done(&mid);
         Ok(())
     }
 
@@ -212,6 +287,10 @@ impl Hub {
             let r = self.resolve_random(mid, p, &cur);
             self.matches.get_mut(mid).unwrap()["picks"][p.as_str()] = r;
         }
+        if self.matches[mid]["stagePicker"].is_string() && self.matches[mid]["stageChosen"] != true {   // the picker ran out of time
+            let st = self.random_stage();
+            self.matches.get_mut(mid).unwrap()["stage"] = st;
+        }
         let m = self.matches.get_mut(mid).unwrap();
         m["phase"] = json!("connecting");
         m["deadline"] = num(self.now + CONNECT_SECONDS * 1000.0);
@@ -232,7 +311,7 @@ impl Hub {
                 "stage": m["stage"], "key": opt(m["keys"].get(pid.as_str())), "udp": true, "players": views,
                 "netcode": self.netcode.map(Value::from).unwrap_or(Value::Null) }));
         }
-        if t(&m["tournamentId"]) { self.tn_spec_start(mid, None); }
+        if t(&m["tournamentId"]) || t(&m["lobbyId"]) { self.tn_spec_start(mid, None); }
     }
 
     /// UDP rendezvous packet: {matchId, playerId, key, local?:{ip,port}} from endpoint {address, port}.
@@ -369,12 +448,27 @@ impl Hub {
         let wname = winner.map(|w| self.name(w)).unwrap_or_else(|| "none".into());
         self.log(format!("match {} ({}{}) finished: {}, winner {}", mid, js_string(&m["mode"]), round_s, reason, wname));
         let now = self.now;
+        if t(&m["lobbyId"]) { self.tn_spec_end(mid); }      // lobby watchers: this game is over
         let mode = js_string(&m["mode"]);
         {
             let mm = self.matches.get_mut(mid).unwrap();
             mm["phase"] = json!("done");
             mm["finishedAt"] = num(now);
             if reason == "reported" && !t(&mm["lobbyId"]) && (mode == "casual" || mode == "ranked") { mm["rematchDeadline"] = num(now + REMATCH_WAIT_MS); }
+        }
+        // a lobby game: count it in the set; the pair may always play on (rematch window): the lobby has no queue
+        let mut lobby_defer = false;
+        if let (Some(lid), Some(w), true) = (m["lobbyId"].as_str().map(String::from), winner, reason == "reported") {
+            let mut set = if m["set"].is_object() { m["set"].clone() } else { new_set(1.0, &strs(&m["players"])) };
+            let wins = numf(&set["wins"][w], 0.0) + 1.0;
+            set["wins"][w] = num(wins);
+            let decided = wins >= numf(&set["firstTo"], 1.0);
+            lobby_defer = true;
+            let mm = self.matches.get_mut(mid).unwrap();
+            mm["set"] = set.clone();
+            mm["lastWinner"] = json!(w);
+            if lobby_defer { mm["rematchDeadline"] = num(now + REMATCH_WAIT_MS); }
+            if decided { self.set_chat(&lid, &set, w); }
         }
         let players = strs(&m["players"]);
         let (a, b) = (players.first().cloned().unwrap_or_default(), players.get(1).cloned().unwrap_or_default());
@@ -420,10 +514,14 @@ impl Hub {
         for pid in &players {
             let rc = rank_changes.get(pid.as_str()).cloned().unwrap_or(Value::Null);
             let prof = self.profile(pid);
+            let mm = &self.matches[mid];
+            let can = t(&mm["rematchDeadline"]);
+            let lset = if mm["lobbyId"].is_string() { mm["set"].clone() } else { Value::Null };
             self.to_player(pid, json!({ "t": "match.result", "matchId": mid, "winner": winner, "reason": reason, "deltas": deltas,
-                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof, "ladder": opt(m.get("ladder")), "why": opt(m.get("why")) }));
+                "friendly": friendly, "setId": set_id, "rankChange": rc, "player": prof, "ladder": opt(m.get("ladder")), "why": opt(m.get("why")),
+                "canRematch": can, "set": lset }));
         }
-        self.release_lobby(mid, winner);
+        if !lobby_defer { self.release_lobby(mid, winner, !m["lobbyId"].is_string() || reason != "reported"); }
         self.broadcast_stats();
     }
 
@@ -432,7 +530,7 @@ impl Hub {
         let mid = self.my_match(cid, &msg["matchId"])?;
         let me = self.me(cid);
         let m = self.matches[&mid].clone();
-        if m["phase"] != "done" || t(&m["lobbyId"]) || t(&m["rematchOff"]) || !t(&m["finishedAt"]) {
+        if m["phase"] != "done" || t(&m["rematchOff"]) || !t(&m["finishedAt"]) {
             return Err(herr("bad_phase", "This match cannot be rematched."));
         }
         if t(&m["next"]) {
@@ -472,19 +570,24 @@ impl Hub {
         let busy = players.iter().any(|p| !self.online.contains_key(p) || self.in_active_match(p).is_some()
             || self.queues.casual.iter().chain(self.queues.ranked.iter()).any(|e| e["playerId"].as_str() == Some(p)));
         if busy { self.rematch_off(&mid, "busy", None); return Ok(()); }
+        let lobby_id = m["lobbyId"].as_str().map(String::from);
+        let set_done = set_decided(&m["set"]);
         for p in &players { self.leave_queue(p); }
         let id = uid(8);
         let now = self.now;
         let picks = if ra["setup"]["picks"].is_null() { m["picks"].clone() } else { ra["setup"]["picks"].clone() };
         let stage = if ra["setup"]["stage"].is_null() { m["stage"].clone() } else { ra["setup"]["stage"].clone() };
         let mut n = json!({
-            "id": id, "mode": m["mode"], "lobbyId": null, "players": players, "round": num(numf(&m["round"], 0.0) + 1.0), "from": m["id"],
+            "id": id, "mode": m["mode"], "lobbyId": opt(m.get("lobbyId")), "players": players, "round": num(numf(&m["round"], 0.0) + 1.0), "from": m["id"],
             "phase": "playing", "deadline": num(now), "playDeadline": num(now + MATCH_MAX_MS), "hover": {}, "picks": picks,
             "keys": m["keys"], "endpoints": {}, "reports": {}, "ready": {}, "seed": seed32(), "stage": stage, "kind": ra["kind"],
             "ladder": opt(m.get("ladder")), "owned": opt(m.get("owned")),
             "creations": opt(m.get("creations")), "thumbs": opt(m.get("thumbs")), "allowCreations": opt(m.get("allowCreations")),
         });
         if t(&m["tournamentId"]) { n["tournamentId"] = m["tournamentId"].clone(); n["setId"] = opt(m.get("setId")); }
+        if lobby_id.is_some() {     // the set goes on, or a new one starts (same length)
+            n["set"] = if set_done || !m["set"].is_object() { new_set(numf(&m["set"]["firstTo"], 1.0), &players) } else { m["set"].clone() };
+        }
         let n = strip(n);
         self.matches.insert(id.clone(), n.clone());
         {
@@ -493,8 +596,14 @@ impl Hub {
             mm["rematchDeadline"] = json!(0);
         }
         if t(&n["tournamentId"]) { self.tn_set_match(&js_string(&n["tournamentId"]), &n["setId"], &id); }
+        if let Some(lid) = &lobby_id {
+            if let Some(l) = self.lobbies.get_mut(lid) {   // the pair's rematch takes the old match's place
+                if let Some(a) = l["matches"].as_array_mut() { for x in a.iter_mut() { if x.as_str() == Some(mid.as_str()) { *x = json!(id); } } }
+            }
+            self.push_lobby(lid);
+        }
         for pid in &players { let v = self.rematched_msg(Some(&n), &m, pid); self.to_player(pid, v); }
-        if t(&n["tournamentId"]) { self.tn_spec_start(&id, None); }
+        if t(&n["tournamentId"]) || t(&n["lobbyId"]) { self.tn_spec_start(&id, None); }
         self.broadcast_stats();
         Ok(())
     }
@@ -546,6 +655,30 @@ impl Hub {
             if Some(pid.as_str()) != by { self.to_player(&pid, json!({ "t": "match.rematch_off", "matchId": mid, "reason": reason })); }
         }
         if t(&m["tournamentId"]) && !t(&m["next"]) { self.tn_recall(mid); }
+        if let (Some(lid), false) = (m["lobbyId"].as_str().map(String::from), t(&m["next"])) {
+            let w = set_winner(&m, by);
+            if let (Some(w), false) = (w.as_deref(), set_decided(&m["set"])) {
+                let l = other(&m["players"], w).unwrap_or_default();
+                let text = format!("{} defeats {} ({} left the set).", self.uname_str(w), self.uname_str(&l), self.uname_str(&l));
+                self.system_chat(&lid, text);
+            }
+            let out: Vec<String> = match (reason, by) {
+                ("left", Some(l)) => vec![l.to_string()],
+                ("timeout", _) => strs(&m["players"]),
+                _ => vec![],
+            };
+            self.release_lobby_out(mid, w.as_deref(), false, &out);
+        }
+    }
+
+    /// The set result in the lobby chat: "A defeats B!" (First to 1) or "A defeats B 3-1!".
+    fn set_chat(&mut self, lid: &str, set: &Value, w: &str) {
+        let players: Vec<String> = set["wins"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        let l = players.iter().find(|p| *p != w).cloned().unwrap_or_default();
+        let text = if numf(&set["firstTo"], 1.0) > 1.0 {
+            format!("{} defeats {} {}-{}!", self.uname_str(w), self.uname_str(&l), numf(&set["wins"][w], 0.0), numf(&set["wins"][l.as_str()], 0.0))
+        } else { format!("{} defeats {}!", self.uname_str(w), self.uname_str(&l)) };
+        self.system_chat(lid, text);
     }
 
     pub(crate) fn abort_match(&mut self, mid: &str, reason: &str, leaver: Option<&str>) {
@@ -566,35 +699,29 @@ impl Hub {
         self.matches.get_mut(mid).unwrap()["phase"] = json!("done");
         for pid in strs(&m["players"]) { self.to_player(&pid, json!({ "t": "match.aborted", "matchId": mid, "reason": reason })); }
         if t(&m["tournamentId"]) { self.tn_recall(mid); }
-        self.release_lobby(mid, None);
+        if t(&m["lobbyId"]) { self.tn_spec_end(mid); }
+        self.release_lobby(mid, None, false);
         self.broadcast_stats();
     }
 
-    fn release_lobby(&mut self, mid: &str, winner: Option<&str>) {
+    /// A lobby match is over for good: it leaves the lobby's list. chat = post "A defeats B!" here (lobby sets post their
+    /// own result). out: kept for the callers (there is no queue to keep anyone out of now).
+    fn release_lobby(&mut self, mid: &str, winner: Option<&str>, chat: bool) { self.release_lobby_out(mid, winner, chat, &[]) }
+    fn release_lobby_out(&mut self, mid: &str, winner: Option<&str>, chat: bool, out: &[String]) {
         let m = &self.matches[mid];
         let Some(lid) = m["lobbyId"].as_str().filter(|s| !s.is_empty()).map(String::from) else { return };
         let players = strs(&m["players"]);
         if !self.lobbies.contains_key(&lid) { return; }
-        self.lobbies.get_mut(&lid).unwrap()["matchId"] = Value::Null;
+        let _ = out;
+        if let Some(a) = self.lobbies.get_mut(&lid).unwrap()["matches"].as_array_mut() { a.retain(|x| x.as_str() != Some(mid)); }
         if let Some(w) = winner {
             let loser = players.iter().find(|p| *p != w).cloned().unwrap_or_default();
-            let text = format!("{} defeats {}!", self.uname_str(w), self.uname_str(&loser));
-            self.system_chat(&lid, text);
-            let l = self.lobbies.get_mut(&lid).unwrap();
-            if incl_s(&l["members"], w) { l["queue"].as_array_mut().unwrap().insert(0, json!(w)); }
-            if incl_s(&l["members"], &loser) { l["queue"].as_array_mut().unwrap().push(json!(loser)); }
+            if chat { let text = format!("{} defeats {}!", self.uname_str(w), self.uname_str(&loser)); self.system_chat(&lid, text); }
         }
-        let now = self.now;
-        self.lobbies.get_mut(&lid).unwrap()["nextMatchAt"] = num(now + ROTATE_DELAY_MS);
         self.push_lobby(&lid);
     }
 
     pub(crate) fn tick_matches(&mut self, now: f64) {
-        let lids: Vec<String> = self.lobbies.keys().cloned().collect();
-        for lid in lids {
-            let Some(l) = self.lobbies.get_mut(&lid) else { continue };
-            if t(&l["nextMatchAt"]) && now >= numf(&l["nextMatchAt"], f64::NAN) { l["nextMatchAt"] = json!(0); self.try_lobby_match(&lid); }
-        }
         let mids: Vec<String> = self.matches.keys().cloned().collect();
         for mid in mids {
             let Some(m) = self.matches.get(&mid) else { continue };

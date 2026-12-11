@@ -1,6 +1,13 @@
-//! Lobbies, lobby chat, winner-stays rotation and direct challenges (hub.js "lobbies").
+//! Lobbies, lobby chat and challenges (hub.js "lobbies"). Members say whether they are looking to fight (lobby.looking);
+//! anyone challenges someone who is, and any number of pairs play at once (a match is the two players' own link).
 use super::util::*;
 use super::*;
+
+/// A lobby's set length: games to win (First to N), 1..5; anything else -> 1 (or the nearest bound).
+pub(crate) fn first_to(v: Option<&Value>) -> f64 {
+    let n = crate::js::to_number(v.unwrap_or(&Value::Null));
+    if n.is_nan() { 1.0 } else { n.trunc().clamp(1.0, 5.0) }
+}
 
 impl Hub {
     pub(crate) fn lobby_summary(&self, l: &Value) -> Value {
@@ -8,7 +15,7 @@ impl Hub {
         json!({
             "id": l["id"], "name": l["name"], "host": { "id": l["host"], "username": self.username(host) },
             "players": arr(&l["members"]).len(), "maxPlayers": l["maxPlayers"], "locked": t(&l["password"]),
-            "region": l["region"], "created": l["created"], "inMatch": t(&l["matchId"]),
+            "region": l["region"], "created": l["created"], "inMatch": !arr(&l["matches"]).is_empty(),
         })
     }
 
@@ -18,12 +25,113 @@ impl Hub {
         let members: Vec<Value> = arr(&l["members"]).iter().map(|pid| {
             let mut v = self.member_view(pid.as_str());
             v["host"] = json!(pid == host);
+            let n = pid.as_str().and_then(|p| l["net"].get(p));   // lobby.net: their ping to the lobby server, wired / Wi-Fi
+            v["ping"] = n.map(|n| n["ping"].clone()).unwrap_or(Value::Null);
+            v["ctype"] = n.map(|n| n["ctype"].clone()).unwrap_or(json!("unknown"));
+            v["looking"] = json!(pid.as_str().map(|p| incl_s(&l["looking"], p)).unwrap_or(false));
+            // the match they are in (its id), so the list can say "playing"
+            v["playing"] = pid.as_str().and_then(|p| self.lobby_match_of(l, p)).map(Value::String).unwrap_or(Value::Null);
             v
         }).collect();
         s["members"] = Value::Array(members);
-        s["queue"] = l["queue"].clone();
-        s["matchId"] = l["matchId"].clone();
+        let ms: Vec<Value> = strs(&l["matches"]).iter().filter_map(|id| self.matches.get(id)).map(|m| {
+            json!({ "id": m["id"], "players": m["players"], "set": opt(m.get("set")), "phase": m["phase"] })
+        }).collect();
+        s["matchId"] = ms.first().map(|m| m["id"].clone()).unwrap_or(Value::Null);   // older launchers: one match
+        s["matches"] = Value::Array(ms);
+        s["queue"] = json!([]);
+        s["firstTo"] = crate::js::num(numf(&l["firstTo"], 1.0));
+        s["watching"] = json!(self.lobby_watching(l));
         s
+    }
+
+    /// The lobby match (id) this player is in, if any.
+    pub(crate) fn lobby_match_of(&self, l: &Value, pid: &str) -> Option<String> {
+        strs(&l["matches"]).into_iter().find(|id| self.matches.get(id).is_some_and(|m| incl_s(&m["players"], pid)))
+    }
+
+    /// Members who watch a pair's games in their own game (lobby.watch), still members.
+    pub(crate) fn lobby_watching(&self, l: &Value) -> Vec<String> {
+        l["watch"].as_object().map(|o| o.keys().filter(|p| incl_s(&l["members"], p)).cloned().collect()).unwrap_or_default()
+    }
+
+    /// Who watches this lobby match: members whose watched pair is its two players (they follow the pair's rematches).
+    pub(crate) fn lobby_watchers_of(&self, l: &Value, m: &Value) -> Vec<String> {
+        let mut pair = strs(&m["players"]); pair.sort();
+        self.lobby_watching(l).into_iter().filter(|p| { let mut w = strs(&l["watch"][p.as_str()]); w.sort(); w == pair && !incl_s(&m["players"], p) }).collect()
+    }
+
+    /// lobby.looking {on}: looking to fight (others may challenge you) or just chatting (nobody can).
+    pub(crate) fn on_lobby_looking(&mut self, cid: u64, m: &Value) -> HR {
+        let lid = self.my_lobby(cid)?;
+        let me = self.me(cid);
+        let on = m.get("on").map(t).unwrap_or(true);
+        self.fanout_slow(cid)?;   // each change is pushed to every member: a toggle flood must not flood them
+        if on && self.tn_busy(&me).is_some() { return Err(herr("busy", "You are playing in a tournament.")); }
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !l["looking"].is_array() { l["looking"] = json!([]); }
+        let w = l["looking"].as_array_mut().unwrap();
+        let had = w.iter().any(|x| x.as_str() == Some(&me));
+        if had == on { return Ok(()); }
+        w.retain(|x| x.as_str() != Some(&me));
+        if on { w.push(json!(me)); }
+        self.push_lobby(&lid);
+        Ok(())
+    }
+
+    /// lobby.watch {on, matchId?}: watch a pair's games in your own game (that match at once, then their rematches).
+    /// No matchId: the lobby's first match.
+    pub(crate) fn on_lobby_watch(&mut self, cid: u64, m: &Value) -> HR {
+        let lid = self.my_lobby(cid)?;
+        let me = self.me(cid);
+        let on = m.get("on").map(t).unwrap_or(true);
+        let ids = strs(&self.lobbies[&lid]["matches"]);
+        let mid = if !on { None } else {
+            match m["matchId"].as_str() { Some(id) => ids.iter().find(|x| *x == id).cloned(), None => ids.first().cloned() }
+        };
+        if on && mid.is_none() { return Err(herr("no_match", "That match is over.")); }
+        let pair = mid.as_ref().and_then(|id| self.matches.get(id)).map(|mt| mt["players"].clone());
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !l["watch"].is_object() { l["watch"] = json!({}); }
+        let w = l["watch"].as_object_mut().unwrap();
+        w.shift_remove(&me);
+        if let Some(p) = pair { w.insert(me.clone(), p); }
+        self.push_lobby(&lid);
+        let Some(mid) = mid else { return Ok(()) };
+        let Some(mt) = self.matches.get(&mid) else { return Ok(()) };
+        if !on || incl_s(&mt["players"], &me) || !(mt["phase"] == "connecting" || mt["phase"] == "playing") { return Ok(()); }
+        if arr(&mt["inputLog"]).len() > super::tourney::SP_LATE_FRAMES {
+            let msg = json!({ "t": "sp.wait", "lobbyId": lid, "matchId": mid });
+            self.to_player(&me, msg);
+        } else {
+            self.tn_spec_start(&mid, Some(vec![me]));
+        }
+        Ok(())
+    }
+
+    /// `lobby.net {ping, ctype}`: the member's round trip to the lobby server (ms) and wired / Wi-Fi, shown in the lobby.
+    pub(crate) fn on_lobby_net(&mut self, cid: u64, m: &Value) -> HR {
+        let lid = self.my_lobby(cid)?;
+        let me = self.me(cid);
+        let ping = m["ping"].as_f64().filter(|p| p.is_finite() && *p >= 0.0 && *p < 10_000.0).map(|p| json!(p.round() as u64)).unwrap_or(Value::Null);
+        let ctype = match m["ctype"].as_str() { Some("wired") => "wired", Some("wifi") => "wifi", _ => "unknown" };
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !l["net"].is_object() { l["net"] = json!({}); }
+        let new = json!({ "ping": ping, "ctype": ctype });
+        if l["net"][me.as_str()] == new { return Ok(()); }
+        l["net"][me.as_str()] = new;
+        self.push_lobby(&lid);
+        Ok(())
+    }
+
+    /// The host's lobby settings: firstTo = games a player must win to take a set (1..5).
+    pub(crate) fn on_lobby_settings(&mut self, cid: u64, m: &Value) -> HR {
+        let lid = self.my_lobby(cid)?;
+        let me = self.me(cid);
+        if self.lobbies[&lid]["host"].as_str() != Some(&me) { return Err(herr("not_host", "Only the host can do that.")); }
+        if m.get("firstTo").is_some() { self.lobbies.get_mut(&lid).unwrap()["firstTo"] = crate::js::num(first_to(m.get("firstTo"))); }
+        self.push_lobby(&lid);
+        Ok(())
     }
 
     pub(crate) fn push_lobby(&mut self, lid: &str) {
@@ -52,7 +160,8 @@ impl Hub {
         if region.is_empty() { region = "ANY".into(); }
         let id = uid(6);
         let l = json!({ "id": id, "name": name, "host": pid, "members": [pid], "maxPlayers": crate::js::num(max_players),
-            "password": password, "region": region, "created": crate::js::num(self.now), "queue": [], "matchId": null, "chat": [] });
+            "password": password, "region": region, "created": crate::js::num(self.now), "matches": [], "looking": [], "chat": [],
+            "firstTo": crate::js::num(first_to(m.get("firstTo"))) });
         self.lobbies.insert(id.clone(), l);
         self.conns.get_mut(&cid).unwrap().lobby_id = Some(id.clone());
         self.push_lobby(&id);
@@ -83,6 +192,7 @@ impl Hub {
         self.leave_queue(&pid);
         let l = self.lobbies.get_mut(&lid).unwrap();
         l["members"].as_array_mut().unwrap().push(json!(pid));
+        if let Some(n) = l["net"].as_object_mut() { n.shift_remove(&pid); }   // measured again by the new join
         let chat = arr(&l["chat"]);
         let hist: Vec<Value> = chat[chat.len().saturating_sub(50)..].to_vec();
         self.conns.get_mut(&cid).unwrap().lobby_id = Some(lid.clone());
@@ -100,7 +210,8 @@ impl Hub {
         let Some(l) = self.lobbies.get_mut(&lid) else { return };
         let pv = pid.clone().map(Value::String).unwrap_or(Value::Null);
         l["members"] = Value::Array(arr(&l["members"]).iter().filter(|x| **x != pv).cloned().collect());
-        l["queue"] = Value::Array(arr(&l["queue"]).iter().filter(|x| **x != pv).cloned().collect());
+        l["looking"] = Value::Array(arr(&l["looking"]).iter().filter(|x| **x != pv).cloned().collect());
+        if let (Some(w), Some(p)) = (l["watch"].as_object_mut(), pid.as_deref()) { w.shift_remove(p); }
         // challenges by or to the leaver end with their stay (an old notice must not start a match later)
         if let Some(ch) = l["challenges"].as_object_mut() { ch.retain(|k, v| Value::String(k.clone()) != pv && *v != pv); }
         if arr(&l["members"]).is_empty() { self.lobbies.shift_remove(&lid); self.broadcast_stats(); return; }
@@ -164,19 +275,10 @@ impl Hub {
         }
     }
 
-    // Winner-stays rotation: players join the lobby's queue; the first two play.
+    /// Older launchers' "Join queue" (lobby.queue {join}): the lobby has no queue now; it sets looking to fight.
     pub(crate) fn on_lobby_queue(&mut self, cid: u64, m: &Value) -> HR {
-        let lid = self.my_lobby(cid)?;
-        let pid = self.me(cid);
-        let leave = m.get("join") == Some(&Value::Bool(false));
-        self.fanout_slow(cid)?;
-        if !leave && self.tn_busy(&pid).is_some() { return Err(herr("busy", "You are playing in a tournament.")); }
-        let l = self.lobbies.get_mut(&lid).unwrap();
-        if leave { l["queue"] = Value::Array(arr(&l["queue"]).iter().filter(|x| x.as_str() != Some(&pid)).cloned().collect()); }
-        else if !incl_s(&l["queue"], &pid) { l["queue"].as_array_mut().unwrap().push(json!(pid)); }
-        self.push_lobby(&lid);
-        self.try_lobby_match(&lid);
-        Ok(())
+        let on = m.get("join") != Some(&Value::Bool(false));
+        self.on_lobby_looking(cid, &json!({ "on": on }))
     }
 
     pub(crate) fn on_lobby_challenge(&mut self, cid: u64, m: &Value) -> HR {
@@ -185,8 +287,10 @@ impl Hub {
         let target = m.get("playerId").cloned().unwrap_or_else(undef);
         let l = &self.lobbies[&lid];
         if !incl(&l["members"], &target) || target.as_str() == Some(&pid) { return Err(herr("bad_target", "Player is not here.")); }
-        if t(&l["matchId"]) { return Err(herr("busy", "A match is already running in this lobby.")); }
         let tp = target.as_str().unwrap_or("").to_string();
+        if !incl_s(&l["looking"], &tp) { return Err(herr("not_looking", &format!("{} is just chatting right now.", self.uname_str(&tp)))); }
+        if self.in_active_match(&tp).is_some() { return Err(herr("busy", &format!("{} is in a match.", self.uname_str(&tp)))); }
+        if self.in_active_match(&pid).is_some() { return Err(herr("busy", "Finish your match first.")); }
         self.challenge_slow(cid)?;
         // remembered so only the challenged player can accept, and only this challenge (lobby.answer)
         let l = self.lobbies.get_mut(&lid).unwrap();
@@ -214,7 +318,6 @@ impl Hub {
             self.to_player(&tp, json!({ "t": "lobby.declined", "by": mv }));
             return Ok(());
         }
-        if t(&self.lobbies[&lid]["matchId"]) { return Err(herr("busy", "A match is already running in this lobby.")); }
         if [&tp, &pid].iter().any(|p| self.in_active_match(p).is_some() || self.tn_busy(p).is_some()) {
             return Err(herr("busy", "One of you is playing elsewhere."));
         }
@@ -222,13 +325,5 @@ impl Hub {
         self.lobbies.get_mut(&lid).unwrap()["challenges"].as_object_mut().unwrap().retain(|k, _| *k != tp && *k != pid);
         self.start_match(vec![tp, pid], "lobby", Some(&lid), None);
         Ok(())
-    }
-
-    pub(crate) fn try_lobby_match(&mut self, lid: &str) {
-        let Some(l) = self.lobbies.get(lid) else { return };
-        if t(&l["matchId"]) || arr(&l["queue"]).len() < 2 { return; }
-        if t(&l["nextMatchAt"]) && self.now < numf(&l["nextMatchAt"], f64::NAN) { return; }
-        let (a, b) = (l["queue"][0].as_str().unwrap_or("").to_string(), l["queue"][1].as_str().unwrap_or("").to_string());
-        self.start_match(vec![a, b], "lobby", Some(lid), None);
     }
 }
