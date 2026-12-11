@@ -4,7 +4,7 @@
 // chat widget and the names/score bar over the game). The bridge owns the view; this sends spec-view and follows
 // spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen, H: hide/show the score in fullscreen) and
 // pad (d-pad / A; Back and Y are read by the mod).
-import { columnCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
+import { columnCss, stripsCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
 
 /** What is being watched (a tournament set or a lobby's game), given to start(): bar() {left, right, sl, sr, ft},
  *  chatHtml(), sendChat(text), seq() (chat lines received), widget, allowSide, stop() (Stop watching), placeholder. */
@@ -21,6 +21,30 @@ export function installWatch({ S, $, esc, toast }) {
     const dpr = devicePixelRatio || 1, zoom = parseFloat(document.documentElement.style.zoom) || 1;
     const c = columnCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom);
     dlg.style.left = `${c.left}px`; dlg.style.width = `${c.width}px`; dlg.style.height = `${c.height}px`;
+    // the strips above / below the game: the name plate goes up there and the hints down there when they fit (an
+    // ultrawide screen leaves none: everything stays in the column)
+    const s = stripsCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom);
+    const fits = s.top >= 56 && s.bottom >= 56;
+    const top = $('#w-top'), bot = $('#w-bottom'), bar = dlg.querySelector('.watch-bar'), hint = $('#w-hint');
+    top.hidden = bot.hidden = !fits;
+    dlg.classList.toggle('strips', fits);
+    if (fits) {
+      // the dialog (a framed panel) is their containing block: left of it by the column's offset
+      const bx = -c.left - dlg.clientLeft, by = -dlg.clientTop;   // from the dialog's padding box (its borders)
+      Object.assign(top.style, { left: `${bx}px`, top: `${by}px`, width: `${s.width}px`, height: `${s.top}px` });
+      Object.assign(bot.style, { left: `${bx}px`, top: `${by + s.bottomAt}px`, width: `${s.width}px`, height: `${s.bottom}px` });
+      if (bar.parentNode !== top) top.append(bar);
+      if (hint.parentNode !== bot) bot.append(hint);
+    } else {
+      if (bar.parentNode !== dlg) top.after(bar);
+      if (hint.parentNode !== dlg) dlg.append(hint);
+    }
+  }
+  function renderOthers() {                         // the other fights here, each with Watch (lobby; none for a tournament)
+    const os = src.others?.() ?? [];
+    $('#w-others').innerHTML = os.length
+      ? `<li class="w-others-h">Also fighting</li>` + os.map(o => `<li><span>${esc(o.a)} <i>vs</i> ${esc(o.b)}</span><button class="btn" type="button" data-w-other="${esc(o.id)}">Watch</button></li>`).join('')
+      : '';
   }
   function render() {
     if (!view) return;
@@ -29,13 +53,14 @@ export function installWatch({ S, $, esc, toast }) {
     $('#w-score').textContent = `${b.sl} – ${b.sr}`; $('#w-ft').textContent = b.ft ? `First to ${b.ft}` : '';
     $('#w-chat-log').innerHTML = src.chatHtml();
     $('#w-chat-log').scrollTop = 1e9;
+    renderOthers();
   }
   function show(v) {
     view = v;
     dlg.classList.toggle('full', v === 'full');
     dlg.inert = v === 'full';
     if (v === 'full' && dlg.contains(document.activeElement)) document.activeElement.blur();                        // invisible in fullscreen: no hidden button takes the pad's A
-    if (v === 'side') { place(); if (!dlg.open) dlg.showModal(); render(); if (!dlg.contains(document.activeElement)) $('#w-full').focus(); }
+    if (v === 'side') { place(); if (!dlg.open) dlg.showModal(); place(); render(); if (!dlg.contains(document.activeElement)) $('#w-full').focus(); }
     if (v === 'full' && !dlg.open) dlg.showModal();  // kept open but invisible: Tab / Esc still reach it
   }
 
@@ -67,6 +92,7 @@ export function installWatch({ S, $, esc, toast }) {
   const toggle = () => { if (!view) return; const next = view === 'side' ? 'full' : 'side'; if (next === 'side' && !src.allowSide) return; show(next); push(); };
   $('#w-full').onclick = toggle;
   $('#w-stop').onclick = () => src?.stop();
+  $('#w-others').onclick = e => { const b = e.target.closest('[data-w-other]'); if (b) src?.watchOther?.(b.dataset.wOther); };
   $('#w-chat-form').onsubmit = e => { e.preventDefault(); const txt = $('#w-chat-text').value.trim(); if (txt) src?.sendChat(txt); $('#w-chat-text').value = ''; };
   dlg.addEventListener('cancel', e => { e.preventDefault(); if (view === 'full') toggle(); });   // Esc never closes the column
   dlg.addEventListener('keydown', e => {

@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, columnCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
+import { dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -85,4 +85,15 @@ test('lobbyWatchBar: side 1 on the left, set score, First to only for sets', () 
   assert.deepEqual(lobbyWatchBar(sp), { left: 'Alpha', right: 'Bravo', sl: 2, sr: 1, ft: 3 });
   assert.equal(lobbyWatchBar({ ...sp, set: { firstTo: 1, wins: {} } }).ft, 0);
   assert.deepEqual(lobbyWatchBar(null), { left: '?', right: '?', sl: 0, sr: 0, ft: 0 });
+});
+
+test('stripsCss: the bands above and below the game, in CSS px (1920x1080 and an ultrawide with none)', () => {
+  const L = dockLayout(1920, 1080), s = stripsCss(1920, 1080, 1, 1);
+  assert.equal(s.width, L.game.w);
+  assert.equal(s.top, L.game.y);
+  assert.equal(s.bottomAt, L.game.y + L.game.h);
+  assert.equal(s.top + L.game.h + s.bottom, 1080);
+  assert.ok(s.top > 100, '1080p leaves a real strip');
+  const u = stripsCss(3440, 1440, 1, 1);
+  assert.ok(u.top < 56 && u.bottom < 56, 'too thin to fill: watch.js keeps everything in the column');
 });
