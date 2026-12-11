@@ -48,7 +48,7 @@ export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatchin
     /** the bridge switched the view (Tab / the widget / Back in the game), or refused it (exclusive fullscreen) */
     onState(v, reason) {
       if (!view) return;
-      if (reason === 'exclusive') { api.stop(); toast('Set Display to Borderless in Options for the side-by-side view.'); return; }
+      if (reason === 'exclusive') { api.stop(); toast('The game is in exclusive fullscreen: it starts borderless again after a restart (Options → Game → Apply).'); return; }
       if (v === 'side' && !watchFor(S.tn, S.me?.id).allowSide) { view = 'full'; push(); return; }   // a Stream stays a clean feed
       if (v === 'side' || v === 'full') show(v);
     },
