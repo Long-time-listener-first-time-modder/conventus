@@ -64,17 +64,24 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
+  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
+    uiLog('lobby connection closed - reconnecting');
     const was = S.online; S.online = false; renderTitle();
     if (S.screen === 'login') $('#login-err').textContent = CONFIG?.launcher ? `Server unreachable (${url}). Change it with Server…, or Play offline.` : `Server unreachable (${url}). Check the address below or in Options.`;
     else if (was !== false) toast('Lost connection to the server. Reconnecting…');
     setTimeout(connect, 2000);
   };
 }
-const send = m => S.ws?.readyState === 1 && S.ws.send(JSON.stringify(m));
+/** A line in the launcher log (via the bridge): what the launcher sent or could not send to the lobby server. */
+const uiLog = text => S.bridge?.send?.({ t: 'ui-log', text });
+const send = m => {
+  if (S.ws?.readyState === 1) { if (/^match\./.test(m.t)) uiLog(`sent ${m.t}${m.matchId ? ' ' + m.matchId : ''}`); return S.ws.send(JSON.stringify(m)); }
+  uiLog(`not connected to the lobby: ${m.t} dropped`);
+  return false;
+};
 function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.protocol) && !!x.hostname; } catch { return false; } }
 
 // ---------- message handlers ----------
@@ -137,6 +144,9 @@ const H = {
   },
   'mm.found'(m) {
     S.search = null; renderSearch();
+    // a lobby's next match found us while the last one's after-battle overlay is still up (the rotation moved on):
+    // close it (the game goes back to its main menu, from where the new match starts)
+    if (S.series && S.start?.mode === 'lobby') { S.bridge?.send?.({ t: 'leave-series' }); S.series = null; }
     // ranked waits in the game's Training mode: hide the game so character select (in this window) is in front;
     // the game comes back by itself when the battle starts
     if (CONFIG?.launcher && S.game === 'training') S.bridge?.send?.({ t: 'window', state: 'hide' });
@@ -184,8 +194,9 @@ const H = {
       if (m.reason === 'reported') {
         // in-game rematch: the game stays on its after-battle menu; the bridge keeps the link to the opponent
         S.series.done = m.matchId;
+        S.bridge?.send?.({ t: 'pb-opts', matchId: m.matchId, ...pbOptions(m) });   // lobby: rematch allowed? set score
         setStatus(txt + '<br><span class="hint">' + (S.series.picked ? 'Starting the next fight…'
-          : 'Choose in the game: Rematch, Stage Select, Character Select, or Return to Search.') + '</span>', true);
+          : m.canRematch === false ? 'Back to the lobby when the game is done.' : 'Choose in the game: Rematch, Change character, Change stage, or Leave.') + '</span>', true);
         renderMatchActions('waiting');
         if (S.series.pendingPick) { S.series.pendingPick = false; send({ t: 'match.rematch', matchId: m.matchId, ...S.series.picked }); }
         return;
@@ -921,6 +932,17 @@ function renderVersus() {
     $(`#vs-p${p.side}`).textContent = `${p.username} · ${p.tier}`;
   }
 }
+/** The after-battle overlay's options from the server's match.result: can the pair play on, the lobby set's score,
+ *  and what Leave does (a lobby has no queue: the pair may always play on). */
+function pbOptions(m) {
+  const start = S.start, lobby = start?.mode === 'lobby';
+  const opp = start?.players.find(p => p.id !== S.me.id)?.id;
+  const ft = m.set?.firstTo ?? 1, wins = m.set?.wins ?? {};
+  const decided = Object.values(wins).some(n => n >= ft);
+  const o = { canRematch: m.canRematch !== false, set: lobby && ft > 1 ? { me: wins[S.me.id] ?? 0, opp: wins[opp] ?? 0, ft } : null,
+    leaveHint: !lobby ? 'Back to search' : ft > 1 && !decided ? 'Forfeit the set' : 'Back to the lobby', note: '' };
+  return o;
+}
 function setStatus(html, raw = false) { $('#match-status')[raw ? 'innerHTML' : 'textContent'] = html; }
 
 // The rematch series is over: back to the mode screen the player started from (Casual / Ranked), for both players.
@@ -1043,7 +1065,7 @@ function onBridge(m) {
   }
   if (m.t === 'pb-open') {                                     // our overlay is up in the game (after the result)
     if (S.series) S.series.menu = start.matchId;
-    setStatus('Choose in the game: Rematch, Stage Select, Character Select, or Return to Search.');
+    setStatus('Choose in the game: Rematch, Change character, Change stage, or Leave.');
     renderMatchActions('waiting');
     return;
   }
@@ -1064,6 +1086,7 @@ function onBridge(m) {
   if (m.t === 'series-end') { endSeries(m.who, m.reason); return; }
   if (m.t === 'spec-view-state') { S.onSpecViewState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
   if (m.t === 'result') {
+    if (S.series) S.series.menu = start.matchId;        // the after-battle overlay follows (after the win animation)
     if (start.mode === 'practice') {
       setStatus(m.winnerSide === 1 ? 'Victory.' : 'Defeat.'); renderMatchActions('done'); S.bridge?.send?.({ t: 'end' });
     } else send({ t: 'match.report', matchId: start.matchId, winner: start.players.find(p => p.side === m.winnerSide).id });
@@ -1095,7 +1118,8 @@ function onBridge(m) {
 
 // Launcher: one bridge connection for the whole session (game state + matches).
 function openLauncherBridge() {
-  const ws = new WebSocket(BRIDGE_URL);
+  if (S.replaced) return;
+  const ws = new WebSocket(`${BRIDGE_URL}${BRIDGE_URL.includes('?') ? '&' : '?'}w=${Math.round(performance.timeOrigin)}`);   // when this window opened: the newest window keeps the launcher
   ws.onopen = () => {
     S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
     S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
@@ -1103,7 +1127,22 @@ function openLauncherBridge() {
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
-  ws.onclose = () => { S.bridge = { live: false }; S.game = null; renderGame(); setTimeout(openLauncherBridge, 2000); };
+  ws.onclose = ev => {
+    S.bridge = { live: false }; S.game = null; renderGame();
+    if (ev.code === 4001) return launcherReplaced();   // a newer launcher window has it (4000 = replaced: reconnect, the bridge then says which is newer)
+    setTimeout(openLauncherBridge, 2000);
+  };
+}
+/** A newer launcher window took over (this one was left over, e.g. from a launcher that closed): go quiet for good. */
+function launcherReplaced() {
+  if (S.replaced) return;
+  S.replaced = true;
+  music.setGameShown(true);                                       // fades the menu music out
+  const d = document.createElement('div');
+  d.className = 'replaced-note';
+  d.innerHTML = '<div class="frame"><h3>This window is no longer in use</h3><p>A newer Conventus launcher window is open. You can close this one.</p></div>';
+  document.body.append(d);
+  try { window.close(); } catch {}
 }
 
 function startBridge(start) {
