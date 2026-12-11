@@ -288,7 +288,7 @@ class Bot {
     this.bridge.send({ t: 'leave-series' });
     this.seriesDone();
   }
-  /** Bot vs bot tournament game: there is no real game, so side 1 makes up the confirmed inputs a player's DLL would
+  /** Bot vs bot tournament or lobby game: there is no real game, so side 1 makes up the confirmed inputs a player's DLL would
    *  send (S6 type 7, 60 frames a second, walking forward and back) and spectators have a fight to replay. */
   specFeed(mm) {
     clearInterval(mm.feed);
@@ -327,7 +327,7 @@ class Bot {
           const txt = `winnerIndex=${win}\nroundWinner=${win}\nresultType=4\ntime=${Math.floor(Date.now() / 1000)}\n`;
           for (const b of [this, other]) if (b) fs.writeFileSync(b.resultSrc, txt);
         }, ms);
-        if (this.match.mode === 'tournament') this.specFeed(this.match);
+        if (['tournament', 'lobby'].includes(this.match.mode)) this.specFeed(this.match);   // lobby fights can be watched too
       }
       return;
     }

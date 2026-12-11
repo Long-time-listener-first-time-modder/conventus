@@ -300,3 +300,18 @@ test('launcher closing while a watched fight is on screen sends the game back to
   try { assert.equal(fs.readFileSync(path.join(dir, 'sc6probe_menu.txt'), 'utf8'), 'menu\n'); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('watching a fight that sends no game data (bot vs bot) stops after a while, tells the launcher, and sends the game to its menu', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true }).listen();
+  agent.specNoDataMs = 80;
+  const ui = []; agent.toUi = m => ui.push(m);
+  try {
+    await agent.spectate({ matchId: 'mx', key: 'k', me: 'p', players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: 9 }, seed: 1 });
+    assert.ok(agent.spec, 'watching');
+    await sleep(200);
+    assert.equal(agent.spec, null, 'the replay was stopped');
+    assert.ok(ui.some(m => m.t === 'spec-nodata' && m.matchId === 'mx'));
+    assert.equal(fs.readFileSync(path.join(dir, 'sc6probe_menu.txt'), 'utf8'), 'menu\n');
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
