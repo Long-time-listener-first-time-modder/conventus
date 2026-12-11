@@ -315,3 +315,20 @@ test('watching a fight that sends no game data (bot vs bot) stops after a while,
     assert.equal(fs.readFileSync(path.join(dir, 'sc6probe_menu.txt'), 'utf8'), 'menu\n');
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('watching: the replay battle on screen brings the game window forward', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true, windowControl: true,
+    gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }) }).listen();
+  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
+  const win = () => fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8');
+  try {
+    scene('MainMenuScene_C_0'); await agent.pollGame();
+    await agent.spectate({ matchId: 'mw', key: 'k', me: 'p', players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: 9 }, seed: 1 });
+    agent.setWindow('hide');
+    scene('VersusBattleSetupScene_C_0'); await agent.pollGame();
+    assert.equal(win(), 'hide', 'not during the setup');
+    scene('VersusBattleScene_C_0'); await agent.pollGame();
+    assert.equal(win(), 'show');
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

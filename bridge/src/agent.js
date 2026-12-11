@@ -476,6 +476,17 @@ export class Agent {
         this.toUi({ t: 'battle' });
       }
     }
+    // watching a fight: its replay battle on screen brings the game forward (side / full view as the watch column says).
+    // Only a match did this before, so a watched fight played hidden behind the launcher (2026-12-11).
+    const sp = this.spec;
+    if (sp && !m && scene && this.windowControl) {
+      if (/^VersusBattleSetupScene_C/.test(scene)) sp.sawSetup = true;
+      if (sp.sawSetup && !sp.shown && /^VersusBattleScene_C/.test(scene)) {
+        sp.shown = true;
+        this.setWindow(this.watchWindow());
+        this.log(`bridge: spectating ${sp.id}: battle started - game window shown`);
+      }
+    }
   }
 
   /** creation build files for a match / spectated match; a spectator is told about a side that falls back (a player's
