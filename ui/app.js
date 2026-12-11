@@ -431,6 +431,7 @@ function renderLobby() {
   $('#toggle-queue').setAttribute('aria-pressed', String(looking));
   $('#toggle-queue').classList.toggle('btn-gilt', !looking);
   $('#lobby-watch').hidden = !watching;
+  checkLobbyWatchOver();
 }
 $('#member-list').onclick = $('#idle-list').onclick = e => {
   const c = e.target.closest('[data-challenge]'); if (c) { send({ t: 'lobby.challenge', playerId: c.dataset.challenge }); toast('Challenge sent.'); }
@@ -444,6 +445,8 @@ $('#lobby-matches').onclick = e => {
   if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fights in the game.'); return; }
   if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
   S.lobbyWatchMid = mid;
+  S.lobbyWatchPair = (S.lobby?.matches ?? []).find(x => x.id === mid)?.players ?? null;   // whose fight (a rematch gets a new id)
+  S.lobbySpecEndAt = null;
   send({ t: 'lobby.watch', on: true, matchId: mid });
   toast('Watching in the game, about 2 seconds behind the players.');
 };
@@ -467,17 +470,38 @@ function stopLobbyWatch(tell) {
   if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
   lobbySpec = null;
 }
+/** The watched fight's players are no longer fighting each other (the set is over, no rematch): stop watching by
+ *  itself once the replay, which runs a few seconds behind, has played out. Called on sp.end and on every lobby update. */
+const WATCH_TAIL_MS = 9000;
+function checkLobbyWatchOver() {
+  if (S.watch?.kind !== 'lobby' || S.lobbySpecEndAt == null || !S.lobbyWatchPair?.length) return;
+  const [a, b] = S.lobbyWatchPair;
+  if ((S.lobby?.matches ?? []).some(x => x.players.includes(a) && x.players.includes(b))) return;   // rematch on the way
+  clearTimeout(lobbySpecTimer);
+  lobbySpecTimer = setTimeout(() => watchOver('The fight is over.'), Math.max(0, WATCH_TAIL_MS - (Date.now() - S.lobbySpecEndAt)));
+}
+function watchOver(text) {
+  if (S.watch?.kind !== 'lobby') return;
+  stopLobbyWatch(true);
+  S.lobbySpecEndAt = null; S.lobbyWatchPair = null;
+  if (S.lobby) renderLobby();
+  toast(text);
+}
 S.onLobbySpec = (what, m) => {
   if (what === 'wait') return toast('This fight is already well under way. You will watch from the next one.');
-  if (what === 'end') {   // the replay runs a little behind; the next fight brings a new sp.start, else stop after a minute
+  if (what === 'end') {   // the replay runs a little behind; a rematch brings a new sp.start, else stop once the fight is gone
     clearTimeout(lobbySpecTimer);
-    lobbySpecTimer = setTimeout(() => { if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); } }, 60_000);
+    S.lobbySpecEndAt = Date.now();
+    lobbySpecTimer = setTimeout(() => watchOver('The fight is over.'), 60_000);
+    checkLobbyWatchOver();
     return;
   }
   if (S.match || !S.lobby || m.lobbyId !== S.lobby.id) return;
   if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
   clearTimeout(lobbySpecTimer);
   lobbySpec = m;
+  S.lobbySpecEndAt = null;
+  S.lobbyWatchPair = (m.players ?? []).map(p => p?.id ?? p);
   S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
   S.watch?.start(lobbyWatchSrc);
 };
