@@ -1772,3 +1772,14 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   and the chat prompt toggle, icons and crimson names. A ~50 ms rainbow ring at the game window's top-left on each resize
   is the owner's ReShade 6.5.1 (dxgi.dll) reloading its effects - not ours, left as is. Still not checked: the real
   launcher column with the pad (needs a real spectated set).
+
+## 2026-12-11 - Launcher forces borderless (649f882), real game
+- Ran: GameUserSettings.ini set to `FullscreenMode=0` / `LastConfirmedFullscreenMode=0` (game closed), then
+  `node bridge/src/launcher.js`.
+- Saw: log `the game was set to exclusive fullscreen - switched to borderless` before `starting SOULCALIBUR VI through
+  Steam`; the game started, its DLL connected, no `overlay: exclusive fullscreen` warning. The game's UnrealWindow was
+  WS_POPUP with no caption at 0,0-2560,1440 (the whole main display).
+- Note: once running, the game rewrote the file without any `FullscreenMode` line (`LastConfirmedFullscreenMode=1`,
+  `PreferredFullscreenMode=1`), so it keeps the mode in the Last/Preferred keys: patching all three keys is needed.
+- Not checked: picking Fullscreen in the game's own Options mid-run (expected: exclusive until the next launcher start).
+- Settings file restored from a backup afterwards.
