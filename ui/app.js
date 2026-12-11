@@ -14,6 +14,7 @@ import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { watchHintHtml } from './watch-view.js';
+import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
@@ -1373,14 +1374,14 @@ function renderHints() {
     const wh = watchHintHtml(document.body.classList.contains('pad-nav'), isTextField(document.activeElement));
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
-  else if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
+  else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
+  else if (dlg) { const de = document.activeElement; h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
-    if (el?.tagName === 'SELECT' || el?.type === 'range') h.push([HINT.LR, 'Change']);
-    h.push([HINT.A, el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
+    h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
     else if (sa === 'decline') h.push([HINT.B, 'Decline']);
@@ -1453,13 +1454,19 @@ document.addEventListener('keydown', e => {
   // a text field: the keyboard's left / right move the text cursor, up / down (and the pad's d-pad) leave the field
   const inText = isTextField(del);
   const caretKey = inText && e.isTrusted && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || (del.tagName === 'TEXTAREA' && /^Arrow/.test(e.key)));
-  if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
-    if (dlg.dataset.nav === 'all' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && dlg.contains(del)
-        && (del.tagName === 'SELECT' || del.type === 'range' || del.type === 'color')) {   // the theme editor: change the value
-      e.preventDefault(); const dir = e.key === 'ArrowRight' ? 1 : -1;
-      if (del.type === 'color') look.stepColor(del, dir); else stepControl(del, dir);
+  // a dropdown / slider / colour: moved past like any control; A / Enter starts changing it (value-edit.js)
+  if (isValueControl(del) && !e.defaultPrevented && (S.screen !== 'select' || dlg)) {
+    const a = valueKey(valueEdit?.el === del, e.key);
+    if (a.action !== 'nav') {
+      if (e.key !== 'Tab') e.preventDefault();
+      if (a.action === 'start') startValueEdit(del);
+      else if (a.action === 'step') { if (del.type === 'color') look.stepColor(del, a.dir); else stepControl(del, a.dir); }
+      else if (a.action === 'confirm') endValueEdit();
+      renderHints();
       return;
     }
+  }
+  if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }
     if (e.key === 'Escape' && !e.isTrusted) dlg.close();
     return;
@@ -1469,9 +1476,6 @@ document.addEventListener('keydown', e => {
   const el = document.activeElement;
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
     if (switchTab(e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1)) { e.preventDefault(); return; }
-  }
-  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (el?.tagName === 'SELECT' || el?.type === 'range')) {
-    e.preventDefault(); stepControl(el, e.key === 'ArrowRight' ? 1 : -1); return;
   }
   if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
     if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
@@ -1490,7 +1494,12 @@ document.addEventListener('keydown', e => {
     else if (S.screen === 'login') { e.preventDefault(); go('title'); }
   }
 });
-/** A dropdown or slider moved one step (d-pad left / right, or A on a dropdown): the native list is not usable with a pad. */
+// the value being changed (A / Enter on a dropdown, slider or colour); A or B ends it and the value stays
+let valueEdit = null;
+function startValueEdit(el) { valueEdit = { el }; el.classList.add('editing'); sfx.play('move'); }
+function endValueEdit() { const v = valueEdit; if (!v) return; valueEdit = null; v.el.classList.remove('editing'); }
+document.addEventListener('focusout', e => { if (valueEdit?.el === e.target) endValueEdit(); });
+/** A dropdown or slider moved one step (left / right while changing it): the native list is not usable with a pad. */
 function stepControl(el, dir) {
   sfx.play('move');
   if (el.tagName === 'SELECT') {
@@ -1516,8 +1525,7 @@ function padKey(key) {
   if (key === 'PadStart' && isTextField(el) && el.form && el.form.getAttribute('method') !== 'dialog' && el.tagName !== 'TEXTAREA') { el.form.requestSubmit(); return; }
   if (key === 'PadStart') key = 'Enter';
   if (key === 'Enter' && isTextField(el)) { osk.open(el); return; }                          // A on a text field: type
-  if (key === 'Enter' && el?.tagName === 'SELECT') { stepControl(el, 1); return; }          // A cycles a dropdown
-  if (key === 'Enter' && el?.tagName === 'INPUT' && (el.type === 'range' || el.type === 'color')) return;   // ◀▶ change these
+  if (key === 'Enter' && isValueControl(el)) { document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return; }   // A: start / finish changing it
   if (key === 'Enter' && el && el !== document.body && (inUpdateBanner(el) || S.screen !== 'title' && S.screen !== 'select')) { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }

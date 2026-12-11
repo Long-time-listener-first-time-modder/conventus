@@ -529,6 +529,8 @@ input[type=range]::-webkit-slider-runnable-track { height: 6px; background: line
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
   background: #1b1408; border: 2px solid var(--gilt); box-shadow: 0 0 6px rgba(230,195,111,.6); }
 input[type=range]:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+/* changing a value (A / Enter on a dropdown, slider or colour): a brighter gold ring until A / B */
+select.editing, input.editing { outline: 3px solid var(--gilt) !important; outline-offset: 3px; box-shadow: 0 0 14px 2px rgba(232,196,120,.45); }
 
 /* ---------- report note: full width, in the theme ---------- */
 textarea { font: inherit; color: var(--vellum); width: 100%; min-height: 110px; margin-top: var(--s1); padding: var(--s2) var(--s3); resize: vertical;
