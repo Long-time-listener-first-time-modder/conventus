@@ -42,7 +42,7 @@ For a two-player check, run the test server with bots (`node tools/bots.js`) and
 ## 4. `9966567` After-battle flow, one launcher window, log
 1. After a match, press buttons straight away: nothing should happen for the first half second, then the menu answers.
 2. Pick Change character, choose a fighter: that counts as ready. When the opponent is ready too, the next fight loads with the new fighter.
-3. Open the launcher a second time: the older window shows a cover saying it was replaced, and only the new window works.
+3. Open the launcher a second time while it runs: no second window opens; the running launcher's window comes to the front. (The "replaced" cover only shows on a window left over from a launcher that was closed, if it reconnects.)
 
 ## 5. `e3abb52` Launcher scaling
 1. Set Windows to 1366x768 or 1280x800 (or make the launcher window small).
@@ -77,7 +77,7 @@ For a two-player check, run the test server with bots (`node tools/bots.js`) and
 ## 11. `ca3fca9` Lobby screen
 1. Join the Bot Lounge: the left column says "In the lobby" with each free player's status (Looking to fight / Just chatting) and ping; the Challenge button stays inside the border.
 2. Turn Looking to fight On and Off with mouse, keyboard and pad; the button text follows.
-3. While two bots fight, "Fighting now" shows "A vs B" with a Watch button beneath. Watch plays it in your game; Stop watching ends it.
+3. Type `!fight` in the lounge chat (or wait a couple of minutes): two bots fight, and "Fighting now" shows "A vs B" with a Watch button beneath. Watch plays it in your game; Stop watching ends it.
 
 ## 12. `7e4c209` Test bots
 1. Start `node tools/bots.js`, join the Bot Lounge.
