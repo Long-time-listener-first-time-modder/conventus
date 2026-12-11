@@ -17,6 +17,8 @@ AppVersion={#AppVersion}
 AppPublisher=Conventus (community, pre-alpha)
 DefaultDirName={localappdata}\SC6Netplay
 DisableDirPage=yes
+; the welcome page shows the crimson-moon side art first (Inno hides it by default)
+DisableWelcomePage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -27,7 +29,10 @@ WizardImageFile=wizard.bmp,wizard-192.bmp,wizard-246.bmp,wizard-328.bmp
 WizardSmallImageFile=wizard-small.bmp,wizard-small-64.bmp,wizard-small-83.bmp,wizard-small-110.bmp
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; forced dark style tinted to the launcher's night lacquer (ui/style.css --lacquer); headings gold in [Code] ThemeWizard
+WizardStyle=modern dark
+WizardBackColor=#0e1220
+WizardImageBackColor=#0e1220
 UninstallDisplayName=Conventus (pre-alpha)
 UninstallDisplayIcon={app}\app\Conventus.exe
 CloseApplications=no
@@ -205,39 +210,34 @@ begin
   FirstRunStatus.Top := b.Top + b.Height + ScaleY(16); FirstRunStatus.Font.Style := [fsBold];
 end;
 
-{ the launcher's colours: night lacquer pages, vellum text, gold headings (same values as ui/style.css) }
-const
-  LACQUER = $220E12;   { #120e22 as BGR: the launcher's night lacquer }
-  VELLUM = $CCE3EC;    { #ece3cc }
-  GILT = $6FC3E6;      { #e6c36f }
+{ the launcher's colours (ui/style.css): the dark style paints lacquer backgrounds and dark controls; these labels drop
+  the style's font colour (seFont) so they can take gilt headings, vellum body text and dim vellum descriptions }
+procedure Tint(c: TControl; colour: String; bold: Boolean);
+begin
+  c.StyleElements := c.StyleElements - [seFont];
+  if c is TNewStaticText then begin
+    TNewStaticText(c).Font.Color := StrToColor(colour);
+    if bold then TNewStaticText(c).Font.Style := [fsBold];
+  end;
+end;
 
-procedure ThemeControl(c: TControl);
+procedure TintTexts(c: TControl);
 var i: Integer;
 begin
-  if c is TNewStaticText then begin TNewStaticText(c).Font.Color := VELLUM; end
-  else if c is TPanel then TPanel(c).Color := LACQUER
-  else if c is TNewCheckBox then TNewCheckBox(c).Font.Color := VELLUM
-  else if c is TNewRadioButton then TNewRadioButton(c).Font.Color := VELLUM;
+  if c is TNewStaticText then Tint(c, '#ece3cc', False);
   if c is TWinControl then
-    for i := 0 to TWinControl(c).ControlCount - 1 do ThemeControl(TWinControl(c).Controls[i]);
+    for i := 0 to TWinControl(c).ControlCount - 1 do TintTexts(TWinControl(c).Controls[i]);
 end;
 
 procedure ThemeWizard();
 begin
-  WizardForm.Color := LACQUER;
-  WizardForm.InnerPage.Color := LACQUER;
-  WizardForm.MainPanel.Color := LACQUER;
-  ThemeControl(WizardForm.InnerPage);
-  ThemeControl(WizardForm.MainPanel);
-  ThemeControl(WizardForm.WelcomePage);
-  ThemeControl(WizardForm.FinishedPage);
-  WizardForm.PageNameLabel.Font.Color := GILT;
-  WizardForm.PageNameLabel.Font.Style := [fsBold];
-  WizardForm.PageDescriptionLabel.Font.Color := VELLUM;
-  WizardForm.WelcomeLabel1.Font.Color := GILT;
-  WizardForm.FinishedHeadingLabel.Font.Color := GILT;
-  WizardForm.WelcomePage.Color := LACQUER;
-  WizardForm.FinishedPage.Color := LACQUER;
+  TintTexts(WizardForm.InnerNotebook);
+  TintTexts(WizardForm.OuterNotebook);
+  Tint(WizardForm.PageNameLabel, '#e6c36f', True);
+  Tint(WizardForm.PageDescriptionLabel, '#a99f88', False);
+  Tint(WizardForm.WelcomeLabel1, '#e6c36f', True);
+  Tint(WizardForm.FinishedHeadingLabel, '#e6c36f', True);
+  Tint(FirstRunStatus, '#e6c36f', True);
 end;
 
 procedure InitializeWizard();
