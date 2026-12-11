@@ -659,6 +659,7 @@ export class Agent {
       if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
       if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4));    // NEED (spectator replay)
       if (buf[3] === 11) return this.toggleView();                                       // TOGGLE (watch view: Tab / widget / Back)
+      if (buf[3] === 12) return this.toggleScore();                                      // SCORE (watch view: pad Y / H hides the names/score bar)
       if (buf[3] !== 2) return;                                                         // HELLO
       const m = this.match;
       if (m?.linked && m.peerAddr && m.udp) {
@@ -740,6 +741,7 @@ export class Agent {
     if (msg.t === 'spectate') return this.spectate(msg);
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
     if (msg.t === 'spec-view') return this.specView(msg);
+    if (msg.t === 'spec-score') return this.toggleScore();
     if (msg.t === 'obs') { const j = JSON.stringify(msg.state ?? null); this.obs = msg.state && j.length < 4096 ? JSON.parse(j) : null; return; }
     if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
@@ -1458,6 +1460,12 @@ export class Agent {
     this.sendWatch();
   }
 
+  /** Pad Y / H in fullscreen: hide or show the names/score bar. Kept for the rest of the session (the next set too). */
+  toggleScore() {
+    this.watchScore = !(this.watchScore ?? true);
+    this.sendWatch();
+  }
+
   /** The window state for a visible spectated game: the watch view's, else 'show'. */
   watchWindow() { return this.spec && ['side', 'full'].includes(this.watch?.view) ? this.watch.view : 'show'; }
   /** While the game window is on screen, it follows the watch view. */
@@ -1467,11 +1475,11 @@ export class Agent {
     try { return /^FullscreenMode=0\s*$/m.test(fs.readFileSync(this.gameSettingsFile ?? GAME_SETTINGS_FILE, 'utf8')); } catch { return false; }
   }
 
-  /** The watch view to the DLL ('S6' 1 type 10, JSON {view, unread, widget, bar}; empty = none: not spectating, or 'show'). */
+  /** The watch view to the DLL ('S6' 1 type 10, JSON {view, unread, widget, score, bar}; empty = none: not spectating, or 'show'). */
   sendWatch() {
     if (!this.dll || !this.dllSock) return;
     const w = this.watch, on = this.spec && w && ['side', 'full'].includes(w.view);
-    try { this.dllSock.send(chatPacket(on ? { view: w.view, unread: w.unread, widget: w.widget, bar: w.bar } : null), this.dll.port, this.dll.address); } catch {}
+    try { this.dllSock.send(chatPacket(on ? { view: w.view, unread: w.unread, widget: w.widget, score: this.watchScore ?? true, bar: w.bar } : null), this.dll.port, this.dll.address); } catch {}
   }
 
   /** The overlay view to the DLL ('S6' 1 type 4, JSON; empty = hide). */

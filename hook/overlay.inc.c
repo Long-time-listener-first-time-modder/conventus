@@ -12,6 +12,8 @@
  *                                             bar:{left,right,sl,sr,ft}}; an empty body ends it. Re-sent every second.
  *                                             In "full" the overlay draws the names/score bar (bottom centre) and the chat
  *                                             widget (bottom-right); "side" draws nothing (the launcher has the chat).
+ *   DLL -> bridge  'S' '6' 1 12              SCORE: hide / show the names/score bar (pad Y or H in fullscreen; the
+ *                                             bridge flips "score" in the next type 10)
  *   DLL -> bridge  'S' '6' 1 11              TOGGLE side <-> full (Tab in the game window, a click on the widget,
  *                                             Back / View on the pad)
  * Drawing: a click-through, never-activated, topmost layered popup over the game window's client area (colour key
@@ -20,6 +22,9 @@
  * Controller: while a view is shown, g_ov_capture is set and the XInputGetState hook (autopad.inc.c) gives the game an
  * idle pad 0/1, so the game's own result menu never opens; this thread reads the real pad for the overlay instead.
  * A view not refreshed for 3 s is dropped (bridge gone): the game never stays without its controller.
+ * While a spectator watch view is up (g_ov_watching) the game gets idle pads and no keys either: the spectated replay
+ * plays itself, and the player's pad / keyboard are for the watch view (Back / Tab: chat, Y / H: score, Esc: back to the
+ * chat). Side by side hands the focus to the launcher (its chat column takes the pad), fullscreen gives it back to the game.
  *
  * The includer provides: hlog(), ov_find_game(), ov_read_pad(XState *), ov_stats(OvStats *), ov_bridge_port(),
  * ov_hello_ok(), ov_settings_path(wchar_t *, size_t), ov_game_focused(HWND).
@@ -34,8 +39,9 @@ typedef struct {
     wchar_t lines[6][128];
 } OvView;
 typedef struct { int running; int ping; LONG64 rollbacks, rbframes, stalls; } OvStats;
-/* the spectator watch view: view 0 none, 1 side by side, 2 fullscreen; bar = the names/score bar was sent */
-typedef struct { int view, unread, widget, bar; wchar_t left[20], right[20]; int sl, sr, ft; } OvWatch;
+/* the spectator watch view: view 0 none, 1 side by side, 2 fullscreen; bar = the names/score bar was sent, noscore = the
+ * spectator hid it ("score":false); pad = the legend shows the pad's Y (else the keyboard's H) - set by the overlay thread */
+typedef struct { int view, unread, widget, bar, noscore, pad; wchar_t left[20], right[20]; int sl, sr, ft; } OvWatch;
 static void ov_stats(OvStats *o);                             /* provided by the includer */
 
 static volatile LONG g_ov_capture;
@@ -49,6 +55,11 @@ static SOCKET g_ov_sock = INVALID_SOCKET;
 static int g_ov_hud_on, g_ov_hud_ping, g_ov_hud_bars;
 static OvWatch g_ov_watch;                                    /* guarded by g_ov_cs */
 static ULONGLONG g_ov_watch_at;
+static volatile LONG g_ov_watching;                            /* a watch view is up: the XInput hook (autopad.inc.c) gives the game idle pads */
+static volatile LONG g_ov_pad_in_use;                          /* the prompts show the pad's buttons (else the keyboard's keys) */
+static volatile LONG g_ov_kb_at;                               /* GetTickCount of the last real key press (0 = none this watch) */
+static HHOOK g_ov_kbhook;                                      /* low-level keyboard hook while watching (overlay thread) */
+static DWORD g_ov_pad_at;                                      /* GetTickCount of the last pad press (0 = none this watch) */
 static double g_ov_hud_rb;
 
 /* ---------- minimal JSON reader for the view (the bridge's own output, so a smallf subset is enough) ---------- */
@@ -135,6 +146,7 @@ static int ov_parse_watch(const char *s, int n, OvWatch *w) {
         if (!wcscmp(key, L"view")) { wchar_t v[8] = L""; js_str(&j, v, 8); w->view = !wcscmp(v, L"side") ? 1 : !wcscmp(v, L"full") ? 2 : 0; }
         else if (!wcscmp(key, L"unread")) w->unread = ov_clamp(js_int(&j), 0, 999);
         else if (!wcscmp(key, L"widget")) w->widget = js_bool(&j);
+        else if (!wcscmp(key, L"score")) w->noscore = !js_bool(&j);
         else if (!wcscmp(key, L"bar")) {
             js_ws(&j);
             if (j.p >= j.e || *j.p != '{') { js_skip(&j); continue; }
@@ -221,11 +233,10 @@ static void ov_parse_hud(const char *s, int n) {
 #define OV_TEXT RGB(236, 230, 214)
 #define OV_DIMTEXT RGB(110, 104, 96)
 #define OV_HOT RGB(232, 64, 56)
+
 #define OV_A_PANEL 94     /* 37%: measured from the game weapon icon over dark and blue backgrounds */
 #define OV_A_BOX 120
 #define OV_A_LINE 140
-#define OV_BAR RGB(64, 14, 24)           /* watch bar / widget fill: the launcher's dark crimson, nearly opaque over a fight */
-#define OV_A_BAR 215
 
 static void ov_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
     RECT r = { x, y, x + w, y + h };
@@ -261,6 +272,25 @@ static void ov_text_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, i
     static const int d[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 1, 2 } };   /* dark outline, like the game's titles */
     for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, OV_SHADOW, align);
     ov_text(dc, f, s, x, y, w, h, c, align);
+}
+/* text in the launcher title's crimson-metal VI (ui/style.css .title-vi: a top-to-bottom gradient), over the dark outline:
+ * GDI has no gradient text, so each pixel row of the letters is drawn in its own colour (clipped to that row) */
+static void ov_text_vi(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, UINT align) {
+    static const int stop[5][4] = { { 0, 236, 154, 132 }, { 40, 216, 70, 58 }, { 62, 168, 26, 30 }, { 80, 200, 52, 44 }, { 100, 140, 16, 22 } };
+    static const int d[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 1, 2 } };
+    for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, OV_SHADOW, align);
+    TEXTMETRICW tm; SelectObject(dc, f); GetTextMetricsW(dc, &tm);
+    int top = y + (h - tm.tmHeight) / 2 + tm.tmInternalLeading, bot = y + (h - tm.tmHeight) / 2 + tm.tmAscent;   /* cap tops to the baseline */
+    if (bot <= top) bot = top + 1;
+    for (int row = y; row < y + h; row++) {
+        int pct = row <= top ? 0 : row >= bot ? 100 : (row - top) * 100 / (bot - top), k = 0;
+        while (k < 3 && pct > stop[k + 1][0]) k++;
+        int span = stop[k + 1][0] - stop[k][0], t = span ? (pct - stop[k][0]) * 256 / span : 0;
+        COLORREF c = RGB(stop[k][1] + (stop[k + 1][1] - stop[k][1]) * t / 256, stop[k][2] + (stop[k + 1][2] - stop[k][2]) * t / 256, stop[k][3] + (stop[k + 1][3] - stop[k][3]) * t / 256);
+        int sv = SaveDC(dc); IntersectClipRect(dc, x, row, x + w, row + 1);
+        ov_text(dc, f, s, x, y, w, h, c, align);
+        RestoreDC(dc, sv);
+    }
 }
 /* the text face: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names), which the launcher
  * copies from the player's game files into its art folder; Segoe UI when it is not there yet. Loaded privately (only
@@ -430,40 +460,163 @@ static void ov_wrap_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, i
         DrawTextW(dc, s, -1, &r, DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
     }
 }
-/* the fullscreen chat widget: a fixed-size tab in the bottom-right corner of a W x H game window */
-static void ov_widget_rect(int W, int H, RECT *r) {
-    double s = H / 1080.0;
-    int tw = (int)(220 * s), th = (int)(40 * s), margin = (int)(24 * s);
-    r->left = W - tw - margin; r->top = H - th - margin; r->right = r->left + tw; r->bottom = r->top + th;
+/* which device the prompts show: the pad when one is connected, until a real key press; a later pad press wins back.
+ * pad_at / kb_at = GetTickCount of the last press (0 = none since the watch view started) */
+static int ov_legend_pad(int conn, DWORD pad_at, DWORD kb_at) {
+    if (!conn) return 0;
+    if (!kb_at) return 1;
+    return pad_at && (LONG)(pad_at - kb_at) > 0;
 }
-/* the watch view in fullscreen: names/score bar at the bottom centre (the game's round timer owns the top centre), the chat widget ("Chat" / "Chat (N new)" in gold) */
+/* the button prompts in fullscreen, as the launcher draws its hints (bottom right, ui/style.css .pad-hints): a chip (pad
+ * button or key) and a label, no box. Chat rightmost (when the chat is on), Hide score left of it (when there is a bar). */
+typedef struct { RECT chat, score; } OvPrompts;
+static const wchar_t *ov_chat_label(const OvWatch *w, wchar_t *buf, int n) {
+    if (w->unread > 0) { swprintf(buf, n, L"Chat (%d new)", w->unread); return buf; }
+    return L"Chat";
+}
+static void ov_prompts(int W, int H, const OvWatch *w, OvPrompts *P) {
+    double s = H / 1080.0;
+    int ch = (int)(34 * s), gap = (int)(8 * s), between = (int)(30 * s), right = W - (int)(40 * s), bottom = H - (int)(30 * s);
+    HDC dc = CreateCompatibleDC(NULL);
+    HFONT lf = ov_font((int)(24 * s), 1), kf = ov_font((int)(18 * s), 1);
+    wchar_t buf[32];
+    memset(P, 0, sizeof(*P));
+    int x = right;
+    if (w->widget) {
+        int cw = w->pad ? ch : ov_text_w(dc, kf, L"Tab") + (int)(18 * s);
+        int tw = ov_text_w(dc, lf, ov_chat_label(w, buf, 32));
+        SetRect(&P->chat, x - tw - gap - cw, bottom - ch, x, bottom);
+        x = P->chat.left - between;
+    }
+    if (w->bar) {
+        int cw = w->pad ? ch : ov_text_w(dc, kf, L"H") + (int)(22 * s);
+        int tw = ov_text_w(dc, lf, w->noscore ? L"Show score" : L"Hide score");
+        SetRect(&P->score, x - tw - gap - cw, bottom - ch, x, bottom);
+    }
+    DeleteObject(lf); DeleteObject(kf); DeleteDC(dc);
+}
+static void ov_chat_rect(int W, int H, const OvWatch *w, RECT *r) { OvPrompts P; ov_prompts(W, H, w, &P); *r = P.chat; }
+static void ov_score_rect(int W, int H, const OvWatch *w, RECT *r) { OvPrompts P; ov_prompts(W, H, w, &P); *r = P.score; }
+#include "padicons.inc.c"
+/* the 32-bit top-down frame a DC draws into (the overlay's DIB section), or NULL */
+static uint32_t *ov_dib(HDC dc, int *w, int *h) {
+    DIBSECTION ds; HGDIOBJ b = GetCurrentObject(dc, OBJ_BITMAP);
+    if (!b || GetObject(b, sizeof(ds), &ds) != sizeof(ds) || !ds.dsBm.bmBits || ds.dsBm.bmBitsPixel != 32 || ds.dsBm.bmHeight < 2) return NULL;
+    uint32_t *px = (uint32_t *)ds.dsBm.bmBits, keep = px[0];
+    COLORREF was = GetPixel(dc, 0, 0);                                    /* top-down? (GetObject reports the height unsigned) */
+    SetPixelV(dc, 0, 0, RGB(1, 2, 3)); GdiFlush();
+    int top = (px[0] & 0x00FFFFFF) == 0x00010203;
+    SetPixelV(dc, 0, 0, was); GdiFlush(); px[0] = keep;
+    if (!top) return NULL;
+    *w = ds.dsBm.bmWidth; *h = ds.dsBm.bmHeight;
+    return px;
+}
+/* a controller button icon (ui/icons/pad), sz px square at (x, y): the launcher's look - the icon in the text colour with
+ * the letter dark, over a soft dark edge (black blended into the transparent key colour turns see-through, ov_px_alpha) */
+static void ov_pad_icon(HDC dc, int x, int y, int sz, int id) {
+    int W, H; uint32_t *px;
+    if (id < 0 || id >= OV_PI_COUNT || sz < 4) return;
+    GdiFlush();
+    if (!(px = ov_dib(dc, &W, &H))) return;
+    const unsigned char *m = g_padicon[id];
+    enum { MAXZ = 160 };
+    static unsigned char cov[MAXZ * MAXZ], let[MAXZ * MAXZ];
+    if (sz > MAXZ) sz = MAXZ;
+    for (int j = 0; j < sz; j++) for (int i = 0; i < sz; i++) {          /* area-sample the 64 px map down (or up) to sz */
+        int x0 = i * OV_PI_SIZE / sz, x1 = (i + 1) * OV_PI_SIZE / sz, y0 = j * OV_PI_SIZE / sz, y1 = (j + 1) * OV_PI_SIZE / sz;
+        if (x1 <= x0) x1 = x0 + 1; if (y1 <= y0) y1 = y0 + 1;
+        int sc = 0, sl = 0, n = 0;
+        for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++) { sc += m[v * OV_PI_SIZE + u] >> 4; sl += m[v * OV_PI_SIZE + u] & 15; n++; }
+        cov[j * sz + i] = (unsigned char)(sc * 17 / n); let[j * sz + i] = (unsigned char)(sl * 17 / n);
+    }
+    for (int j = -1; j <= sz + 1; j++) for (int i = -1; i <= sz; i++) {   /* the dark edge: the icon grown by 1 px, 1 px lower */
+        int X = x + i, Y = y + j, a = 0;
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        for (int dv = -2; dv <= 1; dv++) for (int du = -1; du <= 1; du++) {
+            int u = i + du, v = j + dv;
+            if (u >= 0 && v >= 0 && u < sz && v < sz && cov[v * sz + u] > a) a = cov[v * sz + u];
+        }
+        if (!a) continue;
+        uint32_t c = px[(size_t)Y * W + X];
+        px[(size_t)Y * W + X] = ((((c >> 16) & 255) * (255 - a) / 255) << 16) | ((((c >> 8) & 255) * (255 - a) / 255) << 8) | ((c & 255) * (255 - a) / 255);
+    }
+    const int fr = GetRValue(OV_TEXT), fg = GetGValue(OV_TEXT), fb = GetBValue(OV_TEXT), lr = GetRValue(OV_SELTEXT), lg = GetGValue(OV_SELTEXT), lb = GetBValue(OV_SELTEXT);
+    for (int j = 0; j < sz; j++) for (int i = 0; i < sz; i++) {
+        int X = x + i, Y = y + j, a = cov[j * sz + i], l = let[j * sz + i];
+        if (!a || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        if (l > a) l = a;
+        int t = a ? l * 255 / a : 0;                                       /* letter share of what the icon covers here */
+        int r = (fr * (255 - t) + lr * t) / 255, g = (fg * (255 - t) + lg * t) / 255, b = (fb * (255 - t) + lb * t) / 255;
+        uint32_t c = px[(size_t)Y * W + X];
+        r = (r * a + (int)((c >> 16) & 255) * (255 - a)) / 255; g = (g * a + (int)((c >> 8) & 255) * (255 - a)) / 255; b = (b * a + (int)(c & 255) * (255 - a)) / 255;
+        if (g == 0 && r > 0 && r == b) g = 1;                             /* never a key-blend colour (ov_px_alpha) */
+        px[(size_t)Y * W + X] = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+    }
+}
+/* a keyboard key in the same look: a text-colour keycap with a dark edge and the key's name in dark */
+static void ov_keycap(HDC dc, int x, int y, int w, int h, const wchar_t *key, HFONT kf) {
+    int rad = h / 3;
+    HBRUSH edge = CreateSolidBrush(OV_SHADOW), fill = CreateSolidBrush(OV_TEXT);
+    HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, edge);
+    RoundRect(dc, x - 1, y, x + w + 2, y + h + 3, rad, rad);
+    SelectObject(dc, fill); RoundRect(dc, x, y, x + w + 1, y + h + 1, rad, rad);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(edge); DeleteObject(fill);
+    ov_text(dc, kf, key, x, y, w, h, OV_SELTEXT, DT_CENTER);
+}
+/* one prompt: the pad icon (icon >= 0) or the keycap, then its label */
+static void ov_prompt(HDC dc, const RECT *r, int icon, const wchar_t *key, int cw, const wchar_t *label, COLORREF lc, HFONT kf, HFONT lf, double s) {
+    int h = r->bottom - r->top;
+    if (icon >= 0) ov_pad_icon(dc, r->left, r->top, h, icon);
+    else ov_keycap(dc, r->left, r->top, cw, h, key, kf);
+    int tx = r->left + cw + (int)(8 * s);
+    ov_text_sh(dc, lf, label, tx, r->top, r->right - tx, h, lc, DT_LEFT);
+}
+/* the watch view in fullscreen: the names/score bar at the bottom centre (the overlay's standard panel; the game's round
+ * timer owns the top centre) and the button prompts bottom-right */
 static void ov_draw_watch(HDC dc, int W, int H, const OvWatch *w) {
     double s = H / 1080.0;
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
     HFONT nf = ov_font((int)(22 * s), 1), sf = ov_font((int)(30 * s), 1), hf = ov_font((int)(16 * s), 0);
-    if (w->bar) {
+    HFONT lf = ov_font((int)(24 * s), 1), kf = ov_font((int)(18 * s), 1);
+    if (w->bar && !w->noscore) {
         int bw = (int)(720 * s), bh = (int)(64 * s), bx = (W - bw) / 2, by = H - bh - (int)(24 * s), pad = (int)(16 * s);
         int sw = (int)(140 * s), side = (bw - sw) / 2 - pad;
         wchar_t sc[16], ft[24];
         swprintf(sc, 16, L"%d \x2013 %d", w->sl, w->sr); swprintf(ft, 24, L"First to %d", w->ft);
-        ov_fill(dc, bx, by, bw, bh, OV_BAR); ov_frame2(dc, bx, by, bw, bh, bt);
-        ov_text_sh(dc, nf, w->left, bx + pad, by, side, bh, OV_TEXT, DT_RIGHT);
+        ov_fill(dc, bx, by, bw, bh, OV_PANEL); ov_frame2(dc, bx, by, bw, bh, bt);
+        ov_text_vi(dc, nf, w->left, bx + pad, by, side, bh, DT_RIGHT);
         ov_text_sh(dc, sf, sc, bx + (bw - sw) / 2, by + (int)(2 * s), sw, (int)(bh * 0.6), OV_GOLD, DT_CENTER);
         ov_text_sh(dc, hf, ft, bx + (bw - sw) / 2, by + (int)(bh * 0.6), sw, (int)(bh * 0.36), OV_TEXT, DT_CENTER);
-        ov_text_sh(dc, nf, w->right, bx + bw - pad - side, by, side, bh, OV_TEXT, DT_LEFT);
+        ov_text_vi(dc, nf, w->right, bx + bw - pad - side, by, side, bh, DT_LEFT);
     }
+    OvPrompts P; ov_prompts(W, H, w, &P);
+    wchar_t buf[32];
+    int ch = (int)(34 * s);
     if (w->widget) {
-        RECT r; ov_widget_rect(W, H, &r);
-        wchar_t lab[32];
-        if (w->unread > 0) swprintf(lab, 32, L"Chat (%d new)", w->unread); else wcscpy(lab, L"Chat");
-        ov_fill(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, OV_BAR); ov_frame2(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, bt);
-        ov_text_sh(dc, nf, lab, r.left, r.top, r.right - r.left, r.bottom - r.top, w->unread > 0 ? OV_GOLD : OV_TEXT, DT_CENTER);
+        int cw = w->pad ? ch : ov_text_w(dc, kf, L"Tab") + (int)(18 * s);
+        ov_prompt(dc, &P.chat, w->pad ? OV_PI_VIEW : -1, L"Tab", cw, ov_chat_label(w, buf, 32), w->unread > 0 ? OV_GOLD : OV_TEXT, kf, lf, s);
     }
-    DeleteObject(nf); DeleteObject(sf); DeleteObject(hf);
+    if (w->bar) {
+        int cw = w->pad ? ch : ov_text_w(dc, kf, L"H") + (int)(22 * s);
+        ov_prompt(dc, &P.score, w->pad ? OV_PI_Y : -1, L"H", cw, w->noscore ? L"Show score" : L"Hide score", OV_TEXT, kf, lf, s);
+    }
+    DeleteObject(nf); DeleteObject(sf); DeleteObject(hf); DeleteObject(lf); DeleteObject(kf);
 }
 
 /* GDI colour -> the matching 0x00RRGGBB pixel in a 32-bit DIB */
 #define OV_PX(c) (((uint32_t)GetRValue(c) << 16) | ((uint32_t)GetGValue(c) << 8) | (uint32_t)GetBValue(c))
+/* one drawn pixel (0x00RRGGBB) -> premultiplied ARGB for UpdateLayeredWindow: the key colour is transparent, the see-through
+ * colours get their alpha, and a text shadow's smoothed edge (black blended into the key colour: R = B, no green) becomes a
+ * see-through black instead of a magenta fringe; everything else is solid */
+static uint32_t ov_px_alpha(uint32_t c) {
+    c &= 0x00FFFFFF;
+    uint32_t r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, a;
+    if (c == OV_PX(OV_KEY)) return 0;
+    if (g == 0 && r > 0 && (r > b ? r - b : b - r) <= 1) return (255 - r) << 24;
+    a = c == OV_PX(OV_PANEL) ? OV_A_PANEL : c == OV_PX(OV_BOX) ? OV_A_BOX : c == OV_PX(OV_LINE) ? OV_A_LINE : 255;
+    if (a == 255) return c | 0xFF000000u;
+    return (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
+}
 /* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
 static void ov_present(HWND w, int W, int H) {
     if (W <= 0 || H <= 0) return;
@@ -480,20 +633,14 @@ static void ov_present(HWND w, int W, int H) {
     OvView v = g_ov_view;
     OvWatch wt = g_ov_watch;
     LeaveCriticalSection(&g_ov_cs);
+    wt.pad = g_ov_pad_in_use != 0;
     if (v.shown) ov_draw_view(mem, W, H, &v);
     else {
         if (g_ov_hud_on) ov_draw_hud(mem, W, H);
         if (wt.view == 2) ov_draw_watch(mem, W, H, &wt);
     }
     GdiFlush();
-    const uint32_t key = OV_PX(OV_KEY), panel = OV_PX(OV_PANEL), box = OV_PX(OV_BOX), line = OV_PX(OV_LINE), barc = OV_PX(OV_BAR);
-    for (size_t i = 0, n = (size_t)W * H; i < n; i++) {
-        uint32_t c = px[i] & 0x00FFFFFF, a;
-        if (c == key) { px[i] = 0; continue; }
-        a = c == panel ? OV_A_PANEL : c == box ? OV_A_BOX : c == line ? OV_A_LINE : c == barc ? OV_A_BAR : 255;
-        if (a == 255) { px[i] = c | 0xFF000000u; continue; }
-        px[i] = (a << 24) | ((((c >> 16) & 255) * a / 255) << 16) | ((((c >> 8) & 255) * a / 255) << 8) | ((c & 255) * a / 255);
-    }
+    for (size_t i = 0, n = (size_t)W * H; i < n; i++) px[i] = ov_px_alpha(px[i]);
     SIZE sz = { W, H }; POINT src = { 0, 0 };
     BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
     UpdateLayeredWindow(w, scr, NULL, &sz, mem, &src, 0, &bf, ULW_ALPHA);
@@ -525,13 +672,24 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_KEYDOWN && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }   /* watch view: Tab toggles */
         return 0;
     }
+    if (!g_ov_capture && g_ov_watch.view == 2 && g_ov_watch.bar && (((msg == WM_KEYDOWN || msg == WM_KEYUP) && wp == 'H') || (msg == WM_CHAR && (wp == 'h' || wp == 'H')))) {
+        if (msg == WM_KEYDOWN && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 12 }; ov_send(p, 4); }   /* watch view: H hides / shows the score */
+        return 0;
+    }
     if (!g_ov_capture && g_ov_watch.view == 2 && g_ov_watch.widget && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK)) {
         RECT cr, wr; POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
-        GetClientRect(w, &cr); ov_widget_rect(cr.right, cr.bottom, &wr);
+        OvWatch cw = g_ov_watch; cw.pad = g_ov_pad_in_use != 0;
+        GetClientRect(w, &cr); ov_chat_rect(cr.right, cr.bottom, &cw, &wr);
         if (PtInRect(&wr, pt)) {                         /* a click on the chat widget: back to side by side */
             if (msg == WM_LBUTTONDOWN) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
             return 0;
         }
+    }
+    if (!g_ov_capture && g_ov_watch.view && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR)) {
+        /* a spectator never plays: no key reaches the game (Alt+F4 and other system keys still do); Esc in fullscreen goes
+           back to the chat, as in the launcher */
+        if (msg == WM_KEYDOWN && wp == VK_ESCAPE && g_ov_watch.view == 2 && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
+        return 0;
     }
     if (g_ov_capture && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
         if (msg == WM_KEYDOWN) {
@@ -543,6 +701,46 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     return g_ov_game_old ? CallWindowProcW(g_ov_game_old, w, msg, wp, lp) : DefWindowProcW(w, msg, wp, lp);
+}
+
+/* a real key press (not one a program sends, e.g. Steam Input turning the pad into keys): the prompts show the keyboard */
+static LRESULT CALLBACK ov_kb_ll(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN) && !(((KBDLLHOOKSTRUCT *)lp)->flags & LLKHF_INJECTED)) {
+        DWORD t = GetTickCount(); InterlockedExchange(&g_ov_kb_at, (LONG)(t ? t : 1));
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+/* the launcher's window (Edge in app mode, titled by ui/index.html) */
+static BOOL CALLBACK ov_launcher_enum(HWND h, LPARAM lp) {
+    wchar_t cls[32] = L"", t[64] = L"";
+    if (!IsWindowVisible(h)) return TRUE;
+    GetClassNameW(h, cls, 32); GetWindowTextW(h, t, 64);
+    if (!wcscmp(cls, L"Chrome_WidgetWin_1") && !wcsncmp(t, L"SOUL CALIBUR VI Conventus", 25)) { *(HWND *)lp = h; return FALSE; }
+    return TRUE;
+}
+static HWND ov_find_launcher(void) { HWND h = NULL; EnumWindows(ov_launcher_enum, (LPARAM)&h); return h; }
+/* give a window the keyboard / pad focus (the pad reaches the launcher only while its window has the focus) */
+static void ov_focus(HWND h, const char *what) {
+    HWND fg = GetForegroundWindow();
+    if (!h || fg == h) return;
+    DWORD me = GetCurrentThreadId(), ft = fg ? GetWindowThreadProcessId(fg, NULL) : 0;
+    if (ft && ft != me) AttachThreadInput(me, ft, TRUE);
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    BOOL ok = SetForegroundWindow(h);
+    if (ft && ft != me) AttachThreadInput(me, ft, FALSE);
+    hlog("overlay: watch view - focus to the %s (%s)", what, ok ? "ok" : "refused");
+}
+/* the watch view changed: idle pads for the game while watching, the key watcher for the prompts, and the focus to what
+   is on screen (side by side: the launcher's chat column; fullscreen: the game) */
+static void ov_watch_changed(void) {
+    static int was;
+    int v = g_ov_watch.view;
+    InterlockedExchange(&g_ov_watching, v != 0);
+    if (v && !was) { InterlockedExchange(&g_ov_kb_at, 0); g_ov_pad_at = 0; }
+    if (v && !g_ov_kbhook) g_ov_kbhook = SetWindowsHookExW(WH_KEYBOARD_LL, ov_kb_ll, GetModuleHandleW(NULL), 0);
+    if (!v && g_ov_kbhook) { UnhookWindowsHookEx(g_ov_kbhook); g_ov_kbhook = NULL; }
+    if (v != was) { if (v == 1) ov_focus(ov_find_launcher(), "launcher"); else if (v == 2) ov_focus(ov_find_game(), "game"); }
+    was = v;
 }
 
 /* exclusive fullscreen (FullscreenMode=0) puts the game above every other window: warn the bridge once */
@@ -626,6 +824,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 EnterCriticalSection(&g_ov_cs);
                 if (ok) { g_ov_watch = c; g_ov_watch_at = now; } else g_ov_watch.view = 0;
                 LeaveCriticalSection(&g_ov_cs);
+                ov_watch_changed();
                 dirty = 1;
             }
             else if (buf[3] == 8) rp_feed(buf, n);              /* spectator replay inputs (replay.inc.c) */
@@ -636,14 +835,24 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             hlog("overlay: view not refreshed for 3 s - hidden, controller back to the game");
         }
         if (g_ov_watch.view && now - g_ov_watch_at > 3000) {  /* the bridge stopped sending the watch view: end it */
-            EnterCriticalSection(&g_ov_cs); g_ov_watch.view = 0; LeaveCriticalSection(&g_ov_cs); dirty = 1;
+            EnterCriticalSection(&g_ov_cs); g_ov_watch.view = 0; LeaveCriticalSection(&g_ov_cs); ov_watch_changed(); dirty = 1;
         }
-        if (!g_ov_capture && g_ov_watch.view) {               /* watch view: Back / View on the pad toggles (edge) */
-            static WORD back_prev;
+        if (!g_ov_capture && g_ov_watch.view) {               /* watch view: Back / View on the pad toggles, Y hides the score (edges) */
+            static WORD back_prev, y_prev, act_prev;
             XState st; memset(&st, 0, sizeof(st));
-            WORD b = ov_read_pad(&st) == ERROR_SUCCESS ? (WORD)(st.Gamepad.wButtons & 0x0020) : 0;
+            int conn = ov_read_pad(&st) == ERROR_SUCCESS;
+            WORD all = conn ? st.Gamepad.wButtons : 0;
+            WORD b = all & 0x0020, y = all & 0x8000;
             if (b && !back_prev) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
-            back_prev = b;
+            if (y && !y_prev && g_ov_watch.view == 2) { uint8_t p[4] = { 'S', '6', 1, 12 }; ov_send(p, 4); }
+            back_prev = b; y_prev = y;
+            /* the prompts follow the device in use (ov_legend_pad): any new button or a stick push counts as the pad */
+            WORD act = all;
+            if (conn && (st.Gamepad.sThumbLX > 16000 || st.Gamepad.sThumbLX < -16000 || st.Gamepad.sThumbLY > 16000 || st.Gamepad.sThumbLY < -16000)) act |= 0x0400;
+            if (act & (WORD)~act_prev) { DWORD t = GetTickCount(); g_ov_pad_at = t ? t : 1; }
+            act_prev = act;
+            int use_pad = ov_legend_pad(conn, g_ov_pad_at, (DWORD)g_ov_kb_at);
+            if (use_pad != (g_ov_pad_in_use != 0)) { InterlockedExchange(&g_ov_pad_in_use, use_pad); dirty = 1; }
         }
         if (g_ov_capture) {                                   /* controller: edges, d-pad/stick repeat every 180 ms */
             XState st; memset(&st, 0, sizeof(st));

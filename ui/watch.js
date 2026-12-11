@@ -2,7 +2,8 @@
 // mod places its window, hook/dock.inc.c) and this column fills the strip on the right: names + score, the tournament
 // chat with its box and emoji picker, Fullscreen and Stop watching. In fullscreen the column hides (the game mod draws a
 // chat widget and the names/score bar over the game). The bridge owns the view; this sends spec-view and follows
-// spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen) and pad (d-pad / A; Back is read by the mod).
+// spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen, H: hide/show the score in fullscreen) and
+// pad (d-pad / A; Back and Y are read by the mod).
 import { dockLayout, watchBar, watchFor, watchKeys, EMOJI, insertAt } from './watch-view.js';
 
 export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatching }) {
@@ -32,7 +33,6 @@ export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatchin
     if (v === 'full' && dlg.contains(document.activeElement)) document.activeElement.blur();                        // invisible in fullscreen: no hidden button takes the pad's A
     if (v === 'side') { place(); if (!dlg.open) dlg.showModal(); render(); if (!dlg.contains(document.activeElement)) $('#w-full').focus(); }
     if (v === 'full' && !dlg.open) dlg.showModal();  // kept open but invisible: Tab / Esc still reach it
-    $('#w-hint').textContent = 'Tab or the pad’s Back: fullscreen';
   }
 
   const api = {
@@ -72,6 +72,7 @@ export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatchin
   addEventListener('keydown', e => {
     if (view !== 'full') return;
     if (e.key === 'Tab' || e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); toggle(); }
+    else if (watchKeys(view, e.key) === 'score') { e.preventDefault(); e.stopImmediatePropagation(); if (S.bridge?.live) S.bridge.send({ t: 'spec-score' }); }
     else if (/^Arrow|^Enter$|^ $/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }   // nothing to move to or press
   }, true);
   addEventListener('resize', () => { if (view === 'side') place(); });

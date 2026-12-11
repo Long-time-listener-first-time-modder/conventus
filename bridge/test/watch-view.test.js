@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, watchBar, watchFor, watchKeys, EMOJI, insertAt } from '../../ui/watch-view.js';
+import { dockLayout, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -38,6 +38,22 @@ test('watchKeys: Tab toggles, Esc in fullscreen goes back to side by side, pad B
   assert.equal(watchKeys('side', 'Escape'), null);
   assert.equal(watchKeys('side', 'PadBack'), null);
   assert.equal(watchKeys('full', 'Enter'), null);
+});
+
+test('watchKeys: H hides / shows the score in fullscreen only', () => {
+  assert.equal(watchKeys('full', 'h'), 'score');
+  assert.equal(watchKeys('full', 'H'), 'score');
+  assert.equal(watchKeys('side', 'h'), null);
+});
+
+test('watchHintHtml: pad icons while the pad is in use, keycaps otherwise (the column covers the launcher\'s corner hints)', () => {
+  const pad = watchHintHtml(true, false);
+  assert.match(pad, /icons\/pad\/a\.png/); assert.match(pad, /Select/);
+  assert.match(pad, /icons\/pad\/view\.png/); assert.match(pad, /Fullscreen/);
+  assert.match(watchHintHtml(true, true), /Type/);
+  const kb = watchHintHtml(false, false);
+  assert.doesNotMatch(kb, /icons\/pad/);
+  assert.match(kb, /<i class="pb">Tab<\/i>Fullscreen/);
 });
 
 test('EMOJI: 24 picks, no duplicates, ends with GG', () => {
