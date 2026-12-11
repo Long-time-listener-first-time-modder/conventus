@@ -333,7 +333,7 @@ function renderMe() {
     ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
     <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
       : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
-    <p class="hint" style="margin-top:16px">Share your ID so friends can find you.</p>
+    <p class="hint" style="margin-top:var(--s4)">Share your ID so friends can find you.</p>
     <button class="btn" id="logout">Log out</button>`;
   $('#logout').onclick = () => logout();
   const pt = $('#pick-title');

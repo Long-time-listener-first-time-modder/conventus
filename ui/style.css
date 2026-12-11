@@ -167,7 +167,7 @@ body:not(.offline) .offline-only, body.offline .needs-server, body.offline #prof
 .tier { font-family: var(--display); color: var(--gilt); }
 
 /* ---------- tables ---------- */
-.table-wrap { padding: 0; overflow: auto; scrollbar-width: none; }   /* still scrolls; the gold corners poke 3px out and made bars appear */
+.table-wrap { padding: 0; overflow: auto; scrollbar-width: none; }   /* still scrolls; its corner marks are drawn in its border band (see "frames that scroll" below) */
 .table-wrap > .tabs { margin: 0; }   /* leaderboard tabs: the frame here has no padding to pull into */
 table.lobbies { width: 100%; border-collapse: collapse; }
 .lobbies th { text-align: left; font-weight: 500; font-size: 14px; color: var(--vellum-dim); padding: var(--s3) var(--s4); border-bottom: 1px solid rgba(184,145,74,.35); }
@@ -558,12 +558,12 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 .tn-col h4 { margin: 0; font-size: .8em; color: var(--vellum-dim); text-transform: uppercase; letter-spacing: .06em; }
 .tn-set { border: 1px solid var(--bronze); border-radius: 2px; padding: 4px 6px; background: rgba(0, 0, 0, .25); }
 .tn-set.is-live { border-color: var(--gilt); box-shadow: 0 0 10px rgba(230, 195, 111, .45); }
-.tn-p { display: flex; justify-content: space-between; gap: 8px; }
+.tn-p { display: flex; justify-content: space-between; gap: var(--s2); }
 .tn-p { color: var(--vellum); }
 .tn-p.won { color: var(--gilt); font-weight: 600; }
 .tn-p.me span { text-decoration: underline; }
-.tn-live { margin-top: 4px; width: 100%; padding: 2px 6px; font-size: .8em; }
-#tn-organizer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.tn-live { margin-top: var(--s1); width: 100%; padding: 2px 6px; font-size: 13px; }
+#tn-organizer { display: flex; flex-direction: column; gap: var(--s1); margin-top: 6px; }
 .tn-organizer button small { opacity: .7; margin-left: 6px; }
 #tn-entrants .ok { color: var(--gilt); }
 
@@ -649,7 +649,7 @@ body[data-look="game"] .frame::after { inset: -9px; background:
 body[data-look="game"] dialog.frame { background: var(--t-panel); backdrop-filter: blur(6px); }
 body[data-look="game"] .topbar { background: var(--t-panel); border-bottom: var(--rule); }
 body[data-look="game"] :is(.plate, .pill, .game-chip, .pick-badges, .tn-set) { border: 1px solid var(--t-border); }
-body[data-look="game"] .tabs { border-bottom: 1px solid var(--t-border); }
+body[data-look="game"] :is(.tabs, .tn-tabs, .watch-bar) { border-bottom: 1px solid var(--t-border); }
 body[data-look="game"] .tab.is-on { background: var(--t-selected); color: var(--t-selectedText); box-shadow: none; text-shadow: none; }
 body[data-look="game"] :is(.lobbies th, .lobbies td, .member, .chat-input) { border-color: var(--t-border); }
 body[data-look="game"] .lobbies tbody tr:hover:not(.pad-nav *) { background: var(--t-buttonHover); }
@@ -782,23 +782,23 @@ dialog.cc { max-width: 760px; }
 /* tournament roles: tabs, panels, tags (theme colours only) */
 .tn-grid > * { min-height: 0; }
 .tn-grid .members { overflow-y: auto; }
-.tn-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(184,145,74,.4); }
-.tn-tabs .btn { flex: 1 1 auto; padding: 4px 6px; font-size: .78em; white-space: nowrap; }
+.tn-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); margin: 10px 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(184,145,74,.4); }
+.tn-tabs .btn { flex: 1 1 auto; padding: var(--s1) 6px; font-size: 13px; white-space: nowrap; }
 .tn-tabs .btn[aria-selected="true"] { border-color: var(--gilt); color: var(--gilt); box-shadow: 0 0 8px rgba(230, 195, 111, .35); }
 .tn-panel h4 { margin: 10px 0 4px; font-size: .8em; color: var(--vellum-dim); text-transform: uppercase; letter-spacing: .06em; }
-.tn-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-.tn-btns .btn, .tn-btns select { padding: 3px 8px; font-size: .85em; }
+.tn-btns { display: flex; flex-wrap: wrap; gap: var(--s1); margin: 6px 0; }
+.tn-btns .btn, .tn-btns select { padding: 3px var(--s2); font-size: 13px; }   /* small buttons: 13 px, as in the theme row and the update banner */
 .tn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .tn-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tn-list .btn { padding: 1px 6px; font-size: .8em; }
+.tn-list .btn { padding: 1px 6px; font-size: 13px; }
 .tn-log li { font-size: .8em; color: var(--vellum-dim); }
-.tn-tag { display: inline-block; font-size: 11px; line-height: 1.3; padding: 0 5px; margin-right: 4px; border: 1px solid var(--bronze); color: var(--vellum); vertical-align: 1px; }
+.tn-tag { display: inline-block; font-size: 11px; line-height: 1.3; padding: 0 5px; margin-right: var(--s1); border: 1px solid var(--bronze); color: var(--vellum); vertical-align: 1px; }
 .tn-tag.creator { border-color: var(--gilt); color: var(--gilt); }
 .tn-tag.mod { border-color: var(--gilt); }
 .tn-tag.tech, .tn-tag.stream, .tn-tag.commentator { border-style: dashed; }
 .tn-tag.system { border-color: transparent; color: var(--vellum-dim); }
 .tn-set.on-stream { outline: 1px dashed var(--gilt); outline-offset: 2px; }
-.tn-code-form { display: flex; gap: 4px; }
+.tn-code-form { display: flex; gap: var(--s1); }
 .tn-code-form input { width: 12em; }
 #tn-person-dialog, #tn-set-dialog { min-width: 320px; }
 
@@ -841,14 +841,69 @@ dialog.watch .hint { text-align: center; margin: 0 0 var(--s3); font-size: 13px;
 .emoji-picker[hidden] { display: none; }
 .emoji-picker .emoji { font-size: 22px; line-height: 1.2; padding: var(--s1); background: var(--lacquer-3); border: 1px solid rgba(184,145,74,.45); color: var(--vellum); cursor: pointer; }
 .emoji-picker .emoji:hover:not(.pad-nav *), .emoji-picker .emoji:focus-visible { border-color: var(--gilt); background: #2b3352; }
+body[data-look="game"] .emoji-picker .emoji { border-color: var(--t-border); }
+body[data-look="game"] .emoji-picker :is(.emoji:hover:not(.pad-nav *), .emoji:focus-visible) { border-color: var(--t-selected); background: var(--t-buttonHover); }
 
 /* Stream crew: the multiview board (one card per running set) */
-.tn-cards .tn-card { display: grid; gap: .15em; padding: .4em .5em; margin-bottom: .4em; border: 1px solid rgba(196, 156, 72, .35); }
-.tn-cards .tn-card.on-stream { border-color: #c49c48; }
+.tn-cards .tn-card { display: grid; gap: .15em; padding: .4em .5em; margin-bottom: .4em; border: 1px solid color-mix(in srgb, var(--gilt) 35%, transparent); }
+.tn-cards .tn-card.on-stream { border-color: var(--gilt); }
 .tn-card-h { font-size: .85em; }
-.tn-flag { font-size: .75em; color: #1a0f12; background: #c49c48; padding: 0 .35em; margin-left: .2em; }
+.tn-flag { font-size: .75em; color: #1a0f12; background: var(--gilt); padding: 0 .35em; margin-left: .2em; }
 #tn-obs code { user-select: all; word-break: break-all; }
 #tn-obs .row { display: flex; gap: .4em; flex-wrap: wrap; }
 /* a launcher window left over from a closed launcher (app.js launcherReplaced): covers the page, nothing to click */
 .replaced-note { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(4,5,12,.85); }
 .replaced-note .frame { max-width: 460px; text-align: center; }
+/* frames that scroll (tables, the bracket, member lists): the same corner marks as every other frame, in the same place,
+   but painted by the frame itself. Corner-mark pseudo-elements inside a scroll box are clipped, scroll away with the list
+   and count as content (every list could scroll a few pixels even when empty). Here the border is a transparent band
+   --fo wider than the rule, pulled back out by a --fo negative margin (layout and inner size unchanged), and the rule,
+   the corner marks and the panel fill are background layers drawn in that band: never clipped, never scrolled, never
+   scrollable overflow. Geometry matches .frame::before/::after above exactly. */
+.frame:is(.table-wrap, .tn-bracket, .members) { --fo: 2px; margin: calc(-1 * var(--fo)); border: calc(var(--fo) + 1px) solid transparent;
+  background:
+    linear-gradient(var(--gilt), var(--gilt)) left 0 top 0 / 18px 2px no-repeat border-box,
+    linear-gradient(var(--gilt), var(--gilt)) left 0 top 0 / 2px 18px no-repeat border-box,
+    linear-gradient(var(--gilt), var(--gilt)) right 0 bottom 0 / 18px 2px no-repeat border-box,
+    linear-gradient(var(--gilt), var(--gilt)) right 0 bottom 0 / 2px 18px no-repeat border-box,
+    linear-gradient(rgba(184,145,74,.45), rgba(184,145,74,.45)) left 2px top 2px / calc(100% - 4px) 1px no-repeat border-box,
+    linear-gradient(rgba(184,145,74,.45), rgba(184,145,74,.45)) left 2px bottom 2px / calc(100% - 4px) 1px no-repeat border-box,
+    linear-gradient(rgba(184,145,74,.45), rgba(184,145,74,.45)) left 2px top 3px / 1px calc(100% - 6px) no-repeat border-box,
+    linear-gradient(rgba(184,145,74,.45), rgba(184,145,74,.45)) right 2px top 3px / 1px calc(100% - 6px) no-repeat border-box,
+    linear-gradient(180deg, rgba(32,39,63,.82), rgba(22,27,46,.92)) left 2px top 2px / calc(100% - 4px) calc(100% - 4px) no-repeat border-box; }
+.frame.fr-block:is(.table-wrap, .tn-bracket, .members) { margin-top: calc(var(--s4) - var(--fo)); }
+.frame:is(.table-wrap, .tn-bracket, .members)::before, .frame:is(.table-wrap, .tn-bracket, .members)::after,
+body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members)::before,
+body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members)::after { display: none; }
+/* the game look: double rule (lines at 6 and 8 px into the band), outer bracket at 4 px, inner bracket at 11 px, studs at 0 */
+body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px; --oc: var(--t-selected); --ln: var(--t-border);
+  border: calc(var(--fo) + 3px) solid transparent; background:
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) left 0 top 0 / 10px 10px no-repeat border-box,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right 0 top 0 / 10px 10px no-repeat border-box,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) left 0 bottom 0 / 10px 10px no-repeat border-box,
+    radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right 0 bottom 0 / 10px 10px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 4px top 4px / 28px 2px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 4px top 4px / 2px 28px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 4px top 4px / 28px 2px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 4px top 4px / 2px 28px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 4px bottom 4px / 28px 2px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 4px bottom 4px / 2px 28px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 4px bottom 4px / 28px 2px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 4px bottom 4px / 2px 28px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 11px top 11px / 12px 1px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 11px top 11px / 1px 12px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 11px top 11px / 12px 1px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 11px top 11px / 1px 12px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 11px bottom 11px / 12px 1px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) left 11px bottom 11px / 1px 12px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 11px bottom 11px / 12px 1px no-repeat border-box,
+    linear-gradient(var(--oc), var(--oc)) right 11px bottom 11px / 1px 12px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 6px top 6px / calc(100% - 12px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 6px bottom 6px / calc(100% - 12px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 6px top 7px / 1px calc(100% - 14px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) right 6px top 7px / 1px calc(100% - 14px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 8px top 8px / calc(100% - 16px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 8px bottom 8px / calc(100% - 16px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 8px top 9px / 1px calc(100% - 18px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) right 8px top 9px / 1px calc(100% - 18px) no-repeat border-box,
+    linear-gradient(var(--t-panel), var(--t-panel)) left 6px top 6px / calc(100% - 12px) calc(100% - 12px) no-repeat border-box; }
