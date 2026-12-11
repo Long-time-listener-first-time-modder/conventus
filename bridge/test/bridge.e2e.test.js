@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { VERSION, NETCODE } from '../src/config.js';
 import dgram from 'node:dgram';
 import { Agent, overrideText, toInt32, parseResult, directSetting } from '../src/agent.js';
 import { resolveLooks, looksOf } from '../../ui/looks.js';
@@ -96,7 +97,7 @@ test(`full flow (${netcode}): matchmaking -> override files -> UDP link -> mod r
       agents.push(agent);
       const lobby = client(`ws://127.0.0.1:${port}/ws`); clients.push(lobby); await lobby.open();
       const bridge = client(`ws://127.0.0.1:${agent.wsPort}`); clients.push(bridge); await bridge.open();
-      lobby.send({ t: 'register', username: name, password: 'testpass1' });
+      lobby.send({ t: 'register', username: name, password: 'testpass1', version: VERSION, netcode: NETCODE });   // as the launcher does (version guard)
       const me = (await lobby.wait('welcome')).player;
       // fake in-game sc6hook.dll: registers with HELLO like the real one and records what the bridge relays to it
       const dll = dgram.createSocket('udp4');
