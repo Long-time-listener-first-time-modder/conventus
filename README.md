@@ -351,8 +351,9 @@ Options has five tabs. **LB / RB** switch between them on a pad.
 
 ![Options: Game](docs/images/14-options-game.jpg)
 
-- **Resolution, display mode** (use Windowed or Borderless), **quality** and **V-Sync**. Changing these restarts the
-  game; **Apply** does it for you.
+- **Resolution, display mode** (Borderless or Window), **quality** and **V-Sync**. Changing these restarts the
+  game; **Apply** does it for you. The mod needs a normal window, so the launcher always starts the game borderless:
+  if exclusive fullscreen was picked in the game's own Options, it switches back at the next start.
 - **Game volume** applies at once. Music, effect and voice levels are in the game's own Options menu.
 
 ### Launcher
@@ -400,7 +401,8 @@ The prompts in the bottom-right corner show what each button does on the current
 
 - **The game never gets ready**: start SOULCALIBUR VI once on its own, through to its main menu, then try again.
   Options → Advanced → *Show the game window while it loads* shows what it is doing.
-- **The game window doesn't hide or come forward**: switch the game to Windowed or Borderless (Options → Game).
+- **The game window doesn't hide or come forward**: the game was probably switched to exclusive fullscreen in its own
+  Options. Restart it (Options → Game → **Apply**): the launcher starts it borderless again.
 - **A match dropped or desynced**: use Options → Help → **Send report**, and say when it happened.
 - **Opponent can't connect**: both players must use the same lobby server (Options → Advanced). Strict routers can
   block peer-to-peer play; a wired connection helps.

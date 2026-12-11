@@ -15,7 +15,7 @@ import dgram from 'node:dgram';
 import { createNetSim } from './netsim.js';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
-import { readGameSettings, writeGameSettings, GAME_SETTINGS_FILE } from './gamesettings.js';
+import { readGameSettings, writeGameSettings, forceBorderless, GAME_SETTINGS_FILE } from './gamesettings.js';
 import { VERSION, NETCODE } from './config.js';
 import { checkModFiles } from './versionguard.js';
 import { RELEASES_PAGE } from './updatecheck.js';
@@ -193,8 +193,10 @@ export async function gameProcess() {
 }
 
 /** Starts SOULCALIBUR VI through Steam unless it is already running (Windows). */
-export async function launchGame(log = console.log, { isRunning = async () => !!(await gameProcess()), spawn = spawnChild } = {}) {
+export async function launchGame(log = console.log, { isRunning = async () => !!(await gameProcess()), spawn = spawnChild, settingsFile = GAME_SETTINGS_FILE } = {}) {
   if (await isRunning()) { log('bridge: game already running - it will start the match from its title / main menu'); return false; }
+  try { if (forceBorderless(settingsFile)) log('bridge: the game was set to exclusive fullscreen - switched to borderless (the mod needs a normal window)'); }
+  catch (e) { log('bridge: could not switch the game to borderless: ' + e.message); }
   spawn('cmd', ['/c', 'start', '', SC6_STEAM_URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   log('bridge: starting SOULCALIBUR VI through Steam');
   return true;

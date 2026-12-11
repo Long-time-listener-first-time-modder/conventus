@@ -143,8 +143,21 @@ test('launch skipped when running', async () => {
   let spawns = 0;
   const r = await launchGame(() => {}, { isRunning: async () => true, spawn: () => { spawns++; return { unref() {} }; } });
   assert.equal(r, false); assert.equal(spawns, 0);
-  const r2 = await launchGame(() => {}, { isRunning: async () => false, spawn: () => { spawns++; return { unref() {} }; } });
+  const r2 = await launchGame(() => {}, { isRunning: async () => false, spawn: () => { spawns++; return { unref() {} }; }, settingsFile: path.join(os.tmpdir(), 'sc6-none', 'GameUserSettings.ini') });
   assert.equal(r2, true); assert.equal(spawns, 1);
+});
+
+test('every game start switches exclusive fullscreen to borderless first; a running game is left alone', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bl-')), 'GameUserSettings.ini');
+  const ini = '[/Script/LuxorGame.LuxGameUserSettings]\r\nFullscreenMode=0\r\nLastConfirmedFullscreenMode=0\r\nPreferredFullscreenMode=0\r\n';
+  fs.writeFileSync(f, ini);
+  const spawn = () => ({ unref() {} });
+  await launchGame(() => {}, { isRunning: async () => true, spawn, settingsFile: f });
+  assert.equal(fs.readFileSync(f, 'utf8'), ini, 'the running game writes its settings when it closes: not touched');
+  const lines = [];
+  await launchGame(l => lines.push(l), { isRunning: async () => false, spawn, settingsFile: f });
+  assert.equal(fs.readFileSync(f, 'utf8'), ini.replace(/=0/g, '=1'));
+  assert.ok(lines.some(l => /borderless/i.test(l)));
 });
 
 // ---------- final-review fixes ----------

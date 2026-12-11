@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readGameSettings, writeGameSettings } from '../src/gamesettings.js';
+import { readGameSettings, writeGameSettings, forceBorderless } from '../src/gamesettings.js';
 
 const INI = ['[/Script/LuxorGame.LuxGameUserSettings]', 'bUseVSync=False', 'FrameRateLimit=0.000000', 'ResolutionSizeX=3840',
   'ResolutionSizeY=2160', 'FullscreenMode=2', 'AudioQualityLevel=0', '', '[ScalabilityGroups]', 'sg.ResolutionQuality=100.000000',
@@ -59,4 +59,29 @@ test('Agent: game volume is written for the DLL (0-100, bad values refused)', as
   assert.equal(fs.readFileSync(path.join(dir, 'sc6hook_volume.txt'), 'utf8').trim(), '65');
   a.setGameVolume(250);
   assert.equal(fs.readFileSync(path.join(dir, 'sc6hook_volume.txt'), 'utf8').trim(), '65', 'out of range: unchanged');
+});
+
+test('exclusive fullscreen is never offered: refused when written, shown as borderless when read', () => {
+  const f = file();
+  assert.throws(() => writeGameSettings(f, { mode: 'fullscreen' }), /mode/);
+  fs.writeFileSync(f, INI.replace('FullscreenMode=2', 'FullscreenMode=0'));
+  assert.equal(readGameSettings(f).mode, 'borderless');
+  fs.writeFileSync(f, INI.replace('FullscreenMode=2\r\n', ''));
+  assert.equal(readGameSettings(f).mode, 'borderless', 'no line: the game starts borderless');
+});
+
+test('forceBorderless: 0 -> 1 in all three mode keys, windowed and other keys kept, false when nothing to do', () => {
+  const f = file();
+  fs.writeFileSync(f, INI.replace('FullscreenMode=2', 'FullscreenMode=0\r\nLastConfirmedFullscreenMode=0\r\nPreferredFullscreenMode=0'));
+  assert.equal(forceBorderless(f), true);
+  const s = fs.readFileSync(f, 'utf8');
+  assert.match(s, /^FullscreenMode=1\r$/m);
+  assert.match(s, /^LastConfirmedFullscreenMode=1\r$/m);
+  assert.match(s, /^PreferredFullscreenMode=1\r$/m);
+  assert.equal(s, INI.replace('FullscreenMode=2', 'FullscreenMode=1\r\nLastConfirmedFullscreenMode=1\r\nPreferredFullscreenMode=1'));
+  assert.equal(forceBorderless(f), false);
+  const w = file();
+  assert.equal(forceBorderless(w), false, 'windowed stays windowed');
+  assert.equal(fs.readFileSync(w, 'utf8'), INI);
+  assert.equal(forceBorderless(path.join(os.tmpdir(), 'sc6-none', 'x.ini')), false, 'no file: nothing to do');
 });
