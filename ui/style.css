@@ -846,3 +846,6 @@ dialog.watch .hint { text-align: center; margin: 0 0 var(--s3); font-size: 13px;
 .tn-flag { font-size: .75em; color: #1a0f12; background: #c49c48; padding: 0 .35em; margin-left: .2em; }
 #tn-obs code { user-select: all; word-break: break-all; }
 #tn-obs .row { display: flex; gap: .4em; flex-wrap: wrap; }
+/* a launcher window left over from a closed launcher (app.js launcherReplaced): covers the page, nothing to click */
+.replaced-note { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(4,5,12,.85); }
+.replaced-note .frame { max-width: 460px; text-align: center; }

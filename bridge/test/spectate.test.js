@@ -47,6 +47,15 @@ test('tournament match: a type-7 packet from the DLL becomes one sp.in to the lo
   } finally { await r.done(); }
 });
 
+test('lobby match: inputs from the DLL go to the lobby server too (lobby watchers)', { timeout: 10000 }, async () => {
+  const r = await rig('lobby');
+  try {
+    r.toAgent(inputsPacket(7, 0, [[1, 2]], 0n));
+    await sleep(300);
+    assert.equal(r.got.filter(m => m.t === 'sp.in').length, 1);
+  } finally { await r.done(); }
+});
+
 test('casual match: inputs from the DLL are never sent anywhere', { timeout: 10000 }, async () => {
   const r = await rig('casual');
   try {

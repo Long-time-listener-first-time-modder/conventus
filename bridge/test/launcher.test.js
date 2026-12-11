@@ -614,7 +614,7 @@ import dgram from 'node:dgram';
 import { rematchSeed } from '../src/agent.js';
 
 async function seriesSetup(opts) {
-  const s = await setup(opts);
+  const s = await setup({ winAnimMs: 0, pbGuardMs: 0, ...opts });   // no win-animation wait / input guard unless a test asks
   const peer = dgram.createSocket('udp4');
   await new Promise(r => peer.bind(0, '127.0.0.1', r));
   const fromPeer = [];
@@ -677,9 +677,68 @@ test('overlay: a result opens it - view sent to the DLL, netplay paused, the ser
     assert.match(s.file('sc6hook_ctl.txt'), /^mode=off/);
     const v = s.dll.views.at(-1);
     assert.equal(v.title, 'YOU WIN');
-    assert.deepEqual(v.items.map(i => i.label), ['Rematch', 'Stage Select', 'Character Select', 'Return to Search', 'OK']);
+    assert.deepEqual(v.items.map(i => i.label), ['Rematch', 'Change character', 'Change stage', 'Leave']);
+    assert.equal(v.total, 30);
     assert.ok(v.timer <= 30 && v.timer >= 29);
   } finally { await s.done(); }
+});
+
+test('overlay: a lobby match is a series too (gets the after-battle overlay)', async () => {
+  const s = await setup({ winAnimMs: 0, pbGuardMs: 0 });
+  try {
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ ...START, mode: 'lobby' });
+    await s.ui.until(m => m.t === 'series');
+    assert.equal(s.agent.match.series, true);
+  } finally { await s.done(); }
+});
+
+test('overlay: after the result the pads are held (hold view) for the win animation, then the menu shows', async () => {
+  const s = await seriesSetup({ winAnimMs: 600 });
+  const dll = await fakeDll(s.agent);
+  try {
+    s.m.stage = 'STG001';
+    s.result(1);
+    await sleep(350);
+    assert.deepEqual(dll.views.at(-1), { hold: true }, 'win animation: pads taken, nothing drawn');
+    assert.equal(s.m.phase, 'menu');
+    s.pb({ a: 'ready', v: KEY });                                  // the opponent is already on its menu
+    await dll.press('a');                                          // ignored: no menu yet
+    assert.equal(s.fromPeer.some(p => p.t === 'pb' && p.a === 'ready'), false);
+    await s.ui.until(x => x.t === 'pb-open', 2000);
+    await sleep(50);
+    assert.equal(dll.views.at(-1).title, 'YOU WIN');
+    assert.match(dll.views.at(-1).lines.join('|'), /Opponent wants a rematch/, 'the early ready was kept');
+  } finally { dll.close(); await s.done(); }
+});
+
+test('overlay: pb-opts from the launcher (no rematch, note, set) reach the menu', async () => {
+  const s = await overlay();
+  try {
+    s.ui.send({ t: 'pb-opts', matchId: s.m.id, canRematch: false, leaveHint: 'Back to the lobby', note: 'Next: Kael vs Taki' });
+    await sleep(80);
+    const v = s.dll.views.at(-1);
+    assert.deepEqual(v.items.map(i => i.label), ['Leave']);
+    assert.ok(v.lines.includes('Next: Kael vs Taki'));
+    s.ui.send({ t: 'pb-opts', matchId: s.m.id, canRematch: true, set: { me: 1, opp: 0, ft: 3 } });
+    await sleep(80);
+    assert.equal(s.dll.views.at(-1).score, 'Set 1-0  (first to 3)');
+  } finally { await s.done(); }
+});
+
+test('overlay: pb-opts sent before the menu opens are applied when it does', async () => {
+  const s = await seriesSetup({ winAnimMs: 300 });
+  const dll = await fakeDll(s.agent);
+  try {
+    s.m.stage = 'STG001';
+    s.result(1);
+    await sleep(100);
+    s.ui.send({ t: 'pb-opts', matchId: s.m.id, canRematch: false });
+    await s.ui.until(x => x.t === 'pb-open', 2000);
+    await sleep(50);
+    assert.deepEqual(dll.views.at(-1).items.map(i => i.label), ['Leave']);
+  } finally { dll.close(); await s.done(); }
 });
 
 test('overlay: both pick Rematch -> pb-done; the server confirmation arms netplay and restarts the battle with the agreed seed', async () => {
@@ -720,13 +779,13 @@ test('overlay: the opponent was quicker than our result - their Rematch is kept'
   } finally { dll.close(); await s.done(); }
 });
 
-test('overlay: a character change + both OK -> pb-done change with the new setup', async () => {
+test('overlay: a character pick (= ready) + the opponent ready -> pb-done change with the new setup', async () => {
   const s = await overlay();
   try {
-    await s.dll.press('right', 'right', 'a');                      // Character Select
+    await s.dll.press('down', 'a');                                // Change character
     const fighters = s.m.pb.fighters.map(f => f.id);
     const want = fighters[(fighters.indexOf('taki') + 1) % fighters.length];
-    await s.dll.press('down', 'a', 'right', 'right', 'a');         // next fighter; back on Character Select -> OK
+    await s.dll.press('down', 'a');                                // next fighter: the pick is our ready
     await sleep(50);
     s.pb({ a: 'ready', v: `STG001|${want}|voldo` });
     await sleep(50); s.pb({ a: 'commit-ok', v: `STG001|${want}|voldo` });
@@ -735,10 +794,10 @@ test('overlay: a character change + both OK -> pb-done change with the new setup
   } finally { await s.done(); }
 });
 
-test('overlay: Return to Search ends the series for both (peer told, game back to its main menu)', async () => {
+test('overlay: Leave ends the series for both (peer told, game back to its main menu)', async () => {
   const s = await overlay();
   try {
-    await s.dll.press('right', 'right', 'right', 'a');
+    await s.dll.press('up', 'a');                                  // up from Rematch wraps to Leave
     const e = await s.ui.until(x => x.t === 'series-end');
     assert.equal(e.who, 'self');
     await sleep(100);
@@ -878,15 +937,6 @@ test('HUD: the keep-alive carries our connection type; the DLL gets both', async
     assert.deepEqual(dll.huds.at(-1), { me: 'Wired', opp: 'Wi-Fi' });
     assert.deepEqual(s.m.peerFighters, ['taki', 'voldo']);
   } finally { dll.close(); await s.done(); }
-});
-
-test('no series for lobby matches: a result closes the match as before', async () => {
-  const s = await setup();
-  try {
-    s.ui.send({ ...START, mode: 'lobby' });
-    await s.ui.until(m => m.t === 'status');
-    assert.equal(s.ui.inbox.some(m => m.t === 'series'), false);
-  } finally { await s.done(); }
 });
 
 test('series: quitting to the main menu DURING a fight is a disconnect (the server decides), not a quiet series end', async () => {
@@ -1126,5 +1176,27 @@ test('practice with a created fighter: its build file and the override name it; 
     assert.match(o, /cleft=1/);
     assert.doesNotMatch(o, /leftColor/);
     assert.equal(s.file('creation_left.txt'), 'style 1\n' + text);
+  } finally { await s.done(); }
+});
+
+test('one launcher window: the newest window wins, an older one (left over from a closed launcher) is turned away', async () => {
+  const s = await setup();
+  const open = w => new Promise(res => {
+    const ws = new WebSocket(`ws://127.0.0.1:${s.agent.wsPort}/?w=${w}`);
+    const r = { ws, closed: null };
+    ws.once('close', code => { r.closed = code; });
+    ws.once('open', () => res(r));
+  });
+  const settle = () => new Promise(r => setTimeout(r, 150));
+  try {
+    const newer = await open(2000);
+    const older = await open(1000); await settle();
+    assert.equal(older.closed, 4001, 'the older window is turned away');
+    assert.equal(newer.closed, null, 'the newer window keeps the bridge');
+    s.agent.toUi({ t: 'status', text: 'x' });
+    const newest = await open(3000); await settle();
+    assert.equal(newer.closed, 4000, 'a newer window replaces it');
+    assert.equal(newest.closed, null);
+    newest.ws.close();
   } finally { await s.done(); }
 });

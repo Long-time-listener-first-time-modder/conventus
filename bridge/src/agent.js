@@ -32,7 +32,9 @@ import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
-import { PostBattle } from './postbattle.js';
+import { PostBattle, GUARD_MS } from './postbattle.js';
+// after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
+export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo } from './report.js';
 import zlib from 'node:zlib';
 import dns from 'node:dns';
@@ -251,7 +253,7 @@ export class Agent {
                 dllPort = 7471, fixedDelay = null, netcode = 'lockstep', ggpoPort = 7472, log = console.log,
                 direct = false, launch = null, uiDir = null, lobbyUrl = 'ws://localhost:7460/ws', gameProcess: gp = null,
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
-                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000,
+                startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000, winAnimMs = WIN_ANIM_MS, pbGuardMs = GUARD_MS,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
                 artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null, versionGuard = null } = {}) {
@@ -269,7 +271,7 @@ export class Agent {
     // game never reaches the Versus setup scene is ended with an error
     // openUrl: opens a steam:// link in the Steam client (a DLC store page, from the launcher's Buy pop-up)
     this.openUrl = openUrl ?? (url => spawnChild('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref());
-    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs, restartGame, ctype, pbConfirmMs, leaveWaitMs });
+    Object.assign(this, { uiDir, lobbyUrl, gameProcessFn: gp, gamePollMs, windowControl, spawnPractice, relaunchDebounceMs, startTimeoutMs, onQuit, onBootCover, linkLostMs, restartGame, ctype, pbConfirmMs, leaveWaitMs, winAnimMs, pbGuardMs });
     this.game = { state: null, scene: null };
     this.windowState = null; this.lastRelaunch = 0;
     // fighter and stage art from the player's own game files (gameart/extract.js); gameDir: the game's install folder
@@ -694,9 +696,14 @@ export class Agent {
       let busy = false;
       this.gameTimer = setInterval(() => { if (busy) return; busy = true; this.pollGame().finally(() => { busy = false; }); }, this.gamePollMs);
     }
-    this.wss.on('connection', ws => {
+    this.wss.on('connection', (ws, req) => {
+      // one launcher window: the newest one (its page load time, ?w=) wins. A window left over from a closed launcher
+      // reconnects every 2 s; it is turned away (4001) instead of taking the bridge from the new window and back.
+      let born = null;                                   // no ?w= (a browser page, a test): the newest, as before
+      try { const w = Number(new URL(req?.url ?? '/', 'http://x').searchParams.get('w')); if (Number.isFinite(w) && w > 0) born = w; } catch {}
+      if (this.ui && this.ui.readyState === this.ui.OPEN && born != null && this.uiBorn != null && born < this.uiBorn) { ws.close(4001, 'an older launcher window'); return; }
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
-      this.ui = ws;
+      this.ui = ws; this.uiBorn = born;
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));
@@ -748,6 +755,15 @@ export class Agent {
     if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
     if (msg.t === 'end') return msg.shown ? this.endShown(msg.shown) : this.end('ended by UI');
+    if (msg.t === 'ui-log') return this.log(`launcher: ${String(msg.text ?? '').slice(0, 200)}`);
+    if (msg.t === 'pb-opts') {               // lobby / set options from the server's result (canRematch, set, note, leaveHint)
+      const m = this.match;
+      if (!m || (msg.matchId && msg.matchId !== m.id && msg.matchId !== m.specId)) return;
+      const o = {}; for (const k of ['canRematch', 'set', 'leaveHint', 'note']) if (msg[k] !== undefined) o[k] = msg[k];
+      m.pbOpts = { ...(m.pbOpts ?? {}), ...o };
+      if (m.pb) { m.pb.setOptions(o); if (m.phase === 'menu') this.sendView(m.pb.view()); }
+      return;
+    }
     if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
     if (msg.t === 'rematch-go') {                                   // the server confirmed the rematch (match.rematched)
       const m = this.match;
@@ -1054,9 +1070,9 @@ export class Agent {
     this.match = {
       id: msg.matchId, key: msg.key, me: msg.me, side: msg.side, startedSec: Math.floor(Date.now() / 1000),
       rendezvous: msg.rendezvous, peer: null, linked: false, reported: false, timers: [],
-      spec: msg.mode === 'tournament',   // send the DLL's confirmed inputs to the lobby server for spectators
+      spec: msg.mode === 'tournament' || msg.mode === 'lobby',   // send the DLL's confirmed inputs to the lobby server for spectators
       // in-game rematch (the game's after-battle menu) for matchmade casual / ranked matches
-      mode: msg.mode, ladder: msg.ladder, series: (msg.mode === 'casual' || msg.mode === 'ranked' || msg.mode === 'tournament') && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
+      mode: msg.mode, ladder: msg.ladder, series: ['casual', 'ranked', 'tournament', 'lobby'].includes(msg.mode) && !!this.direct, seriesId: msg.seriesId ?? msg.matchId,
       round: msg.round ?? 0, phase: 'battle', rated: msg.rated !== false,
       // what the overlay starts from: the stage the game loads (the template's when the server left it random)
       stage: /^STG\d{3}(_[A-Z])*$/.test(msg.stage ?? '') ? msg.stage : JSON.parse(fs.readFileSync(DIRECT_TEMPLATE, 'utf8')).StageSetting.StageCode,
@@ -1229,11 +1245,30 @@ export class Agent {
   toMenu(m, won) {
     m.phase = 'menu';
     this.writeCtl('mode=off\n');
+    if (this.winAnimMs > 0) {
+      // the game's win animation first: the pads are ours (hold view, nothing drawn) so the game's result menu never reacts
+      this.log(`bridge: match ${m.id}: win animation (${this.winAnimMs} ms) before the after-battle overlay`);
+      const until = Date.now() + this.winAnimMs;
+      this.sendView({ hold: true });
+      const hold = setInterval(() => {
+        if (this.match !== m || m.phase !== 'menu') return clearInterval(hold);
+        if (Date.now() < until) return this.sendView({ hold: true });
+        clearInterval(hold);
+        this.openMenu(m, won);
+      }, 250);
+      m.timers.push(hold);
+      return;
+    }
+    this.openMenu(m, won);
+  }
+
+  openMenu(m, won) {
     const fighters = pickable(ROSTER, { mode: m.mode, ladder: m.ladder, owned: readOwned(this.modDir, ROSTER) })
       .filter(r => !m.peerFighters || m.peerFighters.includes(r.id)).map(r => ({ id: r.id, name: r.name }));
     const stages = this.stagesList().filter(st => !m.peerStages || m.peerStages.includes(st.code));
     m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages,
-      fighters, won, rated: m.rated });
+      fighters, won, rated: m.rated, guardMs: this.pbGuardMs, leaveHint: m.mode === 'lobby' ? 'Back to the lobby' : 'Back to search',
+      ...(m.pbOpts ?? {}) });
     if (m.rankChange) m.pb.setRankChange(m.rankChange);
     this.log(`bridge: match ${m.id}: after-battle overlay open (rematch ${m.round + 1} possible), netplay paused`);
     this.toUi({ t: 'pb-open', round: m.round });
@@ -1265,7 +1300,7 @@ export class Agent {
     while (m.pbHold.has(m.pbIn + 1)) {
       const next = m.pbHold.get(m.pbIn + 1); m.pbHold.delete(++m.pbIn);
       if (m.pb) this.pbOut(m, m.pb.peer(next));
-      else if (m.phase === 'battle') (m.pbEarly ??= []).push(next);   // our result is not in yet
+      else if (m.phase === 'battle' || m.phase === 'menu') (m.pbEarly ??= []).push(next);   // our menu is not open yet
     }
     this.sendPeer(m, { t: 'pb-ack', r: m.round, seq: m.pbIn });
   }
@@ -1292,7 +1327,7 @@ export class Agent {
     }
     const m = this.match;
     if (!btn || !m?.pb || m.phase !== 'menu') return;
-    const r = m.pb.input(btn);
+    const r = m.pb.input(btn, Date.now());
     this.log(`bridge: overlay ${btn} -> ${m.pb.mode} cursor ${m.pb.cursor}`);
     this.pbOut(m, r);
   }
