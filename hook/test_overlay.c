@@ -146,20 +146,27 @@ int main(void) {
     watch_ok = watch_ok && above;
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);
     watch_ok = watch_ok && g_toggles == 1 && g_game_keys == keys0;
-    RECT cr; GetClientRect(g_game, &cr); RECT wr; ov_widget_rect(cr.right, cr.bottom, &wr);
+    RECT cr; GetClientRect(g_game, &cr); RECT wr; OvWatch cw = g_ov_watch; ov_chat_rect(cr.right, cr.bottom, &cw, &wr);
     LPARAM in = MAKELPARAM((wr.left + wr.right) / 2, (wr.top + wr.bottom) / 2), out = MAKELPARAM(40, 40);
     PostMessageW(g_game, WM_LBUTTONDOWN, MK_LBUTTON, in); PostMessageW(g_game, WM_LBUTTONUP, 0, in); pump(300);
     watch_ok = watch_ok && g_toggles == 2 && g_game_clicks == 0;
     PostMessageW(g_game, WM_LBUTTONDOWN, MK_LBUTTON, out); PostMessageW(g_game, WM_LBUTTONUP, 0, out); pump(300);
     watch_ok = watch_ok && g_toggles == 2 && g_game_clicks == 1;             /* outside the widget: the game's click */
+    PostMessageW(g_game, WM_KEYDOWN, 'A', 0); PostMessageW(g_game, WM_CHAR, 'a', 0); pump(300);   /* a spectator never plays: keys stay away from the game */
+    watch_ok = watch_ok && g_game_keys == keys0;
+    PostMessageW(g_game, WM_KEYDOWN, VK_ESCAPE, 0); pump(300);               /* Esc in fullscreen: back to the chat, like the launcher */
+    watch_ok = watch_ok && g_toggles == 3 && g_game_keys == keys0;
+    printf("watch: game keys blocked, Esc toggles: %s\n", g_toggles == 3 && g_game_keys == keys0 ? "ok" : "FAILED");
+    watch_ok = watch_ok && g_ov_watching == 1;                               /* the XInput hook gives the game idle pads */
     send_pkt(10, "{\"view\":\"side\",\"unread\":0,\"widget\":true}"); pump(300);
     PostMessageW(g_game, WM_LBUTTONDOWN, MK_LBUTTON, in); pump(300);         /* side by side: no widget to click */
-    watch_ok = watch_ok && g_toggles == 2 && g_game_clicks == 2;
+    watch_ok = watch_ok && g_toggles == 3 && g_game_clicks == 2;
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);                  /* Tab still switches back */
-    watch_ok = watch_ok && g_toggles == 3 && g_game_keys == keys0;
+    watch_ok = watch_ok && g_toggles == 4 && g_game_keys == keys0;
     send_pkt(10, ""); pump(300);
+    watch_ok = watch_ok && g_ov_watching == 0;
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);                  /* not watching: Tab is the game's again */
-    watch_ok = watch_ok && g_toggles == 3 && g_game_keys == keys0 + 1;
+    watch_ok = watch_ok && g_toggles == 4 && g_game_keys == keys0 + 1;
     printf("watch: capture, Tab and widget click %s (toggles %d, game clicks %d)\n", watch_ok ? "ok" : "FAILED", g_toggles, g_game_clicks);
     return ok && keys_ok && json_ok && watch_ok ? 0 : 1;
 }

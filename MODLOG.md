@@ -1757,3 +1757,18 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   vanished -> the overlay re-raises itself when the game covers it (test_overlay: "overlay above a topmost game
   window"); (2) the bar used the 37% weapon-icon panel fill, unreadable over the title screen's text -> own dark crimson
   fill OV_BAR at 215/255 (test_overlay_safety). Not checked: the pad's Back (no pad driven), a real spectated replay.
+- Pad round (2026-12-11, owner testing with a pad, same stand-in rig): the owner's pad drove the game's menus behind
+  the overlay -> while watching, XInput reads blank for the player's pads (autopilot virtual pads kept) and the game's
+  window swallows key presses (Esc goes back to the chat, Alt+F4 still reaches the game). Prompt device: pad icons by
+  default when a pad is connected, keyboard after a real key press (low-level hook, Steam Input's injected keys ignored),
+  pad again after a pad press. Side by side hands the focus to the launcher window so its column gets the pad; full
+  hands it back to the game. Spectators can hide the score bar (pad Y / H, bridge packet type 12, kept for the session).
+  Owner's style call: prompts look like the launcher's hints (no box); the bar uses the standard overlay panel and
+  double gold frame (OV_BAR removed); names in the title VI's crimson gradient (overlay and launcher column).
+- Controller icons: owner-supplied royalty-free Xbox button icons (ui/icons/pad, README) now draw every pad prompt in the
+  launcher (CSS mask in the text colour) and the overlay (tools/gen_pad_icons.py -> hook/padicons.inc.c). The watch
+  column shows its own hints (A Select, View Fullscreen / Tab keycap); "B Cancel" no longer shows there.
+- Owner confirmed in the game: pad no longer reaches the game, prompt device switching, Y / H hides the score, View / Tab
+  and the chat prompt toggle, icons and crimson names. A ~50 ms rainbow ring at the game window's top-left on each resize
+  is the owner's ReShade 6.5.1 (dxgi.dll) reloading its effects - not ours, left as is. Still not checked: the real
+  launcher column with the pad (needs a real spectated set).

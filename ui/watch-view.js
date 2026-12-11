@@ -1,4 +1,5 @@
 // Spectator watch view helpers (pure): the dock layout shared with the DLL (hook/dock.inc.c, same formula and table).
+import { padIcon } from './pad-icons.js';
 
 /** Side by side on a W x H screen (physical px): the game as the largest 16:9 at the left edge, vertically centred,
  *  and the chat column filling the rest (at least max(26% of W, 360 px) wide). */
@@ -28,6 +29,7 @@ export function watchFor(t, myId) {
 export function watchKeys(view, key) {
   if (key === 'Tab') return 'toggle';
   if (key === 'Escape' && view === 'full') return 'side';
+  if ((key === 'h' || key === 'H') && view === 'full') return 'score';   // hide / show the names/score bar (pad Y is read by the mod)
   return null;
 }
 
@@ -38,4 +40,11 @@ export const EMOJI = ['😂', '😮', '😱', '🔥', '👏', '💪', '🙏', '�
 export function insertAt(value, start, end, s, max = 240) {
   const v = value.slice(0, start) + s + value.slice(end);
   return v.length > max ? { value, caret: start } : { value: v, caret: start + s.length };
+}
+
+/** The watch column's button hints (the column covers the launcher's bottom-right hints): the pad's A and View while the
+ *  pad is in use (body.pad-nav), else the keyboard's Tab as a keycap. */
+export function watchHintHtml(pad, typing) {
+  if (pad) return `<span>${padIcon('A')}${typing ? 'Type' : 'Select'}</span><span>${padIcon('VIEW')}Fullscreen</span>`;
+  return '<span><i class="pb">Tab</i>Fullscreen</span>';
 }

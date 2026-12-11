@@ -81,8 +81,9 @@ int main(void) {
     if (WaitForSingleObject(t, 3000) != WAIT_OBJECT_0) { printf("FAIL: the watch parser hangs on malformed JSON\n"); fflush(stdout); ExitProcess(1); }
     CHECK(ov_parse_watch(ok, (int)strlen(ok), &w), "watch parse again");
     /* the widget sits in the bottom-right corner, inside the window */
-    RECT wr; ov_widget_rect(1280, 720, &wr);
-    CHECK(wr.right <= 1280 && wr.bottom <= 720 && wr.left > 1280 / 2 && wr.top > 720 / 2 && wr.right - wr.left > 60, "widget bottom-right");
+    /* the Chat prompt sits in the bottom-right corner, inside the window */
+    RECT wr; ov_chat_rect(1280, 720, &w, &wr);
+    CHECK(wr.right <= 1280 && wr.bottom <= 720 && wr.left > 1280 / 2 && wr.top > 720 / 2 && wr.right - wr.left > 40, "chat prompt bottom-right");
     const int W = 1280, H = 720;
     BITMAPINFO bi; memset(&bi, 0, sizeof(bi));
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
@@ -91,13 +92,80 @@ int main(void) {
     void *px = NULL;
     HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &px, NULL, 0);
     HGDIOBJ old = SelectObject(mem, bm);
-    {   /* the watch bar and widget sit over a running fight: their own opaque fill (OV_BAR), not the 37% weapon-icon panel */
+    const uint32_t *p = (const uint32_t *)px;
+#define COUNT_IN(r, col, n) do { n = 0; for (int yy = (r).top; yy < (r).bottom; yy++) for (int xx = (r).left; xx < (r).right; xx++) n += (p[(size_t)yy * W + xx] & 0x00FFFFFF) == OV_PX(col); } while (0)
+    {   /* the score bar is the overlay's standard panel: the see-through panel fill inside the double gold frame */
         ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &w); GdiFlush();
-        const uint32_t *p = (const uint32_t *)px; size_t bar = 0, panel = 0;
-        for (size_t i = 0; i < (size_t)W * H; i++) { uint32_t c = p[i] & 0x00FFFFFF; bar += c == OV_PX(OV_BAR); panel += c == OV_PX(OV_PANEL); }
-        CHECK(bar > 2000 && panel == 0, "watch bar and widget use the opaque bar fill");
-        CHECK(OV_A_BAR >= 200, "watch fill at least 78% opaque");
+        RECT bot = { W / 4, H * 3 / 4, W * 3 / 4, H }; size_t panel, line;
+        COUNT_IN(bot, OV_PANEL, panel); COUNT_IN(bot, OV_LINE, line);
+        CHECK(panel > 2000 && line > 200, "score bar: standard panel fill and gold frame");
+        size_t red = 0, light = 0, dark = 0;                                    /* the names in the title VI's crimson gradient */
+        for (int yy = bot.top; yy < bot.bottom; yy++) for (int xx = bot.left; xx < bot.right; xx++) {
+            uint32_t c = p[(size_t)yy * W + xx] & 0x00FFFFFF; int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            if (r > g + 60 && r > b + 60) { red++; if (r > 210) light++; if (r < 175) dark++; }
+        }
+        CHECK(red > 100 && light > 5 && dark > 5, "score bar: names in the title VI's crimson gradient (light top, dark bottom)");
     }
+    {   /* score:false hides the names/score bar (the spectator pressed Y / H); the prompts stay */
+        const char *hid = "{\"view\":\"full\",\"widget\":true,\"score\":false,\"bar\":{\"left\":\"A\",\"right\":\"B\"}}";
+        OvWatch h; CHECK(ov_parse_watch(hid, (int)strlen(hid), &h) && h.noscore == 1 && h.bar == 1, "score:false parsed");
+        CHECK(w.noscore == 0, "score shown by default");
+        ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &h); GdiFlush();
+        RECT bot = { W / 4, H * 3 / 4, W * 3 / 4, H }; size_t panel; COUNT_IN(bot, OV_PANEL, panel);
+        CHECK(panel == 0, "hidden score: no bar at the bottom centre");
+    }
+    {   /* the prompts: the launcher's button-hint style (chip + label, no box), Chat rightmost, Hide score left of it */
+        RECT cr, sr; ov_chat_rect(W, H, &w, &cr); ov_score_rect(W, H, &w, &sr);
+        CHECK(!IsRectEmpty(&sr) && sr.right <= cr.left && sr.top < cr.bottom && sr.bottom > cr.top, "Hide score left of Chat, same row");
+        OvWatch nw = w; nw.widget = 0; RECT c0, s0; ov_chat_rect(W, H, &nw, &c0); ov_score_rect(W, H, &nw, &s0);
+        CHECK(IsRectEmpty(&c0) && s0.right > W * 9 / 10, "no chat (a Stream): no Chat prompt, Hide score in the corner");
+        OvWatch nb = w; nb.bar = 0; RECT s1; ov_score_rect(W, H, &nb, &s1);
+        CHECK(IsRectEmpty(&s1), "no score bar: no Hide score prompt");
+        RECT all; UnionRect(&all, &cr, &sr);
+        unsigned long long sum[2] = { 0, 0 }; size_t ink[2] = { 0, 0 };
+        for (int d = 0; d < 2; d++) {
+            OvWatch x = w; x.pad = d;
+            ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &x); GdiFlush();
+            size_t pn, ln; COUNT_IN(all, OV_PANEL, pn); COUNT_IN(all, OV_LINE, ln);
+            CHECK(pn == 0 && ln == 0, "prompts have no box behind them");
+            for (int y = all.top; y < all.bottom; y++) for (int xx = all.left; xx < all.right; xx++) {
+                uint32_t c = p[(size_t)y * W + xx] & 0x00FFFFFF;
+                if (c != OV_PX(OV_KEY)) { ink[d]++; sum[d] += (unsigned long long)c * (unsigned long long)(xx + 1); }
+            }
+        }
+        CHECK(ink[0] > 300 && ink[1] > 300, "prompts drawn for keyboard and pad");
+        CHECK(sum[0] != sum[1], "keyboard and pad prompts differ");
+    }
+    /* text drawn straight over the game: the shadow's smoothed edge (black blended into the transparent key colour) becomes a
+       see-through black, not a magenta fringe */
+    CHECK(ov_px_alpha(OV_PX(OV_KEY)) == 0, "key colour: transparent");
+    CHECK(ov_px_alpha(0x00800080u) == 0x7F000000u, "black/key blend: half see-through black");
+    CHECK(ov_px_alpha(0x00FE00FEu) == 0x01000000u, "nearly key: nearly transparent black");
+    CHECK(ov_px_alpha(0x00FFFFFFu) == 0xFFFFFFFFu, "white text: solid");
+    CHECK((ov_px_alpha(OV_PX(OV_PANEL)) >> 24) == OV_A_PANEL, "panel: its alpha");
+    {   /* the controller icons (ui/icons/pad, compiled by tools/gen_pad_icons.py): solid in the corner-less middle, empty corners */
+        CHECK(OV_PI_COUNT == 10 && OV_PI_SIZE == 64, "ten icons, 64 px");
+        CHECK((g_padicon[OV_PI_A][0] >> 4) == 0 && (g_padicon[OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");
+        CHECK((g_padicon[OV_PI_A][20 * 64 + 30] & 15) > 8, "A: the letter is marked (drawn dark)");
+        /* drawn in the prompts: the text colour fill and the dark letter, straight into the frame */
+        OvWatch pd = w; pd.pad = 1;
+        ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &pd); GdiFlush();
+        RECT sr; ov_score_rect(W, H, &pd, &sr); size_t fillc = 0, letter = 0;
+        for (int yy = sr.top; yy < sr.bottom; yy++) for (int xx = sr.left; xx < sr.left + (sr.bottom - sr.top); xx++) {   /* the icon's square */
+            uint32_t c = p[(size_t)yy * W + xx] & 0x00FFFFFF; int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            if (c == OV_PX(OV_TEXT)) fillc++;
+            else if (c && r < 120 && g < 120 && b < 120) letter++;            /* the letter (dark, smoothed into the fill) */
+        }
+        CHECK(fillc > 100 && letter > 10, "pad icon drawn: text-colour fill and a dark letter");
+        HDC plain = CreateCompatibleDC(NULL); ov_pad_icon(plain, 0, 0, 32, OV_PI_Y); DeleteDC(plain);   /* not a DIB: nothing drawn, no crash */
+    }
+    /* which device the prompts show: the pad when one is connected, until a real key press; a later pad press wins back */
+    CHECK(ov_legend_pad(1, 0, 0) == 1, "pad connected, nothing pressed: pad");
+    CHECK(ov_legend_pad(0, 0, 0) == 0, "no pad: keyboard");
+    CHECK(ov_legend_pad(1, 0, 500) == 0, "a key press: keyboard");
+    CHECK(ov_legend_pad(1, 900, 500) == 1, "a pad press after it: pad");
+    CHECK(ov_legend_pad(1, 500, 900) == 0, "a key press after that: keyboard");
+    CHECK(ov_legend_pad(0, 900, 500) == 0, "pad unplugged: keyboard");
     OvView v; memset(&v, 0, sizeof(v));
     v.shown = 1; v.timer = 12; v.list = 1; v.nitems = 3; v.nlines = 1;
     wcscpy(v.title, L"REMATCH?");

@@ -480,11 +480,14 @@ body.launcher .server-field { display: none; }
 .pad-hints { position: fixed; right: var(--s5); bottom: var(--s4); display: flex; gap: var(--s4); z-index: 20; pointer-events: none;
   font-family: var(--display); font-size: 15px; color: var(--vellum); text-shadow: 0 1px 3px #000; }
 .pad-hints span { display: inline-flex; align-items: center; gap: 6px; }
-.pb { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font-style: normal;
-  font: 700 13px/1 var(--display); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.5); }
-.pb + .pb { margin-left: 2px; }
-.pb-a { background: #3a9a3a; } .pb-b { background: #c03a32; } .pb-x { background: #2f62b8; } .pb-y { background: #b89a22; } .pb-sh { background: #444b5c; border-radius: 6px; font-size: 11px; }
-.pb-d { background: #444b5c; border-radius: 6px; font-size: 12px; }
+/* controller buttons: the icons in ui/icons/pad as masks painted in the text colour (letters cut out), with the hint text's
+   dark shadow; the d-pad / left-right chips (no icon) are solid text-colour keys with a dark glyph to match */
+.pbw { display: inline-flex; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px rgba(0,0,0,.7)); }
+.pbi { display: inline-block; width: 26px; height: 26px; background: var(--vellum);
+  -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.pbw + .pbw { margin-left: 2px; }
+.pb { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px; font-style: normal;
+  font: 700 12px/1 var(--display); color: var(--lacquer); background: var(--vellum); box-shadow: 0 1px 3px #000; }
 body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 /* Options: tabs, every tab fits without scrolling */
 .options .tabs { margin-bottom: var(--s4); }
@@ -811,15 +814,16 @@ dialog.cc { max-width: 760px; }
 /* ---------- watch view: the chat column beside the spectated game (ui/watch.js) ---------- */
 dialog.watch { position: fixed; inset: 0 auto 0 auto; margin: 0; height: 100vh; max-height: none; max-width: none; padding: 0;
   display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze);
-  background: linear-gradient(180deg, rgba(96,16,28,.96) 0, rgba(28,20,34,.97) 120px, rgba(18,20,34,.98)); }
+  background: linear-gradient(180deg, rgba(24,20,32,.97) 0, rgba(18,20,34,.98)); }   /* dark behind the crimson names */
 dialog.watch[open] { display: flex; }
 dialog.watch::backdrop { background: rgba(4,5,12,.55); }
 dialog.watch.full { opacity: 0; pointer-events: none; }
 dialog.watch.full::backdrop { background: transparent; }
 .watch-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s2) var(--s3); padding: var(--s4) var(--s4) var(--s3);
   border-bottom: 1px solid rgba(184,145,74,.45); }
-.watch-bar span { font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .03em; color: #fff; -webkit-text-stroke: 1px #c9a14a;
-  paint-order: stroke fill; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-bar span { font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .03em; color: transparent;
+  background: linear-gradient(180deg, #ec9a84 0%, #d8463a 40%, #a81a1e 62%, #c8342c 80%, #8c1016 100%);   /* the title's crimson VI (.title-vi; the game overlay's ov_text_vi) */
+  -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch-bar span:first-child { text-align: right; }
 .watch-bar b { font-family: var(--display); font-size: 28px; color: var(--gilt); white-space: nowrap; }
 .watch-bar small { grid-column: 1 / -1; text-align: center; color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
@@ -827,6 +831,7 @@ dialog.watch .chat-log { flex: 1; min-height: 0; }
 dialog.watch .chat-input { padding: var(--s3) var(--s4); }
 dialog.watch .chat-input input { flex: 1; min-width: 0; }
 .watch-actions { display: flex; gap: var(--s3); justify-content: center; padding: 0 var(--s4) var(--s2); }
+.pad-hints.watch-hints { position: static; justify-content: center; margin: 0; padding: var(--s2) var(--s4) var(--s3); }   /* in the column, not the corner */
 dialog.watch .hint { text-align: center; margin: 0 0 var(--s3); font-size: 13px; color: var(--vellum-dim); }
 .emoji-btn { padding: var(--s2) var(--s3); font-size: 18px; line-height: 1; }
 .emoji-picker { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s1); padding: var(--s2) var(--s3) var(--s3); }

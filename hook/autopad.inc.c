@@ -26,10 +26,12 @@ static volatile LONG g_pad_btn[2], g_pad_trig[2];   /* trig: bit0 LT, bit1 RT */
 static volatile LONG g_pad_packet;
 
 static volatile LONG g_ov_capture;     /* overlay.inc.c: the launcher's overlay is up - the game gets idle pads */
+static volatile LONG g_ov_watching;    /* overlay.inc.c: a spectator's watch view is up - the player's pads stay away from the game */
 static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
-    if (r == ERROR_SUCCESS && g_ov_capture && idx < 4 && st) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
+    /* while watching, only the autopilot's virtual pads (indexes 0-1 while it runs) reach the game */
+    if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || (g_ov_watching && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
     return r;
 }
 /* pad state before the overlay's capture: the virtual pad while the autopilot runs, else the real XInputGetState */

@@ -12,6 +12,8 @@ import { createLook } from './look.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
+import { padIcon } from './pad-icons.js';
+import { watchHintHtml } from './watch-view.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1322,12 +1324,16 @@ function switchTab(dir) {
 }
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
-const HINT = { A: '<i class="pb pb-a">A</i>', B: '<i class="pb pb-b">B</i>', X: '<i class="pb pb-x">X</i>', Y: '<i class="pb pb-y">Y</i>', START: '<i class="pb pb-sh">☰</i>', LBRB: '<i class="pb pb-sh">LB</i><i class="pb pb-sh">RB</i>', DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
+const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), LBRB: padIcon('LB') + padIcon('RB'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>' };
 function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
   const dlg = $('dialog[open]:not(#osk)');
   if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.START, 'Done']);
+  else if (dlg?.id === 'watch') {                  // the watch column covers this corner: its own hints, in the column (watch.js)
+    const wh = watchHintHtml(document.body.classList.contains('pad-nav'), isTextField(document.activeElement));
+    if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
+  }
   else if (dlg) { const de = document.activeElement; if (dlg.dataset.nav === 'all' && (de?.tagName === 'SELECT' || de?.type === 'range' || de?.type === 'color')) h.push([HINT.DPAD, 'Move'], [HINT.LR, 'Change']); h.push([HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);

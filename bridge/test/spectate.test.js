@@ -190,6 +190,7 @@ const BAR = { left: 'Alpha', right: 'Bravo', sl: 2, sr: 1, ft: 3 };
 const view = (v, more = {}) => JSON.stringify({ t: 'spec-view', view: v, widget: true, total: 0, bar: BAR, ...more });
 const windowFile = r => { try { return fs.readFileSync(path.join(r.tmp, 'sc6hook_window.txt'), 'utf8'); } catch { return null; } };
 const TOGGLE = Buffer.from([0x53, 0x36, 1, 11]);
+const SCORE = Buffer.from([0x53, 0x36, 1, 12]);
 
 test('spec-view while spectating writes side to the window file and sends type 10 every second', { timeout: 10000 }, async () => {
   const r = await specRig({}, { windowControl: true });
@@ -198,7 +199,7 @@ test('spec-view while spectating writes side to the window file and sends type 1
     r.ui.send(view('side'));
     await sleep(200);
     assert.equal(windowFile(r), 'side');
-    assert.deepEqual(r.chat.at(-1), { view: 'side', unread: 0, widget: true, bar: BAR });
+    assert.deepEqual(r.chat.at(-1), { view: 'side', unread: 0, widget: true, score: true, bar: BAR });
     const n = r.chat.length;
     await sleep(1200);
     assert.ok(r.chat.length > n, 'resent every second while spectating');
@@ -289,6 +290,32 @@ test('widget:false (a Stream) sends full with widget false; hostile bar values a
   try {
     r.ui.send(view('full', { widget: false, bar: { left: 'x'.repeat(500), right: 7, sl: 1e9, sr: -3, ft: 'many' } }));
     await sleep(150);
-    assert.deepEqual(r.chat.at(-1), { view: 'full', unread: 0, widget: false, bar: { left: 'x'.repeat(20), right: '7', sl: 99, sr: 0, ft: 1 } });
+    assert.deepEqual(r.chat.at(-1), { view: 'full', unread: 0, widget: false, score: true, bar: { left: 'x'.repeat(20), right: '7', sl: 99, sr: 0, ft: 1 } });
+  } finally { await r.done(); }
+});
+
+test('type 12 (pad Y / H in the game) and spec-score from the launcher hide and show the score bar; kept for the next watch', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(view('full'));
+    await sleep(150);
+    assert.equal(r.chat.at(-1).score, true);
+    r.dllSay(SCORE);
+    await sleep(150);
+    assert.equal(r.chat.at(-1).score, false);
+    assert.equal(r.chat.at(-1).view, 'full', 'the view stays');
+    r.ui.send(JSON.stringify({ t: 'spec-score' }));
+    await sleep(150);
+    assert.equal(r.chat.at(-1).score, true);
+    r.dllSay(SCORE);
+    await sleep(150);
+    r.ui.send(JSON.stringify({ t: 'spectate-end' }));
+    await sleep(150);
+    r.ui.send(JSON.stringify({ t: 'spectate', matchId: 'm10', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 78, stage: 'STG003', round: 0, seriesId: 'm10',
+      rendezvous: { host: '127.0.0.1', port: 9 }, players: [{ id: 'SC6-AAAA-BBBB', side: 1, char: 'taki' }, { id: 'SC6-CCCC-DDDD', side: 2, char: 'voldo' }] }));
+    await sleep(150);
+    r.ui.send(view('full'));
+    await sleep(150);
+    assert.equal(r.chat.at(-1)?.score, false, 'hidden stays hidden for the next set');
   } finally { await r.done(); }
 });
