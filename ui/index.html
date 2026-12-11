@@ -103,16 +103,24 @@
       <p class="err" id="login-err" role="alert"></p>
       <button class="btn btn-gilt" type="submit" id="login-submit">Log in</button>
       <label class="server-field">Server<input name="server" id="server-url" spellcheck="false"></label>
+      <!-- launcher only: ways out when the server cannot be reached (no account needed) -->
+      <div class="login-extra">
+        <button class="btn" type="button" id="login-offline">Play offline</button>
+        <button class="btn" type="button" id="login-server">Server…</button>
+        <button class="btn" type="button" id="login-exit" data-sfx="cancel">Exit</button>
+      </div>
     </form>
   </section>
 
   <!-- HOME -->
   <section class="screen" id="screen-home" hidden>
     <nav class="menu" aria-label="Main menu">
-      <button class="menu-item" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
-      <button class="menu-item" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
-      <button class="menu-item" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
-      <button class="menu-item" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
+      <button class="menu-item offline-only" id="offline-login"><b>Log in</b><span>Offline. Log in or create an account to play online.</span></button>
+      <button class="menu-item offline-only" id="offline-practice"><b>Practice</b><span>The game's Training mode. No account or server needed.</span></button>
+      <button class="menu-item needs-server" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
+      <button class="menu-item needs-server" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item needs-server" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
+      <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
       <button class="menu-item" id="report-home" hidden><b>Send report</b><span>Something went wrong? Send the mod's logs to the developers.</span></button>
@@ -464,6 +472,15 @@
   <dialog class="frame" id="theme-delete-dialog"><p id="theme-delete-text"></p><div class="row end"><button class="btn" id="theme-delete-no">Cancel</button><button class="btn btn-gilt" id="theme-delete-yes">Delete</button></div></dialog>
   <dialog class="frame cc" id="cc-dialog" aria-labelledby="cc-title"><h3 id="cc-title">Created fighters</h3><div class="cc-grid" id="cc-grid" role="group" aria-label="Your created fighters"></div><div class="row end"><button class="btn" id="cc-cancel">Back</button></div></dialog>
   <dialog class="frame" id="dlc-dialog"><h3 id="dlc-title"></h3><p id="dlc-text"></p><div class="row end"><button class="btn" id="dlc-no">Not now</button><button class="btn btn-gilt" id="dlc-buy">Open in Steam</button></div></dialog>
+  <dialog class="frame" id="server-dialog">
+    <form id="server-form" method="dialog">
+      <h3>Lobby server</h3>
+      <label>Server address<input id="server-dialog-url" spellcheck="false" placeholder="ws://host:7460/ws"></label>
+      <p class="hint" id="server-dialog-cur"></p>
+      <p class="err" id="server-dialog-err" role="alert"></p>
+      <div class="row end"><button class="btn" type="button" id="server-dialog-reset">Default</button><button class="btn" type="button" id="server-dialog-cancel" data-sfx="cancel">Cancel</button><button class="btn btn-gilt" type="submit">Save</button></div>
+    </form>
+  </dialog>
   <dialog class="frame" id="exit-dialog"><p>Exit SOUL CALIBUR VI Conventus? The game closes too.</p><div class="row end"><button class="btn" id="exit-no">Cancel</button><button class="btn btn-gilt" id="exit-yes">Exit</button></div></dialog>
   <dialog class="frame" id="tn-person-dialog"><h3 id="tn-person-name"></h3><p class="hint" id="tn-person-tags"></p><div class="tn-btns" id="tn-person-roles"></div><div class="tn-btns" id="tn-person-tools"></div><div class="row end"><button class="btn" id="tn-person-close" data-sfx="cancel">Close</button></div></dialog>
   <dialog class="frame" id="tn-set-dialog"><h3 id="tn-set-title"></h3>

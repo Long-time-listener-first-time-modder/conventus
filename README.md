@@ -68,6 +68,14 @@ Press **Enter**, or **A / Start** on a pad.
 **Log in**, or switch to **Create account** (LB / RB on a pad switches tabs). Pick a fighter name and a password.
 Every new fighter gets a permanent player ID like `SC6-K7QX-M2PA`. Names that contain slurs are refused.
 
+Under the login form are three more buttons, for when the server can't be reached or you have no account yet:
+
+- **Play offline** opens the main menu without an account: Practice, Character creator, Options, Send report and
+  Exit. Online modes stay hidden until you pick **Log in** there.
+- **Server…** changes the lobby server address, for example to a friend's or your own server. **Default** goes back
+  to the address the launcher came with.
+- **Exit** closes the launcher and the game.
+
 Run the game in **windowed or borderless** mode. Exclusive fullscreen does not hide cleanly. You can change this in
 [Options → Game](#options).
 
@@ -404,6 +412,10 @@ nothing else installed.
 
 1. Unpack the release archive and run it.
 2. Open **TCP 7460** and **UDP 7461**.
+3. Players point their launcher at it with **Server…** on the login screen (or Options → Advanced), using
+   `ws://your-host:7460/ws`, or `wss://your-host/ws` behind a TLS proxy. To change the default for everyone you
+   hand an installer to, build it with `installer\build.ps1 -Lobby wss://your-host/ws`, or edit `app\config.json`
+   (`{"lobby": "wss://your-host/ws"}`) in an installed copy.
 
 Accounts live in one JSON file next to it, with `tournaments.json` beside it. For settings, `wss://` behind Caddy or
 nginx, systemd, a Windows service and Docker, see [docs/server-setup.md](docs/server-setup.md).
