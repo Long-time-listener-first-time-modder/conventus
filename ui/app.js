@@ -13,9 +13,10 @@ import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
-import { watchHintHtml } from './watch-view.js';
+import { watchHintHtml, lobbyWatchBar } from './watch-view.js';
 import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
+import { netBadge } from './lobby-net.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
@@ -123,13 +124,15 @@ const H = {
   profile(m) { if (m.player.id === S.me?.id) { S.me = m.player; renderMe(); } },
   'lobby.list'(m) { S.lobbies = m.lobbies; renderLobbies(); },
   'lobby.state'(m) {
+    const joined = S.lobby?.id !== m.lobby.id;
     S.lobby = m.lobby;
+    if (joined) lobbyNet();
     if (S.screen !== 'lobby' && !S.match) { $('#chat-log').innerHTML = ''; go('lobby'); }
     renderLobby();
   },
-  'lobby.history'(m) { $('#chat-log').innerHTML = ''; m.chat.forEach(addChat); },
+  'lobby.history'(m) { $('#chat-log').innerHTML = ''; S.lobbyChat = []; m.chat.forEach(addChat); },
   'lobby.chat'(m) { addChat(m); },
-  'lobby.left'(m) { S.lobby = null; if (m.reason) toast(m.reason); go('browser'); },
+  'lobby.left'(m) { stopLobbyWatch(false); clearTimeout(S.lobbyNetTimer); S.lobby = null; if (m.reason) toast(m.reason); go('browser'); },
   'lobby.challenged'(m) {
     $('#challenge-text').textContent = `${m.from.username} (${m.from.tier}) challenges you to a match.`;
     const d = $('#challenge-dialog'); d.showModal();
@@ -379,7 +382,7 @@ $('#open-create').onclick = () => $('#create-dialog').showModal();
 $('#create-dialog').onclose = () => {
   if ($('#create-dialog').returnValue !== 'ok') return;
   const f = new FormData($('#create-form'));
-  send({ t: 'lobby.create', name: f.get('name'), maxPlayers: Number(f.get('maxPlayers')), region: f.get('region'), password: f.get('password') || undefined });
+  send({ t: 'lobby.create', name: f.get('name'), maxPlayers: Number(f.get('maxPlayers')), firstTo: Number(f.get('firstTo') || 1), region: f.get('region'), password: f.get('password') || undefined });
   $('#create-form').reset();
 };
 setInterval(() => { if (S.screen === 'browser') send({ t: 'lobby.list' }); }, 5000);
@@ -388,28 +391,93 @@ setInterval(() => { if (S.screen === 'browser') send({ t: 'lobby.list' }); }, 50
 function renderLobby() {
   const l = S.lobby; if (!l) return;
   $('#lobby-name').textContent = l.name;
-  $('#lobby-meta').textContent = `${l.region} · ${l.members.length}/${l.maxPlayers}${l.locked ? ' · locked' : ''}`;
   const iAmHost = l.host.id === S.me.id;
-  $('#member-list').innerHTML = l.members.map(m => `
-    <li class="member"><span class="nm">${esc(m.username)}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
-      ${m.id !== S.me.id && !l.matchId ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
-      ${iAmHost && m.id !== S.me.id ? `<button class="btn" data-kick="${esc(m.id)}" title="Remove from lobby">✕</button>` : ''}
-    </li>`).join('');
+  const ft = l.firstTo ?? 1;
+  $('#lobby-meta').textContent = `${l.region} · ${l.members.length}/${l.maxPlayers}${iAmHost ? '' : ` · First to ${ft}`}${l.locked ? ' · locked' : ''}`;
+  $('#lobby-ft').hidden = !iAmHost;
+  if (document.activeElement !== $('#lobby-ft')) $('#lobby-ft').value = String(ft);
+  const me = l.members.find(m => m.id === S.me.id), meBusy = !!me?.playing;
+  // two lists: who is free (looking to fight / just chatting) here, who fights whom under "Fighting now"
+  const free = l.members.filter(m => !m.playing);
+  $('#member-list').innerHTML = free.length ? free.map(m => `
+    <li class="member">
+      <div class="mrow"><span class="nm">${esc(m.username)}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
+        ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
+      <div class="mrow"><span class="lstat ${m.looking ? 'looking' : 'chatting'}">${m.looking ? 'Looking to fight' : 'Just chatting'}</span>
+        ${m.id !== S.me.id && m.looking && !meBusy ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
+        ${iAmHost && m.id !== S.me.id ? `<button class="btn" data-kick="${esc(m.id)}" title="Remove from lobby">✕</button>` : ''}</div>
+    </li>`).join('') : '<li class="hint">Everyone here is fighting.</li>';
   const name = id => l.members.find(m => m.id === id)?.username ?? '?';
-  $('#queue-list').innerHTML = l.queue.length ? l.queue.map(id => `<li>${esc(name(id))}</li>`).join('') : '<li class="hint">Nobody is queued. Join to play winner-stays.</li>';
-  const inQ = l.queue.includes(S.me.id);
-  $('#toggle-queue').textContent = inQ ? 'Leave the queue' : 'Join the queue';
-  $('#toggle-queue').classList.toggle('btn-gilt', !inQ);
+  // the fights running in the lobby (any number at once), each with its set score and a Watch button
+  const watching = (l.watching ?? []).includes(S.me.id);
+  if (!watching) S.lobbyWatchMid = null;
+  const ms = l.matches ?? [];
+  $('#lobby-matches').innerHTML = ms.length ? ms.map(m => {
+    const [a, b] = m.players, ft = m.set?.firstTo ?? 1, w = m.set?.wins ?? {};
+    const score = ft > 1 ? ` <small>${w[a] ?? 0}-${w[b] ?? 0} · First to ${ft}</small>` : '';
+    const mine = m.players.includes(S.me.id), on = watching && S.lobbyWatchMid === m.id;
+    return `<li class="lmatch"><span class="nm">${esc(name(a))} <i>vs</i> ${esc(name(b))}${score}</span>${mine ? '<span class="hint">Your fight</span>' : `<button class="btn wide" type="button" data-watch="${esc(m.id)}">${on ? 'Stop watching' : 'Watch'}</button>`}</li>`;
+  }).join('') : '<li class="hint">No fights right now. Turn on Looking to fight, then challenge someone who is looking.</li>';
+  const looking = !!me?.looking;
+  $('#toggle-queue').textContent = `Looking to fight: ${looking ? 'On' : 'Off'}`;
+  $('#toggle-queue').setAttribute('aria-pressed', String(looking));
+  $('#toggle-queue').classList.toggle('btn-gilt', !looking);
+  $('#lobby-watch').hidden = !watching;
 }
 $('#member-list').onclick = e => {
   const c = e.target.closest('[data-challenge]'); if (c) { send({ t: 'lobby.challenge', playerId: c.dataset.challenge }); toast('Challenge sent.'); }
   const k = e.target.closest('[data-kick]'); if (k) send({ t: 'lobby.kick', playerId: k.dataset.kick });
 };
-$('#toggle-queue').onclick = () => send({ t: 'lobby.queue', join: !S.lobby.queue.includes(S.me.id) });
+$('#toggle-queue').onclick = () => send({ t: 'lobby.looking', on: !S.lobby.members.find(m => m.id === S.me.id)?.looking });
+$('#lobby-matches').onclick = e => {
+  const w = e.target.closest('[data-watch]'); if (!w) return;
+  const mid = w.dataset.watch;
+  if ((S.lobby?.watching ?? []).includes(S.me.id) && S.lobbyWatchMid === mid) return stopLobbyWatch(true);
+  if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fights in the game.'); return; }
+  if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
+  S.lobbyWatchMid = mid;
+  send({ t: 'lobby.watch', on: true, matchId: mid });
+  toast('Watching in the game, about 2 seconds behind the players.');
+};
+$('#lobby-ft').onchange = e => send({ t: 'lobby.settings', firstTo: Number(e.target.value) });   // host: set length
 $('#leave-lobby').onclick = () => send({ t: 'lobby.leave' });
+// ---------- lobby watch: the lobby's fights replayed in my game, the lobby chat in the watch column (watch.js) ----------
+$('#lobby-watch').onclick = () => stopLobbyWatch(true);
+let lobbySpecTimer = null, lobbySpec = null;
+const lobbyWatchSrc = {
+  kind: 'lobby', placeholder: 'Say something to the lobby', widget: true, allowSide: true,
+  bar: () => lobbyWatchBar(lobbySpec), seq: () => S.lobbyChatSeq ?? 0,
+  chatHtml: () => (S.lobbyChat ?? []).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join(''),
+  sendChat: text => send({ t: 'lobby.chat', text }),
+  stop: () => stopLobbyWatch(true),
+};
+/** Stop watching the lobby's fights (tell = also tell the server, which stops sending the next ones). */
+function stopLobbyWatch(tell) {
+  clearTimeout(lobbySpecTimer);
+  if (tell && S.lobby) send({ t: 'lobby.watch', on: false });
+  S.lobbyWatchMid = null;
+  if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
+  lobbySpec = null;
+}
+S.onLobbySpec = (what, m) => {
+  if (what === 'wait') return toast('This fight is already well under way. You will watch from the next one.');
+  if (what === 'end') {   // the replay runs a little behind; the next fight brings a new sp.start, else stop after a minute
+    clearTimeout(lobbySpecTimer);
+    lobbySpecTimer = setTimeout(() => { if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); } }, 60_000);
+    return;
+  }
+  if (S.match || !S.lobby || m.lobbyId !== S.lobby.id) return;
+  if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
+  clearTimeout(lobbySpecTimer);
+  lobbySpec = m;
+  S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
+  S.watch?.start(lobbyWatchSrc);
+};
 $('#chat-form').onsubmit = e => { e.preventDefault(); const t = $('#chat-text'); if (t.value.trim()) send({ t: 'lobby.chat', text: t.value }); t.value = ''; };
 
 function addChat(m) {
+  S.lobbyChat = [...(S.lobbyChat ?? []), m].slice(-50); S.lobbyChatSeq = (S.lobbyChatSeq ?? 0) + 1;
+  if (S.watch?.kind === 'lobby') S.watch.refresh();
   const log = $('#chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const p = document.createElement('p');
@@ -484,6 +552,14 @@ document.addEventListener('click', e => {
   f[k] = list[(i + 1) % list.length][0];
   renderFilters();
 });
+/** In a lobby: your ping to the lobby server and wired / Wi-Fi for the member list (now, then every 20 s; not mid-match,
+ *  where the round trips would compete with the game). */
+async function lobbyNet() {
+  clearTimeout(S.lobbyNetTimer);
+  if (!S.lobby) return;
+  if (!S.match && !S.onPong) { const ms = await measureHubRtt(); if (S.lobby && ms > 0) send({ t: 'lobby.net', ping: ms, ctype: S.ctype ?? null }); }
+  S.lobbyNetTimer = setTimeout(lobbyNet, 20_000);
+}
 /** Round trip to the lobby server (median of 3), for the hub's quick "too far apart" check before a test link. */
 function measureHubRtt() {
   return new Promise(res => {

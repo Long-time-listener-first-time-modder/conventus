@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
+import { dockLayout, columnCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -67,4 +67,22 @@ test('insertAt: inserts at the cursor, replaces a selection, refuses past the li
   assert.deepEqual(insertAt('hello', 1, 4, '👀'), { value: 'h👀o', caret: 3 });
   assert.deepEqual(insertAt('x'.repeat(239), 239, 239, '🔥'), { value: 'x'.repeat(239), caret: 239 });
   assert.deepEqual(insertAt('x'.repeat(238), 238, 238, '🔥'), { value: 'x'.repeat(238) + '🔥', caret: 240 });
+});
+
+test('columnCss: the chat column in CSS px of the zoomed launcher page stays on the screen (2560x1440, zoom 1.333)', () => {
+  const z = 1440 / 1080, c = columnCss(2560, 1440, 1, z);
+  assert.ok(Math.abs(c.left * z - 1895) < 0.01, 'starts where the game ends');
+  assert.ok(Math.abs((c.left + c.width) * z - 2560) < 0.01, 'ends at the right edge of the screen');
+  assert.ok(Math.abs(c.height * z - 1440) < 0.01, 'exactly the screen height');
+});
+test('columnCss: no zoom, high-DPI screen', () => {
+  const L = dockLayout(3840, 2160);
+  assert.deepEqual(columnCss(3840, 2160, 1.5, 1), { left: L.col.x / 1.5, width: L.col.w / 1.5, height: 2160 / 1.5 });
+});
+
+test('lobbyWatchBar: side 1 on the left, set score, First to only for sets', () => {
+  const sp = { players: [{ id: 'B', side: 2, username: 'Bravo' }, { id: 'A', side: 1, username: 'Alpha' }], set: { firstTo: 3, wins: { A: 2, B: 1 } } };
+  assert.deepEqual(lobbyWatchBar(sp), { left: 'Alpha', right: 'Bravo', sl: 2, sr: 1, ft: 3 });
+  assert.equal(lobbyWatchBar({ ...sp, set: { firstTo: 1, wins: {} } }).ft, 0);
+  assert.deepEqual(lobbyWatchBar(null), { left: '?', right: '?', sl: 0, sr: 0, ft: 0 });
 });

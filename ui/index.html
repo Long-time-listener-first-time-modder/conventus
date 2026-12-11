@@ -258,6 +258,7 @@
         <label>Name<input name="name" maxlength="32" placeholder="e.g. Late night sets"></label>
         <div class="row">
           <label>Fighters<select name="maxPlayers"><option>2</option><option>4</option><option>6</option><option selected>8</option></select></label>
+          <label>Sets<select name="firstTo"><option value="1" selected>First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select></label>
           <label>Region<select name="region"><option>ANY</option><option>NA-E</option><option>NA-W</option><option>EU</option><option>ASIA</option><option>SA</option><option>OCE</option></select></label>
         </div>
         <label>Password <small>(optional)</small><input name="password" maxlength="32"></label>
@@ -372,15 +373,16 @@
     <div class="screen-head">
       <button class="back" id="leave-lobby">‹ Leave lobby</button>
       <h2 id="lobby-name"></h2>
-      <div class="head-tools"><span class="pill" id="lobby-meta"></span></div>
+      <div class="head-tools"><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <div class="lobby-grid">
       <div class="frame members">
-        <h3>Fighters</h3>
+        <h3>In the lobby</h3>
         <ul id="member-list" data-back-to="#toggle-queue"></ul>
-        <h3>Next up</h3>
-        <ol id="queue-list" class="queue"></ol>
-        <button class="btn btn-gilt wide" id="toggle-queue">Join the queue</button>
+        <h3>Fighting now</h3>
+        <ul id="lobby-matches" class="lobby-matches"></ul>
+        <button class="btn btn-gilt wide" id="toggle-queue" type="button" aria-pressed="false" title="Looking to fight: others can challenge you. Just chatting: nobody can.">Looking to fight: Off</button>
+        <button class="btn wide" id="lobby-watch" type="button" hidden>Stop watching</button>
       </div>
       <div class="frame chat" data-back-to="#toggle-queue">
         <div class="chat-log" id="chat-log" aria-live="polite"></div>

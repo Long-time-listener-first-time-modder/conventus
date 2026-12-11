@@ -4,26 +4,30 @@
 // chat widget and the names/score bar over the game). The bridge owns the view; this sends spec-view and follows
 // spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen, H: hide/show the score in fullscreen) and
 // pad (d-pad / A; Back and Y are read by the mod).
-import { dockLayout, watchBar, watchFor, watchKeys, EMOJI, insertAt } from './watch-view.js';
+import { columnCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
 
-export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatching }) {
+/** What is being watched (a tournament set or a lobby's game), given to start(): bar() {left, right, sl, sr, ft},
+ *  chatHtml(), sendChat(text), seq() (chat lines received), widget, allowSide, stop() (Stop watching), placeholder. */
+export function installWatch({ S, $, esc, toast }) {
   const dlg = $('#watch');
+  let src = null;
   let view = null;                                   // null = not watching in the game; 'side' | 'full'
   let total = 0;                                     // chat lines seen (the bridge counts new ones while fullscreen)
 
-  const msg = () => ({ t: 'spec-view', view, widget: watchFor(S.tn, S.me?.id).widget, total, bar: watchBar(S.tn, S.tnWatch) });
+  const msg = () => ({ t: 'spec-view', view, widget: src.widget, total, bar: src.bar() });
   const push = () => { if (view && S.bridge?.live) S.bridge.send(msg()); };
 
   function place() {                                 // the column's place: what the game leaves (physical px -> CSS px)
-    const dpr = devicePixelRatio || 1, L = dockLayout(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr));
-    dlg.style.left = `${L.col.x / dpr}px`; dlg.style.width = `${L.col.w / dpr}px`;
+    const dpr = devicePixelRatio || 1, zoom = parseFloat(document.documentElement.style.zoom) || 1;
+    const c = columnCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom);
+    dlg.style.left = `${c.left}px`; dlg.style.width = `${c.width}px`; dlg.style.height = `${c.height}px`;
   }
   function render() {
     if (!view) return;
-    const b = watchBar(S.tn, S.tnWatch);
+    const b = src.bar();
     $('#w-left').textContent = b.left; $('#w-right').textContent = b.right;
-    $('#w-score').textContent = `${b.sl} – ${b.sr}`; $('#w-ft').textContent = `First to ${b.ft}`;
-    $('#w-chat-log').innerHTML = chatHtml(S.tn);
+    $('#w-score').textContent = `${b.sl} – ${b.sr}`; $('#w-ft').textContent = b.ft ? `First to ${b.ft}` : '';
+    $('#w-chat-log').innerHTML = src.chatHtml();
     $('#w-chat-log').scrollTop = 1e9;
   }
   function show(v) {
@@ -37,10 +41,11 @@ export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatchin
 
   const api = {
     /** the game started replaying the watched set */
-    start() {
-      total = S.tnChatSeq;
-      const f = watchFor(S.tn, S.me?.id);
-      show(f.allowSide ? (view ?? 'side') : 'full');
+    start(what) {
+      src = what;
+      total = src.seq();
+      $('#w-chat-text').placeholder = src.placeholder ?? 'Say something';
+      show(src.allowSide ? (view ?? 'side') : 'full');
       push();
     },
     /** watching ended (Stop watching, the set is over, a match of mine starts) */
@@ -49,18 +54,20 @@ export function installWatch({ S, $, esc, toast, chatHtml, sendChat, stopWatchin
     onState(v, reason) {
       if (!view) return;
       if (reason === 'exclusive') { api.stop(); toast('The game is in exclusive fullscreen: it starts borderless again after a restart (Options → Game → Apply).'); return; }
-      if (v === 'side' && !watchFor(S.tn, S.me?.id).allowSide) { view = 'full'; push(); return; }   // a Stream stays a clean feed
+      if (v === 'side' && !src.allowSide) { view = 'full'; push(); return; }   // a Stream stays a clean feed
       if (v === 'side' || v === 'full') show(v);
     },
     /** a chat line or a tournament update */
-    refresh() { total = S.tnChatSeq; render(); push(); },
+    refresh() { if (!view) return; total = src.seq(); render(); push(); },
+    /** what is being watched: 'tournament' | 'lobby' | null */
+    get kind() { return view ? src.kind : null; },
     get view() { return view; },
   };
 
-  const toggle = () => { if (!view) return; const next = view === 'side' ? 'full' : 'side'; if (next === 'side' && !watchFor(S.tn, S.me?.id).allowSide) return; show(next); push(); };
+  const toggle = () => { if (!view) return; const next = view === 'side' ? 'full' : 'side'; if (next === 'side' && !src.allowSide) return; show(next); push(); };
   $('#w-full').onclick = toggle;
-  $('#w-stop').onclick = () => stopWatching();
-  $('#w-chat-form').onsubmit = e => { e.preventDefault(); const txt = $('#w-chat-text').value.trim(); if (txt) sendChat(txt); $('#w-chat-text').value = ''; };
+  $('#w-stop').onclick = () => src?.stop();
+  $('#w-chat-form').onsubmit = e => { e.preventDefault(); const txt = $('#w-chat-text').value.trim(); if (txt) src?.sendChat(txt); $('#w-chat-text').value = ''; };
   dlg.addEventListener('cancel', e => { e.preventDefault(); if (view === 'full') toggle(); });   // Esc never closes the column
   dlg.addEventListener('keydown', e => {
     if (e.key === 'Escape' && pickerOpen()) { e.preventDefault(); e.stopPropagation(); closePicker(true); return; }

@@ -182,9 +182,11 @@ dialog::backdrop { background: rgba(4,5,12,.7); }
 dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
 /* ---------- lobby room ---------- */
-.lobby-grid { display: grid; grid-template-columns: 320px 1fr; gap: var(--s5); height: calc(calc(var(--vh) * 100) - 220px); min-height: 420px; }
+.lobby-grid { display: grid; grid-template-columns: 420px 1fr; gap: var(--s5); height: calc(calc(var(--vh) * 100) - 220px); min-height: 420px; }
 .members ul, .members ol { list-style: none; margin: 0; padding: 0; }
-.member { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid rgba(184,145,74,.12); }
+.member { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) 0; border-bottom: 1px solid rgba(184,145,74,.12); }
+.member .mrow { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.member .mrow .lstat { flex: 1; }
 .member .nm { flex: 1; } .member .nm small { display: block; color: var(--vellum-dim); font-size: 13px; }
 .member .host { color: var(--gilt); font-size: 13px; }
 .member button { font-size: 12px; padding: 2px var(--s2); }
@@ -950,5 +952,28 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px
 @keyframes vs-slam { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #screen-match.vs-in * { animation: none !important; } }
 
+/* lobby member connection: ping to the lobby server, wired / Wi-Fi, four signal bars (lobby-net.js) */
+.member .net { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--vellum-dim); white-space: nowrap; }
+.member .net .sig { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.member .net .sig b { width: 3px; background: rgba(236,227,204,.18); }
+.member .net .sig b:nth-child(1) { height: 4px; } .member .net .sig b:nth-child(2) { height: 6px; }
+.member .net .sig b:nth-child(3) { height: 9px; } .member .net .sig b:nth-child(4) { height: 12px; }
+.member .net[data-bars="4"] .sig b, .member .net[data-bars="3"] .sig b:nth-child(-n+3) { background: var(--gilt); }
+.member .net[data-bars="2"] .sig b:nth-child(-n+2) { background: #e0a040; }
+.member .net[data-bars="1"] .sig b:nth-child(1) { background: #ff6b6b; }
+
+
 /* a gamepad in use: the pad-hints legend shows the buttons, so the keyboard sentence under the select grid steps aside */
 body.pad-nav #cs-hint { visibility: hidden; }
+
+/* lobby: each member's status (looking to fight / just chatting / fighting) and the fights running now, each watchable */
+.member .lstat { font-size: 12px; white-space: nowrap; color: var(--vellum-dim); }
+.member .lstat.looking { color: var(--gilt); }
+.member .lstat.playing { color: #ff8a7a; }
+.member .lstat.looking::before { content: '⚔ '; }
+.lobby-matches { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.lmatch { display: flex; flex-direction: column; align-items: stretch; gap: var(--s1); padding: var(--s2) 0; border-bottom: 1px solid rgba(184,145,74,.12); }
+.lmatch .nm i { font-style: normal; color: var(--gilt); margin: 0 4px; }
+.lmatch .nm { flex: 1; font-family: var(--display); } .lmatch .nm small { display: block; color: var(--vellum-dim); font-size: 13px; font-family: inherit; }
+.lmatch button { font-size: 13px; padding: 4px var(--s2); }
+#toggle-queue[aria-pressed="true"] { border-color: var(--gilt); box-shadow: 0 0 0 2px rgba(230,195,111,.25); }

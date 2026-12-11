@@ -1,16 +1,24 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
 import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, followSet, setCards, obsState } from './tournament-view.js';
 import { installWatch } from './watch.js';
+import { watchBar, watchFor } from './watch-view.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
   S.tnChatSeq = 0;                                   // chat lines received (the bridge counts the unread ones from it)
   // the watch view: the chat column beside the spectated game, or fullscreen (watch.js)
-  const watch = installWatch({ S, $, esc, toast, chatHtml: t => chatHtml(t), sendChat: txt => { if (S.tn) send({ t: 'tn.chat', id: S.tn.id, text: txt }); },
-    stopWatching: () => stopWatching() });
+  const watch = installWatch({ S, $, esc, toast });
+  S.watch = watch;                                   // the lobby's Watch uses the same column (app.js)
+  const tnSrc = {
+    kind: 'tournament', placeholder: 'Say something to the tournament',
+    bar: () => watchBar(S.tn, S.tnWatch), chatHtml: () => chatHtml(S.tn), seq: () => S.tnChatSeq,
+    sendChat: txt => { if (S.tn) send({ t: 'tn.chat', id: S.tn.id, text: txt }); },
+    get widget() { return watchFor(S.tn, S.me?.id).widget; }, get allowSide() { return watchFor(S.tn, S.me?.id).allowSide; },
+    stop: () => stopWatching(),
+  };
   S.onSpecViewState = (v, reason) => watch.onState(v, reason);
-  S.watchStop = () => { if (watch.view) { clearTimeout(specEndTimer); S.tnWatch = null; watch.stop(); } };   // the bridge ends the replay itself
-  const pushSpecChat = () => watch.refresh();
+  S.watchStop = () => { if (!watch.view) return; if (watch.kind === 'tournament') { clearTimeout(specEndTimer); S.tnWatch = null; } watch.stop(); };   // the bridge ends the replay itself
+  const pushSpecChat = () => { if (watch.kind === 'tournament') watch.refresh(); };
   function stopWatching() {
     clearTimeout(specEndTimer);
     if (S.tnWatch && S.tn) send({ t: 'tn.watch', id: S.tn.id });   // still watching the tournament, not this set
@@ -49,20 +57,22 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'tn.dropped'() { toast('You did not check in before the start, so you are not in this tournament.'); },
     // in-game spectating: the server hands out the watched set's match (each game of the set); the bridge replays it
     'sp.start'(m) {
+      if (m.lobbyId) return S.onLobbySpec?.('start', m);       // a lobby's game (app.js)
       if (S.tnWatch !== m.setId || S.match) return;
       clearTimeout(specEndTimer);
       if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
       S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
-      watch.start();
+      watch.start(tnSrc);
       toast('Watching in the game, about 2 seconds behind the players.');
     },
-    'sp.end'() {
+    'sp.end'(m) {
+      if (watch.kind === 'lobby') return S.onLobbySpec?.('end', m);
       // the replay runs a little behind the players and the next game of the set brings a new sp.start; if none
       // comes within a minute, stop the replay
       clearTimeout(specEndTimer);
-      specEndTimer = setTimeout(() => { watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }, 60_000);
+      specEndTimer = setTimeout(() => { if (watch.kind !== 'tournament') return; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }, 60_000);
     },
-    'sp.wait'() { toast('This fight is already well under way. You will watch from the next game of the set.'); },
+    'sp.wait'(m) { if (m.lobbyId) return S.onLobbySpec?.('wait', m); toast('This fight is already well under way. You will watch from the next game of the set.'); },
   });
   wrap('mm.found', closeCall);
   wrap('error', m => { if (m.re === 'tn.code' || m.re === 'tn.join') S.tnWant = false; });
