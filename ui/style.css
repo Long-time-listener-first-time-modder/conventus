@@ -182,7 +182,7 @@ dialog::backdrop { background: rgba(4,5,12,.7); }
 dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 
 /* ---------- lobby room ---------- */
-.lobby-grid { display: grid; grid-template-columns: 420px 1fr; gap: var(--s5); height: calc(calc(var(--vh) * 100) - 220px); min-height: 420px; }
+.lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--s5); height: calc(calc(var(--vh) * 100) - 220px); min-height: 420px; }
 .members ul, .members ol { list-style: none; margin: 0; padding: 0; }
 .member { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) 0; border-bottom: 1px solid rgba(184,145,74,.12); }
 .member .mrow { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
@@ -977,3 +977,25 @@ body.pad-nav #cs-hint { visibility: hidden; }
 .lmatch .nm { flex: 1; font-family: var(--display); } .lmatch .nm small { display: block; color: var(--vellum-dim); font-size: 13px; font-family: inherit; }
 .lmatch button { font-size: 13px; padding: 4px var(--s2); }
 #toggle-queue[aria-pressed="true"] { border-color: var(--gilt); box-shadow: 0 0 0 2px rgba(230,195,111,.25); }
+
+/* lobby: chat on the left; on the right Looking to fight (top half) and Not searching (bottom half). The zone with
+   focus (LB / RB, Q / E, or a click) shows a gold title and rule so it is clear where the controller is. */
+.lobby-side { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); min-height: 0; }
+.lobby-side .members { overflow-y: auto; min-height: 0; }
+.lobby-grid .lz-title { margin: 0 0 var(--s2); padding-bottom: var(--s1); border-bottom: 1px solid rgba(184,145,74,.25); }
+.lobby-grid .chat .lz-title { margin: 0; padding: var(--s3) var(--s5) var(--s1); }
+.lz-head { display: flex; align-items: flex-end; gap: var(--s3); margin-bottom: var(--s2); border-bottom: 1px solid rgba(184,145,74,.25); }
+.lz-head .lz-title { flex: 1; margin: 0; border: 0; }
+.lz-head #toggle-queue { font-size: 13px; padding: 4px var(--s3); margin-bottom: var(--s1); }
+[data-zone]:focus { outline: none; }
+[data-zone]:focus-within .lz-title { color: var(--gilt); border-bottom-color: var(--gilt); }
+[data-zone]:focus-within .lz-head { border-bottom-color: var(--gilt); }
+[data-zone]:focus-within .lz-head .lz-title { color: var(--gilt); }
+#idle-list { list-style: none; margin: 0; padding: 0; }
+
+/* Home: a mode that is still in development (Tournament) */
+.soon-tag { font-family: var(--body, inherit); font-size: 12px; letter-spacing: .04em; padding: 1px 6px; margin-left: var(--s2); border: 1px solid rgba(184,145,74,.45); color: var(--vellum-dim); vertical-align: middle; -webkit-text-stroke: 0; }
+
+/* emoji picker with a pad or keyboard: the emoji in focus is clearly marked (gold frame, lifted) */
+.pad-nav .emoji-picker .emoji:focus, .emoji-picker .emoji:focus-visible { outline: 2px solid var(--gilt); outline-offset: 1px; border-color: var(--gilt); background: #2b3352; transform: scale(1.12); }
+body[data-look="game"] .pad-nav .emoji-picker .emoji:focus, body[data-look="game"] .emoji-picker .emoji:focus-visible { outline-color: var(--t-selected); border-color: var(--t-selected); background: var(--t-buttonHover); }

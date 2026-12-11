@@ -120,7 +120,7 @@
       <button class="menu-item needs-server" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item needs-server" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
       <button class="menu-item needs-server" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
-      <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Brackets with a winners and losers side. Watch live sets.</span></button>
+      <button class="menu-item needs-server is-soon" id="tn-soon" aria-disabled="true"><b>Tournament <small class="soon-tag">In development</small></b><span>Brackets with a winners and losers side. Coming in a later version.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
@@ -376,18 +376,25 @@
       <h2 id="lobby-name"></h2>
       <div class="head-tools"><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
+    <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
+         LB / RB (Q / E) jump between the three (app.js lobbyZone). -->
     <div class="lobby-grid">
-      <div class="frame members">
-        <h3>In the lobby</h3>
-        <ul id="member-list" data-back-to="#toggle-queue"></ul>
-        <h3>Fighting now</h3>
-        <ul id="lobby-matches" class="lobby-matches"></ul>
-        <button class="btn btn-gilt wide" id="toggle-queue" type="button" aria-pressed="false" title="Looking to fight: others can challenge you. Just chatting: nobody can.">Looking to fight: Off</button>
-        <button class="btn wide" id="lobby-watch" type="button" hidden>Stop watching</button>
-      </div>
-      <div class="frame chat" data-back-to="#toggle-queue">
+      <div class="frame chat" data-back-to="#toggle-queue" id="lz-chat" data-zone="chat" tabindex="-1">
+        <h3 class="lz-title">Chat</h3>
         <div class="chat-log" id="chat-log" aria-live="polite"></div>
         <form class="chat-input" id="chat-form"><input id="chat-text" maxlength="240" placeholder="Say something to the lobby" autocomplete="off"><button class="btn">Send</button></form>
+      </div>
+      <div class="lobby-side">
+        <div class="frame members" id="lz-looking" data-zone="looking" tabindex="-1">
+          <div class="lz-head"><h3 class="lz-title">Looking to fight</h3><button class="btn btn-gilt" id="toggle-queue" type="button" aria-pressed="false" title="On this list others can challenge you; off it nobody can.">Join the list</button></div>
+          <ul id="member-list" data-back-to="#toggle-queue"></ul>
+        </div>
+        <div class="frame members" id="lz-idle" data-zone="idle" tabindex="-1">
+          <h3 class="lz-title">Not searching</h3>
+          <ul id="lobby-matches" class="lobby-matches"></ul>
+          <ul id="idle-list"></ul>
+          <button class="btn wide" id="lobby-watch" type="button" hidden>Stop watching</button>
+        </div>
       </div>
     </div>
   </section>
