@@ -1240,6 +1240,14 @@ function onBridge(m) {
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
+  // watching is not a match of mine (no S.start): these come before the match-only messages below. They were after
+  // them, so a view switched in the game (Back / Tab) never reached the column: it stayed hidden (2026-12-11).
+  if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
+  if (m.t === 'spec-nodata') {      // the watched fight sent no game data (bot vs bot): the bridge already stopped the replay
+    if (S.watch?.kind === 'lobby') stopLobbyWatch(true); else S.watchStop?.();
+    toast('This fight cannot be shown: no game data came from the players. Fights between two bots cannot be watched.');
+    return;
+  }
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
@@ -1277,12 +1285,7 @@ function onBridge(m) {
   }
   if (m.t === 'rematch') { setStatus(`Rematch ${m.round}: fight!`); return; }
   if (m.t === 'series-end') { endSeries(m.who, m.reason); return; }
-  if (m.t === 'spec-nodata') {      // the watched fight sent no game data (bot vs bot): the bridge already stopped the replay
-    if (S.watch?.kind === 'lobby') stopLobbyWatch(true); else S.watchStop?.();
-    toast('This fight cannot be shown: no game data came from the players. Fights between two bots cannot be watched.');
-    return;
-  }
-  if (m.t === 'spec-view-state') { S.onSpecViewState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
+
   if (m.t === 'result') {
     if (S.series) S.series.menu = start.matchId;        // the after-battle overlay follows (after the win animation)
     if (start.mode === 'practice') {
