@@ -191,8 +191,8 @@ the same choices:
 | Choice | What happens |
 |---|---|
 | **Rematch** | The same fighters and stage restart at once, without reloading |
-| **Stage Select** | Both players pick a stage, then the match reloads on it |
-| **Character Select** | Back to the launcher's character select with the same opponent |
+| **Stage Select** | Opens stage select. The first player to pick a stage decides it, then the match reloads there |
+| **Character Select** | Back to the launcher's character select |
 | **Return to Search** | Ends the set and goes back to searching |
 | **OK** | Ends the set and returns to the menu you came from |
 
