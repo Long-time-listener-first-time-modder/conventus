@@ -355,6 +355,9 @@ export class Agent {
     if (!this.launch || Date.now() - this.lastRelaunch < this.relaunchDebounceMs) return false;
     this.lastRelaunch = Date.now();
     this.startedGame = true;                               // launcher Exit / Alt+F4 close a game the launcher started
+    // hidden from its first frame: without a fresh 'hide' file the mod sees a stale one, shows the game and lets it read
+    // the pad, so the launcher's presses also drove the game's menus (2026-12-11: A on Watch opened the story; crash)
+    if (this.windowControl && this.windowState !== 'hide') this.setWindow('hide');
     if (!fs.existsSync(this.modDir)) return false;
     await this.checkVersionGuard(null);                   // game closed: old mod files are replaced before it loads them
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
@@ -1386,6 +1389,11 @@ export class Agent {
   // Every second sp.sub tells the server the next frame wanted (also a resend request after a loss).
   async spectate(msg) {
     if (!msg.matchId || !msg.key || !msg.me || !Array.isArray(msg.players) || !msg.rendezvous?.host) throw new Error('bad spectate message');
+    // only from the game's main menu (or a fight / setup the watch left): anywhere else (a mode the game was left in)
+    // the replay would drive that mode's inputs
+    const gs = this.gameState();
+    if (this.direct && !['ready', 'loading', 'battle', 'missing', 'starting'].includes(gs))
+      throw new Error('SOULCALIBUR VI is not on its main menu. Go back to the main menu in the game, then press Watch again.');
     this.end('spectating');
     this.endSpectate('new spectate');
     // a same-setup rematch restarts in place with rematchSeed (players' bridges); a changed setup starts anew with the server seed
