@@ -117,6 +117,13 @@ static int pad_hold(DWORD ms, long seq) {
     return 0;
 }
 
+/* The mod presses START at the title once a second (main.lua, seq 1800000001..1800000040) until the title moves on.
+ * The scene it sees still says "title" for a moment after the title took a press, so one or two more presses landed on
+ * the main menu and opened its first item, Libra of Souls (2026-12-11). Once the game has asked for the main menu
+ * (the ChangeScene recorder, direct.inc.c) those scripts are dropped; a ChangeScene("title") allows them again. */
+static volatile LONG g_title_left;
+#define PAD_TITLE_SEQ(s) ((s) >= 1800000001L && (s) <= 1800000040L)
+
 static DWORD WINAPI pad_thread(LPVOID arg) {
     (void)arg;
     long last_seq = -1;
@@ -132,6 +139,12 @@ static DWORD WINAPI pad_thread(LPVOID arg) {
             fclose(f);
             pad_set(2, 0, 0);
             if (g_pad_on) { InterlockedExchange(&g_pad_on, 0); pad_devchange(); hlog("autopad: off (seq %ld)", seq); }
+            pad_ack(seq, "done");
+            continue;
+        }
+        if (PAD_TITLE_SEQ(seq) && g_title_left) {
+            fclose(f);
+            hlog("autopad: seq %ld (START at the title) dropped - the game already left the title", seq);
             pad_ack(seq, "done");
             continue;
         }
@@ -151,6 +164,7 @@ static DWORD WINAPI pad_thread(LPVOID arg) {
             int which = !_stricmp(a, "both") ? 2 : atoi(a);
             WORD btn; LONG trig;
             if (which < 0 || which > 2 || !pad_parse_buttons(b, &btn, &trig)) { bad++; continue; }
+            if (PAD_TITLE_SEQ(seq) && g_title_left) break;        /* the title moved on while this script waited */
             pad_set(which, btn, trig);
             int cut = pad_hold((DWORD)(ms > 0 ? ms : 100), seq);
             pad_set(which, 0, 0);

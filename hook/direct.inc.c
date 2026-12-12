@@ -316,6 +316,8 @@ static void cs_hook(void *mgr, void *tag, void *data, void *param) {
         if (*(uint64_t *)((uint8_t *)param + 8)) { fname_str((uint8_t *)param + 8, fn, sizeof(fn)); obj = gobj_by_index(oi); }
         if (obj) fname_str(obj + 0x18, on, sizeof(on));
         hlog("scene: ChangeScene(\"%s\") callback %s.%s (object index %d) data %p", t, obj ? on : "-", fn[0] ? fn : "-", oi, data);
+        if (!strcmp(t, "mainmenu")) InterlockedExchange(&g_title_left, 1);    /* no more START presses (autopad.inc.c) */
+        else if (!strcmp(t, "title")) InterlockedExchange(&g_title_left, 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) { hlog("scene: ChangeScene recorder fault"); }
     g_cs_tramp(mgr, tag, data, param);
 }
