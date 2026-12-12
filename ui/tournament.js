@@ -3,6 +3,7 @@ import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people
 import { installWatch } from './watch.js';
 import { watchBar, watchFor } from './watch-view.js';
 import { chatText } from './chatfilter.js';
+import { avatarHtml } from './avatar.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
@@ -208,7 +209,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       const check = e && t.state === 'open' ? (e.checkedIn ? ' <span class="ok">✓</span>' : ' <span class="hint">not checked in</span>') : '';
       const dq = (t.dq ?? []).includes(p.id) ? ' <span class="hint">disqualified</span>' : '';
       const menu = (roleMenu(t, me, p.id).length || (staff && p.id !== me && p.id !== t.hostId)) ? ` <button class="btn" data-tn-person="${esc(p.id)}" aria-label="Roles and tools for ${esc(p.name)}">…</button>` : '';
-      return `<li>${seed}${p.tags.map(tag).join('')}${esc(p.name)}${check}${dq}${menu}</li>`;
+      return `<li>${seed}${p.tags.map(tag).join('')}${avatarHtml(p, 'sm')}${esc(p.name)}${check}${dq}${menu}</li>`;
     }).join('');
   }
   function renderOrganizer(t, me) {
@@ -341,7 +342,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   $('#tn-obs-folder').onclick = () => S.bridge?.live ? S.bridge.send({ t: 'obs-folder' }) : toast('Start the launcher with the game to open the assets folder.');
 
   function setHtml(s, me) {
-    const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${esc(p.name)}</span><b>${p.wins}</b></div>`;
+    const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${avatarHtml(p, 'sm')}${esc(p.name)}</span><b>${p.wins}</b></div>`;
     const tag = s.live ? `<button class="btn tn-live" data-tn-watch="${esc(s.id)}">LIVE · Watch</button>` : s.called ? '<span class="hint">called</span>' : '';
     return `<div class="tn-set${s.live ? ' is-live' : ''}${S.tn?.streamSet === s.id ? ' on-stream' : ''}" title="${esc(s.id)} · best of ${s.bestOf}">${row(s.a)}${row(s.b)}${tag}</div>`;
   }
