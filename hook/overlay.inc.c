@@ -276,7 +276,8 @@ static void ov_corners(HDC dc, int x, int y, int w, int h, double s) {
         int ix = cx + dx * io, iy = cy + dy * io;
         ov_fill(dc, dx > 0 ? ix : ix - il, dy > 0 ? iy : iy - it, il, it, OV_GOLD);     /* inner bracket */
         ov_fill(dc, dx > 0 ? ix : ix - it, dy > 0 ? iy : iy - il, it, il, OV_GOLD);
-        int sx = cx - dx * (int)(4 * s + 0.5), sy = cy - dy * (int)(4 * s + 0.5), r = (int)(2.6 * s + 0.5);   /* stud */
+        /* stud: 4 px outside the panel edge, as the launcher's (.frame::after: a 10 px box at -9 px, centred at -4) */
+        int sx = cx + dx * (int)(s + 0.5), sy = cy + dy * (int)(s + 0.5), r = (int)(2.6 * s + 0.5);
         if (r < 2) r = 2;
         HBRUSH b = CreateSolidBrush(OV_GOLD); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
         Ellipse(dc, sx - r, sy - r, sx + r + 1, sy + r + 1);

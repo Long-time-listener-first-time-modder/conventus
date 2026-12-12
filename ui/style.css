@@ -882,8 +882,10 @@ body[data-look="game"] .emoji-picker :is(.emoji:hover:not(.pad-nav *), .emoji:fo
 .frame:is(.table-wrap, .tn-bracket, .members)::before, .frame:is(.table-wrap, .tn-bracket, .members)::after,
 body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members)::before,
 body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members)::after { display: none; }
-/* the game look: double rule (lines at 6 and 8 px into the band), outer bracket at 4 px, inner bracket at 11 px, studs at 0 */
-body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px; --oc: var(--t-selected); --ln: var(--t-border);
+/* the game look, as a plain .frame (the lobby chat): the panel fill starts 9 px into the band, so the outer bracket (4 px)
+   and the studs (centred at 5 px) sit outside it; the double rule at 9 and 13 px (a 3 px gap, as .frame's border + outline);
+   the inner bracket at 11 px */
+body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px; --oc: var(--t-selected); --ln: var(--t-border);
   border: calc(var(--fo) + 3px) solid transparent; background:
     radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) left 0 top 0 / 10px 10px no-repeat border-box,
     radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right 0 top 0 / 10px 10px no-repeat border-box,
@@ -905,15 +907,15 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px
     linear-gradient(var(--oc), var(--oc)) left 11px bottom 11px / 1px 12px no-repeat border-box,
     linear-gradient(var(--oc), var(--oc)) right 11px bottom 11px / 12px 1px no-repeat border-box,
     linear-gradient(var(--oc), var(--oc)) right 11px bottom 11px / 1px 12px no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 6px top 6px / calc(100% - 12px) 1px no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 6px bottom 6px / calc(100% - 12px) 1px no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 6px top 7px / 1px calc(100% - 14px) no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) right 6px top 7px / 1px calc(100% - 14px) no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 8px top 8px / calc(100% - 16px) 1px no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 8px bottom 8px / calc(100% - 16px) 1px no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) left 8px top 9px / 1px calc(100% - 18px) no-repeat border-box,
-    linear-gradient(var(--ln), var(--ln)) right 8px top 9px / 1px calc(100% - 18px) no-repeat border-box,
-    linear-gradient(var(--t-panel), var(--t-panel)) left 6px top 6px / calc(100% - 12px) calc(100% - 12px) no-repeat border-box; }
+    linear-gradient(var(--ln), var(--ln)) left 9px top 9px / calc(100% - 18px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 9px bottom 9px / calc(100% - 18px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 9px top 10px / 1px calc(100% - 20px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) right 9px top 10px / 1px calc(100% - 20px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 13px top 13px / calc(100% - 26px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 13px bottom 13px / calc(100% - 26px) 1px no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) left 13px top 14px / 1px calc(100% - 28px) no-repeat border-box,
+    linear-gradient(var(--ln), var(--ln)) right 13px top 14px / 1px calc(100% - 28px) no-repeat border-box,
+    linear-gradient(var(--t-panel), var(--t-panel)) left 9px top 9px / calc(100% - 18px) calc(100% - 18px) no-repeat border-box; }
 
 /* ---------- character select, online: only your fighter, in the centre (the opponent stays hidden until the VS) ---------- */
 .cs.one-side .cs-side.p1 { grid-column: 1 / -1; align-items: center; text-align: center;
