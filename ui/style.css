@@ -1007,7 +1007,7 @@ body.pad-nav #cs-hint { visibility: hidden; }
 .pad-nav .emoji-picker .emoji:focus, .emoji-picker .emoji:focus-visible { outline: 2px solid var(--gilt); outline-offset: 1px; border-color: var(--gilt); background: #2b3352; transform: scale(1.12); }
 body[data-look="game"] .pad-nav .emoji-picker .emoji:focus, body[data-look="game"] .emoji-picker .emoji:focus-visible { outline-color: var(--t-selected); border-color: var(--t-selected); background: var(--t-buttonHover); }
 /* the lobby chat keeps its size and scrolls (a grid item grows with its content unless its minimum is 0) */
-.lobby-grid > .chat { min-height: 0; overflow: hidden; }
+.lobby-grid > .chat { min-height: 0; }   /* no overflow: hidden, it cut off the corner marks; the log scrolls */
 .lobby-grid > .chat .chat-log { min-height: 0; }
 
 /* watch view, side by side: the strips above and below the game (the launcher's dark watch panel with a gold rule on

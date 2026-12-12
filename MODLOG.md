@@ -1783,3 +1783,12 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   `PreferredFullscreenMode=1`), so it keeps the mode in the Last/Preferred keys: patching all three keys is needed.
 - Not checked: picking Fullscreen in the game's own Options mid-run (expected: exclusive until the next launcher start).
 - Settings file restored from a backup afterwards.
+
+## 2026-12-11 - title skip opened Libra of Souls (fixed in the DLL)
+- What ran: launcher started the game (park mode); main.lua pressed START at the title once a second through the
+  DLL's virtual pad.
+- Seen: ChangeScene("mainmenu") at 19:00:57.975, then two more START presses (58.4, 59.4) while the mod still read
+  the title scene; the second landed on the main menu after its fade and opened Libra of Souls ("shinedgemaster").
+- Fix: the ChangeScene recorder sets a flag on "mainmenu"; the pad thread drops title START scripts (seq
+  1800000001..40) once it is set. Re-run 19:05: ChangeScene("mainmenu") 29.898, seq 14 dropped, game on
+  MainMenuScene_C_0.
