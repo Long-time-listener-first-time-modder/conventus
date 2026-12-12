@@ -1,7 +1,8 @@
 // steamshortcut.js - adds Conventus to the Steam library as a non-Steam game (installer task "Add to Steam library").
 // Steam keeps its non-Steam games in userdata\<account>\config\shortcuts.vdf (binary VDF) and rewrites that file from
 // memory when it exits, so the file is only changed while Steam is closed.
-//   node steamshortcut.js --exe <path to Conventus.exe> [--close-steam]
+//   node steamshortcut.js --exe <path to Conventus.exe> [--art <folder>] [--close-steam]
+// --art: cover.jpg, wide.jpg, hero.jpg and logo.png, copied in as the entry's Steam artwork
 // Exit codes: 0 added/updated, 3 Steam is running (and --close-steam not given), 4 no Steam or no Steam account, 1 error.
 // --close-steam: shuts Steam down (which also closes a running game), writes the entry, then starts Steam again.
 import fs from 'node:fs';
@@ -56,6 +57,12 @@ function crc32(s) { let c = 0xFFFFFFFF; for (const b of Buffer.from(s, 'utf8')) 
 /** Steam's id for a non-Steam game: crc32 of the quoted exe + name with the top bit set, stored as a signed int32. */
 export function shortcutAppId(exe, name) { return (crc32(`"${exe}"` + name) | 0x80000000) | 0; }
 
+/** Steam's custom artwork for a non-Steam game: config\grid\<unsigned id><suffix>. Keys are the files in --art. */
+export function gridFiles(appid) {
+  const id = appid >>> 0;
+  return { 'cover.jpg': `${id}p.jpg`, 'wide.jpg': `${id}.jpg`, 'hero.jpg': `${id}_hero.jpg`, 'logo.png': `${id}_logo.png` };
+}
+
 const unq = s => String(s ?? '').replace(/^"|"$/g, '').toLowerCase();
 
 /** Adds (or updates) the Conventus entry in a shortcuts.vdf buffer (null = no file yet); returns the new bytes. */
@@ -101,6 +108,13 @@ export async function main(argv = process.argv.slice(2)) {
     const old = fs.existsSync(f) ? fs.readFileSync(f) : null;
     if (old && !fs.existsSync(f + '.conventus-bak')) fs.writeFileSync(f + '.conventus-bak', old);
     fs.writeFileSync(f, addShortcut(old, { exe }));
+    const art = opt('--art');
+    if (art) {
+      const grid = path.join(userdata, u, 'config', 'grid'); fs.mkdirSync(grid, { recursive: true });
+      for (const [from, to] of Object.entries(gridFiles(shortcutAppId(exe, SHORTCUT_NAME)))) {
+        try { fs.copyFileSync(path.join(art, from), path.join(grid, to)); } catch (e) { console.error('artwork ' + from + ': ' + e.message); }
+      }
+    }
     console.log('added to Steam account', u);
   }
   if (restart) spawn(path.join(steam, 'steam.exe'), [], { detached: true, stdio: 'ignore' }).unref();

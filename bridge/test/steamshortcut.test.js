@@ -1,7 +1,7 @@
 // steamshortcut.js: Steam's binary shortcuts.vdf, read, add/update Conventus, write (installer "Add to Steam library")
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVdf, writeVdf, addShortcut, shortcutAppId, SHORTCUT_NAME } from '../src/steamshortcut.js';
+import { parseVdf, writeVdf, addShortcut, shortcutAppId, gridFiles, SHORTCUT_NAME } from '../src/steamshortcut.js';
 
 const EXE = 'C:\\Program Files\\Conventus\\app\\Conventus.exe';
 
@@ -46,4 +46,11 @@ test('an old Conventus entry under another name is renamed, not doubled', () => 
 
 test('a broken file is refused rather than overwritten', () => {
   assert.throws(() => addShortcut(Buffer.from([0, 1, 2]), { exe: EXE }));
+});
+
+test('artwork goes into Steam grid files named after the unsigned shortcut id', () => {
+  const id = shortcutAppId(EXE, SHORTCUT_NAME) >>> 0;
+  assert.deepEqual(gridFiles(shortcutAppId(EXE, SHORTCUT_NAME)), {
+    'cover.jpg': `${id}p.jpg`, 'wide.jpg': `${id}.jpg`, 'hero.jpg': `${id}_hero.jpg`, 'logo.png': `${id}_logo.png`,
+  });
 });
