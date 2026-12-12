@@ -7,7 +7,7 @@ const EXT = { image: ['png', 'jpg', 'jpeg', 'webp'], sound: ['ogg', 'mp3', 'wav'
 
 /** kind: color (any alpha) | font | choice | number | file (ext group: image / sound / music) */
 export const TOKENS = [
-  { key: 'panel', kind: 'color', label: 'Panel', def: 'rgba(103,92,65,0.37)' },
+  { key: 'panel', kind: 'color', label: 'Panel', def: 'rgba(16,15,14,0.68)' },
   { key: 'button', kind: 'color', label: 'Button', def: 'rgba(62,55,38,0.47)' },
   { key: 'buttonHover', kind: 'color', label: 'Button (pointed at)', def: 'rgba(103,92,65,0.62)' },
   { key: 'selected', kind: 'color', label: 'Selected item', def: 'rgba(196,156,72,1)' },

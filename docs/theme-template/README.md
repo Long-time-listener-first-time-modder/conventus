@@ -32,7 +32,7 @@ game (or any other game) in a theme.**
 
 | Key | Name in the editor | Kind | Default | What it changes |
 | --- | --- | --- | --- | --- |
-| `panel` | Panel | colour | `rgba(103,92,65,0.37)` | Frames and panels (every boxed area), dialogs, the top bar |
+| `panel` | Panel | colour | `rgba(16,15,14,0.68)` | Frames and panels (every boxed area), dialogs, the top bar |
 | `button` | Button | colour | `rgba(62,55,38,0.47)` | Buttons and menu entries at rest (a fade from this colour to nothing on menu entries) |
 | `buttonHover` | Button (pointed at) | colour | `rgba(103,92,65,0.62)` | Buttons, menu entries and table rows while the mouse is over them |
 | `selected` | Selected item | colour | `rgba(196,156,72,1)` | The selected tab, the gold primary buttons, the keyboard / gamepad focus outline and frame corners |
