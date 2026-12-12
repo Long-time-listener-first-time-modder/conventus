@@ -254,8 +254,9 @@ Your creations can be used online where created fighters are allowed. Your oppon
 server sends it to them for the match. Only the fighter itself is sent, with no author, ID, date or other personal
 data.
 
-If one PC cannot build a creation, for example because of missing DLC parts, the match is cancelled as **no contest**
-on both PCs instead of starting out of sync.
+If one PC cannot build a creation, the match is cancelled as **no contest** on both PCs instead of starting out of
+sync. This only happens when game files are missing or damaged: in Steam, right-click **SOULCALIBUR VI** →
+**Properties** → **Installed Files** → **Verify integrity of game files**, then try again.
 
 ## Options
 
