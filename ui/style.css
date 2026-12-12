@@ -1029,3 +1029,19 @@ dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
 .watch-vs .versus { flex: 0 1 auto; height: 62vh; }
 .watch-vs-note { text-align: center; color: var(--vellum-dim); letter-spacing: .12em; text-transform: uppercase; font-size: 14px; margin: var(--s4) 0 0; }
 .watch-vs-actions { text-align: center; margin: var(--s4) 0 0; }
+
+/* the VS screen's stage picture behind the VS (fades into the dark at its edges, a slow push in) and its embers */
+.watch-vs .wvs-stage { position: absolute; left: 50%; top: 47%; width: min(60vw, 1100px); aspect-ratio: 16 / 9; transform: translate(-50%, -50%);
+  background: center / cover no-repeat; opacity: .5; filter: saturate(.85) brightness(.8); pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%); }
+.watch-vs .wvs-stage[hidden] { display: none; }
+body:not(.lowfx) .watch-vs.vs-in .wvs-stage { animation: wvs-push 24s ease-out both; }
+@keyframes wvs-push { from { transform: translate(-50%, -50%) scale(1.12); opacity: 0; } 12% { opacity: .5; } to { transform: translate(-50%, -50%) scale(1); opacity: .5; } }
+.watch-vs .versus, .watch-vs .vs-mode, .watch-vs-note, .watch-vs-actions { position: relative; }
+.watch-vs .vs-char, .watch-vs .vs-player { z-index: 4; }
+.watch-vs .wvs-embers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.watch-vs .wvs-embers i { position: absolute; bottom: -10px; width: var(--sz); height: var(--sz); border-radius: 50%; background: #e8742c;
+  box-shadow: 0 0 6px 2px rgba(255,110,30,.55); opacity: 0; will-change: transform, opacity; }
+.watch-vs .wvs-embers i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 3px 1px rgba(255,200,120,.8); }
+.watch-vs .wvs-embers i.near { filter: blur(2.5px); box-shadow: 0 0 14px 4px rgba(255,110,30,.4); }
+@media (prefers-reduced-motion: reduce) { body .watch-vs .wvs-stage { animation: none !important; } }
