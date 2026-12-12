@@ -1245,7 +1245,7 @@ function onBridge(m) {
   if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
   if (m.t === 'spec-nodata') {      // the watched fight sent no game data (bot vs bot): the bridge already stopped the replay
     if (S.watch?.kind === 'lobby') stopLobbyWatch(true); else S.watchStop?.();
-    toast('This fight cannot be shown: no game data came from the players. Fights between two bots cannot be watched.');
+    toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;
   }
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }

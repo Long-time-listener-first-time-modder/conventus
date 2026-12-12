@@ -326,13 +326,17 @@ test('watching: the game comes forward only once the replay plays (not in setup 
     scene('MainMenuScene_C_0'); await agent.pollGame();
     await agent.spectate({ matchId: 'mw', key: 'k', me: 'p', players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: 9 }, seed: 1 });
     agent.setWindow('hide');
+    agent.specNeed(594);                                   // the DLL still reports the last fight's frame
     scene('VersusBattleSetupScene_C_0'); await agent.pollGame();
-    assert.equal(win(), 'hide', 'not during the setup');
+    agent.specNeed(594);
+    assert.equal(win(), 'hide', 'not during the setup, even with the old fight\'s frame');
     scene('VersusBattleScene_C_0'); await agent.pollGame();
-    agent.specNeed(0);
-    assert.equal(win(), 'hide', 'loaded but the replay waits at frame 0');
-    agent.specNeed(12);
+    agent.specNeed(594);
+    assert.equal(win(), 'hide', 'loaded but the new replay has not moved');
+    agent.specNeed(0); agent.specNeed(12);
     assert.equal(win(), 'show');
+    scene('MainMenuScene_C_0'); await agent.pollGame();
+    assert.equal(win(), 'hide', 'the game left the fight: back behind the launcher');
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -352,5 +356,21 @@ test('watching a new fight while the game still shows the last one: back to the 
     assert.equal(agent.spec?.id, 'm2');
     assert.ok(fs.existsSync(agent.directPath), 'then started like any watch');
     assert.ok(!fs.existsSync(path.join(dir, 'sc6probe_menu.txt')));
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('watching: a fight on screen whose replay stops moving ends the watch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true, windowControl: true }).listen();
+  agent.specStallMs = 60;
+  const ui = []; agent.toUi = m => ui.push(m);
+  try {
+    await agent.spectate({ matchId: 'ms', key: 'k', me: 'p', players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: 9 }, seed: 1 });
+    agent.game.state = 'battle';
+    agent.specNeed(0); agent.specNeed(30);
+    assert.ok(agent.spec.shown);
+    await sleep(250);
+    assert.equal(agent.spec, null, 'stopped');
+    assert.ok(ui.some(m => m.t === 'spec-nodata' && m.stalled));
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
