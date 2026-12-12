@@ -18,6 +18,7 @@ import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
 import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
+import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
@@ -92,7 +93,7 @@ const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
     setOffline(false);
-    S.me = m.player; S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
+    S.me = m.player; noteAvatars(m.player); setAvatarLobby(serverUrl()); setTimeout(() => syncMyPicture(S, serverUrl()), 500); S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login' || S.screen === 'firstrun'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
@@ -122,11 +123,11 @@ const H = {
     S.stats = m;
     $('#presence').textContent = `${m.online} online · ${m.lobbies} lobbies · ${m.inMatch} matches in progress`;
   },
-  profile(m) { if (m.player.id === S.me?.id) { S.me = m.player; renderMe(); } },
+  profile(m) { noteAvatars(m.player); if (m.player.id === S.me?.id) { S.me = m.player; renderMe(); } },
   'lobby.list'(m) { S.lobbies = m.lobbies; renderLobbies(); },
   'lobby.state'(m) {
     const joined = S.lobby?.id !== m.lobby.id;
-    S.lobby = m.lobby;
+    S.lobby = m.lobby; noteAvatars(m.lobby?.members);
     if (joined) lobbyNet();
     if (S.screen !== 'lobby' && !S.match) { $('#chat-log').innerHTML = ''; go('lobby'); }
     renderLobby();
@@ -326,10 +327,10 @@ function logout(tell = true) {
 
 function renderMe() {
   const p = S.me; if (!p) return;
-  $('#me-plate').innerHTML = `<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${p.rating}</small>`;
+  $('#me-plate').innerHTML = `${avatarHtml(p, 'sm')}<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${p.rating}</small>`;
   const titles = p.titles ?? [], badges = p.badges ?? [];
   $('#profile-card').innerHTML = `
-    <div class="pid" title="Your permanent player ID">${esc(p.id)}</div>
+    <div class="pid-row">${avatarHtml(p, 'lg')}<div class="pid" title="Your permanent player ID">${esc(p.id)}</div></div>
     <div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
     <dl>
       <dt>Badges</dt><dd>${badgeHtml(p.shownBadges) || '<small>none</small>'}</dd>
@@ -406,7 +407,7 @@ function renderLobby() {
   const canChallenge = m => m.id !== S.me.id && m.looking && !meBusy, canKick = m => iAmHost && m.id !== S.me.id;
   const row = m => `
     <li class="member">
-      <div class="mrow"><span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
+      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
         ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
       ${canChallenge(m) || canKick(m) ? `<div class="mrow"><span class="lstat"></span>
         ${canChallenge(m) ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
@@ -549,7 +550,7 @@ function chatLine(m) {
   if (m.system) { p.className = 'chat-line sys'; p.textContent = m.text; }
   else {
     p.className = 'chat-line' + (m.from === S.me?.id ? ' me' : '');
-    p.innerHTML = `<b>${esc(m.name)}</b>${esc(chatText(m.text))}<time>${time}</time>`;
+    p.innerHTML = `${avatarHtml({ id: m.from, name: m.name }, 'sm')}<b>${esc(m.name)}</b>${esc(chatText(m.text))}<time>${time}</time>`;
   }
   return p;
 }
@@ -975,7 +976,7 @@ function renderSelect(m) {
     const slot = panelSlot(p, S.me?.id, m.spectating), k = 'p' + slot;   // you on the left whichever game side you are
     // your own side follows your cursor; the opponent's shows only once they confirm (spectators see both cursors)
     const charId = p.local || m.spectating || p.id === S.me?.id ? (p.pick ?? p.hover) : p.pick;
-    $(`#cs-${k}-who`).innerHTML = `<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
+    $(`#cs-${k}-who`).innerHTML = `${avatarHtml(p, 'md')}<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
     // a created fighter: its name and base fighter, its picture (yours from the art cache, the opponent's relayed)
     const own = p.local || p.id === S.me?.id;
     const cp = charId === 'creation' ? creationPanel(p, S.roster, own ? { index: p.ownIndex ?? S.myCreation?.index } : null) : null;
@@ -1060,6 +1061,7 @@ function renderMusicOptions() {
   $('#opt-music-vol').disabled = !p.on;
   const q = sfxPrefs();
   $('#opt-chat-filter').checked = chatFilterOn();
+  $('#opt-steam-picture').checked = steamPictureOn();
   $('#opt-sfx-on').checked = q.on; $('#opt-sfx-vol').value = q.volume; $('#opt-sfx-vol-out').textContent = q.volume + '%'; $('#opt-sfx-vol').disabled = !q.on;
   $('#opt-music-status').textContent = S.musicState === 'failed' ? `The menu music couldn't be read from your game files (${S.musicText ?? 'unknown error'}).`
     : S.musicState === 'preparing' ? 'Preparing the menu music from your game files…'
@@ -1219,6 +1221,11 @@ function onBridge(m) {
   const start = S.start;
   if (m.t === 'update') { showUpdate(m); return; }
   if (m.t === 'version-guard') { S.guard.local = m.state === 'ok' ? null : { code: m.state, message: m.message }; renderGuard(); return; }
+  if (m.t === 'avatar-result') {
+    if (m.ok && S.me) { S.me.avatar = m.avatar; noteAvatars(S.me); renderMe(); }
+    else if (!m.ok) console.warn('picture upload:', m.error);
+    return;
+  }
   if (m.t === 'report-preview') {
     $('#report-files').innerHTML = m.files.length ? m.files.map(f => `<li>${esc(f.name)} <small>(${Math.ceil(f.size / 1024)} KB)</small></li>`).join('') : '<li>No mod logs found.</li>';
     $('#report-send').disabled = !m.files.length; return;
@@ -1468,6 +1475,7 @@ $('#options-form').onsubmit = e => {
 $('#opt-music-on').onchange = e => { localStorage.setItem('sc6.musicOn', e.target.checked ? '1' : '0'); music.setPrefs(musicPrefs()); renderMusicOptions(); };
 $('#opt-music-vol').oninput = e => { localStorage.setItem('sc6.musicVolume', e.target.value); music.setPrefs(musicPrefs()); renderMusicOptions(); };
 $('#opt-chat-filter').onchange = e => { setChatFilter(e.target.checked); rerenderChats(); };
+$('#opt-steam-picture').onchange = e => { setSteamPicture(e.target.checked); syncMyPicture(S, serverUrl()); };
 $('#opt-sfx-on').onchange = e => { localStorage.setItem('sc6.sfxOn', e.target.checked ? '1' : '0'); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
 $('#opt-sfx-vol').onchange = () => sfx.play('move');          // a sample at the new level (mouse release)
 $('#opt-sfx-vol').oninput = e => { localStorage.setItem('sc6.sfxVolume', e.target.value); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
