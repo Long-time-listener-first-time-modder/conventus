@@ -485,7 +485,7 @@ const lobbyWatchSrc = {
     for (const p of lobbySpec?.players ?? []) {
       if (p.side !== 1 && p.side !== 2) continue;
       $(`#wvs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
-      $(`#wvs-p${p.side}`).textContent = p.username ?? p.name ?? '';
+      $(`#wvs-p${p.side}`).innerHTML = avatarHtml(p, 'md') + esc(p.username ?? p.name ?? '');
       renderSideArt($(`#wvs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
     }
   },
