@@ -37,6 +37,9 @@ UninstallDisplayName=Conventus (pre-alpha)
 UninstallDisplayIcon={app}\app\Conventus.exe
 CloseApplications=no
 
+[Tasks]
+Name: "steamlib"; Description: "Add to my Steam library as ""SOULCALIBUR VI: Conventus Mod"" (sits right under the game)"
+
 [Files]
 Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\game\*"; DestDir: "{code:GameDir}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -354,4 +357,30 @@ begin
       SuppressibleMsgBox('Conventus could not put your original game files back automatically.' + #13#10#13#10 +
         'They are kept in:' + #13#10 + bk + #13#10#13#10 + 'Copy dwmapi.dll and the ue4ss folder from there into the game''s Binaries\Win64 folder.', mbError, MB_OK, IDOK);
   end;
+end;
+
+// "Add to Steam library" task: bridge\src\steamshortcut.js edits Steam's shortcuts.vdf, which only works while Steam is
+// closed (exit code 3 = Steam running, 4 = no Steam account)
+procedure AddToSteam;
+var Node, Params: String; Code: Integer;
+begin
+  Node := ExpandConstant('{app}\app\node\node.exe');
+  Params := '"' + ExpandConstant('{app}\app\bridge\src\steamshortcut.js') + '" --exe "' + ExpandConstant('{app}\app\Conventus.exe') + '"';
+  if not Exec(Node, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
+  if Code = 3 then begin
+    if SuppressibleMsgBox('Steam has to close for a moment to add Conventus to your library. It opens again by itself.' + #13#10#13#10 +
+      'If SOULCALIBUR VI is running, it closes too. Close Steam now?', mbConfirmation, MB_YESNO, IDYES) = IDYES then
+      Exec(Node, Params + ' --close-steam', '', SW_HIDE, ewWaitUntilTerminated, Code)
+    else begin
+      MsgBox('Conventus was not added to Steam. Run the installer again with Steam closed to add it.', mbInformation, MB_OK);
+      Exit;
+    end;
+  end;
+  if Code = 4 then MsgBox('No Steam account was found on this PC, so Conventus was not added to Steam.', mbInformation, MB_OK)
+  else if Code <> 0 then MsgBox('Conventus could not be added to Steam (error ' + IntToStr(Code) + ').', mbInformation, MB_OK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('steamlib') then AddToSteam;
 end;
