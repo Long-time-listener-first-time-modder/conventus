@@ -21,7 +21,8 @@ import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 import { rankIcon } from './rankicons.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
-const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
+const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
+  'Game files may be missing or damaged: in Steam, verify the integrity of SOULCALIBUR VI\'s files.';
 const $$ = s => [...document.querySelectorAll(s)];
 // ?bridge=PORT lets a second test window on the same PC use another local agent.
 let BRIDGE_URL = `ws://127.0.0.1:${Number(new URLSearchParams(location.search).get('bridge')) || 7462}`;
@@ -1301,7 +1302,7 @@ function onBridge(m) {
   // the created fighters this PC built for the match: a failure on either PC cancels it (the lobby server decides)
   if (m.t === 'match.creations') {
     if (start.mode !== 'practice' && m.matchId === start.matchId) send({ t: 'match.creations', matchId: start.matchId, ok: !!m.ok, sides: m.sides });
-    if (!m.ok) setStatus('A created fighter could not be loaded on this PC. Cancelling the match…');
+    if (!m.ok) setStatus('A created fighter could not be loaded on this PC. Cancelling the match… In Steam, verify the integrity of SOULCALIBUR VI\'s files (Properties → Installed Files).');
     return;
   }
   if (m.t === 'status') setStatus(m.text);
