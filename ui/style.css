@@ -1024,7 +1024,9 @@ dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
 
 /* watching: the VS screen while the next fight loads (the game is hidden and quiet); over everything, the launcher's look */
 .watch-vs { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; justify-content: center;
-  background: radial-gradient(ellipse at 50% 40%, rgba(60,14,20,.55), rgba(8,8,16,.96) 70%), #07070d; }
+  background: radial-gradient(ellipse at 50% 45%, rgba(40,8,14,.35), rgba(6,6,12,.55) 60%, rgba(4,4,10,.82) 100%); }
+/* while it shows, the launcher's screens step aside so its own sky (moon, stars, clouds, embers) is the backdrop */
+body.vs-watching > #app { visibility: hidden; }
 .watch-vs[hidden] { display: none; }
 .watch-vs .versus { flex: 0 1 auto; height: 62vh; }
 .watch-vs-note { text-align: center; color: var(--vellum-dim); letter-spacing: .12em; text-transform: uppercase; font-size: 14px; margin: var(--s4) 0 0; }
@@ -1032,11 +1034,11 @@ dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
 
 /* the VS screen's stage picture behind the VS (fades into the dark at its edges, a slow push in) and its embers */
 .watch-vs .wvs-stage { position: absolute; left: 50%; top: 47%; width: min(60vw, 1100px); aspect-ratio: 16 / 9; transform: translate(-50%, -50%);
-  background: center / cover no-repeat; opacity: .5; filter: saturate(.85) brightness(.8); pointer-events: none;
+  background: center / cover no-repeat; opacity: .7; filter: saturate(.9) brightness(.85); pointer-events: none;
   -webkit-mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%); }
 .watch-vs .wvs-stage[hidden] { display: none; }
 body:not(.lowfx) .watch-vs.vs-in .wvs-stage { animation: wvs-push 24s ease-out both; }
-@keyframes wvs-push { from { transform: translate(-50%, -50%) scale(1.12); opacity: 0; } 12% { opacity: .5; } to { transform: translate(-50%, -50%) scale(1); opacity: .5; } }
+@keyframes wvs-push { from { transform: translate(-50%, -50%) scale(1.12); opacity: 0; } 12% { opacity: .7; } to { transform: translate(-50%, -50%) scale(1); opacity: .7; } }
 .watch-vs .versus, .watch-vs .vs-mode, .watch-vs-note, .watch-vs-actions { position: relative; }
 .watch-vs .vs-char, .watch-vs .vs-player { z-index: 4; }
 .watch-vs .wvs-embers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
