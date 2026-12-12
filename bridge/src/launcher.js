@@ -13,6 +13,7 @@ import { loadConfig, VERSION } from './config.js';
 import { createUpdateChecker } from './updatecheck.js';
 import { openSessionLog } from './logfile.js';
 import { edgeAppArgs } from './appwindow.js';
+import { fileURLToPath } from 'node:url';
 
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
 // SC6_PROFILE: the launcher window's browser profile (its login); a second launcher on one PC needs its own
@@ -133,6 +134,7 @@ async function restartGame() {
 }
 async function quit() {
   agent.log('launcher: exit requested');
+  try { fs.writeFileSync(EXIT_MARKER, 'exit\n'); } catch {}   // the watchdog: a clean Exit, it leaves the game to us
   agent.quitting = true;   // no watchdog restart of the game while (and after) it is closed
   if (!fake && (agent.startedGame || agent.lastRelaunch > 0)) {
     await closeGame();
@@ -157,13 +159,27 @@ try {
 }
 const url = `http://127.0.0.1:${agent.wsPort}/`;
 
+// the watchdog: if this process ends without the menu's Exit (a crash, Task Manager), it closes the game and the
+// window too (watchdog.js). Not for the fake game / no-game setups (tests, two_launchers).
+const EXIT_MARKER = path.join(path.dirname(PROFILE), 'launcher-exit.marker');
+try { fs.rmSync(EXIT_MARKER, { force: true }); } catch {}
+if (!noGame && !fake) {
+  spawn(process.execPath, [fileURLToPath(new URL('./watchdog.js', import.meta.url)), '--pid', String(process.pid), '--marker', EXIT_MARKER,
+    '--profile', PROFILE, '--log', sessionLog.path], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
 // preload: the mod parks the game on its main menu; the DLL keeps the window hidden until a battle starts
 if (noGame || fake) {
   agent.log(fake ? `launcher: simulated opponent PC (fake game in ${modDir})` : 'launcher: SC6_NO_GAME=1 - not starting the game');
 } else if (fs.existsSync(modDir)) {
   if (agent.firstRunPending) agent.log('launcher: first run - SOULCALIBUR VI has no save data yet; the launcher shows the first-start guide');
   else if (!(await gameProcess())) { agent.setWindow('hide'); launcherTopmost(true); await agent.relaunchGame(); }
-  else agent.log('launcher: the game is already running - it is used as it is');
+  else {
+    // it was left running (e.g. by a launcher that closed): back behind the launcher, so it never reads the pad while
+    // the launcher is in front (2026-12-11: menu presses in the launcher started the game's story mode)
+    agent.log('launcher: the game is already running - it is used as it is (hidden behind the launcher)');
+    agent.setWindow('hide');
+  }
 } else {
   agent.log(`launcher: mod folder not found (${modDir}) - set SC6_MOD_DIR; the launcher runs without the game`);
 }
@@ -182,6 +198,7 @@ for (const ms of [1500, 4000]) setTimeout(() => { if (topmostWanted) launcherTop
 // on exit the window file goes away (close), so a game started later without the launcher is never hidden; the DLL
 // also ignores a stale one if this process dies without cleaning up
 let closing = false;
-const shutdown = () => { if (closing) return; closing = true; fake?.stop(); agent.close().finally(() => process.exit(0)); };
+const shutdown = () => { if (closing) return; closing = true; try { fs.writeFileSync(EXIT_MARKER, 'exit\n'); } catch {}   // an orderly close: agent.close() decides about the game
+  fake?.stop(); agent.close().finally(() => process.exit(0)); };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, shutdown);
 process.on('exit', () => { fake?.stop(); if (!fake) { try { fs.rmSync(path.join(modDir, 'sc6hook_window.txt'), { force: true }); } catch {} } });
