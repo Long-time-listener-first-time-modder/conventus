@@ -6,7 +6,7 @@ touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
 
-> **Status: alpha (v0.3.1-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.2-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
