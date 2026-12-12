@@ -419,7 +419,17 @@ export class Agent {
       if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow(state === 'busy' ? this.watchWindow() : 'show');     // let the player get back to the menu
       if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full'].includes(this.windowState)) this.setWindow('hide');
     }
-    if (state === 'ready') this.ensureArt();
+    // the art: once the game is past its boot (also when the launcher starts beside a game already in a fight, which
+    // never passes the main menu: the watch VS screen had no portraits or stage, 2026-12-11)
+    if (['ready', 'loading', 'battle', 'busy', 'training', 'creation'].includes(state)) this.ensureArt();
+    // watching: the game is on screen only in the fight. Anywhere else (the replay stopped and the game left for its
+    // menu) it goes back behind the launcher, which shows its VS screen again
+    const spv = this.spec;
+    if (spv?.shown && state !== 'battle' && this.windowControl && !m) {
+      spv.shown = false; spv.firstNeed = undefined;
+      this.setWindow('hide');
+      this.log(`bridge: spectating ${spv.id}: the game left the fight (${state}) - hidden`);
+    }
     const t = this.trainingMode;
     // Practice starts Training directly: the game comes forward only in the battle (its training setup scene, the
     // game's own character select, stays hidden)
@@ -1433,6 +1443,13 @@ export class Agent {
       this.toUi({ t: 'spec-nodata', matchId: sp.id });
       this.endSpectate('no game data from the players');
     }, this.specNoDataMs ?? SPEC_NODATA_MS));
+    // shown, but the replay no longer moves (the players' inputs stopped coming; the game may stop asking too): stop,
+    // never a frozen fight on screen
+    sp.timers.push(setInterval(() => {
+      if (this.spec !== sp || !sp.shown || Date.now() - (sp.needAt?.at ?? Date.now()) < (this.specStallMs ?? 12000)) return;
+      this.toUi({ t: 'spec-nodata', matchId: sp.id, stalled: true });
+      this.endSpectate('the fight stopped coming');
+    }, Math.min(1000, this.specStallMs ?? 12000)));
     try { fs.rmSync(path.join(this.modDir, 'sc6probe_menu.txt'), { force: true }); } catch {}
     if (this.direct) {
       writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
@@ -1460,7 +1477,11 @@ export class Agent {
     // the replay is playing (the DLL asks past frame 0): the fight is on screen, so the game comes forward (side / full
     // as the watch column says). Until then it stays hidden and quiet: setup, loading and an in-place rematch's restart
     // are never seen, the launcher shows its VS screen instead (2026-12-11).
-    if (!sp.shown && need > 0 && this.windowControl && !this.match) {
+    // The DLL keeps reporting the last fight's frame until the new replay plays, so only a need that moved since the
+    // first one heard counts, and only in the battle scene: it showed the game's main menu and character select (2026-12-11).
+    if (sp.firstNeed === undefined) sp.firstNeed = need;
+    if (need !== sp.needAt?.need) sp.needAt = { need, at: Date.now() };
+    if (!sp.shown && need > 0 && need !== sp.firstNeed && this.gameState() === 'battle' && this.windowControl && !this.match) {
       sp.shown = true;
       this.setWindow(this.watchWindow());
       this.log(`bridge: spectating ${sp.id}: the fight is on screen - game window shown`);
