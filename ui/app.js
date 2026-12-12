@@ -18,6 +18,7 @@ import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
 import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
+import { rankIcon } from './rankicons.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
@@ -330,21 +331,19 @@ function renderMe() {
   $('#me-plate').innerHTML = `${avatarHtml(p, 'sm')}<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${p.rating}</small>`;
   const titles = p.titles ?? [], badges = p.badges ?? [];
   $('#profile-card').innerHTML = `
-    <div class="pid-row">${avatarHtml(p, 'lg')}<div class="pid" title="Your permanent player ID">${esc(p.id)}</div></div>
-    <div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
-    <dl>
-      <dt>Badges</dt><dd>${badgeHtml(p.shownBadges) || '<small>none</small>'}</dd>
-      <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games yet</small>' : `${p.reliability}%`}</dd>
-      <dt>All games won / lost</dt><dd>${p.wins} / ${p.losses}</dd>
-      <dt>Casual games</dt><dd>${p.casualGames}</dd>
+    <div class="pid-row">${avatarHtml(p, 'lg')}<div><div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
+      <div class="pid" title="Your permanent player ID: share it so friends can find you">${esc(p.id)}</div></div></div>
+    <dl class="prof-rows">
+      ${(p.shownBadges ?? []).length ? `<dt>Badges</dt><dd>${badgeHtml(p.shownBadges)}</dd>` : ''}
+      <dt>Record</dt><dd>${p.wins} – ${p.losses}${p.casualGames ? ` <small>· ${p.casualGames} casual</small>` : ''}</dd>
+      <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games</small>' : `${p.reliability}%`}</dd>
+      ${['purist', 'nhb'].map(k => { const l = p.ladders?.[k]; return l ? `
+      <dt class="lad">${esc(LADDER_NAME[k])}</dt><dd class="prank">${rankIcon(l.rank)}<span>${esc(l.rank)} <b>${l.rating}</b>${l.rankedGames < 20 && !l.placement ? ' <small>provisional</small>' : ''}
+        <small>${l.wins} – ${l.losses}${l.peakRankName && l.peakRankName !== l.rank && !l.placement ? ` · best ${esc(l.peakRankName)}` : ''}</small></span></dd>` : ''; }).join('')}
     </dl>
-    <dl class="profile-ladders">${['purist', 'nhb'].map(k => { const l = p.ladders?.[k]; return l ? `
-      <dt>${esc(LADDER_NAME[k])}</dt><dd>${esc(l.rank)} · ${l.rating}${l.rankedGames < 20 ? ' <small>(provisional)</small>' : ''}
-        <small>${l.wins}–${l.losses} in ${l.rankedGames} games · best ${esc(l.peakRankName ?? '')}</small></dd>` : ''; }).join('')}</dl>
     ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
     <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
       : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
-    <p class="hint" style="margin-top:var(--s4)">Share your ID so friends can find you.</p>
     <button class="btn" id="logout">Log out</button>`;
   $('#logout').onclick = () => logout();
   const pt = $('#pick-title');
