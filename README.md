@@ -6,7 +6,7 @@ touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
 
-> **Status: alpha (v0.2.0-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.0-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
@@ -15,6 +15,9 @@ touches Bandai Namco's official online.
 [Tournaments](#tournaments) · [Character creator](#character-creator) · [Options](#options) ·
 [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Hosting a server](#hosting-a-server) ·
 [Build from source](#build-from-source)
+
+> **Tip:** GitHub's **Outline** button (the list icon at the top right of this file) shows every section and
+> sub-section, so you can jump around without scrolling.
 
 ---
 
@@ -84,13 +87,18 @@ Run the game in **windowed or borderless** mode. Exclusive fullscreen does not h
 ![Main menu](docs/images/02-main-menu.jpg)
 
 The top bar shows how many fighters are online, open lobbies, matches in progress, the game's state (**Game: ready**),
-and your name, ID and rank.
+and your picture, name, ID and rank.
 
 The card on the right is your profile:
 
-- badges and reliability (how often you finish your ranked games);
-- your win / loss record and casual games played;
-- your rating in each ranked mode.
+- your **Steam profile picture**, your fighter name and your friend ID at the top (only the picture comes from Steam,
+  never your Steam name);
+- your win / loss record and casual games played, and your reliability (how often you finish your ranked games);
+- each ranked mode with its **rank emblem**, rank, rating and record;
+- your badges, once you have earned some.
+
+Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select, the VS screen and
+tournament brackets. Players without a picture get a gold letter crest.
 
 **Log out** is at the bottom of the card.
 
@@ -366,6 +374,8 @@ Options has five tabs. **LB / RB** switch between them on a pad.
   the themes folder also installs it. [docs/theme-template](docs/theme-template) lists every setting.
 - **Background**: the theme's own, or another scene.
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
+- **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
+  lobby.
 
 ### Help
 
@@ -412,14 +422,16 @@ The prompts in the bottom-right corner show what each button does on the current
 The lobby server is a single program, `conventus-server`, for Windows and Linux. It needs no Node.js, no database and
 nothing else installed.
 
-1. Unpack the release archive and run it.
+1. Unpack the release archive and run it. Working from a copy of this repository on Windows instead? Double-click
+   **`start-lobby.bat`**: it stops the running lobby, rebuilds it from the newest code and starts it (needs Rust).
 2. Open **TCP 7460** and **UDP 7461**.
 3. Players point their launcher at it with **Server…** on the login screen (or Options → Advanced), using
    `ws://your-host:7460/ws`, or `wss://your-host/ws` behind a TLS proxy. To change the default for everyone you
    hand an installer to, build it with `installer\build.ps1 -Lobby wss://your-host/ws`, or edit `app\config.json`
    (`{"lobby": "wss://your-host/ws"}`) in an installed copy.
 
-Accounts live in one JSON file next to it, with `tournaments.json` beside it. For settings, `wss://` behind Caddy or
+Accounts live in one JSON file next to it, with `tournaments.json` and an `avatars` folder (players' pictures) beside
+it. To take down a picture, run `node tools/avatar.js --remove <player id>`; that player can't upload another. For settings, `wss://` behind Caddy or
 nginx, systemd, a Windows service and Docker, see [docs/server-setup.md](docs/server-setup.md).
 
 ## Build from source
