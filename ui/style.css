@@ -1066,3 +1066,18 @@ body:not(.lowfx) .watch-vs.vs-in .wvs-stage { animation: wvs-push 24s ease-out b
 .av-lg { width: 60px; height: 60px; outline-offset: 3px; margin-right: var(--s4); } .av-lg b { font-size: 28px; }
 .pid-row { display: flex; align-items: center; }
 .chat-line .av { margin: 0 var(--s2) 0 0; }
+
+/* ---------- profile card: gold-ruled rows, rank emblems (ui/rankicons.js) ---------- */
+.profile .pid-row { padding-bottom: var(--s3); margin-bottom: var(--s3); border-bottom: 1px solid var(--t-border); }
+.profile .pid-row .pname { margin: 0 0 2px; }
+.profile .prof-rows { display: grid; grid-template-columns: auto 1fr; gap: 0; }
+.profile .prof-rows dt, .profile .prof-rows dd { padding: var(--s2) 0; border-bottom: 1px solid var(--t-border); }
+.profile .prof-rows dt { color: var(--t-selected); font-family: var(--display); }
+.profile .prof-rows dd small { color: var(--vellum-dim); }
+.profile .prank { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); }
+.profile .prank > span { text-align: right; } .profile .prank small { display: block; }
+.rank-ic { width: 26px; height: 26px; flex: none; color: var(--t-selected); filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+.profile .prof-rows dt.lad, .profile .prof-rows dd.prank { grid-column: 1 / -1; }
+.profile .prof-rows dt.lad { border-bottom: 0; padding-bottom: 0; }
+.profile .prank { justify-content: flex-start; } .profile .prank > span { text-align: left; }
+.profile .prank .rank-ic { width: 34px; height: 34px; }
