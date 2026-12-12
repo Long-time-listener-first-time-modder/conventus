@@ -819,10 +819,10 @@ dialog.cc { max-width: 760px; }
 /* ---------- watch view: the chat column beside the spectated game (ui/watch.js) ---------- */
 dialog.watch { position: fixed; inset: 0 auto 0 auto; margin: 0; height: 100vh; max-height: none; max-width: none; padding: 0;
   display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze);
-  background: linear-gradient(180deg, rgba(24,20,32,.97) 0, rgba(18,20,34,.98)); }   /* dark behind the crimson names */
+  background: linear-gradient(180deg, rgba(9,8,13,.98) 0, rgba(6,6,11,.99)); }   /* near black, like the game's own menus */
 dialog.watch[open] { display: flex; }
 dialog.watch.strips { overflow: visible; }
-dialog.watch::backdrop { background: rgba(4,5,12,.55); }
+dialog.watch::backdrop { background: rgba(2,2,6,.8); }
 dialog.watch.full { opacity: 0; pointer-events: none; }
 dialog.watch.full::backdrop { background: transparent; }
 .watch-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s2) var(--s3); padding: var(--s4) var(--s4) var(--s3);
@@ -929,7 +929,9 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px
 #screen-match .vs-side.p1, .watch-vs .vs-side.p1 { text-align: left; background: radial-gradient(ellipse at 35% 100%, rgba(61,123,224,.22), transparent 62%); }
 #screen-match .vs-side.p2, .watch-vs .vs-side.p2 { text-align: right; background: radial-gradient(ellipse at 65% 100%, rgba(200,50,59,.22), transparent 62%); }
 #screen-match .vs-art, .watch-vs .vs-art { position: absolute; inset: -6% 0 0 0; z-index: 0; background-size: contain; background-repeat: no-repeat; pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent 92%); mask-image: linear-gradient(180deg, #000 58%, transparent 92%);
+  /* faded at the top too: some portraits (Cervantes) are cut off hard at their top edge */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, rgba(0,0,0,.12) 6%, rgba(0,0,0,.45) 14%, rgba(0,0,0,.85) 24%, #000 32%, #000 58%, transparent 92%);
+  mask-image: linear-gradient(180deg, transparent 0, rgba(0,0,0,.12) 6%, rgba(0,0,0,.45) 14%, rgba(0,0,0,.85) 24%, #000 32%, #000 58%, transparent 92%);
   filter: drop-shadow(0 0 22px rgba(230,195,111,.18)); }
 #screen-match .p1 .vs-art, .watch-vs .p1 .vs-art { background-position: center top; }
 #screen-match .p2 .vs-art, .watch-vs .p2 .vs-art { background-position: center top; transform: scaleX(-1); }
@@ -1007,7 +1009,7 @@ body[data-look="game"] .pad-nav .emoji-picker .emoji:focus, body[data-look="game
 /* watch view, side by side: the strips above and below the game (the launcher's dark watch panel with a gold rule on
    the game's side). Top: the name plate, larger than in the column; bottom: the lobby's other fights + button hints. */
 dialog.watch .watch-strip { position: fixed; display: flex; flex-direction: column; justify-content: center;
-  background: linear-gradient(180deg, rgba(24,20,32,.97) 0, rgba(18,20,34,.98)); overflow: hidden; }
+  background: linear-gradient(180deg, rgba(9,8,13,.98) 0, rgba(6,6,11,.99)); overflow: hidden; }
 dialog.watch .watch-strip[hidden] { display: none; }
 dialog.watch .watch-strip.top { top: 0; border-bottom: 2px solid var(--bronze); }
 dialog.watch .watch-strip.bottom { border-top: 2px solid var(--bronze); flex-direction: row; align-items: center; gap: var(--s5); padding: 0 var(--s5); }
@@ -1024,7 +1026,7 @@ dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
 
 /* watching: the VS screen while the next fight loads (the game is hidden and quiet); over everything, the launcher's look */
 .watch-vs { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; justify-content: center;
-  background: radial-gradient(ellipse at 50% 45%, rgba(40,8,14,.35), rgba(6,6,12,.55) 60%, rgba(4,4,10,.82) 100%); }
+  background: radial-gradient(ellipse at 50% 45%, rgba(14,3,6,.62), rgba(3,3,7,.8) 60%, rgba(1,1,4,.94) 100%); }   /* the sky dimmed, as dark as the game's own screens */
 /* while it shows, the launcher's screens step aside so its own sky (moon, stars, clouds, embers) is the backdrop */
 body.vs-watching > #app { visibility: hidden; }
 .watch-vs[hidden] { display: none; }
