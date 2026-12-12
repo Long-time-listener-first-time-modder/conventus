@@ -11,24 +11,30 @@ const run = (cmd, args) => new Promise(res => execFile(cmd, args, { windowsHide:
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** Waits for `pid` to end; then, unless `marker` exists (a clean Exit), runs onGone(). Returns 'clean' | 'closed'. */
-export async function runWatchdog({ pid, marker, isAlive = alive, onGone, pollMs = 1000 }) {
+/** Waits for `pid` to end; then, unless `marker` exists (a clean Exit), runs onGone(). Either way the launcher's own
+ *  window goes (onWindow): a launcher stopped from outside left it on its "closing" screen (2026-12-11).
+ *  Returns 'clean' | 'closed'. */
+export async function runWatchdog({ pid, marker, isAlive = alive, onGone, onWindow = async () => {}, pollMs = 1000 }) {
   while (isAlive(pid)) await sleep(pollMs);
   await sleep(Math.min(pollMs, 500));
-  if (marker && fs.existsSync(marker)) { try { fs.rmSync(marker, { force: true }); } catch {} return 'clean'; }
+  if (marker && fs.existsSync(marker)) { try { fs.rmSync(marker, { force: true }); } catch {} await onWindow(); return 'clean'; }
   await onGone();
+  await onWindow();
   return 'closed';
 }
 
-/** The game (asked to close, then forced after 10 s) and the launcher's Edge window. */
-async function closeAll(profile, log) {
-  log('watchdog: the launcher stopped without Exit - closing SOULCALIBUR VI and the launcher window');
+/** The game (asked to close, then forced after 10 s). */
+async function closeGame(log) {
+  log('watchdog: the launcher stopped without Exit - closing SOULCALIBUR VI');
   await run('taskkill', ['/IM', 'SoulcaliburVI.exe']);
   for (let i = 0; i < 20; i++) {
     if (!/SoulcaliburVI\.exe/i.test(await run('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/NH']))) break;
     await sleep(500);
   }
   await run('taskkill', ['/IM', 'SoulcaliburVI.exe', '/F']);
+}
+/** The launcher's Edge window (its own profile folder): gone with the launcher. */
+async function closeWindow(profile) {
   if (profile) await run('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ` +
     `Where-Object { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
 }
@@ -38,5 +44,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const logFile = opt('log');
   const log = line => { if (logFile) { try { const d = new Date(); fs.appendFileSync(logFile, `[${d.toTimeString().slice(0, 8)}.${String(d.getMilliseconds()).padStart(3, '0')}] ${line}\n`); } catch {} } };
   const pid = Number(opt('pid'));
-  if (pid > 0) runWatchdog({ pid, marker: opt('marker'), onGone: () => closeAll(opt('profile'), log) }).then(() => process.exit(0));
+  if (pid > 0) runWatchdog({ pid, marker: opt('marker'), onGone: () => closeGame(log), onWindow: () => closeWindow(opt('profile')) }).then(() => process.exit(0));
 }
