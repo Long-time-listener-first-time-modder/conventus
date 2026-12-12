@@ -16,7 +16,8 @@ test('launcher gone without Exit: the game is closed', async () => {
 
 test('clean Exit (marker written): the game is left to the launcher, the marker removed', async () => {
   const marker = tmp(); fs.writeFileSync(marker, 'exit\n');
-  let closed = 0;
-  const r = await runWatchdog({ pid: 1, marker, isAlive: () => false, onGone: async () => { closed++; }, pollMs: 5 });
+  let closed = 0, win = 0;
+  const r = await runWatchdog({ pid: 1, marker, isAlive: () => false, onGone: async () => { closed++; }, onWindow: async () => { win++; }, pollMs: 5 });
   assert.equal(r, 'clean'); assert.equal(closed, 0); assert.equal(fs.existsSync(marker), false);
+  assert.equal(win, 1, 'the launcher window is closed even then (it would hang on its closing screen)');
 });
