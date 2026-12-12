@@ -36,6 +36,7 @@ import { PostBattle, GUARD_MS } from './postbattle.js';
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo } from './report.js';
+import { steamPicturePath, avatarRequest } from './steampic.js';
 import zlib from 'node:zlib';
 import dns from 'node:dns';
 
@@ -521,6 +522,11 @@ export class Agent {
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=3600' }); res.end(data);
       });
     }
+    if (url.pathname === '/steam-picture') {             // the signed-in Steam user's cached picture (steampic.js)
+      const p = steamPicturePath();
+      if (!p) { res.writeHead(404, { 'Cache-Control': 'no-store' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return fs.createReadStream(p).pipe(res);
+    }
     if (url.pathname === '/art/overlay-font.otf') {      // the game's title serif (extractFont), the default theme's font
       return fs.readFile(path.join(this.artDir, 'overlay-font.otf'), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
@@ -805,6 +811,10 @@ export class Agent {
     if (msg.t === 'ranked-search') return this.gameState() === 'ready' && !this.match ? this.openTraining() : undefined;   // wait in Training
     if (msg.t === 'report-preview') return this.reportPreview();
     if (msg.t === 'report') return this.sendReport(msg);
+    if (msg.t === 'avatar-upload' || msg.t === 'avatar-delete') {   // the player's Steam picture to / off the lobby
+      return avatarRequest({ lobby: msg.lobby || this.lobbyUrl, token: msg.token, data: msg.t === 'avatar-upload' ? msg.data : null })
+        .then(r => this.toUi({ t: 'avatar-result', ...r }));
+    }
     if (msg.t === 'probe') return this.probe(msg);                   // ranked test link (hub mm.probe, relayed by the UI)
     if (msg.t === 'probe-peer') return this.probeCtl?.peer?.(msg.peer);
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
