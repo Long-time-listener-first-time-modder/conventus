@@ -43,8 +43,8 @@ The launcher checks GitHub for a newer release once a day. When there is one, a 
 Both players must run the same Conventus build to play each other, because different builds would fall out of sync.
 
 **When your build is older than the lobby server's**, the launcher shows a red **Update required** banner: *a newer
-Conventus is out, download it from GitHub to play online matches.* You can still log in, chat, use Friends and watch
-brackets. Quick match, Ranked, lobby queues, challenges stay closed until you update.
+Conventus is out, download it from GitHub to play online matches.* You can still log in, chat, and use Friends.
+Quick match, Ranked and lobby challenges stay closed until you update.
 **Download from GitHub** opens the releases page. Install the new version over the old one.
 
 The launcher also checks the game's mod files on every start:
@@ -133,11 +133,11 @@ Each row shows the lobby's name, host, region, how many fighters are in it, and 
 
 ![A lobby](docs/images/05-lobby.jpg)
 
-On the left are the fighters in the lobby and the **Next up** queue. On the right is the lobby chat.
+On the left is the lobby chat. On the right are the fighters: **Looking to fight** at the top, everyone else under
+**Not searching**.
 
-- **Join the queue**: the lobby plays **winner stays**. The winner keeps the seat and the next fighter in the queue
-  plays them.
-- **Challenge**: asks one fighter for a match directly. They can accept or decline.
+- **Join the list**: puts you under **Looking to fight**, so others can challenge you. **Leave the list** takes you off.
+- **Challenge**: asks a fighter who is looking to fight for a match. They can accept or decline.
 - The host can remove a fighter with **✕**. When the host leaves, the next fighter becomes host.
 - Everyone else in the lobby watches the match's character select live.
 
