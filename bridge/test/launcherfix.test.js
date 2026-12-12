@@ -335,3 +335,22 @@ test('watching: the game comes forward only once the replay plays (not in setup 
     assert.equal(win(), 'show');
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('watching a new fight while the game still shows the last one: back to the main menu first, then a fresh start', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true }).listen();
+  agent.toUi = () => {};
+  const msg = id => ({ matchId: id, key: 'k', me: 'p', players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: 9 }, seed: 1 });
+  try {
+    agent.game.state = 'battle';
+    const p = agent.spectate({ ...msg('m2'), round: 1 });
+    await sleep(100);
+    assert.equal(fs.readFileSync(path.join(dir, 'sc6probe_menu.txt'), 'utf8'), 'menu\n', 'sent to its main menu');
+    assert.ok(!fs.existsSync(agent.directPath), 'no start until it is there');
+    agent.game.state = 'ready';
+    await p;
+    assert.equal(agent.spec?.id, 'm2');
+    assert.ok(fs.existsSync(agent.directPath), 'then started like any watch');
+    assert.ok(!fs.existsSync(path.join(dir, 'sc6probe_menu.txt')));
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

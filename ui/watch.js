@@ -18,9 +18,15 @@ export function installWatch({ S, $, esc, toast }) {
   let waiting = false;                               // the fight is still loading: VS screen, no column (onWindow)
   let gameOn = false;                                // the game window is in front (side / full / show)
   const vs = $('#watch-vs');
+  let vsTimer = null;
   function vsShow(on) {
     waiting = on;
     vs.hidden = !on;
+    document.body.classList.toggle('vs-watching', on);   // the launcher's own sky (moon, stars, clouds) shows behind it
+    // never a VS screen without end: a fight that does not come on screen in a minute stops the watch (2026-12-11:
+    // a rematch round sat hidden for 150 s and looked like a hard lock)
+    clearTimeout(vsTimer);
+    if (on) vsTimer = setTimeout(() => { if (waiting) src?.stop(); }, 60000);
     if (on) { src.paintVs?.(); vs.classList.remove('vs-in'); void vs.offsetWidth; vs.classList.add('vs-in');
       // embers drifting up in front of the fighters: small ones, and a few big out-of-focus ones close to the eye
       fillEmbers($('#wvs-embers'), emberPlan(46, 1913).map(e => ({ ...e, sz: e.sz * 1.6 })));
