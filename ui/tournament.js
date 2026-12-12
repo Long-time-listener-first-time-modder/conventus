@@ -2,6 +2,7 @@
 import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, followSet, setCards, obsState } from './tournament-view.js';
 import { installWatch } from './watch.js';
 import { watchBar, watchFor } from './watch-view.js';
+import { chatText } from './chatfilter.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
@@ -186,7 +187,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // ---------- tournament roles: tags, tabs, organizer and crew panels ----------
   const tag = x => x && x !== 'spectator' && x !== 'player' ? `<span class="tn-tag ${esc(x)}">${esc(tagLabel(x))}</span>` : '';
   const nm = (t, id) => esc(t.names?.[id] ?? id ?? '?');
-  const chatHtml = t => (t?.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join('');
+  const chatHtml = t => (t?.chat ?? []).map(c => `<p class="chat-line${c.tag === 'system' ? ' sys' : ''}">${tag(c.tag)}<b>${esc(c.name)}</b> ${esc(c.tag === 'system' ? c.text : chatText(c.text))}</p>`).join('');
+  S.onChatFilter = () => { if (S.tn) renderChat(S.tn); };      // Options > Filter chat switched (app.js)
   function renderChat(t) {
     $('#tn-chat-log').innerHTML = chatHtml(t);
     $('#tn-chat-log').scrollTop = 1e9;

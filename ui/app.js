@@ -17,6 +17,7 @@ import { watchHintHtml, lobbyWatchBar } from './watch-view.js';
 import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
+import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted.';
 const $$ = s => [...document.querySelectorAll(s)];
@@ -463,7 +464,7 @@ let lobbySpecTimer = null, lobbySpec = null;
 const lobbyWatchSrc = {
   kind: 'lobby', placeholder: 'Say something to the lobby', widget: true, allowSide: true,
   bar: () => lobbyWatchBar(lobbySpec), seq: () => S.lobbyChatSeq ?? 0,
-  chatHtml: () => (S.lobbyChat ?? []).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join(''),
+  chatHtml: () => (S.lobbyChat ?? []).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(chatText(c.text))}</p>`).join(''),
   sendChat: text => send({ t: 'lobby.chat', text }),
   stop: () => stopLobbyWatch(true),
   // the lobby's other fights, for the strip under the game
@@ -534,15 +535,26 @@ function addChat(m) {
   if (S.watch?.kind === 'lobby') S.watch.refresh();
   const log = $('#chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.append(chatLine(m));
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+/** One lobby chat line (players' words through the chat filter, Options > Launcher). */
+function chatLine(m) {
   const p = document.createElement('p');
   const time = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (m.system) { p.className = 'chat-line sys'; p.textContent = m.text; }
   else {
     p.className = 'chat-line' + (m.from === S.me?.id ? ' me' : '');
-    p.innerHTML = `<b>${esc(m.name)}</b>${esc(m.text)}<time>${time}</time>`;
+    p.innerHTML = `<b>${esc(m.name)}</b>${esc(chatText(m.text))}<time>${time}</time>`;
   }
-  log.append(p);
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  return p;
+}
+/** The filter was switched: every open chat shows the lines again (lobby, watch column, tournament). */
+function rerenderChats() {
+  const log = $('#chat-log');
+  if (log) { log.replaceChildren(...(S.lobbyChat ?? []).map(chatLine)); log.scrollTop = log.scrollHeight; }
+  S.watch?.refresh();
+  S.onChatFilter?.();
 }
 
 // ---------- searching ----------
@@ -1043,6 +1055,7 @@ function renderMusicOptions() {
   $('#opt-music-on').checked = p.on; $('#opt-music-vol').value = p.volume; $('#opt-music-vol-out').textContent = p.volume + '%';
   $('#opt-music-vol').disabled = !p.on;
   const q = sfxPrefs();
+  $('#opt-chat-filter').checked = chatFilterOn();
   $('#opt-sfx-on').checked = q.on; $('#opt-sfx-vol').value = q.volume; $('#opt-sfx-vol-out').textContent = q.volume + '%'; $('#opt-sfx-vol').disabled = !q.on;
   $('#opt-music-status').textContent = S.musicState === 'failed' ? `The menu music couldn't be read from your game files (${S.musicText ?? 'unknown error'}).`
     : S.musicState === 'preparing' ? 'Preparing the menu music from your game files…'
@@ -1447,6 +1460,7 @@ $('#options-form').onsubmit = e => {
 };
 $('#opt-music-on').onchange = e => { localStorage.setItem('sc6.musicOn', e.target.checked ? '1' : '0'); music.setPrefs(musicPrefs()); renderMusicOptions(); };
 $('#opt-music-vol').oninput = e => { localStorage.setItem('sc6.musicVolume', e.target.value); music.setPrefs(musicPrefs()); renderMusicOptions(); };
+$('#opt-chat-filter').onchange = e => { setChatFilter(e.target.checked); rerenderChats(); };
 $('#opt-sfx-on').onchange = e => { localStorage.setItem('sc6.sfxOn', e.target.checked ? '1' : '0'); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
 $('#opt-sfx-vol').onchange = () => sfx.play('move');          // a sample at the new level (mouse release)
 $('#opt-sfx-vol').oninput = e => { localStorage.setItem('sc6.sfxVolume', e.target.value); sfx.setPrefs(sfxPrefs()); renderMusicOptions(); };
