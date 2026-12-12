@@ -650,6 +650,9 @@ body[data-look="game"] .frame::after { inset: -9px; background:
     radial-gradient(circle, var(--oc) 0 2.6px, transparent 3.2px) right bottom / 10px 10px;
   background-repeat: no-repeat; }
 body[data-look="game"] dialog.frame { background: var(--t-panel); backdrop-filter: blur(6px); }
+/* the watch column fills the screen's height at its edge: its corner marks go inside it (outside they were off screen) */
+body[data-look="game"] dialog.watch::before { inset: 8px; }
+body[data-look="game"] dialog.watch::after { inset: 4px; }
 body[data-look="game"] .topbar { background: var(--t-panel); border-bottom: var(--rule); }
 body[data-look="game"] :is(.plate, .pill, .game-chip, .pick-badges, .tn-set) { border: 1px solid var(--t-border); }
 body[data-look="game"] :is(.tabs, .tn-tabs, .watch-bar) { border-bottom: 1px solid var(--t-border); }
