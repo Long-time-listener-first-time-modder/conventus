@@ -12,6 +12,7 @@ const LIST = [{ index: 0, name: 'Queen Pink', style: 1, charId: 'seongmina', dlc
 test('compass tile: casual, No Holds Barred, Practice and tournaments that allow them; never Purist', () => {
   assert.equal(creationsAllowed({ mode: 'casual' }), true);
   assert.equal(creationsAllowed({ mode: 'ranked', ladder: 'nhb' }), true);
+  assert.equal(creationsAllowed({ mode: 'lobby' }), true);    // lobby challenges are unrated like Casual (2026-12-11: the compass was missing there)
   assert.equal(creationsAllowed({ mode: 'ranked', ladder: 'purist' }), false);
   assert.equal(creationsAllowed({ mode: 'ranked' }), false);
   assert.equal(creationsAllowed({ mode: 'training' }), true);
