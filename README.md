@@ -156,14 +156,14 @@ More options on this screen:
 
 - **Random** picks a fighter for you.
 - A DLC fighter you don't own shows a **Buy** pop-up. You can still fight against it.
-- Where created fighters are allowed (Casual, No Holds Barred Ranked, and Training), the
+- Where created fighters are allowed (Casual, lobby matches, No Holds Barred Ranked and Training), the
   **compass tile** opens your Character Creation fighters. A created fighter keeps its own colors and weapon.
 
 When both fighters are locked in, the stage is set and the game window comes forward for the fight.
 
 > The launcher can show fighter portraits and the game's font, music and menu sounds. It reads them from **your own
 > copy of the game** on your PC. None of the game's art, sound or fonts are included in this project; the screenshots
-> here come from a launcher without them.
+> here were taken on a PC where the launcher had already read them from the game.
 
 ## In the fight
 
@@ -181,7 +181,7 @@ On screen during an online fight:
 - **Pause is off** in online matches. Start does not open the pause menu, and unplugging a controller does not pause
   the fight, because a paused PC would stall the other.
 
-Round ends are protected. A rollback at the moment of a KO no longer throws the next round out of sync.
+Rounds stay in sync from one to the next, even when a rollback lands right on a KO.
 
 ## After the fight
 

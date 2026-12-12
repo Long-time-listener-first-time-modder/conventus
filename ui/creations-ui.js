@@ -7,7 +7,7 @@ export function creationsAllowed(m) {
   if (!m) return false;
   if (m.mode === 'ranked') return m.ladder === 'nhb';
   if (m.mode === 'tournament') return m.allowCreations === true;
-  return ['casual', 'training'].includes(m.mode);   // (mode 'practice' is the scripted test battle: preset fighters only)
+  return ['casual', 'lobby', 'training'].includes(m.mode);   // lobby = a lobby challenge (unrated); (mode 'practice' is the scripted test battle: preset fighters only)
 }
 
 /** The window's tiles: the creation's name, the fighter it is built on, its picture; an unowned DLC base is locked. */
