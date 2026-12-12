@@ -476,17 +476,6 @@ export class Agent {
         this.toUi({ t: 'battle' });
       }
     }
-    // watching a fight: its replay battle on screen brings the game forward (side / full view as the watch column says).
-    // Only a match did this before, so a watched fight played hidden behind the launcher (2026-12-11).
-    const sp = this.spec;
-    if (sp && !m && scene && this.windowControl) {
-      if (/^VersusBattleSetupScene_C/.test(scene)) sp.sawSetup = true;
-      if (sp.sawSetup && !sp.shown && /^VersusBattleScene_C/.test(scene)) {
-        sp.shown = true;
-        this.setWindow(this.watchWindow());
-        this.log(`bridge: spectating ${sp.id}: battle started - game window shown`);
-      }
-    }
   }
 
   /** creation build files for a match / spectated match; a spectator is told about a side that falls back (a player's
@@ -1449,6 +1438,14 @@ export class Agent {
     const sp = this.spec;
     if (!sp) return;
     sp.need = need;
+    // the replay is playing (the DLL asks past frame 0): the fight is on screen, so the game comes forward (side / full
+    // as the watch column says). Until then it stays hidden and quiet: setup, loading and an in-place rematch's restart
+    // are never seen, the launcher shows its VS screen instead (2026-12-11).
+    if (!sp.shown && need > 0 && this.windowControl && !this.match) {
+      sp.shown = true;
+      this.setWindow(this.watchWindow());
+      this.log(`bridge: spectating ${sp.id}: the fight is on screen - game window shown`);
+    }
     this.specPump(sp, need);
   }
 

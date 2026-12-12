@@ -924,29 +924,29 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 6px
 #screen-match { display: flex; flex-direction: column; max-width: none; padding: var(--s4) var(--s6) var(--s5); overflow: hidden; }
 #screen-match[hidden] { display: none; }
 #screen-match .vs-mode { margin: 0; z-index: 2; }
-#screen-match .versus { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; position: relative; }
-#screen-match .vs-side { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--s4) var(--s3); min-width: 0; }
-#screen-match .vs-side.p1 { text-align: left; background: radial-gradient(ellipse at 35% 100%, rgba(61,123,224,.22), transparent 62%); }
-#screen-match .vs-side.p2 { text-align: right; background: radial-gradient(ellipse at 65% 100%, rgba(200,50,59,.22), transparent 62%); }
-#screen-match .vs-art { position: absolute; inset: -6% 0 0 0; z-index: 0; background-size: contain; background-repeat: no-repeat; pointer-events: none;
+#screen-match .versus, .watch-vs .versus { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; position: relative; }
+#screen-match .vs-side, .watch-vs .vs-side { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--s4) var(--s3); min-width: 0; }
+#screen-match .vs-side.p1, .watch-vs .vs-side.p1 { text-align: left; background: radial-gradient(ellipse at 35% 100%, rgba(61,123,224,.22), transparent 62%); }
+#screen-match .vs-side.p2, .watch-vs .vs-side.p2 { text-align: right; background: radial-gradient(ellipse at 65% 100%, rgba(200,50,59,.22), transparent 62%); }
+#screen-match .vs-art, .watch-vs .vs-art { position: absolute; inset: -6% 0 0 0; z-index: 0; background-size: contain; background-repeat: no-repeat; pointer-events: none;
   -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent 92%); mask-image: linear-gradient(180deg, #000 58%, transparent 92%);
   filter: drop-shadow(0 0 22px rgba(230,195,111,.18)); }
-#screen-match .p1 .vs-art { background-position: center top; }
-#screen-match .p2 .vs-art { background-position: center top; transform: scaleX(-1); }
-#screen-match .vs-art.silhouette { filter: brightness(0) drop-shadow(0 0 14px rgba(230,195,111,.45)); opacity: .7; }
-#screen-match .vs-art .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
-#screen-match .vs-char, #screen-match .vs-player { position: relative; z-index: 1; }
-#screen-match .vs-char { display: block; font-family: var(--display); font-weight: 900; font-size: clamp(40px, calc(var(--vw) * 5), 76px); line-height: 1; overflow-wrap: anywhere;
+#screen-match .p1 .vs-art, .watch-vs .p1 .vs-art { background-position: center top; }
+#screen-match .p2 .vs-art, .watch-vs .p2 .vs-art { background-position: center top; transform: scaleX(-1); }
+#screen-match .vs-art.silhouette, .watch-vs .vs-art.silhouette { filter: brightness(0) drop-shadow(0 0 14px rgba(230,195,111,.45)); opacity: .7; }
+#screen-match .vs-art .mono, .watch-vs .vs-art .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
+#screen-match .vs-char, #screen-match .vs-player, .watch-vs .vs-char, .watch-vs .vs-player { position: relative; z-index: 1; }
+#screen-match .vs-char, .watch-vs .vs-char { display: block; font-family: var(--display); font-weight: 900; font-size: clamp(40px, calc(var(--vw) * 5), 76px); line-height: 1; overflow-wrap: anywhere;
   color: #fff; -webkit-text-stroke: 2px #c9a14a; paint-order: stroke fill; text-shadow: 0 0 8px rgba(255,255,255,.3), 0 0 22px rgba(255,220,150,.22), 0 3px 0 rgba(0,0,0,.6); }
-#screen-match .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid rgba(201,161,74,.45); font-family: var(--display); font-size: 22px; color: var(--vellum); letter-spacing: .04em; }
-#screen-match .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1;
+#screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid rgba(201,161,74,.45); font-family: var(--display); font-size: 22px; color: var(--vellum); letter-spacing: .04em; }
+#screen-match .vs-mid, .watch-vs .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1;
   color: #fff; -webkit-text-stroke: 3px #c9a14a; paint-order: stroke fill; text-shadow: 0 0 14px rgba(255,255,255,.35), 0 0 40px rgba(200,30,50,.55), 0 5px 0 rgba(0,0,0,.6); }
 #screen-match .match-panel { align-self: center; z-index: 2; margin-top: var(--s4); min-width: min(640px, 90%); text-align: center; }
 /* the zoom-out from the select's close-up to the face-off */
-#screen-match.vs-in .versus { animation: vs-pull .7s cubic-bezier(.2,.7,.2,1) both; }
-#screen-match.vs-in .vs-side.p1 .vs-art { animation: vs-from-left .7s cubic-bezier(.2,.7,.2,1) both; }
-#screen-match.vs-in .vs-side.p2 .vs-art { animation: vs-from-right .7s cubic-bezier(.2,.7,.2,1) both; }
-#screen-match.vs-in .vs-mid { animation: vs-slam .45s .45s cubic-bezier(.3,1.6,.5,1) both; }
+#screen-match.vs-in .versus, .watch-vs.vs-in .versus { animation: vs-pull .7s cubic-bezier(.2,.7,.2,1) both; }
+#screen-match.vs-in .vs-side.p1 .vs-art, .watch-vs.vs-in .vs-side.p1 .vs-art { animation: vs-from-left .7s cubic-bezier(.2,.7,.2,1) both; }
+#screen-match.vs-in .vs-side.p2 .vs-art, .watch-vs.vs-in .vs-side.p2 .vs-art { animation: vs-from-right .7s cubic-bezier(.2,.7,.2,1) both; }
+#screen-match.vs-in .vs-mid, .watch-vs.vs-in .vs-mid { animation: vs-slam .45s .45s cubic-bezier(.3,1.6,.5,1) both; }
 @keyframes vs-pull { from { transform: scale(1.35); opacity: .2; } to { transform: none; opacity: 1; } }
 @keyframes vs-from-left { from { translate: -12% 0; } to { translate: 0 0; } }
 @keyframes vs-from-right { from { translate: 12% 0; } to { translate: 0 0; } }
@@ -1021,3 +1021,11 @@ dialog.watch .watch-strip.top .watch-bar small { font-size: 14px; }
 .w-others .w-others-h { color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 .w-others button { font-size: 13px; padding: 3px var(--s3); }
 dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
+
+/* watching: the VS screen while the next fight loads (the game is hidden and quiet); over everything, the launcher's look */
+.watch-vs { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; justify-content: center;
+  background: radial-gradient(ellipse at 50% 40%, rgba(60,14,20,.55), rgba(8,8,16,.96) 70%), #07070d; }
+.watch-vs[hidden] { display: none; }
+.watch-vs .versus { flex: 0 1 auto; height: 62vh; }
+.watch-vs-note { text-align: center; color: var(--vellum-dim); letter-spacing: .12em; text-transform: uppercase; font-size: 14px; margin: var(--s4) 0 0; }
+.watch-vs-actions { text-align: center; margin: var(--s4) 0 0; }

@@ -474,6 +474,15 @@ const lobbyWatchSrc = {
       .map(m => ({ id: m.id, a: name(m.players[0]), b: name(m.players[1]) }));
   },
   watchOther: mid => lobbyWatch(mid),
+  // the VS screen while the watched fight loads: the two fighters of the sp.start
+  paintVs: () => {
+    for (const p of lobbySpec?.players ?? []) {
+      if (p.side !== 1 && p.side !== 2) continue;
+      $(`#wvs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
+      $(`#wvs-p${p.side}`).textContent = p.username ?? p.name ?? '';
+      renderSideArt($(`#wvs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
+    }
+  },
 };
 /** Stop watching the lobby's fights (tell = also tell the server, which stops sending the next ones). */
 function stopLobbyWatch(tell) {
@@ -1214,7 +1223,7 @@ function onBridge(m) {
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
-  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
