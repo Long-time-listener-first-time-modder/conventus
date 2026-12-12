@@ -1055,3 +1055,14 @@ body:not(.lowfx) .watch-vs.vs-in .wvs-stage { animation: wvs-push 24s ease-out b
 .watch-vs .wvs-embers i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 3px 1px rgba(255,200,120,.8); }
 .watch-vs .wvs-embers i.near { filter: blur(2.5px); box-shadow: 0 0 14px 4px rgba(255,110,30,.4); }
 @media (prefers-reduced-motion: reduce) { body .watch-vs .wvs-stage { animation: none !important; } }
+
+/* ---------- player pictures (ui/avatar.js): a framed square in the theme's colours; the letter crest under it ---------- */
+.av { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle; overflow: hidden;
+  width: 22px; height: 22px; margin-right: var(--s2); background: var(--t-panel); border: 1px solid var(--t-border);
+  outline: 1px solid var(--t-border); outline-offset: 2px; }
+.av b { font: 700 12px/1 var(--t-font, serif); color: var(--t-selected); }
+.av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.av-md { width: 32px; height: 32px; } .av-md b { font-size: 16px; }
+.av-lg { width: 60px; height: 60px; outline-offset: 3px; margin-right: var(--s4); } .av-lg b { font-size: 28px; }
+.pid-row { display: flex; align-items: center; }
+.chat-line .av { margin: 0 var(--s2) 0 0; }
