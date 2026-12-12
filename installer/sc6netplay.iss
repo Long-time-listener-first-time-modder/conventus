@@ -365,7 +365,7 @@ procedure AddToSteam;
 var Node, Params: String; Code: Integer;
 begin
   Node := ExpandConstant('{app}\app\node\node.exe');
-  Params := '"' + ExpandConstant('{app}\app\bridge\src\steamshortcut.js') + '" --exe "' + ExpandConstant('{app}\app\Conventus.exe') + '"';
+  Params := '"' + ExpandConstant('{app}\app\bridge\src\steamshortcut.js') + '" --exe "' + ExpandConstant('{app}\app\Conventus.exe') + '" --art "' + ExpandConstant('{app}\app\steam-art') + '"';
   if not Exec(Node, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
   if Code = 3 then begin
     if SuppressibleMsgBox('Steam has to close for a moment to add Conventus to your library. It opens again by itself.' + #13#10#13#10 +

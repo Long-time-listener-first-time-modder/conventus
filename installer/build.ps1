@@ -45,6 +45,7 @@ Copy-Item (Join-Path $root 'bridge\src') (Join-Path $app 'bridge\src') -Recurse
 Copy-Item (Join-Path $root 'bridge\package.json') (Join-Path $app 'bridge')
 Copy-Item (Join-Path $root 'bridge\node_modules\ws') (Join-Path $app 'bridge\node_modules\ws') -Recurse
 Copy-Item (Join-Path $root 'ui') (Join-Path $app 'ui') -Recurse
+Copy-Item (Join-Path $PSScriptRoot 'steam-art') (Join-Path $app 'steam-art') -Recurse   # Steam library artwork (Georgia lettering, no game font)
 Copy-Item (Join-Path $root 'server\src\roster.js') (Join-Path $app 'server\src')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_versus.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_training.json') (Join-Path $app 'game\ue4ss\SC6NetplayProbe')
