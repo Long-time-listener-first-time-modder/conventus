@@ -5,6 +5,8 @@
 // spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen, H: hide/show the score in fullscreen) and
 // pad (d-pad / A; Back and Y are read by the mod).
 import { columnCss, stripsCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
+import { fillEmbers } from './embers.js';
+import { emberPlan } from './sky.js';
 
 /** What is being watched (a tournament set or a lobby's game), given to start(): bar() {left, right, sl, sr, ft},
  *  chatHtml(), sendChat(text), seq() (chat lines received), widget, allowSide, stop() (Stop watching), placeholder. */
@@ -19,7 +21,10 @@ export function installWatch({ S, $, esc, toast }) {
   function vsShow(on) {
     waiting = on;
     vs.hidden = !on;
-    if (on) { src.paintVs?.(); vs.classList.remove('vs-in'); void vs.offsetWidth; vs.classList.add('vs-in'); $('#wvs-stop').focus({ preventScroll: true }); }
+    if (on) { src.paintVs?.(); vs.classList.remove('vs-in'); void vs.offsetWidth; vs.classList.add('vs-in');
+      // embers drifting up in front of the fighters: small ones, and a few big out-of-focus ones close to the eye
+      fillEmbers($('#wvs-embers'), emberPlan(46, 1913).map(e => ({ ...e, sz: e.sz * 1.6 })));
+      fillEmbers($('#wvs-embers-near'), emberPlan(9, 2207).map(e => ({ ...e, sz: 5 + e.sz * 3, d: e.d * 0.8 })), 'near'); $('#wvs-stop').focus({ preventScroll: true }); }
   }
 
   const msg = () => ({ t: 'spec-view', view, widget: src.widget, total, bar: src.bar() });

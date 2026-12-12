@@ -477,6 +477,10 @@ const lobbyWatchSrc = {
   watchOther: mid => lobbyWatch(mid),
   // the VS screen while the watched fight loads: the two fighters of the sp.start
   paintVs: () => {
+    // the fight's stage behind the VS (none for Random or a stage without art)
+    const st = lobbySpec?.stage && lobbySpec.stage !== 'random' ? stageArt(S.art, lobbySpec.stage) : null;
+    $('#wvs-stage').style.backgroundImage = st ? `url(${st})` : '';
+    $('#wvs-stage').hidden = !st;
     for (const p of lobbySpec?.players ?? []) {
       if (p.side !== 1 && p.side !== 2) continue;
       $(`#wvs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);

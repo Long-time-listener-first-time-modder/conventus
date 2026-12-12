@@ -2,6 +2,7 @@
 // CSS fog layers can drift between them (the only moving part). Depth of field: far ridges softly blurred, the
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
 import { emberPlan, meteorPath } from './sky.js';
+import { fillEmbers, motionOk } from './embers.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -449,27 +450,7 @@ function paintCrimsonClouds(canvas) {
 // embers: blown up from a fire off screen on gusty air (ui/sky.js plans each one's winding path, speed, flicker and
 // cooling core), each a round spark. Web Animations on transform / opacity only: the graphics card moves them, nothing is repainted. None when the launcher draws in software or motion
 // is reduced.
-const motionOk = () => !document.body.classList.contains('lowfx') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-function placeCrimsonEmbers() {
-  const box = document.getElementById('crimson-embers');
-  const size = `${box.clientWidth}x${box.clientHeight}`;
-  if (box.childElementCount && box.dataset.size === size) return;   // repainted for a new size: new paths
-  box.dataset.size = size;
-  const plan = emberPlan();
-  box.innerHTML = plan.map(e => `<i style="left:${e.left.toFixed(2)}%;bottom:calc(${e.bottom.toFixed(2)}% - 10px);--sz:${e.sz.toFixed(2)}px"></i>`).join('');
-  if (!motionOk() || !box.firstElementChild?.animate) return;
-  const vw = box.clientWidth / 100, vh = box.clientHeight / 100;   // the box is the screen (in the launcher's zoomed pixels)
-  [...box.children].forEach((el, i) => {
-    const e = plan[i];
-    const px = e.pts.map(p => ({ x: p.x * vw, y: p.y * vh }));
-    const opts = { duration: e.d * 1000, delay: e.delay * 1000, iterations: Infinity, easing: 'linear' };
-    el.animate(px.map((p, k) => ({ offset: e.pts[k].t,
-      transform: `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px)` })), opts);
-    el.animate(e.alpha.map(a => ({ offset: a.t, opacity: +a.o.toFixed(2) })), opts);
-    el.animate([{ offset: 0, opacity: 1 }, { offset: e.coreHold, opacity: 1 }, { offset: Math.max(e.coreHold + 0.02, e.coreEnd), opacity: 0 }, { offset: 1, opacity: 0 }],
-      { ...opts, pseudoElement: '::before' });
-  });
-}
+function placeCrimsonEmbers() { fillEmbers(document.getElementById('crimson-embers'), emberPlan()); }
 
 // shooting stars: now and then (every 20-60 s) one crosses the sky from off screen and passes behind the moon. Its
 // layer sits between the painted stars and the clouds, and a mask cuts out the moon and its glow, so it never shows

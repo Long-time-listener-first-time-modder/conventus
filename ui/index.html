@@ -506,6 +506,7 @@
   <!-- WATCH VIEW: the chat column beside the spectated game (ui/watch.js) -->
   <!-- watching: the next fight is loading (the game stays hidden and quiet): the two fighters face off (watch.js) -->
   <div class="watch-vs" id="watch-vs" hidden>
+    <div class="wvs-stage" id="wvs-stage" aria-hidden="true"></div>
     <p class="vs-mode">Watching</p>
     <div class="versus">
       <div class="vs-side p1"><div class="vs-art" id="wvs-p1-art"></div><span class="vs-char" id="wvs-p1-char"></span><span class="vs-player" id="wvs-p1"></span></div>
@@ -514,6 +515,7 @@
     </div>
     <p class="watch-vs-note">The fight is loading…</p>
     <p class="watch-vs-actions"><button class="btn" id="wvs-stop" type="button">Stop watching</button></p>
+    <div class="wvs-embers" id="wvs-embers" aria-hidden="true"></div><div class="wvs-embers" id="wvs-embers-near" aria-hidden="true"></div>
   </div>
   <dialog class="frame watch" id="watch" aria-label="Watching">
     <!-- above and below the game when side by side (watch.js places them): the name plate, the other fights + hints -->
