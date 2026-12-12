@@ -24,7 +24,7 @@ test('missing or broken config.json -> defaults', () => {
   assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
   fs.writeFileSync(path.join(d, 'config.json'), '{not json');
   assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
-  assert.equal(VERSION, '0.3.1-alpha');
+  assert.equal(VERSION, '0.3.2-alpha');
 });
 
 test('a config.json with a UTF-8 BOM (Windows PowerShell 5.1) still loads', () => {
