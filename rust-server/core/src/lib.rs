@@ -11,3 +11,4 @@ pub mod namefilter;
 pub mod hub;
 pub mod reports;
 pub mod creation;
+pub mod avatars;

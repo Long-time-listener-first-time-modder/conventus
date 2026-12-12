@@ -270,6 +270,8 @@ async fn main() {
         .route("/ws", get(ws_upgrade))
         .route("/health", any(health))
         .route("/report", any(report))
+        .route("/avatar", any(avatar_mine))
+        .route("/avatar/{id}", get(avatar_get))
         .fallback(static_files::serve)
         .with_state(app.clone());
 
@@ -321,6 +323,40 @@ async fn report(State(app): State<Arc<App>>, method: Method, headers: HeaderMap,
         .await.unwrap_or((500, json!({ "error": "The server could not store the report." }), None));
     if let Some(l) = log { say!("[{}] {}", ts(), l); }
     json_reply(status, reply)
+}
+
+/// <data dir>/avatars (next to the accounts file)
+fn avatars_dir(app: &App) -> std::path::PathBuf { app.cfg.data.parent().unwrap_or(std::path::Path::new(".")).join("avatars") }
+
+/// POST /avatar (the picture's bytes) or DELETE /avatar, with the session token: the player's own picture.
+async fn avatar_mine(State(app): State<Arc<App>>, method: Method, headers: HeaderMap, body: Body) -> Response {
+    let auth = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+    let pid = { let h = app.hub(); reports::auth_player(auth, &h.accounts) };
+    let Some(pid) = pid else { return json_reply(401, json!({ "error": "Log in first." })) };
+    let dir = avatars_dir(&app);
+    let hash = if method == Method::POST {
+        let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else { return json_reply(413, json!({ "error": "Picture too large." })) };
+        let (d, p) = (dir.clone(), pid.clone());
+        match tokio::task::spawn_blocking(move || sc6_core::avatars::store(&d, &p, &bytes, wall_ms())).await {
+            Ok(Ok(h)) => Value::String(h),
+            Ok(Err((code, msg))) => return json_reply(code, json!({ "error": msg })),
+            Err(_) => return json_reply(500, json!({ "error": "Could not store the picture." })),
+        }
+    } else if method == Method::DELETE { sc6_core::avatars::remove(&dir, &pid); Value::Null }
+    else { return json_reply(405, json!({ "error": "POST or DELETE." })) };
+    app.with_hub(|h| { if let Some(a) = h.accounts.get_mut(&pid).and_then(|a| a.as_object_mut()) { a.insert("avatar".into(), hash.clone()); } h.accounts.save_soon(); });
+    json_reply(200, json!({ "avatar": hash }))
+}
+
+/// GET /avatar/<playerId>: the stored picture (cached for good: the launcher asks with ?v=<hash>); 404 if none or blocked.
+async fn avatar_get(State(app): State<Arc<App>>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    let dir = avatars_dir(&app);
+    let file = sc6_core::avatars::path(&dir, &id).filter(|_| !sc6_core::avatars::is_blocked(&dir, &id));
+    let data = match file { Some(f) => tokio::fs::read(f).await.ok(), None => None };
+    let Some(data) = data else { return Response::builder().status(404).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*").body(Body::empty()).unwrap() };
+    let ty = if data.starts_with(&[0x89, b'P']) { "image/png" } else { "image/webp" };
+    Response::builder().status(200).header(header::CONTENT_TYPE, ty).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable").body(Body::from(data)).unwrap()
 }
 
 async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

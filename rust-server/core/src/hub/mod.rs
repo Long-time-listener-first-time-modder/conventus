@@ -626,7 +626,8 @@ impl Hub {
         let p = pid.and_then(|x| self.accounts.get(x));
         json!({ "id": pid.map(|x| json!(x)).unwrap_or_else(undef), "username": opt(p.and_then(|p| p.get("username"))),
             "rating": p.map(|p| crate::js::num(crate::ladders::ladder_rating(p, ladder))).unwrap_or_else(undef),
-            "tier": p.map(|p| tier_for(crate::ladders::ladder_rating(p, ladder)).name).unwrap_or("") })
+            "tier": p.map(|p| tier_for(crate::ladders::ladder_rating(p, ladder)).name).unwrap_or(""),
+            "avatar": p.and_then(|p| p.get("avatar")).cloned().unwrap_or(serde_json::Value::Null) })
     }
 
     pub(crate) fn rank_index(&self, pid: &str, ladder: &str) -> (Value, usize) {
