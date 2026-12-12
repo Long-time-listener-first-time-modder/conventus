@@ -2,6 +2,12 @@
 // FakeGame + the scripted GGPO peer, like launcher B in tools/two_launchers.js) driven by this script in place of its UI.
 //
 //   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet] [--keep-cups]
+//   node tools/bots.js --clean     removes everything they made (stop them first with Ctrl+C)
+//
+// Test only, and self-contained: nothing here ships (the installer copies none of tools/ but netrelay.js), the launcher
+// has no bot code, and everything they make is under _lab/bots (git-ignored): the local server and its accounts (the
+// Bot Lounge, bot players, your test account on it), the bots' simulated PCs, logs. Your launcher reaches them only
+// when started with SC6_LOBBY=ws://127.0.0.1:7460/ws; started normally it uses the real lobby and never sees them.
 //
 // Starts a lobby server on 7460/7461 if none runs (accounts in _lab/bots), then the bots. What they do:
 //   - all sit in the "Bot Lounge" lobby (bot 1 creates it), looking to fight while free, chat now and then, accept
@@ -40,6 +46,15 @@ const NAMES = ['bot_ash', 'bot_mira', 'bot_kael', 'bot_sora', 'bot_vex', 'bot_lu
 const LINES = ['gg', 'anyone up for a set?', 'that last round was close', 'lag feels fine here', 'one more?', 'nice parry earlier',
   'brb, getting water', 'who wants to run a bracket?', 'Guard Impact or nothing', 'how is everyone doing?'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+if (argv.includes('--clean')) {
+  // a running local server or bot would write it back at once: only when they are stopped
+  const up = await new Promise(res => http.get(`http://127.0.0.1:${LOBBY_PORT}/health`, { timeout: 1500 }, r => res(r.statusCode === 200))
+    .on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); }));
+  if (up) { console.error(`bots: a lobby server still runs on ${LOBBY_PORT} - stop the bots (Ctrl+C) first, then run --clean again`); process.exit(1); }
+  fs.rmSync(OUT, { recursive: true, force: true });
+  console.log(`bots: removed ${OUT} (the test server's accounts and lobbies, the bots, their logs). Nothing else was touched.`);
+  process.exit(0);
+}
 const rnd = (a, b) => a + crypto.randomInt(b - a + 1);
 const stamp = () => new Date().toTimeString().slice(0, 8);
 fs.mkdirSync(OUT, { recursive: true });
@@ -110,7 +125,8 @@ class Bot {
     try { fs.rmSync(this.resultSrc, { force: true }); } catch {}
     run(`bot${this.n}`, ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(this.ports.ui), SC6_DLL_PORT: String(this.ports.dll),
       SC6_GGPO_PORT: String(this.ports.ggpo), SC6_FAKE_GAME: '1', SC6_MOD_DIR: this.mod, SC6_FAKE_RESULT_FROM: this.resultSrc,
-      SC6_PEER_CHASE: '1', SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1', SC6_LOGS: path.join(OUT, 'logs') });
+      SC6_PEER_CHASE: '1', SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1', SC6_LOGS: path.join(OUT, 'logs'),
+      SC6_PROFILE: path.join(OUT, `profile${this.n}`) });   // never the real launcher's profile folder
     for (let k = 0; k < 60; k++) { try { this.bridge = await socket(`ws://127.0.0.1:${this.ports.ui}`, m => this.onBridge(m)); break; } catch { await sleep(250); } }
     if (!this.bridge) throw new Error(`${this.name}: its launcher did not start (see _lab/bots/bot${this.n}.log)`);
     this.lobby = await socket(LOBBY, m => this.onLobby(m));
