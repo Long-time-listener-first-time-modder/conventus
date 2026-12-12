@@ -20,7 +20,7 @@ test('formatColor writes rgba with a short alpha', () => {
 
 test('the default theme is the in-game overlay style', () => {
   const v = fullValues(BUILTIN.default);
-  assert.equal(v.panel, 'rgba(103,92,65,0.37)');
+  assert.equal(v.panel, 'rgba(16,15,14,0.68)');
   assert.equal(v.button, 'rgba(62,55,38,0.47)');
   assert.equal(v.selected, 'rgba(196,156,72,1)');
   assert.equal(v.selectedText, 'rgba(18,14,22,1)');
@@ -69,7 +69,7 @@ test('font names are limited to plain names', () => {
 
 test('themeVars maps every colour and the fonts to custom properties', () => {
   const vars = themeVars(BUILTIN.default);
-  assert.equal(vars['--t-panel'], 'rgba(103,92,65,0.37)');
+  assert.equal(vars['--t-panel'], 'rgba(16,15,14,0.68)');
   assert.match(vars['--t-font'], /SC6 Game Serif/);
   for (const t of TOKENS.filter(t => t.kind === 'color')) assert.ok(vars['--t-' + t.key], t.key);
   assert.equal(vars['--t-dim'], String(fullValues(BUILTIN.default).dim));

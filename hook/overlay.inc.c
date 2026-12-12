@@ -234,7 +234,7 @@ static void ov_parse_hud(const char *s, int n) {
 #define OV_KEY RGB(255, 0, 255)          /* fully transparent */
 #define OV_GOLD RGB(196, 156, 72)        /* solid gold: titles, the selected button */
 #define OV_LINE RGB(146, 130, 95)        /* border gold, see-through (the game's weapon-icon frame) */
-#define OV_PANEL RGB(103, 92, 65)        /* panel background, see-through (the weapon-icon fill: dark gold-brown) */
+#define OV_PANEL RGB(16, 15, 14)         /* panel background, see-through: a smoky black like the game's weapon-icon display in a match (the launcher's --t-panel) */
 #define OV_BOX RGB(62, 55, 38)           /* button / unlit bar background, see-through */
 #define OV_SELTEXT RGB(18, 14, 22)       /* text on the selected (gold) button */
 #define OV_SHADOW RGB(0, 0, 0)           /* 1 px text shadow, keeps text legible over bright scenes */
@@ -243,7 +243,7 @@ static void ov_parse_hud(const char *s, int n) {
 #define OV_HOT RGB(232, 64, 56)
 #define OV_HINT RGB(188, 178, 156)       /* the after-battle menu's row hints: quieter than labels, still legible */
 
-#define OV_A_PANEL 94     /* 37%: measured from the game weapon icon over dark and blue backgrounds */
+#define OV_A_PANEL 173    /* 68%: the gold-brown at 37% read far too bright next to the game's own panels (2026-12-11) */
 #define OV_A_BOX 120
 #define OV_A_LINE 140
 
@@ -255,10 +255,11 @@ static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
     ov_fill(dc, x, y, w, t, c); ov_fill(dc, x, y + h - t, w, t, c);
     ov_fill(dc, x, y, t, h, c); ov_fill(dc, x + w - t, y, t, h, c);
 }
-/* the game's weapon-icon frame: two thin gold lines with a gap of panel between them; t = line width */
+/* the game's panel frame: two thin gold lines with a gap of panel between them (3 line widths, as the game's own
+ * panels and the launcher's .frame); t = line width */
 static void ov_frame2(HDC dc, int x, int y, int w, int h, int t) {
     ov_frame(dc, x, y, w, h, t, OV_LINE);
-    ov_frame(dc, x + 2 * t, y + 2 * t, w - 4 * t, h - 4 * t, t, OV_LINE);
+    ov_frame(dc, x + 4 * t, y + 4 * t, w - 8 * t, h - 8 * t, t, OV_LINE);
 }
 /* the launcher's panel corners (ui/style.css body[data-look="game"] .frame::before/::after): on each corner a gold
  * bracket (2 px arms, 28 px long, 5 px outside the panel), a finer one inside it (1 px, 12 px, 7 px further in) and a

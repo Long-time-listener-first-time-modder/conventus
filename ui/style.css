@@ -579,7 +579,7 @@ textarea:focus { border-color: var(--gilt); outline: none; }
    never shipped. Loaded only while a theme uses it; a system serif when the file is missing. */
 @font-face { font-family: 'SC6 Game Serif'; src: url('/art/overlay-font.otf') format('opentype'); font-display: swap; }
 :root {
-  --t-panel: rgba(103,92,65,0.37); --t-button: rgba(62,55,38,0.47); --t-buttonHover: rgba(103,92,65,0.62);
+  --t-panel: rgba(16,15,14,0.68); --t-button: rgba(62,55,38,0.47); --t-buttonHover: rgba(103,92,65,0.62);
   --t-selected: rgba(196,156,72,1); --t-selectedText: rgba(18,14,22,1); --t-highlight: rgba(255,70,54,1); --t-border: rgba(146,130,95,0.55);
   --t-text: rgba(236,230,214,1); --t-muted: rgba(236,230,214,0.68); --t-title: rgba(196,156,72,1);
   --t-outline: rgba(12,9,14,0.9); --t-glow: rgba(255,220,150,0); --t-dim: 0;
@@ -620,7 +620,8 @@ body[data-look="game"] h3 { color: var(--t-title); }
 body[data-look="game"] .title-sub { color: var(--t-text); }
 
 /* panels and frames: see-through fill, double thin border, no corner brackets */
-body[data-look="game"] .frame { background: var(--t-panel); border: var(--rule); }
+/* the double line spaced like the game's own panels: the outer line, a 3 px gap of panel, the inner line */
+body[data-look="game"] .frame { background: var(--t-panel); border: 1px solid var(--t-border); outline: 1px solid var(--t-border); outline-offset: -5px; }
 /* panel corners: a gold bracket with a finer one inside it and a stud at the very corner, on all four corners */
 body[data-look="game"] .frame::before, body[data-look="game"] .frame::after { display: block; content: ''; position: absolute; pointer-events: none;
   border: 0; width: auto; height: auto; --oc: var(--t-selected); }

@@ -3,7 +3,7 @@
   "name": "My theme",
   "author": "Your name",
   "values": {
-    "panel": "rgba(103,92,65,0.37)",
+    "panel": "rgba(16,15,14,0.68)",
     "button": "rgba(62,55,38,0.47)",
     "buttonHover": "rgba(103,92,65,0.62)",
     "selected": "rgba(196,156,72,1)",
