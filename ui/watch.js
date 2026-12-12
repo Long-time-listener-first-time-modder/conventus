@@ -13,6 +13,14 @@ export function installWatch({ S, $, esc, toast }) {
   let src = null;
   let view = null;                                   // null = not watching in the game; 'side' | 'full'
   let total = 0;                                     // chat lines seen (the bridge counts new ones while fullscreen)
+  let waiting = false;                               // the fight is still loading: VS screen, no column (onWindow)
+  let gameOn = false;                                // the game window is in front (side / full / show)
+  const vs = $('#watch-vs');
+  function vsShow(on) {
+    waiting = on;
+    vs.hidden = !on;
+    if (on) { src.paintVs?.(); vs.classList.remove('vs-in'); void vs.offsetWidth; vs.classList.add('vs-in'); $('#wvs-stop').focus({ preventScroll: true }); }
+  }
 
   const msg = () => ({ t: 'spec-view', view, widget: src.widget, total, bar: src.bar() });
   const push = () => { if (view && S.bridge?.live) S.bridge.send(msg()); };
@@ -57,6 +65,7 @@ export function installWatch({ S, $, esc, toast }) {
   }
   function show(v) {
     view = v;
+    if (waiting) return;                             // the column opens once the fight is on screen (onWindow)
     dlg.classList.toggle('full', v === 'full');
     dlg.inert = v === 'full';
     if (v === 'full' && dlg.contains(document.activeElement)) document.activeElement.blur();                        // invisible in fullscreen: no hidden button takes the pad's A
@@ -70,11 +79,19 @@ export function installWatch({ S, $, esc, toast }) {
       src = what;
       total = src.seq();
       $('#w-chat-text').placeholder = src.placeholder ?? 'Say something';
+      if (!gameOn) { if (dlg.open) dlg.close(); vsShow(true); }   // loading: the VS screen first, the column after
       show(src.allowSide ? (view ?? 'side') : 'full');
       push();
     },
     /** watching ended (Stop watching, the set is over, a match of mine starts) */
-    stop() { view = null; closePicker(); if (dlg.open) dlg.close(); },
+    stop() { view = null; vsShow(false); closePicker(); if (dlg.open) dlg.close(); },
+    /** the bridge moved the game window (app.js 'window'): in front = the fight is on screen, hidden = the next one loads */
+    onWindow(state) {
+      gameOn = ['show', 'side', 'full'].includes(state);
+      if (!view) return;
+      if (gameOn && waiting) { vsShow(false); show(view); push(); }
+      else if (!gameOn && !waiting) { closePicker(); if (dlg.open) dlg.close(); vsShow(true); }
+    },
     /** the bridge switched the view (Tab / the widget / Back in the game), or refused it (exclusive fullscreen) */
     onState(v, reason) {
       if (!view) return;
@@ -92,6 +109,8 @@ export function installWatch({ S, $, esc, toast }) {
   const toggle = () => { if (!view) return; const next = view === 'side' ? 'full' : 'side'; if (next === 'side' && !src.allowSide) return; show(next); push(); };
   $('#w-full').onclick = toggle;
   $('#w-stop').onclick = () => src?.stop();
+  $('#wvs-stop').onclick = () => src?.stop();
+  vs.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); src?.stop(); } });   // B / Esc on the VS screen
   $('#w-others').onclick = e => { const b = e.target.closest('[data-w-other]'); if (b) src?.watchOther?.(b.dataset.wOther); };
   $('#w-chat-form').onsubmit = e => { e.preventDefault(); const txt = $('#w-chat-text').value.trim(); if (txt) src?.sendChat(txt); $('#w-chat-text').value = ''; };
   dlg.addEventListener('cancel', e => { e.preventDefault(); if (view === 'full') toggle(); });   // Esc never closes the column

@@ -316,7 +316,7 @@ test('watching a fight that sends no game data (bot vs bot) stops after a while,
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('watching: the replay battle on screen brings the game window forward', async () => {
+test('watching: the game comes forward only once the replay plays (not in setup or loading)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
   const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', direct: true, windowControl: true,
     gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }) }).listen();
@@ -329,6 +329,9 @@ test('watching: the replay battle on screen brings the game window forward', asy
     scene('VersusBattleSetupScene_C_0'); await agent.pollGame();
     assert.equal(win(), 'hide', 'not during the setup');
     scene('VersusBattleScene_C_0'); await agent.pollGame();
+    agent.specNeed(0);
+    assert.equal(win(), 'hide', 'loaded but the replay waits at frame 0');
+    agent.specNeed(12);
     assert.equal(win(), 'show');
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
