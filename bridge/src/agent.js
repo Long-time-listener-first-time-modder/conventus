@@ -1396,6 +1396,17 @@ export class Agent {
       throw new Error('SOULCALIBUR VI is not on its main menu. Go back to the main menu in the game, then press Watch again.');
     this.end('spectating');
     this.endSpectate('new spectate');
+    // a new fight while the game still shows the last one (a rematch round, the next fight in the lobby): back to its
+    // main menu first, then a fresh start like any watch. The replay never started in the old fight: the game sat
+    // hidden behind the VS screen until the mod gave up 150 s later (2026-12-11).
+    const tok = this.specTok = (this.specTok ?? 0) + 1;
+    if (this.direct && (gs === 'battle' || gs === 'loading')) {
+      writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n');
+      this.log('bridge: spectating: the game goes back to its main menu first');
+      const t0 = Date.now(), wait = this.specMenuWaitMs ?? 20000;
+      while (this.gameState() !== 'ready' && Date.now() - t0 < wait) await new Promise(r => setTimeout(r, 250));
+      if (tok !== this.specTok) return;                     // a newer watch came meanwhile: that one goes on
+    }
     // a same-setup rematch restarts in place with rematchSeed (players' bridges); a changed setup starts anew with the server seed
     const seed = msg.round > 0 && msg.kind !== 'change' ? rematchSeed(msg.seriesId ?? msg.matchId, msg.round) : msg.seed;
     writeAtomic(this.overridePath, overrideText({ ...msg, seed }, this.matchCreations(msg, true)));
