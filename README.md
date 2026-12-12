@@ -1,7 +1,7 @@
 # SC6 Netplay (Conventus)
 
 An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
-casual and ranked matchmaking, lobbies, friends, tournaments and peer-to-peer **GGPO rollback** netcode. It never
+casual and ranked matchmaking, lobbies, friends, Steam profile pictures and peer-to-peer **GGPO rollback** netcode. It never
 touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
@@ -12,7 +12,7 @@ touches Bandai Namco's official online.
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
 [Casual](#casual-quick-match-lobbies-practice) · [Character select](#character-select) ·
 [In the fight](#in-the-fight) · [After the fight](#after-the-fight) · [Ranked](#ranked) · [Friends](#friends) ·
-[Tournaments](#tournaments) · [Character creator](#character-creator) · [Options](#options) ·
+[Character creator](#character-creator) · [Options](#options) ·
 [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Hosting a server](#hosting-a-server) ·
 [Build from source](#build-from-source)
 
@@ -44,7 +44,7 @@ Both players must run the same Conventus build to play each other, because diffe
 
 **When your build is older than the lobby server's**, the launcher shows a red **Update required** banner: *a newer
 Conventus is out, download it from GitHub to play online matches.* You can still log in, chat, use Friends and watch
-brackets. Quick match, Ranked, lobby queues, challenges and tournament entry stay closed until you update.
+brackets. Quick match, Ranked, lobby queues, challenges stay closed until you update.
 **Download from GitHub** opens the releases page. Install the new version over the old one.
 
 The launcher also checks the game's mod files on every start:
@@ -97,8 +97,7 @@ The card on the right is your profile:
 - each ranked mode with its **rank emblem**, rank, rating and record;
 - your badges, once you have earned some.
 
-Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select, the VS screen and
-tournament brackets. Players without a picture get a gold letter crest.
+Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select and the VS screen. Players without a picture get a gold letter crest.
 
 **Log out** is at the bottom of the card.
 
@@ -107,7 +106,7 @@ tournament brackets. Players without a picture get a gold letter crest.
 | **Casual** | Quick match, the lobby browser, and practice |
 | **Ranked** | Rated matches in two rule sets, and the leaderboards |
 | **Friends** | Your friends list, requests and blocks |
-| **Tournament** | Double-elimination brackets |
+| **Tournament** | In development: shown greyed out, opens in a later version |
 | **Character creator** | The game's own Character Creation |
 | **Options** | Game graphics and sound, launcher theme and music, help, account and advanced settings |
 
@@ -157,7 +156,7 @@ More options on this screen:
 
 - **Random** picks a fighter for you.
 - A DLC fighter you don't own shows a **Buy** pop-up. You can still fight against it.
-- Where created fighters are allowed (Casual, No Holds Barred Ranked, Training, and tournaments that allow them), the
+- Where created fighters are allowed (Casual, No Holds Barred Ranked, and Training), the
   **compass tile** opens your Character Creation fighters. A created fighter keeps its own colors and weapon.
 
 When both fighters are locked in, the stage is set and the game window comes forward for the fight.
@@ -207,8 +206,7 @@ After the set, the launcher returns to the menu you came from:
 
 - Ranked → Ranked;
 - Casual or Practice → Casual;
-- a lobby → that lobby;
-- a tournament → its bracket.
+- a lobby → that lobby.
 
 ## Ranked
 
@@ -237,108 +235,16 @@ You only meet players whose filters you pass too. When a match is found, a count
 ![Friends](docs/images/08-friends.jpg)
 
 - **Add friend**: type a fighter name. They get a request they can **Accept**, **Decline** or **Block**.
-- **Your friends** lists who is online first, and what they are doing: in the menus, searching, in a match, or in a
-  tournament.
+- **Your friends** lists who is online first, and what they are doing: in the menus, searching, or in a match.
 - **Remove** ends a friendship. **Block** hides that player's requests for good.
 
 Limits: up to 200 friends and 50 pending requests. The list refreshes every 10 seconds while it is open.
 
-## Tournaments
+## Tournaments (in development)
 
-Tournaments are double-elimination brackets for 4-16 players, run by the lobby server:
-
-- sets are best of 3, and the grand final is best of 5;
-- tournament games are unrated.
-
-### Creating one
-
-![Create tournament](docs/images/09-create-tournament.jpg)
-
-**Tournament → Create tournament**: name it and pick the number of players (4, 8 or 16).
-
-- **Allow created fighters** lets players use their Character Creation fighters. You can change this until the start.
-- **Invite only** is on by default. The tournament is hidden from the list, and players join with codes you hand
-  out. Press **Go public** when you want everyone to see it.
-
-### Before the start: invites, check-in, roles
-
-![Tournament lobby](docs/images/10-tournament-checkin.jpg)
-
-The tournament page has three columns: players and tools on the left, the bracket in the middle, and the tournament
-chat on the right.
-
-To get players in and ready:
-
-1. **Invite codes** (Organizer tab): make codes like `CNV-7K2Q-XM4P`, each good for 1-16 uses. You can revoke them.
-   Players type a code into **Join with code** on the Tournaments screen.
-2. **Check in**: every player presses it, and a ✓ appears by their name. The Creator then presses
-   **Start tournament**.
-
-![Player menu with roles](docs/images/11-tournament-roles.jpg)
-
-Click **…** beside a player to give them a role, kick them, or mute them in chat. Roles show as tags in the list and
-in the chat:
-
-| Role | Given by | Can do |
-|---|---|---|
-| Creator | made the tournament | everything; names Mods and Stream Techs; Go public |
-| Mod | Creator | kick, disqualify, fix a score or a set's winner, re-call a set, +2 minutes, pause / resume, seed order, mute in chat |
-| Stream Tech | Creator | names Streams and Commentators, puts a set on stream |
-| Stream / Commentator | Stream Tech | follow the set on stream in the game |
-| Player / Spectator | joining / watching | play / watch and chat |
-
-The lobby server checks every role action itself. The Organizer and Stream crew tabs, invite codes and the action log
-are only sent to people allowed to see them. A Mod can't change the result of a set they play in.
-
-### Playing
-
-![Match call](docs/images/12-match-call.jpg)
-
-When your set is ready, a **Match call** pops up. Press **Ready** to play, or **Later** if you need a moment; the
-countdown shows how long you have. When both players are ready, you go to character select as usual.
-
-![Bracket](docs/images/13-bracket.jpg)
-
-The bracket shows the winners' side, the losers' side and the grand final, with live scores. **called** marks sets
-waiting for their players.
-
-### If the Creator or the server drops
-
-The bracket lives on the lobby server, so it keeps going when the Creator disconnects. After 5 minutes away, the
-first connected Mod becomes acting Creator until the Creator returns.
-
-The server saves every tournament to `tournaments.json` and loads it again after a restart, **paused**. A game that
-was being played is not counted, and nothing is forfeited until a Creator or Mod presses **Resume**.
-
-### Watching and streaming
-
-**Spectators** watch sets in their own game:
-
-- The tournament chat shows on the right of the game window.
-- **Tab** or the pad's **Back / View** button minimizes it.
-- The tournament screen's **Chat in game** setting picks Shown, Minimized or Off.
-
-**Streams and Commentators** follow the set on stream automatically. A Stream's game shows no chat, so it is a clean
-feed, unless the Stream Tech turns chat on.
-
-**Stream Techs** have the **Stream crew** tab. It shows every running set with its score, seeds, and **Close** or
-**Upset** tags, and a **Put on stream** button. To set up OBS:
-
-1. Add a Browser source at `http://127.0.0.1:7462/obs.html`, sized 1920 × 1080. It shows the set on stream, from your
-   launcher.
-2. Put player pictures in the assets folder (**Open assets folder**) as `Name.png`.
-
-**How much data watching costs.** This is on the lobby server's upload, per watcher. Players' own connections are
-never used:
-
-| Watching | Data |
-|---|---|
-| In the launcher (bracket and chat) | a few kB per score change, about 0.2 kB per chat line |
-| In the game (relayed inputs) | about 1 kB/s (7 kbit/s) while a game runs |
-
-A server with 10 Mbit/s upload could feed roughly 1,000 in-game watchers in theory; a few hundred is comfortable.
-Watchers never slow the players down: the fight runs peer to peer, and the relay only copies inputs that were already
-played.
+Tournament mode is greyed out on the main menu for now and marked **In development**. Double-elimination brackets,
+check-in, roles and stream tools are being finished and come in a later version. This guide will cover them once they
+are open to testers.
 
 ## Character creator
 
