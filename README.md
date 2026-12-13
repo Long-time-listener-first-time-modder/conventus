@@ -11,7 +11,7 @@ touches Bandai Namco's official online.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
 [Casual](#casual-quick-match-lobbies-practice) · [Character select](#character-select) ·
-[In the fight](#in-the-fight) · [After the fight](#after-the-fight) · [Ranked](#ranked) · [Friends](#friends) ·
+[In the fight](#in-the-fight) · [Spectating](#spectating) · [After the fight](#after-the-fight) · [Ranked](#ranked) · [Friends](#friends) ·
 [Character creator](#character-creator) · [Options](#options) ·
 [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Hosting a server](#hosting-a-server) ·
 [Build from source](#build-from-source)
@@ -140,6 +140,7 @@ On the left is the lobby chat. On the right are the fighters: **Looking to fight
 - **Challenge**: asks a fighter who is looking to fight for a match. They can accept or decline.
 - The host can remove a fighter with **✕**. When the host leaves, the next fighter becomes host.
 - Everyone else in the lobby watches the match's character select live.
+- Fights running in the lobby show under **Not searching** with a **Watch** button. See [Spectating](#spectating).
 
 ## Character select
 
@@ -182,6 +183,59 @@ On screen during an online fight:
   the fight, because a paused PC would stall the other.
 
 Rounds stay in sync from one to the next, even when a rollback lands right on a KO.
+
+## Spectating
+
+Conventus lets you watch other players' fights live, inside your own copy of SOULCALIBUR VI. You pick a fight
+from the lobby the way you'd pick a stream, and you watch it beside a live chat, the way stream viewers are used to.
+It isn't a video, though: your game plays the real fight as it happens, at full quality, about 2 seconds behind the
+players. Most fighting games give you a replay afterwards, or nothing at all.
+
+### Watching a lobby fight
+
+- Every fight running in the lobby shows under **Not searching** as **A vs B**, with the set score and
+  **First to N** when the set is longer than one game. Each has its own **Watch** button (your own fight says
+  **Your fight**).
+- Press **Watch** and the fight plays in your game. SOULCALIBUR VI has to be running with the Conventus mod.
+- While the next fight loads, a **VS screen** shows both fighters. Then the fight starts in your game.
+- If a fight is already well under way, you start watching from the next one. Rematches carry on in your game.
+- Press **Stop watching** to leave, or press **Watch** on another fight to switch.
+- Your pad never touches the fight you're watching: both sides come from the players.
+
+### The watch view
+
+Watching looks like a stream page:
+
+- **Side by side:** the game takes the left of the screen at its largest 16:9 size, and the lobby chat runs down
+  the right. A bar above the game shows both names and the set score, and the strip below lists the other fights
+  under **Also fighting**, each with its own **Watch** button.
+- **Chat:** type into **Say something to the lobby**, with an emoji picker and a quick **GG**. Everyone in the lobby
+  sees it, players included.
+- **Fullscreen:** press **Fullscreen** or **Tab** and the game fills the screen. The mod draws the names and score
+  bar and a small chat box over the game; the chat box shows how many new lines came in. **Tab** or a click on the
+  chat box goes back to side by side, **H** hides or shows the score bar, and the pad works too.
+- Everyone in the lobby also sees the fighters' character select live, before the fight starts.
+
+### Why watching never slows the players down
+
+The players fight peer to peer with rollback. Their launchers send the inputs the game has confirmed to the lobby
+server, and the server passes them on to the watchers, whose games replay them.
+
+- The players' own connections are never used for watchers.
+- Only the inputs travel, so a watcher costs the server a tiny fraction of what a video stream would.
+
+### Coming with tournaments
+
+Tournament mode is still **In development** (greyed out in the main menu). When it opens, watching gets the
+full stream-night treatment:
+
+- **A stream crew:** the Creator names **Stream Techs**, and they name **Streams** and **Commentators**.
+- **On stream:** Streams and Commentators follow the featured set automatically. A Stream's game shows no chat,
+  so it is a clean feed for broadcasting.
+- **Stream crew tab:** every running set with its score, seeds and **Close** or **Upset** tags, and
+  **Put on stream** for the one to feature.
+- **OBS overlay:** a Browser source at `http://127.0.0.1:7462/obs.html` (1920 × 1080) shows names, scores and
+  player pictures.
 
 ## After the fight
 
