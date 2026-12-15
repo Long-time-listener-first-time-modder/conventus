@@ -204,6 +204,78 @@ test('character creator: leaving it hides the game and puts the launcher on top 
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+// ---------- 2026-12-15: leaving Practice (Training) ----------
+test('practice: back on the game\'s main menu hides the game and puts the launcher on top at once (no main menu flash)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const cover = [];
+  const agent = await new Agent({
+    modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 1000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
+    gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }), onBootCover: on => cover.push(on),
+  }).listen();
+  agent.trainingWatchMs = 20; agent.coverOffMs = 60;
+  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
+  const win = () => { try { return fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8'); } catch { return null; } };
+  fs.writeFileSync(path.join(dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+  try {
+    scene('MainMenuScene_C_0'); await agent.pollGame();
+    await agent.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    scene('TrainingBattleSetupScene_C_0'); await agent.pollGame();
+    assert.notEqual(win(), 'show', 'the training setup scene stays hidden');
+    scene('TrainingBattleScene_C_0'); await agent.pollGame();
+    assert.equal(win(), 'show');
+    scene('TrainingBattleSetupScene_C_1'); await sleep(80);       // pause menu -> Character Select: still the game's
+    assert.equal(win(), 'show', 'the game\'s own character select is not a way out');
+    scene('TrainingBattleScene_C_1'); await sleep(40);
+    cover.length = 0;
+    scene('MainMenuScene_C_1');                                 // back on the main menu; the game poll has not run yet
+    await sleep(80);
+    assert.equal(win(), 'hide', 'hidden by the fast watch, before the next game poll');
+    assert.equal(cover[0], true, 'launcher on top');
+    await agent.pollGame();
+    assert.equal(agent.trainingMode, null);
+    assert.equal(win(), 'hide');
+    await sleep(100);
+    assert.equal(cover.at(-1), false, 'the launcher stops being always-on-top again');
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('practice: a match found while waiting in Training stops the fast watch (the main menu on the way is not "leaving")', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({
+    modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 1000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
+    gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }), onBootCover: () => {},
+  }).listen();
+  agent.trainingWatchMs = 20;
+  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
+  fs.writeFileSync(path.join(dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+  try {
+    scene('MainMenuScene_C_0'); await agent.pollGame();
+    await agent.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    scene('TrainingBattleScene_C_0'); await agent.pollGame();
+    const t = agent.trainingMode;
+    assert.ok(t?.watch, 'watching while Training is open');
+    // what start() does for a match accepted in Training
+    clearTimeout(t.timer); clearInterval(t.watch); agent.trainingMode = null;
+    scene('MainMenuScene_C_1'); await sleep(60);
+    assert.equal(t.leaving, undefined);
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('pad A clicks inside a pop-up on the select screen (Created fighters window, Buy DLC)', () => {
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(app, /const inOpenDialog = el => !!el\?\.closest\?\.\('dialog\[open\]:not\(#osk\)'\);/);
+  assert.match(app, /if \(key === 'Enter' && el && el !== document\.body && \(inUpdateBanner\(el\) \|\| inOpenDialog\(el\) \|\| S\.screen !== 'title' && S\.screen !== 'select'\)\) \{ el\.click\(\); return; \}/);
+});
+
+test('practice splash: the launcher shows it while the game loads Training, not its menu', () => {
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8'), html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+  assert.match(html, /<section class="screen" id="screen-training" hidden>[\s\S]*id="ts-fighters"[\s\S]*id="ts-status"/);
+  const next = app.slice(app.indexOf('function trainingNext('), app.indexOf('function showTrainingSplash('));
+  assert.match(next, /showTrainingSplash\(shown\);/);
+  assert.doesNotMatch(next, /go\('casual'\);\s*toast\('Opening Training/, 'no longer back to the Casual menu while it loads');
+  assert.match(app, /if \(m\.t === 'error' && !S\.start\) \{ if \(S\.screen === 'training'\) go\('casual'\);/);
+});
+
 test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the game window in front keeps the pad', () => {
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   assert.match(app, /if \(gameInFront\(\)\) continue;/, 'no launcher navigation while the game is in front');

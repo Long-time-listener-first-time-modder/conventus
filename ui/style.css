@@ -119,6 +119,15 @@ label input, label select { margin-top: var(--s1); color: var(--vellum); font-si
 .sub { position: relative; font-size: 20px; color: var(--vellum-dim); max-width: 26em; }
 .login-card { max-width: 420px; }
 #screen-creation { display: grid; place-items: center; }
+/* Practice splash (while the game loads Training): the chosen stage dimmed behind a centred card */
+#screen-training { display: grid; place-items: center; position: relative; }
+#screen-training .ts-stage { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .35; filter: saturate(.8);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 40%, transparent 85%); mask-image: radial-gradient(ellipse at center, #000 40%, transparent 85%); }
+.training-card { position: relative; display: grid; justify-items: center; gap: var(--s3); }
+.training-card .spin { width: 56px; height: 56px; color: var(--gilt); animation: turn 6s linear infinite; }
+.training-card .ts-fighters { font-family: var(--display); font-size: 22px; color: var(--gilt); }
+.training-card .ts-stage-name { color: var(--vellum-dim); }
+.training-card .ts-stage-name:empty { display: none; }
 .creation-card { max-width: 520px; text-align: center; }
 .tabs { display: flex; margin: calc(-1 * var(--s5)) calc(-1 * var(--s5)) var(--s5); border-bottom: 1px solid rgba(184,145,74,.35); }
 .tab { flex: 1; background: none; border: 0; padding: var(--s3); cursor: pointer; font-family: var(--display); color: var(--vellum-dim); }
