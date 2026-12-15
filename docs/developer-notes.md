@@ -43,7 +43,7 @@ Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated net
 
 ## Launcher (play through it)
 ```
-cd server && npm start            # the lobby server (or point SC6_LOBBY at someone else's)
+cd server && npm start            # a local lobby server: then set SC6_LOBBY=ws://localhost:7460/ws (default: the public lobby)
 cd bridge && npm run launcher     # opens the launcher window and preloads the game hidden
 ```
 The launcher opens as its own window (Microsoft Edge app mode, profile in `%LOCALAPPDATA%\SC6Netplay\launcher`, so you
@@ -53,7 +53,7 @@ log in once). Title screen → Press Start (Enter, or A / Start on a pad) → lo
 SOULCALIBUR VI starts in the background and waits on its main menu, hidden. A matchup goes character select → VS screen
 → the game window comes forward at the battle intro (~15–20 s) → after the result the game hides and the launcher shows
 it. Run the game in windowed or borderless mode; exclusive fullscreen does not hide cleanly.
-Environment: `SC6_LOBBY` (default `ws://localhost:7460/ws`), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
+Environment: `SC6_LOBBY` (default `ws://159.89.53.1:7460/ws`, the public Conventus lobby; set `ws://localhost:7460/ws` for a local server), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
 `SC6_NO_GAME=1` (screens only), `SC6_NO_EDGE=1` (no window; open http://127.0.0.1:7462/ yourself).
 
 ### Two launchers on one PC (match test)

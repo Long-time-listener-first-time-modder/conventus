@@ -21,9 +21,9 @@ test('SC6_LOBBY overrides config.json', () => {
 
 test('missing or broken config.json -> defaults', () => {
   const d = tmp();
-  assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
+  assert.equal(loadConfig(d, {}).lobby, 'ws://159.89.53.1:7460/ws');
   fs.writeFileSync(path.join(d, 'config.json'), '{not json');
-  assert.equal(loadConfig(d, {}).lobby, 'ws://localhost:7460/ws');
+  assert.equal(loadConfig(d, {}).lobby, 'ws://159.89.53.1:7460/ws');
   assert.equal(VERSION, '0.3.2-alpha');
 });
 

@@ -7,7 +7,8 @@ export const VERSION = '0.3.2-alpha';
 // Build stamp (version guard): bump with SC6_NETCODE (hook/sc6hook.c), MOD_NETCODE (main.lua) and NETCODE (rust-server
 // hub/mod.rs) whenever the netcode, input format, control files or the bridge protocol change. A test checks they agree.
 export const NETCODE = 1;
-const DEFAULT_LOBBY = 'ws://localhost:7460/ws';
+// the public Conventus lobby (DigitalOcean droplet); set SC6_LOBBY=ws://localhost:7460/ws to use a local dev server
+export const DEFAULT_LOBBY = 'ws://159.89.53.1:7460/ws';
 
 /** @returns {{lobby: string, version: string}} */
 export function loadConfig(dir, env = process.env) {
