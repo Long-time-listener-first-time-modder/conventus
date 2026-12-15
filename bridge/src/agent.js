@@ -440,12 +440,15 @@ export class Agent {
       try { fs.rmSync(this.overridePath, { force: true }); } catch {}
       if (!t.hidden) this.setWindow('show');     // hidden: a match was found while Training loaded (the select is in front)
       this.toUi({ t: 'training', state: 'open' });
+      this.watchTraining(t);
     } else if (t?.open && state === 'ready') {
+      this.trainingLeaving(t);                   // (already done if the fast watch saw the main menu first)
+      clearInterval(t.watch);
       this.trainingMode = null;
       this.setWindow('hide');
       this.toUi({ t: 'training', state: 'ended' });
       this.log('bridge: Training mode closed - back to the launcher');
-    } else if (t?.open && state === 'missing') { this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
+    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
     const c = this.creationMode;
     if (c && state === 'creation' && !c.open) {
       c.open = true; clearTimeout(c.timer);
@@ -943,6 +946,30 @@ export class Agent {
     this.log(`bridge: opening the Steam store page for ${id} (app ${appid})`);
   }
 
+  /** Practice (Training) is closing: the game is back on its main menu. Hide the game and put the launcher on top at
+   *  once, before the game's main menu can show (2026-12-15: the main menu showed for a moment on the way back, as it
+   *  did for Character Creation in 0.2.0-alpha). Only the main menu counts: the pause menu's Character Select goes to
+   *  the training setup scene, which the player uses in the game. */
+  trainingLeaving(t = this.trainingMode) {
+    if (!t?.open || t.leaving) return;
+    t.leaving = Date.now();
+    clearInterval(t.watch);
+    this.setWindow('hide');
+    this.coverBriefly();
+    this.log('bridge: leaving Training - game hidden, launcher in front');
+  }
+  /** While Training is open, read the scene file often (the game poll is once a second): the main menu is caught
+   *  within ~0.1 s. A match found while waiting in Training ends trainingMode first, which stops this watch. */
+  watchTraining(t) {
+    clearInterval(t.watch);
+    t.watch = setInterval(() => {
+      if (this.trainingMode !== t || t.leaving) return clearInterval(t.watch);
+      let scene = ''; try { scene = fs.readFileSync(this.scenePath, 'utf8').trim(); } catch { return; }
+      if (/^MainMenuScene_C/.test(scene)) this.trainingLeaving(t);
+    }, this.trainingWatchMs ?? 100);
+    t.watch.unref?.();
+  }
+
   /** Launcher Character creator: the game's own Character Creation (mainmenu --"creation"--> creation). The game window
    *  comes forward there and the launcher comes back when the game returns to its main menu. */
   async openCreation() {
@@ -1091,7 +1118,7 @@ export class Agent {
     for (const f of ['sc6probe_practice.txt', 'sc6probe_training.txt', 'sc6probe_creation.txt']) { try { fs.rmSync(path.join(this.modDir, f), { force: true }); } catch {} }
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
-    if (this.trainingMode) { clearTimeout(this.trainingMode.timer); this.trainingMode = null; }
+    if (this.trainingMode) { clearTimeout(this.trainingMode.timer); clearInterval(this.trainingMode.watch); this.trainingMode = null; }
     if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const cr = this.matchCreations(msg);
@@ -1181,7 +1208,7 @@ export class Agent {
     this.endSpectate('agent closing');
     try { this.dllSock?.close(); } catch {}
     clearInterval(this.gameTimer);
-    clearInterval(this.creationMode?.watch); clearTimeout(this.briefCoverTimer);
+    clearInterval(this.creationMode?.watch); clearInterval(this.trainingMode?.watch); clearTimeout(this.briefCoverTimer);
     if (this.windowControl) { try { fs.rmSync(this.windowPath, { force: true }); } catch {} }
     for (const c of this.wss?.clients ?? []) c.terminate();          // an open UI would keep the server from closing
     await new Promise(r => this.wss ? this.wss.close(r) : r());
