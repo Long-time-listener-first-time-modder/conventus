@@ -1,9 +1,9 @@
 # Builds the pre-alpha tester package (pre-alpha installer design 2026-11-26).
-#   .\installer\build.ps1 -Lobby wss://sc6.example.org/ws [-NodeExe C:\path\node.exe] [-GameDir <...\Binaries\Win64>] [-NoSetup]
+#   .\installer\build.ps1 [-Lobby ws://159.89.53.1:7460/ws] [-NodeExe C:\path\node.exe] [-GameDir <...\Binaries\Win64>] [-NoSetup]
 # Stages installer\out\stage\{app,game} and, unless -NoSetup, compiles installer\out\SC6Netplay-Setup-<version>.exe
 # with Inno Setup (ISCC.exe). UE4SS and the mod's DLL are taken from this PC's working game install.
 param(
-  [Parameter(Mandatory)] [string] $Lobby,
+  [string] $Lobby = 'ws://159.89.53.1:7460/ws',   # default: the public Conventus lobby
   [string] $NodeExe = (Get-Command node -ErrorAction Stop).Source,
   [string] $GameDir = '',
   [switch] $NoSetup
