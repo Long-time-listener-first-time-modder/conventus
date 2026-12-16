@@ -959,7 +959,20 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px
 @keyframes vs-from-left { from { translate: -12% 0; } to { translate: 0 0; } }
 @keyframes vs-from-right { from { translate: 12% 0; } to { translate: 0 0; } }
 @keyframes vs-slam { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #screen-match.vs-in * { animation: none !important; } }
+/* the match's own VS screen: each panel bursts in on a flare of fire (vs-fire.js draws it; same times as its VS_FIRE),
+   P1, then P2, then the VS. The spectators' VS screen (.watch-vs) and a launcher without effects keep the zoom-out */
+#screen-match { position: relative; }
+body:not(.lowfx) #screen-match.vs-in .versus, body:not(.lowfx) #screen-match.vs-in .vs-side .vs-art { animation: none; }
+body:not(.lowfx) #screen-match.vs-in .vs-side { animation: vs-burst .5s cubic-bezier(.16,1.2,.4,1) both; }
+body:not(.lowfx) #screen-match.vs-in .vs-side.p1 { --from: -9%; animation-delay: 120ms; }
+body:not(.lowfx) #screen-match.vs-in .vs-side.p2 { --from: 9%; animation-delay: 420ms; }
+body:not(.lowfx) #screen-match.vs-in .vs-mid { animation: vs-slam .45s .78s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes vs-burst { 0% { opacity: 0; transform: translateX(var(--from)) scale(1.22); filter: brightness(3.2) saturate(1.6); }
+  35% { opacity: 1; } 100% { opacity: 1; transform: none; filter: none; } }
+.vs-fire { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+/* "A NEW CHALLENGER APPROACHES" over character select (burn.js): drawn over everything but dialogs, never in the way */
+.burn { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { body #screen-match.vs-in :is(.versus, .vs-side, .vs-art, .vs-mid) { animation: none !important; } }
 
 /* lobby member connection: ping to the lobby server, wired / Wi-Fi, four signal bars (lobby-net.js) */
 .member .net { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--vellum-dim); white-space: nowrap; }

@@ -30,6 +30,7 @@ export const TOKENS = [
   { key: 'soundCancel', kind: 'file', ext: 'sound', label: 'Sound: back', sfx: 'cancel' },
   { key: 'soundTab', kind: 'file', ext: 'sound', label: 'Sound: tab', sfx: 'tab' },
   { key: 'soundTick', kind: 'file', ext: 'sound', label: 'Sound: countdown', sfx: 'tick' },
+  { key: 'soundFire', kind: 'file', ext: 'sound', label: 'Sound: fire', sfx: 'fire' },
 ];
 const BY_KEY = Object.fromEntries(TOKENS.map(t => [t.key, t]));
 
