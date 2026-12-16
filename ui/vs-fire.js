@@ -1,5 +1,5 @@
-// The VS screen's fire: each fighter's panel bursts in on a flare of flames and sparks, player 1 first, then player 2,
-// then the VS slams in. The panels and the VS move in style.css (#screen-match.vs-in, same times as VS_FIRE); this draws
+// The VS screen's fire, before a match only (app.js renderVersus): each fighter's panel bursts in on a flare of flames and sparks, player 1 first, then player 2,
+// then the VS slams in. The panels and the VS move in style.css (#screen-match.vs-fiery.vs-in, same times as VS_FIRE); this draws
 // the flares on a canvas over the screen. The spectators' VS screen (watch.js) keeps its own, older animation.
 // Nothing is drawn when motion is off (embers.js motionOk).
 import { motionOk } from './embers.js';

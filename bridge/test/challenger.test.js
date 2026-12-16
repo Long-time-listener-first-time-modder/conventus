@@ -120,10 +120,22 @@ test('burn: shown when a match is found, over character select, and the mouse go
 // ---------- the VS screen ----------
 test('VS: P1 at 120 ms, P2 at 420 ms, VS at 0.78 s, the same in the style sheet and the canvas', () => {
   assert.deepEqual([VS_FIRE.p1, VS_FIRE.p2, VS_FIRE.vs], [120, 420, 780]);
-  const own = 'body:not\\(\\.lowfx\\) #screen-match\\.vs-in ';
+  const own = 'body:not\\(\\.lowfx\\) #screen-match\\.vs-fiery\\.vs-in ';
   for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`${own}\\.vs-side\\.${s} \\{[^}]*animation-delay: ${VS_FIRE[s]}ms;`));
   assert.match(css, new RegExp(`${own}\\.vs-mid \\{ animation: vs-slam \\.45s \\.78s`));
   assert.match(css, /\.vs-fire \{[^}]*pointer-events: none;/);
+});
+
+test('VS: the fire is for the VS screen before a match only, not for a new stage or fighter between fights', () => {
+  const part = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)); };
+  assert.match(part("'match.start'(m) {", '\n'), /renderVersus\(\{ fire: true \}\)/);
+  const change = part("'match.rematched'(m) {", "'match.rematch_off'(m) {");
+  assert.match(change, /renderVersus\(\);/); assert.doesNotMatch(change, /fire: true/);
+  const vs = part('function renderVersus(', '\n}');
+  assert.match(vs, /classList\.toggle\('vs-fiery', fire\)/);
+  assert.match(vs, /if \(fire\) vsFire\.play\(/);
+  // without the fire, the plain zoom-out: every burst-in rule asks for .vs-fiery
+  for (const rule of css.match(/^body:not\(\.lowfx\) #screen-match.*$/gm)) assert.ok(rule.split('{')[0].split(',').every(s => s.includes('.vs-fiery.vs-in')), rule);
 });
 
 test('VS: the spectators\' screen keeps its old animation', () => {

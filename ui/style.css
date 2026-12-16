@@ -959,14 +959,15 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px
 @keyframes vs-from-left { from { translate: -12% 0; } to { translate: 0 0; } }
 @keyframes vs-from-right { from { translate: 12% 0; } to { translate: 0 0; } }
 @keyframes vs-slam { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
-/* the match's own VS screen: each panel bursts in on a flare of fire (vs-fire.js draws it; same times as its VS_FIRE),
-   P1, then P2, then the VS. The spectators' VS screen (.watch-vs) and a launcher without effects keep the zoom-out */
+/* the VS screen before a match (.vs-fiery): each panel bursts in on a flare of fire (vs-fire.js draws it; same times as its VS_FIRE),
+   P1, then P2, then the VS. The spectators' VS screen (.watch-vs),
+   a new stage or fighter between fights, and a launcher without effects keep the zoom-out */
 #screen-match { position: relative; }
-body:not(.lowfx) #screen-match.vs-in .versus, body:not(.lowfx) #screen-match.vs-in .vs-side .vs-art { animation: none; }
-body:not(.lowfx) #screen-match.vs-in .vs-side { animation: vs-burst .5s cubic-bezier(.16,1.2,.4,1) both; }
-body:not(.lowfx) #screen-match.vs-in .vs-side.p1 { --from: -9%; animation-delay: 120ms; }
-body:not(.lowfx) #screen-match.vs-in .vs-side.p2 { --from: 9%; animation-delay: 420ms; }
-body:not(.lowfx) #screen-match.vs-in .vs-mid { animation: vs-slam .45s .78s cubic-bezier(.3,1.6,.5,1) both; }
+body:not(.lowfx) #screen-match.vs-fiery.vs-in .versus, body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side .vs-art { animation: none; }
+body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side { animation: vs-burst .5s cubic-bezier(.16,1.2,.4,1) both; }
+body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p1 { --from: -9%; animation-delay: 120ms; }
+body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 { --from: 9%; animation-delay: 420ms; }
+body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-mid { animation: vs-slam .45s .78s cubic-bezier(.3,1.6,.5,1) both; }
 @keyframes vs-burst { 0% { opacity: 0; transform: translateX(var(--from)) scale(1.22); filter: brightness(3.2) saturate(1.6); }
   35% { opacity: 1; } 100% { opacity: 1; transform: none; filter: none; } }
 .vs-fire { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
