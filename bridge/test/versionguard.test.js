@@ -137,3 +137,10 @@ test('guard check: old mod files are repaired; a wrong state blocks start and is
     assert.ok(r.agent.match);
   } finally { await r.done(); }
 });
+
+test('the two-launcher test script logs in with the launcher\'s version and netcode (else the lobby matches no one)', () => {
+  const s = fs.readFileSync(path.join(ROOT, 'tools/two_launchers.js'), 'utf8');
+  assert.match(s, /import \{ VERSION, NETCODE \} from '\.\.\/bridge\/src\/config\.js'/);
+  assert.match(s, /build = \{ version: VERSION, netcode: NETCODE \}/);
+  for (const t of ['login', 'register']) assert.match(s, new RegExp(`t: '${t}', \\.\\.\\.acc\\[side\\], \\.\\.\\.build \\}`), t);
+});
