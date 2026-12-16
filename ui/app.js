@@ -179,7 +179,7 @@ const H = {
     renderSelect(m);
     if (S.match && m.matchId === S.match.id && !m.spectating) syncStageStep(m);
   },
-  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus(); startBridge(m); },
+  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus({ fire: true }); startBridge(m); },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
@@ -1120,7 +1120,8 @@ async function onArt(m) {
 
 // ---------- versus / match ----------
 const MODE_NAME = { training: 'Practice', ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
-function renderVersus() {
+/** The VS screen. fire: the burst of fire, before a match only; a new stage or fighter between fights gets the plain zoom-out. */
+function renderVersus({ fire = false } = {}) {
   const st = S.start;
   if (!st) return;
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
@@ -1129,9 +1130,9 @@ function renderVersus() {
     $(`#vs-p${p.side}`).textContent = p.tier ? `${p.username} · ${p.tier}` : p.username;
     renderSideArt($(`#vs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
   }
-  // both picked: each fighter bursts in on a flare of fire, then the VS slams (style.css .vs-in + vs-fire.js)
-  const scr = $('#screen-match'); scr.classList.remove('vs-in'); void scr.offsetWidth; scr.classList.add('vs-in');
-  vsFire.play({ onFlare: () => sfx.play('fire', { force: true }) });
+  // fire: each fighter bursts in on a flare of fire, then the VS slams (style.css .vs-fiery.vs-in + vs-fire.js)
+  const scr = $('#screen-match'); scr.classList.remove('vs-in'); scr.classList.toggle('vs-fiery', fire); void scr.offsetWidth; scr.classList.add('vs-in');
+  if (fire) vsFire.play({ onFlare: () => sfx.play('fire', { force: true }) });
 }
 /** The after-battle overlay's options from the server's match.result: can the pair play on, the lobby set's score,
  *  and what Leave does (a lobby has no queue: the pair may always play on). */
@@ -1555,7 +1556,7 @@ function startPractice(charId, look = {}) {
   S.start = { matchId: 'practice', mode: 'practice', players: [
     { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
-  go('match'); renderVersus(); setStatus('Preparing the battle…'); renderMatchActions('cancel');
+  go('match'); renderVersus({ fire: true }); setStatus('Preparing the battle…'); renderMatchActions('cancel');
   S.bridge.send({ t: 'practice', char: pick, opp, color: look.color, weapon: look.weapon });
 }
 
