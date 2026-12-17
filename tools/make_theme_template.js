@@ -33,6 +33,7 @@ export const PARTS = {
   soundCancel: 'Sound when you go back',
   soundTab: 'Sound when you change tab',
   soundTick: 'Sound of the countdown (character select timer)',
+  soundFire: 'Sound of the fire when a challenger is found and on the VS screen',
 };
 
 const KIND_TEXT = {
@@ -121,7 +122,7 @@ Colours accept transparency (\`rgba(…, 0.4)\`). The Default look is see-throug
 |  +--------------------------------------+                 |
 +-----------------------------------------------------------+
    all text: font · highlighted words: highlight
-   sounds: move / select / back / tab / countdown · music
+   sounds: move / select / back / tab / countdown / fire · music
 \`\`\`
 
 ## Sharing

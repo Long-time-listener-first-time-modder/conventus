@@ -8,6 +8,8 @@ import { creationsAllowed, creationTiles, creationLock, creationPanel } from './
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
+import { createBurn } from './burn.js';
+import { createVsFire } from './vs-fire.js';
 import { createLook } from './look.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
@@ -163,6 +165,8 @@ const H = {
     S.cursor = 0;
     go('select');
     buildGrid();
+    // over character select, and only drawn: the pick goes on under it (a key or pad press burns it sooner)
+    burn.play({ alive: () => S.screen === 'select', onFire: () => sfx.play('fire', { force: true }) });
     if (!S.stages?.length) fetch('/stages.json', { cache: 'no-store' }).then(r => r.json()).then(l => { S.stages = l; }).catch(() => {});
   },
   'cs.state'(m) {
@@ -175,7 +179,7 @@ const H = {
     renderSelect(m);
     if (S.match && m.matchId === S.match.id && !m.spectating) syncStageStep(m);
   },
-  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus(); startBridge(m); },
+  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus({ fire: true }); startBridge(m); },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
@@ -1072,6 +1076,7 @@ for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.un
 // ---------- interface sounds: the game's own menu sound effects (synthesized where the game files don't give one) ----------
 const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
 const sfx = createSfx(sfxPrefs());
+const burn = createBurn(), vsFire = createVsFire($('#screen-match'));   // match found / VS screen fire
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
 const look = createLook({ onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
@@ -1115,7 +1120,8 @@ async function onArt(m) {
 
 // ---------- versus / match ----------
 const MODE_NAME = { training: 'Practice', ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
-function renderVersus() {
+/** The VS screen. fire: the burst of fire, before a match only; a new stage or fighter between fights gets the plain zoom-out. */
+function renderVersus({ fire = false } = {}) {
   const st = S.start;
   if (!st) return;
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
@@ -1124,8 +1130,9 @@ function renderVersus() {
     $(`#vs-p${p.side}`).textContent = p.tier ? `${p.username} · ${p.tier}` : p.username;
     renderSideArt($(`#vs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
   }
-  // both picked: the select's close-up pulls back to the two fighters facing off (style.css .vs-in)
-  const scr = $('#screen-match'); scr.classList.remove('vs-in'); void scr.offsetWidth; scr.classList.add('vs-in');
+  // fire: each fighter bursts in on a flare of fire, then the VS slams (style.css .vs-fiery.vs-in + vs-fire.js)
+  const scr = $('#screen-match'); scr.classList.remove('vs-in'); scr.classList.toggle('vs-fiery', fire); void scr.offsetWidth; scr.classList.add('vs-in');
+  if (fire) vsFire.play({ onFlare: () => sfx.play('fire', { force: true }) });
 }
 /** The after-battle overlay's options from the server's match.result: can the pair play on, the lobby set's score,
  *  and what Leave does (a lobby has no queue: the pair may always play on). */
@@ -1549,7 +1556,7 @@ function startPractice(charId, look = {}) {
   S.start = { matchId: 'practice', mode: 'practice', players: [
     { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
-  go('match'); renderVersus(); setStatus('Preparing the battle…'); renderMatchActions('cancel');
+  go('match'); renderVersus({ fire: true }); setStatus('Preparing the battle…'); renderMatchActions('cancel');
   S.bridge.send({ t: 'practice', char: pick, opp, color: look.color, weapon: look.weapon });
 }
 

@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { VERSION, NETCODE } from '../bridge/src/config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws');
@@ -248,10 +249,11 @@ fs.writeFileSync(accFile, JSON.stringify(acc, null, 1));
 async function player(side, cfg) {
   const lobby = client(LOBBY); await lobby.open();
   const hello = await lobby.wait('hello', 5000);
-  lobby.send({ t: 'login', ...acc[side] });
+  const build = { version: VERSION, netcode: NETCODE };   // as the launcher does: the lobby matches no one without them (version guard)
+  lobby.send({ t: 'login', ...acc[side], ...build });
   let w = await lobby.wait(m => m.t === 'welcome' || m.t === 'error', 5000, 'login');
   for (let i = 0; w.t === 'error' && i < 3; i++) {
-    lobby.send({ t: 'register', ...acc[side] });
+    lobby.send({ t: 'register', ...acc[side], ...build });
     w = await lobby.wait(m => m.t === 'welcome' || m.t === 'error', 5000, 'register');
     if (w.t === 'error' && w.code === 'name_taken') {     // another run registered this name on a shared lobby: new name
       acc[side].username = `twolaunch_${side}${crypto.randomBytes(2).toString('hex')}`;

@@ -54,6 +54,7 @@ game (or any other game) in a theme.**
 | `soundCancel` | Sound: back | file name of a file in the theme (see "Files") | none | Sound when you go back (OGG, MP3 or WAV, up to 4 MB) |
 | `soundTab` | Sound: tab | file name of a file in the theme (see "Files") | none | Sound when you change tab (OGG, MP3 or WAV, up to 4 MB) |
 | `soundTick` | Sound: countdown | file name of a file in the theme (see "Files") | none | Sound of the countdown (character select timer) (OGG, MP3 or WAV, up to 4 MB) |
+| `soundFire` | Sound: fire | file name of a file in the theme (see "Files") | none | Sound of the fire when a challenger is found and on the VS screen (OGG, MP3 or WAV, up to 4 MB) |
 
 Colours accept transparency (`rgba(…, 0.4)`). The Default look is see-through panels over the background; the built-in
 **Dark** theme (Dark) is the launcher's older solid look and cannot be changed.
@@ -82,7 +83,7 @@ Colours accept transparency (`rgba(…, 0.4)`). The Default look is see-through 
 |  +--------------------------------------+                 |
 +-----------------------------------------------------------+
    all text: font · highlighted words: highlight
-   sounds: move / select / back / tab / countdown · music
+   sounds: move / select / back / tab / countdown / fire · music
 ```
 
 ## Sharing

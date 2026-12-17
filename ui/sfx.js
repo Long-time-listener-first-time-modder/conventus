@@ -1,8 +1,10 @@
 // The launcher's interface sounds: the game's own menu sound effects, decoded on this PC by the bridge from the player's
 // game files (/music/sfx/*.wav). A sound the game files don't give is synthesized here instead (small, quiet blips).
-// Names: move (focus / cursor), decide (select), cancel (back), tab (tab switch), tick / tock (match-found countdown).
-export const SFX_NAMES = ['move', 'decide', 'cancel', 'tab', 'tick'];
-const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4 };   // subtle under the music
+// Names: move (focus / cursor), decide (select), cancel (back), tab (tab switch), tick / tock (match-found countdown),
+// fire (the challenger banner and the VS panels; always synthesized, unless a theme has its own).
+import { rng } from './sky.js';
+export const SFX_NAMES = ['move', 'decide', 'cancel', 'tab', 'tick', 'fire'];
+const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4, fire: 0.6 };   // subtle under the music
 const DEDUPE_MS = 60;          // one input that both moves focus and clicks (or a pad press + hover) makes one sound
 
 /** Synthesized fallback: a short sine blip with a fast decay (freq Hz -> freq2 Hz over dur s). */
@@ -11,6 +13,21 @@ function synthBuffer(ctx, [f1, f2, dur]) {
   const rate = ctx.sampleRate, n = Math.max(1, Math.round(rate * dur)), buf = ctx.createBuffer(1, n, rate), d = buf.getChannelData(0);
   let ph = 0;
   for (let i = 0; i < n; i++) { const t = i / n; ph += 2 * Math.PI * (f1 + (f2 - f1) * t) / rate; d[i] = Math.sin(ph) * Math.min(1, i / (rate * 0.002)) * (1 - t) ** 3 * 0.5; }
+  return buf;
+}
+/** The fire: a 0.9 s whoosh (noise through a low-pass that opens and closes again) with crackles over its tail. */
+function fireBuffer(ctx) {
+  const rate = ctx.sampleRate, n = Math.round(rate * 0.9), buf = ctx.createBuffer(1, n, rate), d = buf.getChannelData(0);
+  const r = rng(2711);                                     // the same flare every time
+  let a = 0, b = 0, crackle = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / n, swell = Math.min(1, t / 0.12) * (1 - t) ** 2;
+    const k = 1 - Math.exp(-2 * Math.PI * (180 + 1700 * swell) / rate);
+    a += k * (r() * 2 - 1 - a); b += k * (a - b);          // two poles: a soft roar, no hiss
+    if (t > 0.1 && r() < 26 / rate) crackle = 0.35 + r() * 0.4;
+    crackle *= Math.exp(-1 / (rate * 0.0025));
+    d[i] = Math.max(-1, Math.min(1, b * swell * 3.2 + (r() * 2 - 1) * crackle * (1 - t)));
+  }
   return buf;
 }
 
@@ -25,7 +42,7 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
     if (out) out.gain.value = prefs.on ? (prefs.volume / 100) ** 2 : 0;
     return ctx;
   };
-  function synthAll() { for (const n of [...SFX_NAMES, 'tock']) if (!bufs[n]) { bufs[n] = synthBuffer(ctx, SYNTH[n]); from[n] = 'synth'; } }
+  function synthAll() { for (const n of [...SFX_NAMES, 'tock']) if (!bufs[n]) { bufs[n] = n === 'fire' ? fireBuffer(ctx) : synthBuffer(ctx, SYNTH[n]); from[n] = 'synth'; } }
   function play(name, { force = false } = {}) {
     if (!prefs.on || !prefs.volume) return false;
     const t = now();
