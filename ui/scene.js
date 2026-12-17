@@ -493,7 +493,7 @@ export function currentTheme() { const id = document.body.dataset.scene; return 
 
 export function paintScene() {
   const t0 = performance.now();
-  if (['image', 'none'].includes(document.body.dataset.scene)) {        // the theme's own picture, or no scene: CSS only
+  if (['image', 'video', 'none'].includes(document.body.dataset.scene)) {        // the theme's own picture, or no scene: CSS only
     for (const c of ['bg-back', 'bg-clouds', 'bg-mid', 'bg-front']) clearCanvas(c);
     document.body.dataset.theme = ''; document.getElementById('fire-embers').hidden = true;
     return Math.round(performance.now() - t0);

@@ -24,7 +24,8 @@ import os from 'node:os';
 import { execFile, execFileSync, spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createThemeStore } from './themes.js';
+import { createThemeStore, readSave } from './themes.js';
+import { serveFonts } from './fonts.js';
 import { gameSaveFound, DEFAULT_SAVEGAMES_DIR } from './firstrun.js';
 import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as realExtractFont, ART_VERSION } from './gameart/extract.js';
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
@@ -245,9 +246,10 @@ function steamLibraryFiles() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
-const THEME_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+const THEME_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
-const THEME_POST_MAX = 60 << 20;           // a 40 MB theme as base64 JSON from the editor
+const THEME_POST_MAX = 250 << 20;          // a whole theme, videos included
+const RANGE_MAX = 4 << 20;                // a video goes out in pieces, each read and closed at once: an open file would block saving the theme
 
 function writeAtomic(file, text) {
   fs.writeFileSync(file + '.tmp', text);
@@ -558,6 +560,7 @@ export class Agent {
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
+    if (url.pathname === '/fonts.json' || url.pathname === '/fonts/file') return void serveFonts(res, url);   // this PC's fonts, for the theme editor
     if (url.pathname === '/obs/state.json') {            // the OBS overlay page (obs.html) polls this
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.obs ?? { live: false }));
     }
@@ -630,6 +633,18 @@ export class Agent {
         if (name === 'theme.json') { const t = this.themes.get(m[1]); return t ? json(200, t) : json(404, { error: 'no such theme' }); }
         const file = this.themes.file(m[1], name);
         if (!file) { res.writeHead(404); return res.end(); }
+        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers?.range ?? '');
+        if (range) {
+          try {
+            const total = fs.statSync(file).size, from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : total - 1, from + RANGE_MAX - 1, total - 1);
+            if (from >= total || to < from) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); return res.end(); }
+            const part = Buffer.alloc(to - from + 1), fd = fs.openSync(file, 'r');
+            try { fs.readSync(fd, part, 0, part.length, from); } finally { fs.closeSync(fd); }
+            res.writeHead(206, { 'Content-Type': THEME_MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Range': `bytes ${from}-${to}/${total}`,
+              'Content-Length': part.length, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+            return res.end(part);
+          } catch { res.writeHead(404); return res.end(); }
+        }
         return fs.readFile(file, (err, data) => {
           if (err) { res.writeHead(404); return res.end(); }
           res.writeHead(200, { 'Content-Type': THEME_MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
@@ -644,11 +659,15 @@ export class Agent {
     req.on('end', () => {
       const body = Buffer.concat(chunks);
       try {
-        if (p === '/themes/install') return json(200, this.themes.install(body));
+        if (p === '/themes/install') {               // ?name= another name; ?how=replace overwrites; else a name already here is only reported
+          const name = url.searchParams.get('name'), replace = url.searchParams.get('how') === 'replace', clash = replace ? null : this.themes.clash(body, name);
+          return json(200, clash ? { clash } : this.themes.install(body, { name, replace }));
+        }
         if (p === '/themes/save') {
-          const { id = null, theme, assets = {} } = JSON.parse(body.toString('utf8'));
+          if (req.headers['content-type'] === 'application/octet-stream') return json(200, this.themes.save(readSave(body)));
+          const { id = null, replace = null, theme, assets = {} } = JSON.parse(body.toString('utf8'));
           const bufs = Object.fromEntries(Object.entries(assets).map(([n, b64]) => [n, Buffer.from(String(b64), 'base64')]));
-          return json(200, this.themes.save({ id, theme, assets: bufs }));
+          return json(200, this.themes.save({ id, replace, theme, assets: bufs }));
         }
         const m = p.match(/^\/themes\/([a-z0-9-]+)\/delete$/);
         if (m) { this.themes.remove(m[1]); return json(200, { ok: true }); }

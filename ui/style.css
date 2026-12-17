@@ -591,6 +591,8 @@ textarea:focus { border-color: var(--gilt); outline: none; }
   --t-selected: rgba(196,156,72,1); --t-selectedText: rgba(18,14,22,1); --t-highlight: rgba(255,70,54,1); --t-border: rgba(146,130,95,0.55);
   --t-text: rgba(236,230,214,1); --t-muted: rgba(236,230,214,0.68); --t-title: rgba(196,156,72,1);
   --t-outline: rgba(12,9,14,0.9); --t-glow: rgba(255,220,150,0); --t-dim: 0;
+  --t-borderW: 1px; --t-panelR: 0px; --t-panelK: round; --t-buttonR: 0px; --t-buttonK: round;
+  --t-buttonClip: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); --t-itemClip: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   --t-font: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif;
 }
 body[data-look="game"] {
@@ -604,6 +606,10 @@ body[data-look="game"] :focus-visible { outline-color: var(--t-selected); }
 /* background: the theme's picture or nothing instead of the painted scene, and an optional darkening */
 body[data-look="game"] .bg::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,var(--t-dim)); }
 body[data-scene="image"] .bg { background: #000 var(--t-bgimage, none) center / cover no-repeat; }
+#bg-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+body[data-scene="video"] .bg { background: #000 var(--t-bgimage, none) center / cover no-repeat; }   /* the theme's picture until the video shows */
+body[data-scene="video"] .bg > * { display: none !important; }
+body[data-scene="video"] .bg > #bg-video { display: block !important; }
 body[data-scene="none"] .bg { background: var(--lacquer); }
 body[data-scene="image"] .bg > *, body[data-scene="none"] .bg > * { display: none !important; }
 
@@ -714,14 +720,54 @@ body[data-look="game"] .tile .lbl { text-shadow: none; }
 body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
 body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
 
+/* a theme's shapes (ui/themes.js themeVars): the corner's size and what is done with it, for panels and for buttons */
+body[data-look="game"] .frame { border-width: var(--t-borderW); outline-width: var(--t-borderW); outline-offset: calc(-2 * var(--t-borderW) - 3px);
+  border-radius: var(--t-panelR); corner-shape: var(--t-panelK); }
+body[data-look="game"] .btn:not(.osk-key) { border-width: var(--t-borderW); border-radius: var(--t-buttonR); corner-shape: var(--t-buttonK); clip-path: var(--t-buttonClip); }
+body[data-look="game"] .menu-item { border-radius: var(--t-buttonR); corner-shape: var(--t-buttonK); clip-path: var(--t-itemClip); }
+body[data-look="game"][data-marks="off"] .frame::before, body[data-look="game"][data-marks="off"] .frame::after { display: none; }
+body[data-look="game"] .vs-art { border-radius: max(0px, var(--t-panelR) - 6px); corner-shape: var(--t-panelK); }
+
 /* Options > Launcher > Theme */
 .theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: end; }
 .theme-btns { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .theme-btns .btn { font-size: 13px; padding: var(--s1) var(--s3); }
 /* theme editor (a dialog): one row per setting */
 #theme-editor { max-width: 640px; }
+#theme-same-dialog { max-width: 560px; }
+.theme-test-bar { position: fixed; left: 50%; translate: -50% 0; bottom: var(--s4); z-index: 45; display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); width: min(94vw, 900px); }
+.theme-test-bar[hidden] { display: none; }
+.theme-test-bar span { flex: 1; font-size: 14px; color: var(--vellum-dim); }
+#theme-editor .te-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+#theme-editor .te-head h3 { margin: 0; }
+#theme-editor .te-head .btn { font-size: 12px; padding: 2px var(--s3); }
+dialog.theme-tour { position: fixed; inset: auto var(--s5) calc(var(--s6) + 40px) auto; margin: 0; max-width: 420px; z-index: 5; }   /* bottom right, above the pad hints */
+dialog.theme-tour::backdrop { background: none; }
+.tour-spot { outline: 3px solid #ffd27a !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(255,210,122,.25), 0 0 24px rgba(255,190,90,.6) !important; position: relative; z-index: 1; }
+.te-locked { color: var(--vellum); font-size: 15px; padding: var(--s1) 0; }
+/* Layout > Arrange screens: a see-through layer over the screen, a handle per block, the bar with the screens as tabs */
+dialog.arrange { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; }
+dialog.arrange::backdrop { background: none; }
+.arrange-grid { position: absolute; inset: 0; pointer-events: none; opacity: .35;
+  background: linear-gradient(90deg, rgba(255,255,255,.35) 1px, transparent 1px) 0 0 / var(--gx) 100%, linear-gradient(rgba(255,255,255,.35) 1px, transparent 1px) 0 0 / 100% var(--gy); }
+.arrange-handle { position: fixed; display: flex; align-items: flex-start; justify-content: flex-start; padding: 4px 8px; min-width: 40px; min-height: 28px; cursor: move;
+  background: rgba(196,156,72,.12); border: 2px dashed var(--gilt); color: #fff; font: 700 13px/1.2 var(--display); text-shadow: 0 1px 2px #000; touch-action: none; }
+.arrange-handle:focus, .arrange-handle:hover:not(.pad-nav *) { background: rgba(196,156,72,.28); outline: none; border-style: solid; }
+.arrange-handle.moving { border-color: #fff; background: rgba(255,255,255,.18); }
+.arrange-handle.sizing { border-color: #ff6a4a; background: rgba(255,106,74,.18); }
+.arrange-handle i { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; background: var(--gilt); cursor: nwse-resize; }
+.arrange-bar { position: fixed; left: 50%; translate: -50% 0; bottom: var(--s4); width: min(94vw, 980px); z-index: 2; padding: var(--s3) var(--s4); }
+.arrange-bar.top { bottom: auto; top: var(--s4); }
+.arrange-bar .hint { margin: var(--s2) 0; }
+.arrange-bar .row { align-items: end; gap: var(--s3); }
+.arrange-bar .te-tabs { flex-wrap: wrap; margin-top: 0; }
+.arrange-snap { margin: 0; display: flex; gap: var(--s2); align-items: center; }
+.arrange-snap select { width: auto; margin: 0; }
 #theme-editor::backdrop { background: rgba(4,5,12,.15); }   /* the live preview stays visible behind the editor */
 #theme-editor .te-rows { display: grid; gap: 6px; max-height: calc(var(--vh) * 58); overflow-y: auto; padding-right: var(--s2); }
+#te-names { display: grid; gap: 6px; padding-right: var(--s2); }
+.te-tabs { display: flex; margin: var(--s3) 0 var(--s2); border-bottom: 1px solid var(--bronze); }
+.te-tabs .tab { padding: var(--s1) var(--s2); font-size: 14px; white-space: nowrap; }
 .te-row { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: var(--s3); align-items: center; font-size: 15px; margin: 0; color: var(--vellum); }
 .te-row > span { color: var(--vellum-dim); }
 .te-ctl { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
@@ -955,11 +1001,11 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px
 #screen-match .vs-char, #screen-match .vs-player, .watch-vs .vs-char, .watch-vs .vs-player { position: relative; z-index: 1; }
 #screen-match .vs-char, .watch-vs .vs-char { display: block; margin-top: -.52em; font-family: var(--display); font-weight: 900; font-size: min(clamp(40px, calc(var(--vw) * 5), 76px), calc(var(--vw) * 33 / var(--ems, 6))); line-height: 1; white-space: pre;   /* --ems: the name's length (app.js), so a long one stays on one line */
   /* white lettering, each letter (an i) burnt at its foot: --char, --at and --from come from vs-char.js; --n1 / --n2: the metal's colour, top and bottom */
-  --n1: #fff; --n2: #fff; --edge: #c9a14a; --shine: rgba(255,225,170,.3); text-shadow: none; -webkit-text-stroke: 0;
+  --n1: #fff; --n2: #fff; --edge: var(--t-selected, #c9a14a); --shine: rgba(255,225,170,.3); text-shadow: none; -webkit-text-stroke: 0;
   filter: drop-shadow(1px 1px 0 var(--edge)) drop-shadow(-1px -1px 0 var(--edge)) drop-shadow(0 2px 1px rgba(0,0,0,.7)) drop-shadow(0 0 9px var(--shine)); }   /* a thin rim outside the letters, then the glow */
 #screen-match .vs-char i, .watch-vs .vs-char i { display: inline-block; font-style: normal; padding: 0 .06em .3em; margin: 0 -.06em -.3em; color: transparent;
   background: var(--char, none) var(--from, 0) var(--at, 0) / 12em .5em no-repeat, linear-gradient(180deg, var(--n1) 15%, var(--n2) 62%); -webkit-background-clip: text; background-clip: text; }
-#screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid rgba(201,161,74,.45); font-family: var(--display); font-size: 22px; color: var(--vellum); letter-spacing: .04em; }
+#screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--t-border, rgba(201,161,74,.45)); font-family: var(--display); font-size: 22px; color: var(--vellum); letter-spacing: .04em; }
 #screen-match .vs-mid, .watch-vs .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1;
   color: #fff; -webkit-text-stroke: 3px #c9a14a; paint-order: stroke fill; text-shadow: 0 0 14px rgba(255,255,255,.35), 0 0 40px rgba(200,30,50,.55), 0 5px 0 rgba(0,0,0,.6); }
 #screen-match .match-panel { align-self: center; z-index: 2; margin-top: var(--s4); min-width: min(640px, 90%); text-align: center; }
@@ -995,7 +1041,7 @@ body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 .vs-char { animation-d
 @keyframes vs-forge {
   0%, 40% { --n1: #ff8a34; --n2: #f02a0a; --edge: #ff7a20; --shine: rgba(255,60,10,1); }
   70% { --n1: #ffdca8; --n2: #ff8436; --edge: #eda145; --shine: rgba(255,100,25,.75); }
-  100% { --n1: #fff; --n2: #fff; --edge: #c9a14a; --shine: rgba(255,225,170,.3); }
+  100% { --n1: #fff; --n2: #fff; --edge: var(--t-selected, #c9a14a); --shine: rgba(255,225,170,.3); }
 }
 /* the frame comes out of the fire glowing and cools down */
 @keyframes vs-scorch { 0%, 25% { box-shadow: 0 0 46px 12px rgba(255,120,30,.75), inset 0 0 60px rgba(255,120,30,.55); } 100% { box-shadow: 0 0 0 0 rgba(255,90,20,0), inset 0 0 0 rgba(255,90,20,0); } }
@@ -1128,3 +1174,8 @@ body:not(.lowfx) .vs-in .wvs-stage { animation: wvs-push 24s ease-out both; }
 .profile .prof-rows dt.lad { border-bottom: 0; padding-bottom: 0; }
 .profile .prank { justify-content: flex-start; } .profile .prank > span { text-align: left; }
 .profile .prank .rank-ic { width: 34px; height: 34px; }
+
+/* scrolling lists in a theme without corner marks (another panel shape, or marks off): no layers drawn in the band, just the
+   rule as an outline that follows the corners */
+body[data-look="game"][data-marks="off"] .frame:is(.table-wrap, .tn-bracket, .members) { border-width: calc(var(--fo) + 3px); background: var(--t-panel) padding-box;
+  border-radius: calc(var(--t-panelR) + var(--fo)); outline: var(--t-borderW) solid var(--t-border); outline-offset: calc(-1 * var(--fo) - var(--t-borderW)); }

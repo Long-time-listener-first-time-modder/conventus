@@ -9,6 +9,9 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ROSTER } from '../server/src/roster.js';
+import { Agent } from '../bridge/src/agent.js';
+import { createThemeStore } from '../bridge/src/themes.js';
+import { serveFonts } from '../bridge/src/fonts.js';
 import { readCreations, creationOf, thumbTile, thumbFull } from '../bridge/src/creations.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +21,8 @@ const PORT = Number(arg('--port')) || 7599, ORIGIN = `http://127.0.0.1:${PORT}`;
 const ART = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'art');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json',
   '.otf': 'font/otf', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
+// the launcher's own theme requests (Options > Launcher), on a folder of its own: your themes are not touched
+const themeDesk = { themes: createThemeStore(path.join(os.tmpdir(), 'sc6-demo-themes')), ownOrigins: () => [ORIGIN] };
 const stages = () => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(ART, 'index.json'), 'utf8')).stages ?? {}); } catch { return []; } };
 
 const BAR = `<div id="vs-demo"><b>Demo</b>
@@ -48,6 +53,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/demo' && req.method === 'POST') { play(Object.fromEntries(url.searchParams)); return send(204, 'text/plain', ''); }
   if (url.pathname === '/config.json') return send(200, TYPES['.json'], JSON.stringify({ lobby: `ws://127.0.0.1:${PORT}/ws`, version: 'demo', roster: ROSTER, launcher: true, modDirOk: true }));
   if (url.pathname === '/stages.json') return send(200, TYPES['.json'], JSON.stringify(stages().map(id => ({ id, name: id }))));
+  if (url.pathname === '/fonts.json' || url.pathname === '/fonts/file') return void serveFonts(res, url);
+  if (url.pathname.startsWith('/themes/')) return Agent.prototype.serveThemes.call(themeDesk, req, res, url);
   if (url.pathname === '/creations.json') return send(200, TYPES['.json'], JSON.stringify(creations()));
   const ct = url.pathname.match(/^\/art\/creation\/(\d{1,2})(-full)?\.png$/);
   if (ct) { let png = null; try { png = (ct[2] ? thumbFull : thumbTile)(fs.readFileSync(path.join(MOD, 'creations', `${ct[1]}.thumb`))); } catch {} return png ? send(200, 'image/png', png) : send(404, 'text/plain', ''); }

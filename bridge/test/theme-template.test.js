@@ -19,7 +19,8 @@ test('theme.json in the template is a valid theme with every non-file setting', 
   const j = JSON.parse(FILES()['theme.json']);
   const r = validateTheme(j);
   assert.ok(r.ok); assert.deepEqual(r.errors, []);
-  for (const t of TOKENS.filter(t => t.kind !== 'file')) assert.ok(t.key in j.values, t.key);
+  // a layout is made in the launcher
+  for (const t of TOKENS.filter(t => t.kind !== 'file' && t.kind !== 'layout')) assert.ok(t.key in j.values, t.key);
 });
 
 test('committed docs/theme-template files are up to date (run: node tools/make_theme_template.js)', () => {
