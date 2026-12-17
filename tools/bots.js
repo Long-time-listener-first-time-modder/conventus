@@ -3,6 +3,7 @@
 //
 //   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet] [--keep-cups]
 //   node tools/bots.js --clean     removes everything they made (stop them first with Ctrl+C)
+//   node tools/bots.js --lobby-host 159.89.53.1 [--count 12]   live test on a real lobby (see "Live" below)
 //
 // Test only, and self-contained: nothing here ships (the installer copies none of tools/ but netrelay.js), the launcher
 // has no bot code, and everything they make is under _lab/bots (git-ignored): the local server and its accounts (the
@@ -23,6 +24,13 @@
 //   - after a result the bot answers the after-battle overlay like a player: 2-5 s, then Rematch (80 %) or Leave; it
 //     confirms again whenever its ready was cleared (you changed fighter / stage), and plays a set to the end
 // Logs: _lab/bots/{server,bot1..}.log and this console. Ctrl+C stops everything.
+//
+// Live (--lobby-host H, docs/superpowers/specs/2026-12-17-live-bots-design.md): no local server. The bots reach H's lobby
+// through an SSH tunnel (plink -L 7470:127.0.0.1:7460 root@H, the key loaded in Pageant), so the server sees loopback
+// and its per-address limits do not apply; match rendezvous goes straight to H:7461. On a live lobby the bots only
+// fight bots (names bot_...): no challenges to people, no Casual queue, only "Bot Cup" tournaments, Ranked offers
+// from a person declined. Each bot gets its own fake network (NETS below) and sends a report after ~40 % of its
+// matches. Ctrl+C writes _lab/bots/live-summary.json (matches, reports, link pings per bot).
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -38,11 +46,17 @@ const { VERSION, NETCODE } = await import('file:///' + path.join(ROOT, 'bridge',
 const OUT = path.join(ROOT, '_lab', 'bots');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
-const COUNT = Math.max(1, Math.min(7, Number(opt('--count', 3))));
-const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;
+const LIVE = opt('--lobby-host', null);
+const COUNT = Math.max(1, Math.min(LIVE ? 24 : 7, Number(opt('--count', 3))));
+const LOBBY_PORT = LIVE ? 7470 : Number(opt('--lobby-port', 7460)), RDV_PORT = LIVE ? 7461 : LOBBY_PORT + 1;
+const RDV = { host: LIVE ?? '127.0.0.1', port: RDV_PORT };
 const QUIET = argv.includes('--quiet');
 const LOBBY = `ws://127.0.0.1:${LOBBY_PORT}/ws`;
+// live: one fake network per bot (one-way delay ms, jitter ms, loss %), from a near neighbour to across the world
+const NETS = ['3,1,0', '10,2,0', '25,5,0.5', '45,8,0.5', '70,12,1', '100,15,1', '140,25,1.5', '180,30,2', '230,40,2', '300,60,3', '20,4,0', '60,10,1'];
+const isBotName = n => /^bot_/i.test(String(n ?? ''));
 const NAMES = ['bot_ash', 'bot_mira', 'bot_kael', 'bot_sora', 'bot_vex', 'bot_lumi', 'bot_drake'];
+while (NAMES.length < 24) NAMES.push(`bot_${String(NAMES.length + 1).padStart(2, '0')}`);
 const LINES = ['gg', 'anyone up for a set?', 'that last round was close', 'lag feels fine here', 'one more?', 'nice parry earlier',
   'brb, getting water', 'who wants to run a bracket?', 'Guard Impact or nothing', 'how is everyone doing?'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -72,7 +86,18 @@ function run(name, args, env) {
 }
 const cleanup = () => { for (const p of procs) { try { p.kill(); } catch {} } };
 process.on('exit', cleanup);
-process.on('SIGINT', () => { console.log('bots: stopping'); process.exit(0); });
+const STOP = path.join(OUT, 'stop');   // live runs in the background: create this file to stop them with a summary
+try { fs.rmSync(STOP, { force: true }); } catch {}
+setInterval(() => { if (fs.existsSync(STOP)) { fs.rmSync(STOP, { force: true }); process.emit('SIGINT'); } }, 2000).unref();
+process.on('SIGINT', () => {
+  console.log('bots: stopping');
+  if (LIVE) try {   // bots exists once start-up is through
+    const sum = Object.fromEntries(bots.map(b => [b.name, b.stats]));
+    fs.writeFileSync(path.join(OUT, 'live-summary.json'), JSON.stringify(sum, null, 1));
+    for (const [n, st] of Object.entries(sum)) console.log(`${n.padEnd(12)} net ${String(st.net).padEnd(10)} matches ${st.matches}  reports ${st.reports} (${st.reportFails} failed)  link ping ${st.pings.join(' ') || '-'}`);
+  } catch {}
+  process.exit(0);
+});
 
 const health = () => new Promise(res => http.get(`http://127.0.0.1:${LOBBY_PORT}/health`, { timeout: 1500 }, r => res(r.statusCode === 200))
   .on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); }));
@@ -87,7 +112,15 @@ function socket(url, onMsg) {
 }
 
 // ---------- start-up ----------
-if (await health()) console.log(`bots: using the lobby server already on ${LOBBY_PORT}`);
+if (LIVE) {
+  if (await health()) { console.error(`bots: port ${LOBBY_PORT} is already in use - stop what runs there first`); process.exit(1); }
+  console.log(`bots: live test on ${LIVE}: SSH tunnel ${LOBBY_PORT} -> ${LIVE}:7460 (needs your key in Pageant)`);
+  const plink = process.env.SC6_PLINK ?? 'C:\\Program Files\\PuTTY\\plink.exe';
+  const t = spawn(plink, ['-batch', '-N', '-L', `${LOBBY_PORT}:127.0.0.1:7460`, `root@${LIVE}`], { stdio: 'ignore', windowsHide: true });
+  procs.push(t);
+  for (let i = 0; i < 50 && !(await health()); i++) await sleep(300);
+  if (!(await health())) { console.error('bots: the tunnel did not come up (is your key loaded in Pageant?)'); process.exit(1); }
+} else if (await health()) console.log(`bots: using the lobby server already on ${LOBBY_PORT}`);
 else {
   console.log(`bots: starting a lobby server on ${LOBBY_PORT}/${RDV_PORT} (accounts in _lab/bots)`);
   // the server runs the release binary: build it first so it is never older than the code being tested
@@ -111,10 +144,12 @@ class Bot {
     this.i = i; this.n = i + 1;
     this.name = acc[i]?.username ?? NAMES[i];
     this.password = acc[i]?.password ?? 'bot-' + crypto.randomBytes(6).toString('hex');
-    this.ports = { ui: 7465 + i, dll: 7481 + 2 * i, ggpo: 7482 + 2 * i };
+    this.ports = { ui: 7600 + i, dll: 7700 + 2 * i, ggpo: 7701 + 2 * i };
+    this.net = LIVE ? NETS[i % NETS.length] : null;
+    this.stats = { matches: 0, reports: 0, reportFails: 0, pings: [], net: this.net };
     this.mod = path.join(OUT, `mod${this.n}`);
     this.resultSrc = path.join(OUT, `result${this.n}.txt`);
-    this.queue = i === 0 ? null : (i % 2 === 1 ? 'casual' : 'ranked');
+    this.queue = i === 0 ? null : LIVE ? (i % 2 === 0 ? 'ranked' : null) : (i % 2 === 1 ? 'casual' : 'ranked');
     this.match = null;              // { id, side, players, opponentBot, start }
     this.tn = null;                 // tournament view we are in
     this.lounge = null;
@@ -125,7 +160,8 @@ class Bot {
     try { fs.rmSync(this.resultSrc, { force: true }); } catch {}
     run(`bot${this.n}`, ['bridge/src/launcher.js'], { SC6_LOBBY: LOBBY, SC6_BRIDGE_PORT: String(this.ports.ui), SC6_DLL_PORT: String(this.ports.dll),
       SC6_GGPO_PORT: String(this.ports.ggpo), SC6_FAKE_GAME: '1', SC6_MOD_DIR: this.mod, SC6_FAKE_RESULT_FROM: this.resultSrc,
-      SC6_PEER_CHASE: '1', SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1', SC6_LOGS: path.join(OUT, 'logs'),
+      SC6_PEER_CHASE: '1', SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1', SC6_LOGS: path.join(OUT, LIVE ? `logs${this.n}` : 'logs'),
+      ...(this.net ? { SC6_HARNESS: '1', SC6_NETSIM: this.net } : {}),
       SC6_PROFILE: path.join(OUT, `profile${this.n}`) });   // never the real launcher's profile folder
     for (let k = 0; k < 60; k++) { try { this.bridge = await socket(`ws://127.0.0.1:${this.ports.ui}`, m => this.onBridge(m)); break; } catch { await sleep(250); } }
     if (!this.bridge) throw new Error(`${this.name}: its launcher did not start (see _lab/bots/bot${this.n}.log)`);
@@ -154,10 +190,10 @@ class Bot {
     if (!['lobby.chat', 'tn.chat', 'lobby.challenge'].includes(m.re)) this.log(`server said no (${m.re ?? '?'}): ${m.code} ${m.message ?? ''}`);
   }
   L_welcome(m) {
-    this.me = m.player;
+    this.me = m.player; this.token = m.token;
     acc[this.i] = { username: this.name, password: this.password };
     fs.writeFileSync(accFile, JSON.stringify(acc, null, 1));
-    this.log('online');
+    this.log(`online${this.net ? ` (network ${this.net})` : ''}`);
     this.send({ t: 'lobby.list' });
     this.send({ t: 'tn.list' });
     this.loop();
@@ -167,7 +203,7 @@ class Bot {
   L_lobby_list(m) {
     const lounge = (m.lobbies ?? []).find(l => l.name === 'Bot Lounge');
     if (lounge) { if (!this.lounge) this.send({ t: 'lobby.join', lobbyId: lounge.id }); }
-    else if (this.i === 0) this.send({ t: 'lobby.create', name: 'Bot Lounge', maxPlayers: 16 });
+    else if (this.i === 0) this.send({ t: 'lobby.create', name: 'Bot Lounge', maxPlayers: 200 });
   }
   // testing aid: "!ft 3" from a person in the lounge -> the bot hosting it sets the lounge's set length (First to 3)
   L_lobby_chat(m) {
@@ -192,7 +228,7 @@ class Bot {
   }
   L_lobby_left() { this.lounge = null; }
   L_lobby_challenged(m) {
-    const ok = !this.busy();
+    const ok = !this.busy() && !(LIVE && !isBotName(m.from?.username ?? m.from?.name));
     this.log(`challenged by ${m.from?.username ?? m.from?.name ?? '?'}: ${ok ? 'accept' : 'decline (busy)'}`);
     setTimeout(() => this.send({ t: 'lobby.answer', playerId: m.from.id, accept: ok }), rnd(1500, 4000));
   }
@@ -204,9 +240,9 @@ class Bot {
   L_tn_list(m) {
     if (this.tn) return;
     const open = (m.items ?? []).filter(x => x.state === 'open' && x.count < x.size);
-    const pick = open.find(x => x.name !== 'Bot Cup') ?? open[0];   // a tournament you opened comes first
+    const pick = LIVE ? open.find(x => x.name === 'Bot Cup') : open.find(x => x.name !== 'Bot Cup') ?? open[0];   // a tournament you opened comes first
     if (pick) this.send({ t: 'tn.join', id: pick.id });
-    else if (this.i === 0 && !(m.items ?? []).some(x => x.state !== 'done')) this.send({ t: 'tn.create', name: 'Bot Cup', size: 4 });
+    else if (this.i === 0 && !(m.items ?? []).some(x => x.state !== 'done')) this.send({ t: 'tn.create', name: 'Bot Cup', size: LIVE ? 8 : 4 });
   }
   L_tn_state(m) {
     const t = m.tournament;
@@ -238,8 +274,12 @@ class Bot {
     this.send({ t: 'mm.queue', mode: this.queue, ...(this.queue === 'ranked' ? { ladder: 'purist', owned: [] } : {}), ctype: 'wired', hubRtt: 1 });
   }
   L_mm_status(m) { this.searching = !!m.searching; }
-  L_mm_probe(m) { this.bridge.send({ ...m, t: 'probe', me: this.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } }); }
-  L_mm_offer(m) { setTimeout(() => this.send({ t: 'mm.answer', offerId: m.offerId, accept: true }), rnd(1000, 3000)); }
+  L_mm_probe(m) { this.bridge.send({ ...m, t: 'probe', me: this.me.id, rendezvous: RDV }); }
+  L_mm_offer(m) {
+    const ok = !(LIVE && !isBotName(m.opponent?.username ?? m.opponent?.name));   // live: never a match with a person
+    if (!ok) this.log(`ranked offer from ${m.opponent?.username ?? '?'} (a person): decline`);
+    setTimeout(() => this.send({ t: 'mm.answer', offerId: m.offerId, accept: ok }), rnd(1000, 3000));
+  }
 
   // ---------- a match ----------
   L_mm_found(m) {
@@ -255,12 +295,15 @@ class Bot {
   L_match_start(m) {
     if (!this.match) this.match = { id: m.matchId };
     this.match.id = m.matchId; this.match.start = m;
-    this.bridge.send({ ...m, t: 'start', me: this.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } });
+    this.bridge.send({ ...m, t: 'start', me: this.me.id, rendezvous: RDV });
   }
   L_match_peer(m) { this.bridge.send({ ...m, t: 'peer' }); }
   L_match_result(m) {
     if (!this.match) return;
     this.log(`result: ${m.reason}${m.winner ? `, winner ${m.winner === this.me.id ? 'me' : this.match.opponent}` : ''}`);
+    this.stats.matches++;
+    if (LIVE && this.stats.reports + this.stats.reportFails < 10 && crypto.randomInt(100) < 40)   // the server takes 10 a day
+      setTimeout(() => this.bridge.send({ t: 'report', note: `live bot test, network ${this.net} (one-way ms, jitter ms, loss %), ${m.mode ?? this.match?.mode ?? ''} match`, playerId: this.me.id, token: this.token }), rnd(2000, 8000));
     const id = this.match.id;
     if (this.match.series && m.reason === 'reported' && m.matchId === id) {
       // the after-battle overlay decides (pad presses below); the launcher part: options in, rematch request out
@@ -292,7 +335,7 @@ class Bot {
     Object.assign(this.match, { id: m.matchId, pick: null, resultIn: false, seriesId });
     if (m.kind === 'change') {
       this.match.start = { ...m, t: 'match.start' };
-      this.bridge.send({ ...m, t: 'start', me: this.me.id, seriesId, rendezvous: { host: '127.0.0.1', port: RDV_PORT } });
+      this.bridge.send({ ...m, t: 'start', me: this.me.id, seriesId, rendezvous: RDV });
     } else {
       this.match.start = { ...this.match.start, matchId: m.matchId };
       this.bridge.send({ t: 'rematch-go', matchId: m.matchId });
@@ -333,7 +376,8 @@ class Bot {
 
   onBridge(m) {
     if (m.t === 'probe_result') return this.send({ ...m, t: 'mm.probe_result' });
-    if (m.t === 'linked' && this.match) { this.send({ t: 'match.ready', matchId: this.match.id }); return this.log(`linked (${m.ping} ms)`); }
+    if (m.t === 'linked' && this.match) { this.send({ t: 'match.ready', matchId: this.match.id }); if (Number.isFinite(m.ping)) this.stats.pings.push(m.ping); return this.log(`linked (${m.ping} ms)`); }
+    if (m.t === 'report') { if (m.ok) this.stats.reports++; else this.stats.reportFails++; return this.log(m.ok ? `report ${m.id} sent` : `report failed: ${m.error}`); }
     if ((m.t === 'battle' || m.t === 'rematch') && this.match) {
       this.log(m.t === 'rematch' ? 'rematch fight on' : 'battle on');
       if (this.match.opponentBot && this.match.side === 1) {          // bot vs bot: side 1 decides, both fake games get it
@@ -401,9 +445,9 @@ class Bot {
       if (me && me.looking !== !this.busy()) this.send({ t: 'lobby.looking', on: !this.busy() });
       if (tick % 24 === (this.i * 7) % 24 && !this.match) this.say(LINES[crypto.randomInt(LINES.length)]);
       // with a person in the lounge, two free bots fight now and then (something to watch)
-      if (tick % 24 === 12 && personInLounge() && bots.find(b => b.lounge && !b.busy() && !b.searching) === this) this.fightABot();
+      if (tick % 24 === 12 && (LIVE || personInLounge()) && bots.find(b => b.lounge && !b.busy() && !b.searching) === this) this.fightABot();
       // now and then challenge a person (not a bot) idling in the lounge
-      if (tick % 60 === 30 + this.i && this.lounge && !this.busy() && !this.searching) {
+      if (!LIVE && tick % 60 === 30 + this.i && this.lounge && !this.busy() && !this.searching) {
         const people = (this.lounge.members ?? this.lounge.players ?? []).filter(p => !bots.some(b => b.me?.id === p.id) && p.looking && !p.playing);
         if (people.length) { const p = people[crypto.randomInt(people.length)]; this.log(`challenging ${p.username ?? p.name}`); this.send({ t: 'lobby.challenge', playerId: p.id }); }
       }

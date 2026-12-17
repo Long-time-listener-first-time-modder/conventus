@@ -83,6 +83,7 @@ impl Hub {
         self.pair_now();
         self.tick_matches(now);
         self.tick_tournaments(now);
+        self.flush_lobbies();
         self.flush_stats();
     }
 

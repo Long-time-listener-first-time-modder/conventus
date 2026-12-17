@@ -128,7 +128,7 @@ Each row shows the lobby's name, host, region, how many fighters are in it, and 
 
 - **Search lobbies** filters the list by name.
 - **Refresh** reloads the list.
-- **Create lobby** makes your own: name, size (2-8), region, and an optional password.
+- **Create lobby** makes your own: name, size (2-50 fighters; spectators don't count, and a full lobby shows **Watch** instead of Join), region, and an optional password.
 
 ### In a lobby
 

@@ -1738,6 +1738,12 @@ export class Agent {
     if (this.netsim) this.netsim.send(send); else send();
   }
 
+  /** One link datagram to an address, through the harness's fake network when --netsim is on (never otherwise). */
+  netUdp(m, buf, port, address) {
+    const send = () => { try { m.udp?.send(buf, port, address); } catch {} };
+    if (this.netsim) this.netsim.send(send); else send();
+  }
+
   /** The series ends: someone left the after-battle menu (or Leave in the launcher), or picked Random Stage. */
   seriesEnd(m, who, reason = 'left') {
     if (this.match !== m) return;
@@ -1896,7 +1902,7 @@ export class Agent {
     const punch = setInterval(() => {
       if (this.match !== m || m.linked) return;
       const pkt = Buffer.from(JSON.stringify({ t: 'punch', matchId: m.id, from: m.me, ts: Date.now() }));
-      for (const tg of targets) m.udp?.send(pkt, tg.port, tg.address);
+      for (const tg of targets) this.netUdp(m, pkt, tg.port, tg.address);   // harness: the fake network delays the link ping too
     }, 200);
     m.timers.push(punch);
   }
@@ -1929,7 +1935,7 @@ export class Agent {
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
     if (pkt.t === 'punch') {                                 // answered to the peer's known IPs only (any port: NAT)
       if (![m.peer.address, m.peer.local?.address].includes(rinfo.address)) return;
-      m.udp.send(Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
+      this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
       return;
     }
     // everything else only from the opponent: once linked its exact address, before that one of its known IPs
