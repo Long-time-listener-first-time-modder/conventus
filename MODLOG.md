@@ -1811,3 +1811,16 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   without a stage intro, so the delay with real players is probably smaller; not measured.
 - Bug 3, lobby chat list emptied: another pair's character select sends spectators to the select screen (app.js cs.state
   `go('select')`); the next lobby.state clears #chat-log without redrawing S.lobbyChat. The watch column keeps its lines.
+
+### 2026-12-16 - The three watch bugs of the live test fixed (NOT yet checked in the real game)
+
+- False stop in the stage intro: NEED (S6 type 9) is 12 bytes now, with the frame being played (-1 = frame 0 not
+  started). The bridge judges a stall by that frame, not by the frame needed. An old 8-byte NEED keeps the old rule.
+- Cut-off ending: on sp.end the launcher sends spec-final; the bridge answers spec-done once the replay has played what
+  came. A rematch (or the next game of a tournament set) waits until then. The result line and the set score wait too.
+- Wiped lobby chat: going back to the lobby redraws the lines instead of clearing them.
+- Checked: test_replay, bridge 415, server 252, and the launcher with bots and a SIMULATED game that starts 35 s late:
+  the replays played to the last frame (2537 of 2538, 3653 of 3654), one rematch waited and then played (3557 of 3558),
+  the result line came after the replay, the chat list was kept. Not run: a tournament set, the real game.
+- Known: in a long set the watcher falls further behind with each game (the game loads again between them).
+- Needs the new sc6hook.dll (rebuilt, in hook/out) in the game's mod folder.

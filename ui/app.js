@@ -13,7 +13,7 @@ import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
-import { watchHintHtml, lobbyWatchBar } from './watch-view.js';
+import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
 import { valueKey, isValueControl } from './value-edit.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
@@ -131,12 +131,12 @@ const H = {
     const joined = S.lobby?.id !== m.lobby.id;
     S.lobby = m.lobby; noteAvatars(m.lobby?.members);
     if (joined) lobbyNet();
-    if (S.screen !== 'lobby' && !S.match) { $('#chat-log').innerHTML = ''; go('lobby'); }
+    if (S.screen !== 'lobby' && !S.match) { go('lobby'); drawLobbyChat(); }   // keep the lines: the history comes before this
     renderLobby();
   },
   'lobby.history'(m) { $('#chat-log').innerHTML = ''; S.lobbyChat = []; m.chat.forEach(addChat); },
   'lobby.chat'(m) { addChat(m); },
-  'lobby.left'(m) { stopLobbyWatch(false); clearTimeout(S.lobbyNetTimer); S.lobby = null; if (m.reason) toast(m.reason); go('browser'); },
+  'lobby.left'(m) { stopLobbyWatch(false); clearTimeout(S.lobbyNetTimer); S.lobby = null; S.lobbyChat = []; if (m.reason) toast(m.reason); go('browser'); },
   'lobby.challenged'(m) {
     $('#challenge-text').textContent = `${m.from.username} (${m.from.tier}) challenges you to a match.`;
     const d = $('#challenge-dialog'); d.showModal();
@@ -451,21 +451,24 @@ $('#lobby-matches').onclick = e => {
 function lobbyWatch(mid) {
   if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fights in the game.'); return; }
   if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
+  lobbyFights.clear();
   S.lobbyWatchMid = mid;
   S.lobbyWatchPair = (S.lobby?.matches ?? []).find(x => x.id === mid)?.players ?? null;   // whose fight (a rematch gets a new id)
   S.lobbySpecEndAt = null;
   send({ t: 'lobby.watch', on: true, matchId: mid });
-  toast('Watching in the game, about 2 seconds behind the players.');
+  toast('Watching in the game, a little behind the players.');
 }
 $('#lobby-ft').onchange = e => send({ t: 'lobby.settings', firstTo: Number(e.target.value) });   // host: set length
 $('#leave-lobby').onclick = () => send({ t: 'lobby.leave' });
 // ---------- lobby watch: the lobby's fights replayed in my game, the lobby chat in the watch column (watch.js) ----------
 $('#lobby-watch').onclick = () => stopLobbyWatch(true);
 let lobbySpecTimer = null, lobbySpec = null;
+const lobbyFights = fightQueue();                  // the fight on screen and the rematches that wait for it
 const lobbyWatchSrc = {
   kind: 'lobby', placeholder: 'Say something to the lobby', widget: true, allowSide: true,
   bar: () => lobbyWatchBar(lobbySpec), seq: () => S.lobbyChatSeq ?? 0,
-  chatHtml: () => (S.lobbyChat ?? []).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(chatText(c.text))}</p>`).join(''),
+  // a result the replay has not reached yet stays out of the column
+  chatHtml: () => (S.lobbyChat ?? []).filter(c => !(c.heldFor && lobbyFights.holds(c.heldFor))).map(c => c.system ? `<p class="chat-line sys">${esc(c.text)}</p>` : `<p class="chat-line"><b>${esc(c.name)}</b> ${esc(chatText(c.text))}</p>`).join(''),
   sendChat: text => send({ t: 'lobby.chat', text }),
   stop: () => stopLobbyWatch(true),
   // the lobby's other fights, for the strip under the game
@@ -493,20 +496,19 @@ const lobbyWatchSrc = {
 /** Stop watching the lobby's fights (tell = also tell the server, which stops sending the next ones). */
 function stopLobbyWatch(tell) {
   clearTimeout(lobbySpecTimer);
+  lobbyFights.clear();
   if (tell && S.lobby) send({ t: 'lobby.watch', on: false });
   S.lobbyWatchMid = null;
   if (S.watch?.kind === 'lobby') { S.watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
   lobbySpec = null;
 }
-/** The watched fight's players are no longer fighting each other (the set is over, no rematch): stop watching by
- *  itself once the replay, which runs a few seconds behind, has played out. Called on sp.end and on every lobby update. */
-const WATCH_TAIL_MS = 9000;
+/** The replay has played out and the watched fight's players are no longer fighting each other (the set is over, no
+ *  rematch): stop watching by itself. Called on spec-done and on every lobby update. */
 function checkLobbyWatchOver() {
   if (S.watch?.kind !== 'lobby' || S.lobbySpecEndAt == null || !S.lobbyWatchPair?.length) return;
   const [a, b] = S.lobbyWatchPair;
   if ((S.lobby?.matches ?? []).some(x => x.players.includes(a) && x.players.includes(b))) return;   // rematch on the way
-  clearTimeout(lobbySpecTimer);
-  lobbySpecTimer = setTimeout(() => watchOver('The fight is over.'), Math.max(0, WATCH_TAIL_MS - (Date.now() - S.lobbySpecEndAt)));
+  watchOver('The fight is over.');
 }
 function watchOver(text) {
   if (S.watch?.kind !== 'lobby') return;
@@ -517,25 +519,48 @@ function watchOver(text) {
 }
 S.onLobbySpec = (what, m) => {
   if (what === 'wait') return toast('This fight is already well under way. You will watch from the next one.');
-  if (what === 'end') {   // the replay runs a little behind; a rematch brings a new sp.start, else stop once the fight is gone
+  if (what === 'end') {   // over for the players; the replay is behind them: the bridge says when it has played out
+    if (lobbyFights.end(m.matchId)) S.bridge?.send?.({ t: 'spec-final', matchId: m.matchId });
+    return;
+  }
+  if (what === 'done') {  // played out: the rematch that waited, or wait a minute for one, or stop once the fight is gone
+    if (playNextLobbyFight()) return;
     clearTimeout(lobbySpecTimer);
     S.lobbySpecEndAt = Date.now();
     lobbySpecTimer = setTimeout(() => watchOver('The fight is over.'), 60_000);
+    S.watch?.refresh();                               // the result line may show now
     checkLobbyWatchOver();
     return;
   }
   if (S.match || !S.lobby || m.lobbyId !== S.lobby.id) return;
   if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
+  const ids = (m.players ?? []).map(p => p?.id ?? p);
+  const follows = S.watch?.kind === 'lobby' && ids.length === 2 && ids.every(id => S.lobbyWatchPair?.includes(id));
+  if (lobbyFights.offer(m.matchId, m, follows) === 'play') playLobbyFight(m);
+};
+/** The rematch that waited for the replay on screen starts now (false = none waits). */
+function playNextLobbyFight() {
+  const nx = lobbyFights.take();
+  if (!nx) return false;
+  playLobbyFight(nx.msg);
+  if (nx.over) S.bridge?.send?.({ t: 'spec-final', matchId: nx.id });
+  return true;
+}
+function playLobbyFight(m) {
   clearTimeout(lobbySpecTimer);
   lobbySpec = m;
   S.lobbySpecEndAt = null;
   S.lobbyWatchPair = (m.players ?? []).map(p => p?.id ?? p);
   S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
   S.watch?.start(lobbyWatchSrc);
-};
+}
 $('#chat-form').onsubmit = e => { e.preventDefault(); const t = $('#chat-text'); if (t.value.trim()) send({ t: 'lobby.chat', text: t.value }); t.value = ''; };
 
 function addChat(m) {
+  if (m.system && S.watch?.kind === 'lobby' && lobbySpec) {          // who won, before the replay gets there
+    const [a, b] = (lobbySpec.players ?? []).map(p => p?.username ?? p?.name);
+    if (isResultOf(m.text, a, b)) m.heldFor = lobbyFights.last();
+  }
   S.lobbyChat = [...(S.lobbyChat ?? []), m].slice(-50); S.lobbyChatSeq = (S.lobbyChatSeq ?? 0) + 1;
   if (S.watch?.kind === 'lobby') S.watch.refresh();
   const log = $('#chat-log');
@@ -554,10 +579,13 @@ function chatLine(m) {
   }
   return p;
 }
+function drawLobbyChat() {
+  const log = $('#chat-log');
+  log.replaceChildren(...(S.lobbyChat ?? []).map(chatLine)); log.scrollTop = log.scrollHeight;
+}
 /** The filter was switched: every open chat shows the lines again (lobby, watch column, tournament). */
 function rerenderChats() {
-  const log = $('#chat-log');
-  if (log) { log.replaceChildren(...(S.lobbyChat ?? []).map(chatLine)); log.scrollTop = log.scrollHeight; }
+  drawLobbyChat();
   S.watch?.refresh();
   S.onChatFilter?.();
 }
@@ -1250,7 +1278,9 @@ function onBridge(m) {
   // watching is not a match of mine (no S.start): these come before the match-only messages below. They were after
   // them, so a view switched in the game (Back / Tab) never reached the column: it stayed hidden (2026-12-11).
   if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
+  if (m.t === 'spec-done') { if (S.watch?.kind === 'lobby') S.onLobbySpec('done', m); else S.onTnSpecDone?.(m); return; }   // the replay has played out
   if (m.t === 'spec-nodata') {      // the watched fight sent no game data (bot vs bot): the bridge already stopped the replay
+    if (S.watch?.kind === 'lobby' ? playNextLobbyFight() : S.watchNext?.()) return;   // its rematch waits: on to that one
     if (S.watch?.kind === 'lobby') stopLobbyWatch(true); else S.watchStop?.();
     toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;

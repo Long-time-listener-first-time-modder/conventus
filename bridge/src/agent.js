@@ -84,6 +84,10 @@ export const watchBar = b => ({ left: String(b?.left ?? '').slice(0, 20), right:
   sl: clampInt(b?.sl, 0, 99, 0), sr: clampInt(b?.sr, 0, 99, 0), ft: clampInt(b?.ft, 1, 99, 1) });
 /** S6 type 10: the in-game chat (JSON body; empty body = hidden). */
 export const chatPacket = obj => Buffer.concat([Buffer.from([0x53, 0x36, 1, 10]), obj ? Buffer.from(JSON.stringify(obj)) : Buffer.alloc(0)]);
+const SPEC_TAIL_MS = 3000;         // a replay that played out stays this long (the win pose) before the next fight
+const SPEC_LEFTOVER = 60;         // frames that may stay unplayed at the end of a fight
+const SPEC_FROZEN_MS = 45000;     // a started replay that stands still this long is frozen (round breaks are shorter)
+const SPEC_INTRO_MS = 60000;      // on screen but frame 0 never started
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
 const SPEC_RECENT = 4;            // a player's last inputs batches (~4 s), resent every second
 const PB_HOLD_AHEAD = 64;         // overlay messages held while an earlier one is missing (the opponent's overlay is never further ahead)
@@ -687,7 +691,7 @@ export class Agent {
       if (buf[3] === 3 && buf.length >= 5) return this.overlayPad(PAD_BTNS[buf[4]]);   // PAD (overlay controller)
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
       if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
-      if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4));    // NEED (spectator replay)
+      if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4), buf.length >= 12 ? buf.readInt32LE(8) : undefined);    // NEED (spectator replay)
       if (buf[3] === 11) return this.toggleView();                                       // TOGGLE (watch view: Tab / widget / Back)
       if (buf[3] === 12) return this.toggleScore();                                      // SCORE (watch view: pad Y / H hides the names/score bar)
       if (buf[3] !== 2) return;                                                         // HELLO
@@ -777,6 +781,7 @@ export class Agent {
     if (msg.t === 'spectate-end') return this.endSpectate('ended by UI');
     if (msg.t === 'spec-view') return this.specView(msg);
     if (msg.t === 'spec-score') return this.toggleScore();
+    if (msg.t === 'spec-final') { this.specFinal = msg.matchId; return; }   // the watched fight is over for its players (specCheck)
     if (msg.t === 'obs') { const j = JSON.stringify(msg.state ?? null); this.obs = msg.state && j.length < 4096 ? JSON.parse(j) : null; return; }
     if (msg.t === 'obs-folder') { const d = path.join(this.streamDir, 'assets'); fs.mkdirSync(d, { recursive: true }); return this.openFolder(d); }
     if (msg.t === 'peer') return this.setPeer(msg.peer, msg.peerId);
@@ -1453,20 +1458,14 @@ export class Agent {
       this.toUi({ t: 'spec-nodata', matchId: sp.id });
       this.endSpectate('no game data from the players');
     }, this.specNoDataMs ?? SPEC_NODATA_MS));
-    // shown, but the replay no longer moves (the players' inputs stopped coming; the game may stop asking too): stop,
-    // never a frozen fight on screen
-    sp.timers.push(setInterval(() => {
-      if (this.spec !== sp || !sp.shown || Date.now() - (sp.needAt?.at ?? Date.now()) < (this.specStallMs ?? 12000)) return;
-      this.toUi({ t: 'spec-nodata', matchId: sp.id, stalled: true });
-      this.endSpectate('the fight stopped coming');
-    }, Math.min(1000, this.specStallMs ?? 12000)));
+    sp.timers.push(setInterval(() => this.specCheck(sp), Math.min(1000, this.specStallMs ?? 12000)));
     try { fs.rmSync(path.join(this.modDir, 'sc6probe_menu.txt'), { force: true }); } catch {}
     if (this.direct) {
       writeAtomic(this.directSettingPath, directSetting({ ...msg, seed }));
       writeAtomic(this.directPath, `match=${msg.matchId}\n`);
       if (this.launch) await this.launch(this.log);
     }
-    this.status("Spectating: the battle replays from the players' inputs, about 2 seconds behind.");
+    this.status("Spectating: the battle replays from the players' inputs, a little behind them.");
     this.log(`bridge: spectating match ${msg.matchId} (round ${msg.round ?? 0})`);
   }
 
@@ -1474,16 +1473,43 @@ export class Agent {
     let m; try { m = JSON.parse(b.toString()); } catch { return; }
     if (this.spec !== sp || m.t !== 'sp.in' || m.matchId !== sp.id || !Array.isArray(m.inputs) || !Number.isInteger(m.from)) return;
     m.inputs.forEach((x, i) => { const f = m.from + i; if (f >= sp.next && !sp.pend.has(f)) sp.pend.set(f, x); });
+    sp.gotAt = Date.now();
     if (typeof m.sum === 'string') sp.sum = { at: m.from + m.inputs.length - 1, v: m.sum };
     while (sp.pend.has(sp.next)) { sp.frames[sp.next] = sp.pend.get(sp.next); sp.pend.delete(sp.next); sp.next++; }
     this.specPump(sp, sp.sentTo);
   }
 
-  /** The spectator's DLL needs frame `need` next (S6 type 9, every 250 ms): send a window from there. */
-  specNeed(need) {
+  /** Once a second while spectating: has the replay played out (spec-done), or did it stop for good (spec-nodata)?
+   *  Judged by the frame the DLL plays, not by the one it needs: that stands still whenever the DLL's buffer is full,
+   *  which ended a good watch during the stage intro (2026-12-16). */
+  specCheck(sp) {
+    if (this.spec !== sp || sp.done) return;
+    const now = Date.now(), stall = this.specStallMs ?? 12000, still = now - (sp.playedAt ?? now);
+    const started = sp.played >= 0, dry = started && sp.played >= sp.next - 1;   // every frame that came has been played
+    // over for the players: the replay is done once it has played what came (a few frames may stay unplayed after the KO)
+    if (this.specFinal === sp.id && started &&
+        ((sp.played >= sp.next - SPEC_LEFTOVER && still >= (this.specTailMs ?? SPEC_TAIL_MS) && now - (sp.gotAt ?? 0) >= 1500) || still >= SPEC_FROZEN_MS)) {
+      sp.done = true;
+      this.log(`bridge: spectating ${sp.id}: played out (frame ${sp.played} of ${sp.next})`);
+      return this.toUi({ t: 'spec-done', matchId: sp.id });
+    }
+    // on screen but it will not move again: stop, never a frozen fight
+    if (!sp.shown) return;
+    const stalled = now - (sp.needSeen ?? now) >= stall                          // the game stopped asking
+      || (sp.played === undefined ? now - (sp.needAt?.at ?? now) >= stall        // a DLL without the playhead
+        : started ? (dry && still >= stall) || still >= SPEC_FROZEN_MS           // no more inputs / frozen
+          : now - (sp.shownAt ?? now) >= SPEC_INTRO_MS);                         // frame 0 never started
+    if (!stalled) return;
+    this.toUi({ t: 'spec-nodata', matchId: sp.id, stalled: true });
+    this.endSpectate('the fight stopped coming');
+  }
+
+  /** The spectator's DLL needs frame `need` next and plays frame `played` (S6 type 9, every 250 ms): send a window from there. */
+  specNeed(need, played) {
     const sp = this.spec;
     if (!sp) return;
-    sp.need = need;
+    sp.need = need; sp.needSeen = Date.now();
+    if (played !== sp.played) { sp.played = played; sp.playedAt = Date.now(); }
     // the replay is playing (the DLL asks past frame 0): the fight is on screen, so the game comes forward (side / full
     // as the watch column says). Until then it stays hidden and quiet: setup, loading and an in-place rematch's restart
     // are never seen, the launcher shows its VS screen instead (2026-12-11).
@@ -1492,7 +1518,7 @@ export class Agent {
     if (sp.firstNeed === undefined) sp.firstNeed = need;
     if (need !== sp.needAt?.need) sp.needAt = { need, at: Date.now() };
     if (!sp.shown && need > 0 && need !== sp.firstNeed && this.gameState() === 'battle' && this.windowControl && !this.match) {
-      sp.shown = true;
+      sp.shown = true; sp.shownAt = Date.now();
       this.setWindow(this.watchWindow());
       this.log(`bridge: spectating ${sp.id}: the fight is on screen - game window shown`);
     }

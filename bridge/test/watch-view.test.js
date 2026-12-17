@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml } from '../../ui/watch-view.js';
+import { dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml, fightQueue, isResultOf } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -96,4 +96,39 @@ test('stripsCss: the bands above and below the game, in CSS px (1920x1080 and an
   assert.ok(s.top > 100, '1080p leaves a real strip');
   const u = stripsCss(3440, 1440, 1, 1);
   assert.ok(u.top < 56 && u.bottom < 56, 'too thin to fill: watch.js keeps everything in the column');
+});
+
+test('fightQueue: a rematch waits until the fight on screen has played out', () => {
+  const q = fightQueue();
+  assert.equal(q.offer('m1', { n: 1 }, false), 'play');
+  assert.equal(q.offer('m2', { n: 2 }, true), 'wait');
+  assert.equal(q.offer('m3', { n: 3 }, true), 'wait');
+  assert.equal(q.offer('m3', { n: 3 }, true), 'wait', 'told twice: kept once');
+  assert.equal(q.end('m1'), true, 'the fight on screen is over for the players');
+  assert.equal(q.end('m2'), false, 'one that waits is only marked');
+  assert.equal(q.last(), 'm3');
+  assert.deepEqual(q.take(), { id: 'm2', msg: { n: 2 }, over: true });
+  assert.equal(q.holds('m1'), false);
+  assert.ok(q.holds('m2') && q.holds('m3'));
+  assert.deepEqual(q.take(), { id: 'm3', msg: { n: 3 }, over: false });
+  assert.equal(q.take(), null);
+  assert.equal(q.offer('m4', {}, true), 'play', 'nothing on screen any more: at once');
+});
+
+test('fightQueue: another fight, or the same one again, plays at once and drops what waited', () => {
+  const q = fightQueue();
+  q.offer('m1', {}, false); q.offer('m2', {}, true);
+  assert.equal(q.offer('x1', {}, false), 'play');
+  assert.equal(q.holds('m2'), false);
+  assert.equal(q.offer('x1', {}, true), 'play');
+  q.clear();
+  assert.equal(q.last(), null);
+});
+
+test('isResultOf: the result line of the watched pair only', () => {
+  assert.ok(isResultOf('Ann defeats Bob!', 'Bob', 'Ann'));
+  assert.ok(isResultOf('Ann defeats Bob 3-1!', 'Ann', 'Bob'));
+  assert.ok(!isResultOf('Ann defeats Bobby!', 'Ann', 'Bob'));
+  assert.ok(!isResultOf('Ann challenges Bob!', 'Ann', 'Bob'));
+  assert.ok(!isResultOf('Cat defeats Bob!', 'Ann', 'Bob'));
 });
