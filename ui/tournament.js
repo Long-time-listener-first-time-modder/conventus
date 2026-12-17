@@ -1,7 +1,7 @@
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
 import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, followSet, setCards, obsState } from './tournament-view.js';
 import { installWatch } from './watch.js';
-import { watchBar, watchFor } from './watch-view.js';
+import { watchBar, watchFor, fightQueue } from './watch-view.js';
 import { chatText } from './chatfilter.js';
 import { avatarHtml } from './avatar.js';
 
@@ -11,22 +11,47 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // the watch view: the chat column beside the spectated game, or fullscreen (watch.js)
   const watch = installWatch({ S, $, esc, toast });
   S.watch = watch;                                   // the lobby's Watch uses the same column (app.js)
+  const tnFights = fightQueue();                     // the game on screen and the set's next ones that wait for it
+  let tnBar = null;                                  // the score as it was when the game on screen began (no spoiler)
   const tnSrc = {
     kind: 'tournament', placeholder: 'Say something to the tournament',
-    bar: () => watchBar(S.tn, S.tnWatch), chatHtml: () => chatHtml(S.tn), seq: () => S.tnChatSeq,
+    bar: () => tnBar ?? watchBar(S.tn, S.tnWatch), chatHtml: () => chatHtml(S.tn), seq: () => S.tnChatSeq,
     sendChat: txt => { if (S.tn) send({ t: 'tn.chat', id: S.tn.id, text: txt }); },
     get widget() { return watchFor(S.tn, S.me?.id).widget; }, get allowSide() { return watchFor(S.tn, S.me?.id).allowSide; },
     stop: () => stopWatching(),
   };
   S.onSpecViewState = (v, reason) => watch.onState(v, reason);
-  S.watchStop = () => { if (!watch.view) return; if (watch.kind === 'tournament') { clearTimeout(specEndTimer); S.tnWatch = null; } watch.stop(); };   // the bridge ends the replay itself
+  S.watchStop = () => { if (!watch.view) return; if (watch.kind === 'tournament') { clearTimeout(specEndTimer); tnFights.clear(); tnBar = null; S.tnWatch = null; } watch.stop(); };   // the bridge ends the replay itself
   const pushSpecChat = () => { if (watch.kind === 'tournament') watch.refresh(); };
   function stopWatching() {
-    clearTimeout(specEndTimer);
+    clearTimeout(specEndTimer); tnFights.clear(); tnBar = null;
     if (S.tnWatch && S.tn) send({ t: 'tn.watch', id: S.tn.id });   // still watching the tournament, not this set
     S.tnWatch = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' });
   }
   let callTimer = null, specEndTimer = null;
+
+  let tnSet = null;                                  // the set of the game on screen
+  function playTnFight({ m, bar }) {
+    clearTimeout(specEndTimer);
+    tnSet = m.setId; tnBar = bar;
+    S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
+    watch.start(tnSrc);
+  }
+  /** The set's next game, which waited for the replay on screen, starts now (false = none waits). */
+  S.watchNext = () => {
+    const nx = watch.kind === 'tournament' ? tnFights.take() : null;
+    if (!nx) return false;
+    playTnFight(nx.msg);
+    if (nx.over) S.bridge?.send?.({ t: 'spec-final', matchId: nx.id });
+    return true;
+  };
+  /** The replay has played out: the next game of the set; if none comes within a minute, stop the replay. */
+  S.onTnSpecDone = () => {
+    if (watch.kind !== 'tournament' || S.watchNext()) return;
+    tnBar = null; watch.refresh();
+    clearTimeout(specEndTimer);
+    specEndTimer = setTimeout(() => { if (watch.kind !== 'tournament') return; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }, 60_000);
+  };
 
   const wrap = (name, before) => { const orig = H[name]; H[name] = m => { before(m); orig?.(m); }; };
 
@@ -62,18 +87,16 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     'sp.start'(m) {
       if (m.lobbyId) return S.onLobbySpec?.('start', m);       // a lobby's game (app.js)
       if (S.tnWatch !== m.setId || S.match) return;
-      clearTimeout(specEndTimer);
       if (!S.bridge?.live) { toast('Start SOULCALIBUR VI with the Conventus mod to watch the fight in the game.'); return; }
-      S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
-      watch.start(tnSrc);
-      toast('Watching in the game, about 2 seconds behind the players.');
+      const follows = watch.kind === 'tournament' && tnSet === m.setId;
+      if (tnFights.offer(m.matchId, { m, bar: watchBar(S.tn, m.setId) }, follows) === 'wait') return;
+      playTnFight({ m, bar: watchBar(S.tn, m.setId) });
+      toast('Watching in the game, a little behind the players.');
     },
     'sp.end'(m) {
       if (watch.kind === 'lobby') return S.onLobbySpec?.('end', m);
-      // the replay runs a little behind the players and the next game of the set brings a new sp.start; if none
-      // comes within a minute, stop the replay
-      clearTimeout(specEndTimer);
-      specEndTimer = setTimeout(() => { if (watch.kind !== 'tournament') return; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }, 60_000);
+      // over for the players; the replay is behind them: the bridge says when it has played out (spec-done)
+      if (tnFights.end(m.matchId)) S.bridge?.send?.({ t: 'spec-final', matchId: m.matchId });
     },
     'sp.wait'(m) { if (m.lobbyId) return S.onLobbySpec?.('wait', m); toast('This fight is already well under way. You will watch from the next game of the set.'); },
   });
@@ -117,7 +140,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const t = S.tn;
     if (t && t.state === 'open' && t.entrants.some(x => x.id === S.me?.id)) send({ t: 'tn.leave', id: t.id });
     else if (t) send({ t: 'tn.unwatch', id: t.id });
-    if (S.tnWatch) { S.tnWatch = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
+    if (S.tnWatch) { S.tnWatch = null; tnFights.clear(); tnBar = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' }); }
     go('tournaments');
   };
   $('#tn-chat-form').onsubmit = e => {

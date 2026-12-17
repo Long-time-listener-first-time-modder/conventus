@@ -39,6 +39,32 @@ export function lobbyWatchBar(sp) {
   return { left: name(ps[0]), right: name(ps[1]), sl: wins(ps[0]), sr: wins(ps[1]), ft: ft > 1 ? ft : 0 };
 }
 
+/** The fights to watch, in order: the replay runs behind the players (it loads longer, more so after a rematch), so the
+ *  next fight of the same pair waits until the one on screen has played out (the bridge's spec-done). */
+export function fightQueue() {
+  let cur = null, next = [];
+  return {
+    /** a fight started (sp.start). follows = the same pair / set as the one on screen -> 'play' now or 'wait' */
+    offer(id, msg, follows) {
+      if (cur && follows && id !== cur.id) { if (!next.some(x => x.id === id)) next.push({ id, msg, over: false }); return 'wait'; }
+      cur = { id, msg, over: false }; next = [];
+      return 'play';
+    },
+    /** a fight is over for its players (sp.end): true = the one on screen; one that waits remembers it (over) */
+    end(id) { for (const x of [cur, ...next]) if (x?.id === id) x.over = true; return cur?.id === id; },
+    /** the one on screen has played out: the next one, now on screen, or null */
+    take() { cur = next.shift() ?? null; return cur && { ...cur }; },
+    holds: id => [cur, ...next].some(x => x?.id === id),
+    last: () => (next.at(-1) ?? cur)?.id ?? null,
+    clear() { cur = null; next = []; },
+  };
+}
+
+/** Is this lobby line the result of a fight between these two ("A defeats B!", "A defeats B 3-1!")? */
+export function isResultOf(text, a, b) {
+  return [[a, b], [b, a]].some(([w, l]) => [' ', '!'].some(end => String(text ?? '').startsWith(`${w} defeats ${l}${end}`)));
+}
+
 /** What the watch view offers me: a Stream is a clean feed (fullscreen only, no widget unless the Stream Tech turned its
  *  chat on); everyone else gets side by side and the widget. */
 export function watchFor(t, myId) {
