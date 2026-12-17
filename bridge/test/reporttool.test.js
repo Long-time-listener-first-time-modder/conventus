@@ -113,3 +113,10 @@ test('fetch copies only new files with report names', () => {
 test('a report that unpacks too large is refused', () => {
   assert.throws(() => readReport(zlib.gzipSync(Buffer.alloc(40 * 1024 * 1024))));
 });
+
+test('a live desync check line is a desync problem with its first frame', () => {
+  const r = analyse(rep('A', { [LOG]: log('bridge: match m9: DESYNC at frame 1260 (checksum ours 1a, theirs 2b)') }), 'f');
+  assert.equal(r.problems.length, 1);
+  assert.equal(r.problems[0].kind, 'desync'); assert.equal(r.problems[0].match, 'm9');
+  assert.match(r.problems[0].title, /from frame 1260/);
+});

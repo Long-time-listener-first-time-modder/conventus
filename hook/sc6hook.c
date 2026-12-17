@@ -798,6 +798,11 @@ static void read_ctl(void) {
         InterlockedExchange(&g_gg_pdelay, (v = strstr(buf, "gpdelay=")) ? atoi(v + 8) : 0);
         InterlockedExchange(&g_gg_test, strstr(buf, "gtest=1") != NULL);
         InterlockedExchange(&g_gg_sums, strstr(buf, "gsums=1") != NULL);
+        {   int t[3];   /* gadapt=T1,T2,T3: per-round frame delay from the ping (ggposess.inc.c) */
+            if ((v = ctl_key(buf, "gadapt=")) && sscanf(v, "%d,%d,%d", &t[0], &t[1], &t[2]) == 3 && t[0] > 0 && t[0] < t[1] && t[1] < t[2] && t[2] < 1000) {
+                memcpy(g_gg_thr, t, sizeof(t)); InterlockedExchange(&g_gg_adapt, 1);
+            } else InterlockedExchange(&g_gg_adapt, 0);
+        }
         InterlockedExchange(&g_gg_spec, strstr(buf, "gspec=1") != NULL);
         InterlockedExchange(&g_gg_wait, (v = strstr(buf, "gwait=")) ? atoi(v + 6) : 30000);
         {   int n = 0;

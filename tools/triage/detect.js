@@ -17,7 +17,7 @@ export const KINDS = {
   hang: { sev: 1, code: [],
     repro: 'Repeat the last steps in the log and watch whether the game stops answering.',
     unknown: 'Where it hung: Windows records no address for a hang.' },
-  desync: { sev: 1, code: ['rb_checksum', '# match=%s'],
+  desync: { sev: 1, code: ['rb_checksum', '# match=%s', 'DESYNC at frame'],
     repro: 'Run tools/two_launchers.js with the same fighters and a similar ping, then compare the two sc6hook_sums.txt files with tools/ggposums.py.',
     unknown: 'Which part of the game state differs: the checksum only says that it does, from the named frame on.' },
   drop: { sev: 1, code: ["'lost the opponent'", 'gg_net_state("lost '],
@@ -98,6 +98,7 @@ function problemIn(line) {
   let m;
   if ((m = /bridge: match ([\w-]+): lost the opponent \(([\w-]+)\)/.exec(line)))
     return m[2] === 'left' ? null : ['drop', m[2], `Match dropped: ${DROP[m[2]] ?? m[2]}`, m[1]];
+  if ((m = /bridge: match ([\w-]+): DESYNC at frame (\d+)/.exec(line))) return ['desync', 'live', `Games out of step from frame ${m[2]} (live check)`, m[1]];
   if ((m = /bridge: match ([\w-]+): (?:our game was lost|we ended the rematch series) \(game\)/.exec(line)))
     return ['game-closed', '', 'Game closed during a match, no crash recorded', m[1]];
   if ((m = /bridge: match ([\w-]+): no link after \d+ s \((the lobby|the opponent)/.exec(line)))

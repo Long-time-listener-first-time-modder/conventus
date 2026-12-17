@@ -20,6 +20,9 @@
  *
  * Control (sc6hook_ctl.txt): mode=ggpo side=1|2 gport=<local UDP port> gremote=<remote port> [ghost=127.0.0.1]
  *   [gdelay=<local frame delay, default 1>] [gtest=1 gpdelay=<peer's frame delay>] [rbfix=5] [timeout=ms] [gspec=1]
+ * gadapt=T1,T2,T3: at each round start, the local frame delay follows the round's average GGPO ping (ms): 1 up to
+ * T1, 2 up to T2, 3 up to T3, else 4 (5 ms more to go up, 10 ms less to come back down). The round barrier is the
+ * only place: nobody is fighting there, so the one input GGPO pads or drops for the change is never felt.
  * gspec=1 (tournament): every final frame's inputs (both players) go to the bridge in batches for spectators.
  * gtest=1: both players use the scripted inputs of ggpo_script.h (local side from the script instead of the pad) and
  * the DLL checks the input log 12 frames later against the script (verify ok / bad).
@@ -84,6 +87,9 @@ static volatile LONG64 g_gg_frames, g_gg_rollbacks, g_gg_rbframes, g_gg_maxdepth
     g_gg_gtskip, g_gg_cdev, g_gg_asserts, g_gg_savefail, g_gg_vbad_logged;
 static double g_gg_load_us_sum, g_gg_load_us_max, g_gg_resim_ms_max;
 static int g_gg_ping, g_gg_kbps, g_gg_lbehind, g_gg_rbehind;
+static volatile LONG g_gg_adapt;                         /* gadapt=: per-round frame delay from the measured ping */
+static int g_gg_thr[3] = { 35, 80, 125 };
+static LONG64 g_gg_psum; static int g_gg_pn;             /* this round's ping samples (one a second) */
 
 void sc6_ggpo_assert(const char *msg) { InterlockedIncrement64(&g_gg_asserts); hlog("ggpo: ASSERT %s", msg); }
 
@@ -310,6 +316,7 @@ static void gg_open(void) {
         if (g_gg_sumf && g_gg_mid[0]) fprintf(g_gg_sumf, "# match=%s side=%ld\n", g_gg_mid, g_side);
     }
     g_gg_frames = g_gg_rollbacks = g_gg_rbframes = g_gg_maxdepth = g_gg_stalls = g_gg_stall_ms = g_gg_ts_ms = 0;
+    g_gg_psum = 0; g_gg_pn = 0;
     g_gg_xround = g_gg_nobase = g_gg_fallback = g_gg_filled = g_gg_fillfail = g_gg_vok = g_gg_vbad = g_gg_recmiss = 0;
     g_gg_gtskip = g_gg_cdev = g_gg_savefail = g_gg_vbad_logged = 0;
     g_gg_load_us_sum = g_gg_load_us_max = g_gg_resim_ms_max = 0;
@@ -329,6 +336,19 @@ static void gg_open(void) {
     ggpo_set_frame_delay(g_gg, g_gg_local, (int)g_gg_delay);
     hlog("ggpo: session open: side %ld, local UDP %ld -> remote %s:%ld, frame delay %ld, rbfix %ld, test %ld, match %s",
          g_side, g_gg_port, g_gg_host, g_gg_rport, g_gg_delay, g_rb_fix, g_gg_test, g_gg_mid[0] ? g_gg_mid : "-");
+}
+
+/* gadapt: the delay for the round that starts now, from the last round's average ping (see the header) */
+static void gg_adapt_delay(void) {
+    int n = g_gg_pn; LONG64 sum = g_gg_psum; g_gg_psum = 0; g_gg_pn = 0;
+    if (!g_gg_adapt || n < 3) return;
+    int avg = (int)(sum / n), cur = (int)g_gg_delay, want = 1;
+    for (int k = 0; k < 3; k++) if (avg > g_gg_thr[k] + (cur > k + 1 ? -10 : 5)) want = k + 2;
+    if (want == cur) return;
+    if (GGPO_SUCCEEDED(ggpo_set_frame_delay(g_gg, g_gg_local, want))) {
+        hlog("ggpo: frame delay %d -> %d at frame %d (round ping avg %d ms over %d s)", cur, want, g_gg_F, avg, n);
+        InterlockedExchange(&g_gg_delay, want);
+    }
 }
 
 /* After the GGPO calls of this fetch: load the newest usable snapshot at or before the oldest requested frame and arm
@@ -411,6 +431,20 @@ static void gg_sums(void) {
         if (f) { fwrite(s->st->buf, 1, (size_t)(s->st->wpos < STREAM_CAP ? s->st->wpos : STREAM_CAP), f); fclose(f); }
     }
     if ((v % 600) == 0) fflush(g_gg_sumf);
+}
+
+/* Live desync check: once a second the checksum of a long-confirmed frame (12 frames back, a real snapshot) goes to
+ * the bridge, which swaps it with the opponent's and compares: S6 type 13 SUM = 'S','6',1,13 | u32 frame | u64 checksum.
+ * One non-blocking loopback sendto, never on the input path. Needs gsums=1 (the checksums are only computed then). */
+static void gg_sum_send(void) {
+    int v = g_gg_F - 12;
+    if (!g_gg_sums || v < 0 || (v % 60) != 0) return;
+    GSlot *s = &g_gs[(unsigned)v % GS_N];
+    if (s->frame != v || s->state != 1) return;
+    uint8_t b[16] = { 'S', '6', 1, 13 };
+    uint32_t fr = (uint32_t)v; uint64_t sum = (uint64_t)s->sum;
+    memcpy(b + 4, &fr, 4); memcpy(b + 8, &sum, 8);
+    ov_send(b, 16);
 }
 
 /* gtest: 12 frames after a frame was played it is long confirmed: its log records must hold the scripted inputs */
@@ -509,6 +543,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
             ggpo_idle(g_gg, 1);
         }
         gg_commit();                                      /* corrections found while waiting (old round: no re-sim) */
+        gg_adapt_delay();
         hlog("ggpo: round barrier at frame %d: waited %llu ms", g_gg_F, (unsigned long long)(GetTickCount64() - w0));
     }
     uint16_t in[2] = { 0, 0 }; int disc = 0;
@@ -518,11 +553,13 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
     InterlockedIncrement64(&g_gg_frames);
     gg_verify();
     gg_sums();
+    gg_sum_send();
     gg_spec_flush(g_gg_F - 12, 0);
     if ((g_gg_F % 60) == 0) {
         GGPONetworkStats ns; memset(&ns, 0, sizeof(ns));
         if (GGPO_SUCCEEDED(ggpo_get_network_stats(g_gg, g_gg_remote, &ns))) {
             g_gg_ping = ns.network.ping; g_gg_kbps = ns.network.kbps_sent;
+            if (ns.network.ping > 0 && ns.network.ping < 2000) { g_gg_psum += ns.network.ping; g_gg_pn++; }
             g_gg_lbehind = ns.timesync.local_frames_behind; g_gg_rbehind = ns.timesync.remote_frames_behind;
         }
     }

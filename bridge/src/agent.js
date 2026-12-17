@@ -87,6 +87,9 @@ export const watchBar = b => ({ left: String(b?.left ?? '').slice(0, 20), right:
 export const chatPacket = obj => Buffer.concat([Buffer.from([0x53, 0x36, 1, 10]), obj ? Buffer.from(JSON.stringify(obj)) : Buffer.alloc(0)]);
 const SPEC_TAIL_MS = 3000;         // a replay that played out stays this long (the win pose) before the next fight
 const SPEC_LEFTOVER = 60;         // frames that may stay unplayed at the end of a fight
+const GGPO_ADAPT = 'gadapt=50,95,140';   // per-round frame delay from GGPO's ping (hook/ggposess.inc.c)
+const SUM_FRESH_MS = 20000;      // desync check: a checksum waits this long for the opponent's of the same frame
+const SUM_KEEP = 64;             // ... and at most this many wait per side
 const SPEC_FROZEN_MS = 45000;     // a started replay that stands still this long is frozen (round breaks are shorter)
 const SPEC_INTRO_MS = 60000;      // on screen but frame 0 never started
 const SPEC_WINDOW = 600;          // frames sent to the spectator's DLL ahead of the frame it needs
@@ -682,9 +685,12 @@ export class Agent {
     return Math.min(8, Math.max(2, d));
   }
 
-  /** GGPO local frame delay: rollback hides the rest of the latency; a frame or two of delay keeps rollbacks short. */
+  /** GGPO local frame delay for the first round: rollback hides the rest of the latency, and these steps keep the
+   *  deepest rollback near 3 frames (hook/run_ggpo_test.py sweep, 2026-12-17: at 60 ms delay 1 rolled back up to 5
+   *  frames, delay 2 up to 3; at 100 ms delay 2 up to 5, delay 3 up to 3). Later rounds follow the ping GGPO measures
+   *  in the fight (GGPO_ADAPT, the same steps in GGPO's ping, which reads ~15 ms higher). */
   static ggpoDelayFor(pingMs) {
-    return pingMs <= 60 ? 1 : pingMs <= 140 ? 2 : 3;
+    return pingMs <= 35 ? 1 : pingMs <= 80 ? 2 : pingMs <= 125 ? 3 : 4;
   }
 
   writeCtl(text) {
@@ -713,6 +719,7 @@ export class Agent {
       if (buf[3] === 3 && buf.length >= 5) return this.overlayPad(PAD_BTNS[buf[4]]);   // PAD (overlay controller)
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
       if (buf[3] === 7) return this.specInputs(buf);                                    // INPUTS (spectators)
+      if (buf[3] === 13 && buf.length >= 16) return this.dllSum(buf.readUInt32LE(4), buf.readBigUInt64LE(8));   // SUM (desync check)
       if (buf[3] === 9 && buf.length >= 8) return this.specNeed(buf.readUInt32LE(4), buf.length >= 12 ? buf.readInt32LE(8) : undefined);    // NEED (spectator replay)
       if (buf[3] === 11) return this.toggleView();                                       // TOGGLE (watch view: Tab / widget / Back)
       if (buf[3] === 12) return this.toggleScore();                                      // SCORE (watch view: pad Y / H hides the names/score bar)
@@ -1206,9 +1213,41 @@ export class Agent {
     this.log(`bridge: match ${m.id}: not counted - ${text}`);
   }
 
+  // ---- live desync check: the DLL sends the checksum of a confirmed frame once a second (S6 type 13); the two
+  // bridges swap them and compare. A difference is logged (reports carry it); the match goes on. ----
+  dllSum(f, sum) {
+    const m = this.match;
+    if (!m?.linked || !m.udp) return;
+    const c = sum.toString(16);
+    if (!m.sums) this.log(`bridge: match ${m.id}: desync check on (first checksum, frame ${f})`);
+    this.noteSum(m, 'ours', f, c);
+    this.sendPeer(m, { t: 'sum', f, c });
+  }
+  peerSum(m, pkt) {
+    if (!Number.isInteger(pkt.f) || pkt.f < 0 || typeof pkt.c !== 'string' || !/^[0-9a-f]{1,16}$/.test(pkt.c)) return;
+    this.noteSum(m, 'theirs', pkt.f, pkt.c);
+  }
+  noteSum(m, who, f, c, now = Date.now()) {
+    const s = (m.sums ??= { ours: new Map(), theirs: new Map(), ok: 0, bad: 0, first: null });
+    const other = s[who === 'ours' ? 'theirs' : 'ours'], hit = other.get(f);
+    if (hit && now - hit.at < SUM_FRESH_MS) {             // a frame number repeats in the next fight: only fresh ones pair
+      other.delete(f);
+      if (hit.c === c) { s.ok++; return; }
+      s.bad++;
+      const [ours, theirs] = who === 'ours' ? [c, hit.c] : [hit.c, c];
+      if (s.first === null) s.first = f;
+      if (s.bad <= 3) this.log(`bridge: match ${m.id}: DESYNC at frame ${f} (checksum ours ${ours}, theirs ${theirs})`);
+      return;
+    }
+    const mine = s[who];
+    mine.set(f, { c, at: now });
+    for (const [k, v] of mine) if (mine.size > SUM_KEEP || now - v.at >= SUM_FRESH_MS) mine.delete(k); else break;
+  }
+
   end(reason) {
     const m = this.match;
     if (!m) return;
+    if (m.sums) this.log(`bridge: match ${m.id}: desync check: ${m.sums.ok} equal, ${m.sums.bad} different${m.sums.bad ? ` (first at frame ${m.sums.first})` : ''}`);
     for (const t of m.timers) { clearInterval(t); clearTimeout(t); }
     try { m.udp?.close(); } catch {}
     try { fs.rmSync(this.overridePath, { force: true }); } catch {}
@@ -1904,6 +1943,7 @@ export class Agent {
       return;
     }
     if (pkt.t === 'pb') return this.recvPb(m, pkt);
+    if (pkt.t === 'sum') return this.peerSum(m, pkt);
     if (pkt.t === 'pb-ack') { if (pkt.r === m.round && pkt.seq > (m.pbAcked ?? 0)) m.pbAcked = pkt.seq; return; }
     if (pkt.t === 'leave') {
       if (!m.series) return;
@@ -1934,7 +1974,7 @@ export class Agent {
       const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
       m.netplay = { delay, netcode: this.netcode };
       this.writeCtl(ggpo
-        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000 mid=${m.id}\n`
+        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1 ${GGPO_ADAPT}${m.spec ? ' gspec=1' : ''} timeout=5000 mid=${m.id}\n`
         : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
       this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
       this.toUi({ t: 'linked', ping, delay });
