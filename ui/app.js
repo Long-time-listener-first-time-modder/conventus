@@ -4,12 +4,14 @@ import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf } from './looks.js';
-import { creationsAllowed, creationTiles, creationLock, creationPanel } from './creations-ui.js';
+import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
 import { createBurn } from './burn.js';
 import { createVsFire } from './vs-fire.js';
+import { drawChar, burnName } from './vs-char.js';
+import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
@@ -486,14 +488,12 @@ const lobbyWatchSrc = {
   // the VS screen while the watched fight loads: the two fighters of the sp.start
   paintVs: () => {
     // the fight's stage behind the VS (none for Random or a stage without art)
-    const st = lobbySpec?.stage && lobbySpec.stage !== 'random' ? stageArt(S.art, lobbySpec.stage) : null;
-    $('#wvs-stage').style.backgroundImage = st ? `url(${st})` : '';
-    $('#wvs-stage').hidden = !st;
+    renderVsStage($('#wvs-stage'), lobbySpec?.stage);
     for (const p of lobbySpec?.players ?? []) {
       if (p.side !== 1 && p.side !== 2) continue;
       $(`#wvs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
       $(`#wvs-p${p.side}`).innerHTML = avatarHtml(p, 'md') + esc(p.username ?? p.name ?? '');
-      renderSideArt($(`#wvs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
+      renderVsArt($(`#wvs-p${p.side}-art`), p);
     }
   },
 };
@@ -997,6 +997,7 @@ function renderSideArt(el, charId, artUrl) {   // artUrl: a created fighter's ow
   el.classList.toggle('silhouette', silhouette);
   el.style.backgroundImage = url ? `url(${url})` : silhouette && S.art?.random ? `url(/art/${S.art.random})` : '';
   el.innerHTML = silhouette ? '' : url ? '' : `<span class="mono">${esc(initials(nameOf(charId)))}</span>`;
+  if (el.classList.contains('vs-art')) centreArt(el, url);   // the VS screens: the fighter in the middle of the frame
 }
 
 function renderSelect(m) {
@@ -1116,7 +1117,7 @@ for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.un
 // ---------- interface sounds: the game's own menu sound effects (synthesized where the game files don't give one) ----------
 const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
 const sfx = createSfx(sfxPrefs());
-const burn = createBurn(), vsFire = createVsFire($('#screen-match'));   // match found / VS screen fire
+const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout(drawChar, 1500);   // match found / VS screen fire
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
 const look = createLook({ onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
@@ -1160,15 +1161,29 @@ async function onArt(m) {
 
 // ---------- versus / match ----------
 const MODE_NAME = { training: 'Practice', ranked: 'Ranked match', casual: 'Casual match', lobby: 'Lobby match', tournament: 'Tournament match', practice: 'Practice vs test opponent' };
+/** The fight's stage behind the VS (none for Random or a stage without art). */
+function renderVsStage(el, stage) {
+  const url = stage && stage !== 'random' ? stageArt(S.art, stage) : null;
+  el.style.backgroundImage = url ? `url(${url})` : '';
+  el.hidden = !url;
+}
+/** A fighter's picture on a VS screen: the portrait, or a created fighter's own picture (its base fighter's when there is none). */
+function renderVsArt(el, p) {
+  const name = el.closest('.vs-side').querySelector('.vs-char'); name.style.setProperty('--ems', nameEms(name.textContent).toFixed(2)); burnName(name);
+  const cr = p.char === 'creation' ? creationVs(p, S.roster, p.id === S.me?.id, S.creations, S.myCreation?.index) : null;
+  el.classList.toggle('creation', !!cr?.art);
+  renderSideArt(el, cr ? cr.base : p.char, cr?.art ?? undefined);
+}
 /** The VS screen. fire: the burst of fire, before a match only; a new stage or fighter between fights gets the plain zoom-out. */
 function renderVersus({ fire = false } = {}) {
   const st = S.start;
   if (!st) return;
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
+  renderVsStage($('#vs-stage'), st.stage);
   for (const p of st.players) {
     $(`#vs-p${p.side}-char`).textContent = p.char === 'creation' && p.creation?.name ? p.creation.name : nameOf(p.char);
     $(`#vs-p${p.side}`).textContent = p.tier ? `${p.username} · ${p.tier}` : p.username;
-    renderSideArt($(`#vs-p${p.side}-art`), p.char === 'creation' ? p.creation?.base ?? null : p.char);
+    renderVsArt($(`#vs-p${p.side}-art`), p);
   }
   // fire: each fighter bursts in on a flare of fire, then the VS slams (style.css .vs-fiery.vs-in + vs-fire.js)
   const scr = $('#screen-match'); scr.classList.remove('vs-in'); scr.classList.toggle('vs-fiery', fire); void scr.offsetWidth; scr.classList.add('vs-in');

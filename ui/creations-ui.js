@@ -34,3 +34,13 @@ export function creationPanel(p, roster, own) {
     : typeof c.thumb === 'string' && /^[A-Za-z0-9+/]+=*$/.test(c.thumb) ? `data:image/png;base64,${c.thumb}` : null;
   return { name: c.name, sub: f?.name ?? '', art };
 }
+
+/** The VS screen's picture of a created fighter: { art } this PC's own in full (found in its list), else the relayed thumbnail;
+ *  { base } the roster id of the fighter it is built on, shown while there is no picture. mine: this player's own side. */
+export function creationVs(p, roster, mine, list, pickedIndex) {
+  const c = p?.creation;
+  if (!c) return { art: null, base: null };
+  const same = mine ? (list ?? []).filter(x => x.name === c.name && x.style === c.style && x.thumb) : [];
+  const own = same.find(x => x.index === pickedIndex) ?? same[0];
+  return { art: own ? `/art/creation/${own.index}-full.png` : creationPanel(p, roster).art, base: roster.find(r => r.gameId === c.style)?.id ?? null };
+}

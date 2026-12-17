@@ -446,11 +446,12 @@
 
   <!-- MATCH (connecting / playing / result) -->
   <section class="screen" id="screen-match" hidden>
+    <div class="wvs-stage" id="vs-stage" aria-hidden="true" hidden></div>
     <p class="vs-mode" id="vs-mode"></p>
     <div class="versus">
-      <div class="vs-side p1"><div class="vs-art" id="vs-p1-art"></div><span class="vs-char" id="vs-p1-char"></span><span class="vs-player" id="vs-p1"></span></div>
+      <div class="vs-side p1"><div class="frame vs-frame"><div class="vs-art" id="vs-p1-art"></div></div><span class="vs-char" id="vs-p1-char"></span><span class="vs-player" id="vs-p1"></span></div>
       <div class="vs-mid">VS</div>
-      <div class="vs-side p2"><div class="vs-art" id="vs-p2-art"></div><span class="vs-char" id="vs-p2-char"></span><span class="vs-player" id="vs-p2"></span></div>
+      <div class="vs-side p2"><div class="frame vs-frame"><div class="vs-art" id="vs-p2-art"></div></div><span class="vs-char" id="vs-p2-char"></span><span class="vs-player" id="vs-p2"></span></div>
     </div>
     <div class="frame match-panel">
       <p id="match-status"></p>
@@ -516,6 +517,8 @@
 </div>
 <script type="module" src="burn.js"></script>
 <script type="module" src="vs-fire.js"></script>
+<script type="module" src="vs-char.js"></script>
+<script type="module" src="vs-art.js"></script>
 <script type="module" src="app.js"></script>
 <script type="module" src="scene.js"></script>
   <!-- WATCH VIEW: the chat column beside the spectated game (ui/watch.js) -->
@@ -524,9 +527,9 @@
     <div class="wvs-stage" id="wvs-stage" aria-hidden="true"></div>
     <p class="vs-mode">Watching</p>
     <div class="versus">
-      <div class="vs-side p1"><div class="vs-art" id="wvs-p1-art"></div><span class="vs-char" id="wvs-p1-char"></span><span class="vs-player" id="wvs-p1"></span></div>
+      <div class="vs-side p1"><div class="frame vs-frame"><div class="vs-art" id="wvs-p1-art"></div></div><span class="vs-char" id="wvs-p1-char"></span><span class="vs-player" id="wvs-p1"></span></div>
       <div class="vs-mid">VS</div>
-      <div class="vs-side p2"><div class="vs-art" id="wvs-p2-art"></div><span class="vs-char" id="wvs-p2-char"></span><span class="vs-player" id="wvs-p2"></span></div>
+      <div class="vs-side p2"><div class="frame vs-frame"><div class="vs-art" id="wvs-p2-art"></div></div><span class="vs-char" id="wvs-p2-char"></span><span class="vs-player" id="wvs-p2"></span></div>
     </div>
     <p class="watch-vs-note">The fight is loading…</p>
     <p class="watch-vs-actions"><button class="btn" id="wvs-stop" type="button">Stop watching</button></p>

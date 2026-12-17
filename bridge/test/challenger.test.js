@@ -5,8 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BURN, burnField, burnAt, burnPhase, createBurn } from '../../ui/burn.js';
-import { VS_FIRE, flarePlan, createVsFire } from '../../ui/vs-fire.js';
+import { CHAR, charAt, letterBurn } from '../../ui/vs-char.js';
+import { VS_FIRE, flameHeight, smokeLevel, flarePlan, createVsFire } from '../../ui/vs-fire.js';
+import { visibleCentre, visibleTop, cutOff, nameEms } from '../../ui/vs-art.js';
 import { createSfx, SFX_NAMES } from '../../ui/sfx.js';
+import { creationVs } from '../../ui/creations-ui.js';
 import { TOKENS } from '../../ui/themes.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -138,6 +141,23 @@ test('VS: the fire is for the VS screen before a match only, not for a new stage
   for (const rule of css.match(/^body:not\(\.lowfx\) #screen-match.*$/gm)) assert.ok(rule.split('{')[0].split(',').every(s => s.includes('.vs-fiery.vs-in')), rule);
 });
 
+test('VS: the burnt foot of a name: a thin dark edge, at the lower end of each letter', () => {
+  for (let x = 0; x < CHAR.w; x += 0.013) {
+    assert.equal(charAt(x, CHAR.line - 0.11)[3], 0);                          // white right above it
+    for (let y = CHAR.line + 0.05; y < CHAR.h; y += 0.06) { const c = charAt(x, y); assert.equal(c[3], 1); assert.ok(Math.max(...c.slice(0, 3)) < 165, 'charcoal, not glowing'); }
+  }
+  const m = low => ({ fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20, actualBoundingBoxDescent: low });
+  assert.ok(Math.abs(letterBurn(m(0), 100, 0.7) + CHAR.line - (0.8 - 0.035)) < 1e-9);   // 5 % of the height above the baseline
+  assert.ok(Math.abs(letterBurn(m(20), 100, 0.7) - letterBurn(m(0), 100, 0.7) - 0.2) < 1e-9);   // a g burns at its tail
+});
+
+test('VS: the names come out of the fire red hot and cool to white with a charred lower edge', () => {
+  assert.match(css, /\.vs-char \{[^}]*--n1: #fff; --n2: #fff;/);
+  assert.match(css, /\.vs-char i \{[^}]*background-clip: text;/);
+  assert.match(css, /@keyframes vs-forge \{\s*0%, 40% \{ --n1: #ff8a34;[\s\S]*?100% \{ --n1: #fff; --n2: #fff;/);
+  for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`\\.vs-side\\.${s} \\.vs-char \\{ animation-delay: ${VS_FIRE[s]}ms;`));
+});
+
 test('VS: the spectators\' screen keeps its old animation', () => {
   assert.match(css, /\.watch-vs\.vs-in \.versus \{ animation: vs-pull \.7s/);
   assert.match(css, /\.watch-vs\.vs-in \.vs-mid \{ animation: vs-slam \.45s \.45s/);
@@ -148,17 +168,26 @@ test('VS: the spectators\' screen keeps its old animation', () => {
 test('VS: one flare per panel, at its time, then the canvas goes away', t => {
   const p = fakePage(t), f = createVsFire(p.screen), at = [];
   assert.equal(f.play({ onFlare: side => at.push([side, p.now]) }), true);
-  p.until(3000);
+  p.until(VS_FIRE.p2 + VS_FIRE.flare + VS_FIRE.after + 100);
   assert.deepEqual(at, [[1, 120], [2, 420]]); assert.equal(p.canvases.length, 0);
 });
 
-test('VS: flames rise, sparks fly towards the other fighter, all over within the flare', () => {
+test('VS: the flames shoot up, then burn down to nothing', () => {
+  assert.equal(flameHeight(0), 0); assert.equal(flameHeight(VS_FIRE.flare), 0);
+  assert.ok(flameHeight(170) > 1, 'over the fighter\'s head');
+  assert.ok(smokeLevel(VS_FIRE.flare) > 0.5, 'smoke outlasts the fire'); assert.equal(smokeLevel(VS_FIRE.flare + VS_FIRE.after), 0);
+  for (let t = 180; t < VS_FIRE.flare; t += 50) assert.ok(flameHeight(t + 50) < flameHeight(t));
+});
+
+test('VS: embers rise, sparks fly towards the other fighter, then the last embers drift and go out after the flames', () => {
   for (const side of [1, 2]) {
-    const plan = flarePlan(side), sparks = plan.filter(p => p.kind === 'spark'), flames = plan.filter(p => p.kind === 'flame');
-    assert.ok(sparks.length > 30 && flames.length > 30);
-    assert.ok(flames.every(p => p.vy < 0));
+    const plan = flarePlan(side), sparks = plan.filter(p => p.kind === 'spark'), embers = plan.filter(p => p.kind === 'ember');
+    assert.ok(sparks.length > 30 && embers.length > 30);
+    assert.ok(embers.every(p => p.vy < 0));
     const vx = sparks.reduce((a, p) => a + p.vx, 0); assert.ok(side === 1 ? vx > 0 : vx < 0);
-    assert.ok(plan.every(p => p.delay + p.life <= VS_FIRE.flare));
+    const last = plan.filter(p => p.kind === 'linger'), over = p => p.delay + p.life;
+    assert.ok([...sparks, ...embers].every(p => over(p) <= VS_FIRE.flare));
+    assert.ok(last.filter(p => over(p) > VS_FIRE.flare + 300).length > 20 && last.every(p => over(p) <= VS_FIRE.flare + VS_FIRE.after));
   }
 });
 
@@ -185,4 +214,38 @@ test('fire sound: synthesized (no audio file), not silent, not clipped, ends qui
 
 test('files with Windows line endings kept them', () => {
   for (const f of ['ui/app.js', 'ui/index.html', 'tools/make_theme_template.js']) assert.doesNotMatch(read(f), /[^\r]\n/, f);
+});
+
+// ---------- the VS screen's layout ----------
+test('VS: the middle of what is drawn in a portrait, not of the picture', () => {
+  assert.equal(visibleCentre([0, 0, 0, 0], 4), 0.5);                         // nothing drawn: stays in the middle
+  assert.equal(visibleCentre([255, 255, 255, 255], 4), 0.5);
+  assert.equal(visibleCentre([255, 0, 0, 0, 255, 0, 0, 0], 4), 0.125);       // two rows, drawn at the left edge only
+  const art = [0, 255, 255, 60], mirrored = [...art].reverse();
+  assert.ok(Math.abs(visibleCentre(art, 4) + visibleCentre(mirrored, 4) - 1) < 1e-9);
+});
+
+test('VS: a picture cut off at the top, empty space over a fighter, and a long name', () => {
+  assert.equal(visibleTop([0, 0, 0, 0, 0, 255, 0, 0], 2), 0.5); assert.equal(visibleTop([0, 0], 2), 0);
+  assert.equal(cutOff([255, 255, 0, 0]), true); assert.equal(cutOff([0, 0, 0, 20]), false);
+  assert.ok(nameEms('SEONG MI-NA') > nameEms('Seong Mi-na')); assert.equal(nameEms(''), 1);
+});
+
+test('VS: a created fighter shows its own picture, else the one its player sent, else its base fighter', () => {
+  const roster = [{ id: 'seongmina', name: 'Seong Mi-na', gameId: 1 }], c = { name: 'Pink', style: 1, thumb: 'iVBO' };
+  const list = [{ index: 2, name: 'Pink', style: 1, thumb: true }, { index: 5, name: 'Pink', style: 1, thumb: true }, { index: 6, name: 'Other', style: 1, thumb: true }];
+  assert.deepEqual(creationVs({ creation: c }, roster, true, list, 5), { art: '/art/creation/5-full.png', base: 'seongmina' });
+  assert.equal(creationVs({ creation: c }, roster, true, list, 6).art, '/art/creation/2-full.png');      // the pick is another one by now
+  assert.equal(creationVs({ creation: c }, roster, false, list, 5).art, 'data:image/png;base64,iVBO');   // the opponent's, never one of mine
+  assert.deepEqual(creationVs({ creation: { name: 'Pink', style: 1 } }, roster, false, list), { art: null, base: 'seongmina' });
+  assert.deepEqual(creationVs({}, roster, false, list), { art: null, base: null });
+});
+
+test('VS: both sides are laid out alike, and the stage is behind the VS on both VS screens', () => {
+  assert.match(css, /#screen-match \.vs-side, \.watch-vs \.vs-side \{[^}]*text-align: center; \}/);
+  assert.doesNotMatch(css, /\.vs-side\.p[12] \{[^}]*text-align/);
+  assert.equal(html.match(/<div class=\"frame vs-frame\"><div class=\"vs-art\" id=\"w?vs-p[12]-art\">/g).length, 4);
+  assert.doesNotMatch(css, /\.vs-art \{[^}]*mask-image/);                    // no fade: faces at the top stay solid
+  assert.match(html, /id="screen-match" hidden>\s*<div class="wvs-stage" id="vs-stage"/);
+  assert.match(app, /renderVsStage\(\$\('#vs-stage'\), st\.stage\)/); assert.match(app, /renderVsStage\(\$\('#wvs-stage'\), lobbySpec\?\.stage\)/);
 });

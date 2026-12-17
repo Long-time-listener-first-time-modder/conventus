@@ -8,7 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { ROSTER } from '../../server/src/roster.js';
-import { encodePng } from './gameart/png.js';
+import { encodePng, encodePalettePng } from './gameart/png.js';
 
 export const MAX_TEXT = 98304;      // bytes, inflated
 export const MAX_DATA = 8192;       // base64 chars (the lobby server takes 16 KB messages)
@@ -113,13 +113,20 @@ export function thumbTile(buf) {
   return encodePng(160, 160, scale(t, (t.w - s) / 2, 0, s, s, 160, 160));
 }
 
+/** the whole picture as a PNG at its own size (this PC's own fighter on the VS screen), or null */
+export function thumbFull(buf) {
+  const t = readThumb(buf);
+  return t ? encodePng(t.w, t.h, scale(t, 0, 0, t.w, t.h, t.w, t.h)) : null;
+}
+
 /** the whole picture as a small 2:3 PNG (base64, <= MAX_THUMB chars) for the opponent's screen, or null */
 export function thumbSmall(buf) {
   const t = readThumb(buf);
   if (!t) return null;
-  for (const ow of [72, 60, 48, 40, 32, 24]) {
+  // the sharpest that fits: few colours at a good size look far better than all colours at a tiny one
+  for (const [ow, colors] of [[160, 40], [144, 40], [144, 32], [128, 32], [128, 24], [112, 24], [96, 24], [80, 16], [60, 16], [40, 16], [24, 16]]) {
     const oh = ow * 3 / 2;
-    const b64 = encodePng(ow, oh, scale(t, 0, 0, t.w, t.h, ow, oh)).toString('base64');
+    const b64 = encodePalettePng(ow, oh, scale(t, 0, 0, t.w, t.h, ow, oh), colors).toString('base64');
     if (b64.length <= MAX_THUMB) return b64;
   }
   return null;

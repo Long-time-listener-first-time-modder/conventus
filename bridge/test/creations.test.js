@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { readCreations, validateSyncText, packText, unpackText, thumbTile, thumbSmall, writeMatchCreations, creationOf, readCreationStatus } from '../src/creations.js';
+import { readCreations, validateSyncText, packText, unpackText, thumbTile, thumbFull, thumbSmall, writeMatchCreations, creationOf, readCreationStatus } from '../src/creations.js';
 import { Agent, overrideText } from '../src/agent.js';
 import { fileURLToPath } from 'node:url';
 const UI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
@@ -59,10 +59,13 @@ test('thumbnails: a 160x160 tile PNG and a small PNG under 12000 base64 chars fo
   const tile = thumbTile(thumbBuf());
   assert.equal(tile.subarray(0, 8).toString('hex'), PNG_SIG);
   assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+  const full = thumbFull(thumbBuf());
+  assert.deepEqual([full.readUInt32BE(16), full.readUInt32BE(20)], [256, 384]); assert.equal(thumbFull(Buffer.from('2 2\nxx')), null);
   const small = thumbSmall(thumbBuf());
   assert.ok(small.length <= 12000);
   const png = Buffer.from(small, 'base64');
   assert.equal(png.subarray(0, 8).toString('hex'), PNG_SIG);
+  assert.ok(png.readUInt32BE(16) >= 96, 'sharp enough for the VS screen');
   assert.equal(png.readUInt32BE(16) * 3, png.readUInt32BE(20) * 2);   // 2:3 like the game's picture
   assert.equal(thumbTile(Buffer.from('2 2\nxx')), null);
 });
