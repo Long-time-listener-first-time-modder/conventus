@@ -288,8 +288,9 @@ Options has five tabs. **LB / RB** switch between them on a pad.
 
 ![Options: Help](docs/images/16-options-help.jpg)
 
-- **Send report** sends the mod's own logs to the developers when something went wrong. You see the list of files
-  first.
+- **Send report** sends the mod's own logs, and Windows' crash records for the game if there are any, to the
+  developers when something went wrong. You see the list of files first. Your Windows user name and IP addresses are
+  removed.
 - **Test match vs scripted opponent** checks the netplay path on your PC: a GGPO match against a scripted opponent.
 
 ### Account and Advanced

@@ -76,6 +76,7 @@ const agent = new Agent({
   netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
+sessionLog.write(`launcher: version ${VERSION}`);                   // a report holds two sessions: each names its own version
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the
 // game closes too). Alt+F4 / Close tell the bridge first (the page's /closing beacon), so that takes about a second.
 if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 500).unref();

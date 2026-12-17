@@ -115,7 +115,7 @@ static void hlog(const char *fmt, ...) {
     FILE *f = _wfopen(path, L"a");
     if (!f) return;
     SYSTEMTIME t; GetLocalTime(&t);
-    fprintf(f, "[%02d:%02d:%02d.%03d] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d.%03d] ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
     fputc('\n', f);
     fclose(f);
@@ -790,6 +790,10 @@ static void read_ctl(void) {
         if ((v = strstr(buf, "gport="))) InterlockedExchange(&g_gg_port, atoi(v + 6));
         if ((v = strstr(buf, "gremote="))) InterlockedExchange(&g_gg_rport, atoi(v + 8));
         if ((v = strstr(buf, "ghost="))) { int n = 0; v += 6; while (n < 31 && (isdigit((unsigned char)v[n]) || v[n] == '.')) n++; memcpy(g_gg_host, v, (size_t)n); g_gg_host[n] = 0; }
+        {   int n = 0;   /* mid=<match id>: only written to the logs, to pair the two players' reports */
+            if ((v = ctl_key(buf, "mid="))) while (n < (int)sizeof(g_gg_mid) - 1 && (isalnum((unsigned char)v[n]) || v[n] == '-' || v[n] == '_')) { g_gg_mid[n] = v[n]; n++; }
+            g_gg_mid[n] = 0;
+        }
         InterlockedExchange(&g_gg_delay, (v = strstr(buf, "gdelay=")) ? atoi(v + 7) : 1);
         InterlockedExchange(&g_gg_pdelay, (v = strstr(buf, "gpdelay=")) ? atoi(v + 8) : 0);
         InterlockedExchange(&g_gg_test, strstr(buf, "gtest=1") != NULL);

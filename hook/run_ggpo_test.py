@@ -71,5 +71,10 @@ sums = subprocess.run([sys.executable, os.path.join(root, "tools", "ggposums.py"
                        os.path.join(dirs[2], "sc6hook_sums.txt")], capture_output=True, text=True)
 print("checksums: " + sums.stdout.strip().replace("\n", "\n   "))
 ok = ok and sums.returncode == 0
+for s in (1, 2):   # the report tool pairs the two players' files by this line
+    head = open(os.path.join(dirs[s], "sc6hook_sums.txt")).readline().strip()
+    log = open(os.path.join(dirs[s], "sc6hook.log"), encoding="utf-8", errors="replace").read()
+    tagged = head == f"# match=test-Match_1 side={s}" and re.search(r"^\[\d{4}-\d\d-\d\d \d\d:.*session open: .*match test-Match_1$", log, re.M)
+    if not tagged: print(f"PC {s}: FAIL match id missing from the logs ({head!r})"); ok = False
 print("PASS" if ok else "FAIL", "- logs in", work)
 sys.exit(0 if ok else 1)

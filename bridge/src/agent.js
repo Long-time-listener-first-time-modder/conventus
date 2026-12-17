@@ -35,7 +35,7 @@ import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForSt
 import { PostBattle, GUARD_MS } from './postbattle.js';
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
-import { collectReport, systemInfo } from './report.js';
+import { collectReport, systemInfo, gameCrashes } from './report.js';
 import { steamPicturePath, avatarRequest } from './steampic.js';
 import zlib from 'node:zlib';
 import dns from 'node:dns';
@@ -1541,7 +1541,7 @@ export class Agent {
     clearInterval(m.pbTimer); m.pbQ = []; m.pbSeq = 0; m.pbAcked = 0; m.pbIn = 0; m.pbHold = null; m.pbEarly = null;
     m.startedSec = Math.floor(Date.now() / 1000); m.startedMs = Date.now();
     const side = m.side === 2 ? 2 : 1, d = m.netplay.delay;
-    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000 gwait=150000\n`);
+    this.writeCtl(`mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${d} gpdelay=${d} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000 gwait=150000 mid=${newMatchId}\n`);
     writeAtomic(this.restartPath, `seed=${rematchSeed(m.seriesId, m.round)}\n`);
     for (const ms of [0, 100, 300]) setTimeout(() => { if (this.match === m && m.phase === 'battle') this.sendView(null); }, ms);
     this.log(`bridge: match ${m.id}: rematch ${m.round} confirmed by the server (${newMatchId}) - netplay on, battle restarting`);
@@ -1706,15 +1706,16 @@ export class Agent {
 
   /** What Send report would send: file names and sizes (the launcher shows this before the player confirms). */
   async reportPreview() {
-    const r = collectReport({ ...this.reportSources(), versions: {}, sys: {}, note: '', playerId: '' });
+    const crashes = await (this.crashInfo ?? gameCrashes)();
+    const r = collectReport({ ...this.reportSources(), versions: {}, sys: {}, note: '', playerId: '', crashes });
     this.toUi({ t: 'report-preview', files: r.files.map(f => ({ name: f.name, size: f.text.length })) });
   }
 
   /** Collects, gzips and uploads the report to the lobby server's POST /report with the player's session token. */
   async sendReport({ note = '', playerId = '', token = '', lobby = null } = {}) {   // lobby: the server the UI is logged into
     try {
-      const sys = await (this.sysInfo ?? systemInfo)();
-      const r = collectReport({ ...this.reportSources(), versions: { launcher: VERSION, ctype: this.ctype ?? null }, sys, note, playerId });
+      const [sys, crashes] = await Promise.all([(this.sysInfo ?? systemInfo)(), (this.crashInfo ?? gameCrashes)()]);
+      const r = collectReport({ ...this.reportSources(), versions: { launcher: VERSION, ctype: this.ctype ?? null }, sys, note, playerId, crashes });
       const origin = new URL((lobby || this.lobbyUrl).replace(/^ws/, 'http')).origin;
       const res = await fetch(origin + '/report', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/gzip' },
         body: zlib.gzipSync(Buffer.from(JSON.stringify(r))), signal: AbortSignal.timeout(20000) });
@@ -1765,6 +1766,7 @@ export class Agent {
     const watchdog = setInterval(() => {
       if (this.match !== m || m.linked) return;
       if (Date.now() - started > this.linkTimeoutMs) {
+        this.log(`bridge: match ${m.id}: no link after ${Math.round(this.linkTimeoutMs / 1000)} s (${m.peer ? 'the opponent did not answer' : 'the lobby did not introduce the opponent'})`);
         this.toUi({ t: 'error', text: 'Could not reach your opponent over UDP (NAT/firewall). The match setup is still applied locally.' });
         clearInterval(watchdog);
       }
@@ -1860,7 +1862,7 @@ export class Agent {
       const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
       m.netplay = { delay, netcode: this.netcode };
       this.writeCtl(ggpo
-        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000\n`
+        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1${m.spec ? ' gspec=1' : ''} timeout=5000 mid=${m.id}\n`
         : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
       this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
       this.toUi({ t: 'linked', ping, delay });
