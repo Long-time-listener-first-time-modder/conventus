@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const VERSION = '0.3.3-alpha';
+export const VERSION = '0.3.4-alpha';
 // Build stamp (version guard): bump with SC6_NETCODE (hook/sc6hook.c), MOD_NETCODE (main.lua) and NETCODE (rust-server
 // hub/mod.rs) whenever the netcode, input format, control files or the bridge protocol change. A test checks they agree.
 export const NETCODE = 1;
