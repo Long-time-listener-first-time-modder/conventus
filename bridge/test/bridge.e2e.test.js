@@ -164,6 +164,7 @@ test(`full flow (${netcode}): matchmaking -> override files -> UDP link -> mod r
     // each bridge switched its game DLL into netplay for its own side, pointing at its own DLL socket
     for (const [p, s] of [[a, sa], [b, sb]]) {
       const ctl = fs.readFileSync(path.join(p.modDir, 'sc6hook_ctl.txt'), 'utf8');
+      if (netcode === 'ggpo') assert.match(ctl, new RegExp(` mid=${sa.matchId}\\n$`), 'the mod log gets the match id');
       if (netcode === 'ggpo')
         assert.match(ctl, new RegExp(`^mode=ggpo side=${s.side} gport=${p.ggpoSock.address().port} gremote=${p.agent.dllPort} gdelay=\\d gpdelay=\\d `));
       else assert.match(ctl, new RegExp(`^mode=netplay side=${s.side} delay=\\d bridge=${p.agent.dllPort} `));
@@ -271,4 +272,17 @@ test('direct mode writes the battle setting and the trigger, launches the game, 
 test('direct setting keeps the recorded stage unless a valid stage code is given', () => {
   assert.equal(JSON.parse(directSetting({})).StageSetting.StageCode, 'STG018');
   assert.equal(JSON.parse(directSetting({ stage: 'x; rm' })).StageSetting.StageCode, 'STG018');
+});
+
+test('a match that never links is logged with the reason', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6nolink-')), lines = [];
+  const agent = await new Agent({ modDir: tmp, wsPort: 0, dllPort: 0, pollMs: 50, linkTimeoutMs: 300, log: l => lines.push(l) }).listen();
+  try {
+    const start = id => agent.start({ t: 'start', matchId: id, key: 'k', me: 'A', side: 1, seed: 1, players: [{ id: 'A', side: 1, char: 'mitsurugi' }, { id: 'B', side: 2, char: 'mitsurugi' }], rendezvous: { host: '127.0.0.1', port: 9 } });
+    await start('nolink1'); await sleep(1200);
+    assert.ok(lines.some(l => l.includes('match nolink1: no link after 0 s (the lobby did not introduce the opponent)')), lines.join('\n'));
+    agent.end('test');
+    await start('nolink2'); agent.setPeer({ address: '127.0.0.1', port: 9 }, 'B'); await sleep(1200);
+    assert.ok(lines.some(l => l.includes('match nolink2: no link after 0 s (the opponent did not answer)')), lines.join('\n'));
+  } finally { agent.end('test'); await agent.close(); }
 });

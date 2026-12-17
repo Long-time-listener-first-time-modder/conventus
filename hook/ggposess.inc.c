@@ -59,6 +59,7 @@ static FILE *g_gg_sumf;                                 /* gsums=1: per-frame ch
 static int g_gg_dump[4], g_gg_ndump;                    /* gdump=F1,F2..: write those frames' streams */
 static volatile LONG g_gg_port = 7500, g_gg_rport = 7501, g_gg_delay = 1, g_gg_pdelay = 0, g_gg_test, g_gg_sums;
 static char g_gg_host[32] = "127.0.0.1";
+static char g_gg_mid[48];                               /* match id from the launcher, for the logs only */
 static volatile LONG g_gg_open_req, g_gg_close_req;     /* set by the control thread, acted on by the game thread */
 /* sc6hook_net.txt for the launcher (bridge): "open" when a session starts, "lost <why> frame=N" when it dies, so the
  * launcher can tell the player and the lobby server instead of leaving them on a frozen / opponent-less battle */
@@ -306,6 +307,7 @@ static void gg_open(void) {
     if (g_gg_sums) {
         wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_sums.txt", g_dir);
         g_gg_sumf = _wfopen(p, L"w");
+        if (g_gg_sumf && g_gg_mid[0]) fprintf(g_gg_sumf, "# match=%s side=%ld\n", g_gg_mid, g_side);
     }
     g_gg_frames = g_gg_rollbacks = g_gg_rbframes = g_gg_maxdepth = g_gg_stalls = g_gg_stall_ms = g_gg_ts_ms = 0;
     g_gg_xround = g_gg_nobase = g_gg_fallback = g_gg_filled = g_gg_fillfail = g_gg_vok = g_gg_vbad = g_gg_recmiss = 0;
@@ -325,8 +327,8 @@ static void gg_open(void) {
     GGPOErrorCode e2 = ggpo_add_player(g_gg, &pr, &g_gg_remote);
     if (!GGPO_SUCCEEDED(e) || !GGPO_SUCCEEDED(e2)) { hlog("ggpo: add_player failed %d / %d", (int)e, (int)e2); gg_close(); return; }
     ggpo_set_frame_delay(g_gg, g_gg_local, (int)g_gg_delay);
-    hlog("ggpo: session open: side %ld, local UDP %ld -> remote %s:%ld, frame delay %ld, rbfix %ld, test %ld",
-         g_side, g_gg_port, g_gg_host, g_gg_rport, g_gg_delay, g_rb_fix, g_gg_test);
+    hlog("ggpo: session open: side %ld, local UDP %ld -> remote %s:%ld, frame delay %ld, rbfix %ld, test %ld, match %s",
+         g_side, g_gg_port, g_gg_host, g_gg_rport, g_gg_delay, g_rb_fix, g_gg_test, g_gg_mid[0] ? g_gg_mid : "-");
 }
 
 /* After the GGPO calls of this fetch: load the newest usable snapshot at or before the oldest requested frame and arm

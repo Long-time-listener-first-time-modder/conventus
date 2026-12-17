@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { redact, ue4ssLines, collectReport } from '../src/report.js';
+import { redact, ue4ssLines, collectReport, hookLines, crashText } from '../src/report.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6rep-'));
 
@@ -78,7 +78,7 @@ async function agentWithServer(handler) {
   const ui = [];
   const agent = Object.assign(Object.create(Agent.prototype), {
     lobbyUrl: `ws://127.0.0.1:${srv.address().port}/ws`, modDir: f.mod, logsDir: f.logs, log() {}, toUi: o => ui.push(o),
-    sysInfo: async () => ({ windows: 'test', gpus: [] }),
+    sysInfo: async () => ({ windows: 'test', gpus: [] }), crashInfo: async () => [],
   });
   return { agent, ui, close: () => srv.close() };
 }
@@ -132,4 +132,36 @@ test('agent sends the report to the server the launcher is logged into', async (
   s.close(); other.close();
   assert.ok(hit);
   assert.deepEqual(s.ui.at(-1), { t: 'report', ok: true, id: 'zz9' });
+});
+
+// ---------- report data that leads to fixes (design 2026-12-16) ----------
+test('IP addresses are removed; this PC (127.x), clock times and Windows versions stay', () => {
+  const r = redact('[14:43:19.660] peer SC6-AAAA-BBBB at 203.0.113.9:7470 (lan 192.168.0.12:7470) ::ffff:10.1.2.3 via 127.0.0.1:50433 Windows_NT 10.0.26300', 'bob');
+  assert.equal(r, '[14:43:19.660] peer SC6-AAAA-BBBB at [ip]:7470 (lan [lan-ip]:7470) ::ffff:[lan-ip] via 127.0.0.1:50433 Windows_NT 10.0.26300');
+});
+
+test('the idle stats lines of the mod log are left out, the GGPO ones stay', () => {
+  assert.equal(hookLines('[a] stats: calls p0=1 p1=1\r\n[a] ggpo: frame=163 rollbacks=0\n[a] battle: x'), '[a] ggpo: frame=163 rollbacks=0\n[a] battle: x');
+});
+
+const CRASH = [{ time: '2026-12-06 04:06:01', id: 1000, p: ['SoulcaliburVI.exe', '4.17.2.0', '61717836', 'UE4SS.dll', '3.0.1.0', '76c3801a', 'c0000005', '0000000000c81b58', '28228', '1', 'C:\\Users\\Bob\\x.exe', 'C:\\Users\\Bob\\UE4SS.dll'] },
+  { time: '2026-12-05 01:02:03', id: 1002, p: ['SoulcaliburVI.exe', '4.17.2.0', '1', '2', '3', 'C:\\Users\\Bob\\x.exe'] }];
+test('crash records name the module, code and offset, and no path', () => {
+  assert.equal(crashText(CRASH), '[2026-12-06 04:06:01] crash module=UE4SS.dll version=3.0.1.0 code=c0000005 offset=c81b58\n[2026-12-05 01:02:03] hang');
+  assert.equal(crashText([]), null);
+});
+
+test('crash records and the time zone go into the report', () => {
+  const f = fixture();
+  const r = collectReport({ logsDir: f.logs, modDir: f.mod, ue4ssLogPath: f.ue, versions: {}, sys: {}, note: '', playerId: 'P', userName: 'bob', crashes: CRASH });
+  assert.match(r.files.find(x => x.name === 'game-crashes.txt').text, /module=UE4SS\.dll version=3\.0\.1\.0/);
+  assert.equal(r.meta.tz, -new Date().getTimezoneOffset());
+});
+
+test('preview lists the crash records when there are some', async () => {
+  const s = await agentWithServer((req, res) => res.end());
+  s.agent.crashInfo = async () => CRASH;
+  await s.agent.reportPreview();
+  s.close();
+  assert.ok(s.ui.at(-1).files.some(x => x.name === 'game-crashes.txt'));
 });
