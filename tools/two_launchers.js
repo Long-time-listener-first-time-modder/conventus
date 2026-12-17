@@ -34,6 +34,8 @@ const OVERLAY = argv.includes('--overlay');
 const MODE = opt('--mode', 'casual');
 const LADDER = opt('--ladder', 'purist');          // ranked: purist | nhb (Purist / No Holds Barred ranked)
 const LOBBY_PORT = Number(opt('--lobby-port', 7460)), RDV_PORT = LOBBY_PORT + 1;   // a private lobby next to a running one
+// --lobby-host <ip>: play through a lobby on another machine (e.g. the public one); it must already run there
+const LOBBY_HOST = opt('--lobby-host', '127.0.0.1');
 const SECONDS = Number(opt('--seconds', 300));
 // --netsim delay,jitter,loss: fake long-distance network on both bridges' peer UDP (one-way ms, +/- ms, % loss), e.g. 150,20,2
 const NETSIM = opt('--netsim', null);
@@ -42,7 +44,7 @@ const CHAR = opt('--char', null);
 // --creation i[,j]: Character Creation fighters (the index in the game's list) for A and B; both come from this PC's
 // game (A's bridge serves them), B's is relayed like a real opponent's
 const CREATION = opt('--creation', null)?.split(',').map(Number);                   // both sides play this fighter (e.g. --char haohmaru), screenshot in battle
-const LOBBY = `ws://127.0.0.1:${LOBBY_PORT}/ws`;
+const LOBBY = `ws://${LOBBY_HOST}:${LOBBY_PORT}/ws`;
 const A = { name: 'A', port: 7462, dll: 7471, ggpo: 7477 };
 const B = { name: 'B', port: 7464, dll: 7475, ggpo: 7476 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -98,7 +100,7 @@ wait 100
     matchId = ra.matchId;
     if (expect === 'rematch') { for (const p of [pa, pb]) p.bridge.send({ t: 'rematch-go', matchId }); holdToward(ra.side); return ra; }
     for (const [p, r] of [[pa, ra], [pb, rb]]) {
-      startsFor[p.side] = { ...r, t: 'start', me: p.me.id, seriesId: st.matchId, rendezvous: { host: '127.0.0.1', port: RDV_PORT } };
+      startsFor[p.side] = { ...r, t: 'start', me: p.me.id, seriesId: st.matchId, rendezvous: { host: LOBBY_HOST, port: RDV_PORT } };
       p.bridge.send(startsFor[p.side]);
     }
     start = { ...ra, players: ra.players };
@@ -177,7 +179,7 @@ wait 50
 
 process.on('SIGINT', () => { log('stopping'); process.exit(0); });
 
-const health = () => new Promise(res => http.get(`http://127.0.0.1:${LOBBY_PORT}/health`, { timeout: 1500 }, r => res(r.statusCode === 200))
+const health = () => new Promise(res => http.get(`http://${LOBBY_HOST}:${LOBBY_PORT}/health`, { timeout: 1500 }, r => res(r.statusCode === 200))
   .on('error', () => res(false)).on('timeout', function () { this.destroy(); res(false); }));
 
 function client(url) {
@@ -206,7 +208,8 @@ function client(url) {
 }
 
 // ---------- start-up ----------
-if (await health()) log(`lobby server: using the one already running on ${LOBBY_PORT}`);
+if (await health()) log(`lobby server: using the one already running on ${LOBBY_HOST}:${LOBBY_PORT}`);
+else if (LOBBY_HOST !== '127.0.0.1') { console.error(`no lobby answers on ${LOBBY_HOST}:${LOBBY_PORT}`); process.exit(1); }
 else {
   log(`lobby server: starting one on ${LOBBY_PORT}/${RDV_PORT} (accounts in _lab/two-launchers)`);
   run('server', ['server/src/index.js', '--port', String(LOBBY_PORT), '--udp-port', String(RDV_PORT)], { SC6_DATA: path.join(OUT, 'server-accounts.json') });
@@ -298,7 +301,7 @@ try {
       pa.lobby.inbox.unshift(first);
       for (const p of [pa, pb]) {
         const pr = await p.lobby.wait('mm.probe', 30000, 'mm.probe');
-        p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } });
+        p.bridge.send({ ...pr, t: 'probe', me: p.me.id, rendezvous: { host: LOBBY_HOST, port: RDV_PORT } });
       }
       for (const p of [pa, pb]) {
         const r = await p.bridge.wait('probe_result', 15000, 'probe_result');
@@ -327,7 +330,7 @@ try {
   const st = starts[0];
   const who = side => st.players.find(x => x.side === side);
   log(`match ${st.matchId}: ${who(1).username} (${who(1).char}) vs ${who(2).username} (${who(2).char}), stage ${st.stage ?? '?'}; A is side ${starts[0].side}`);
-  [pa, pb].forEach((p, i) => p.bridge.send({ ...starts[i], t: 'start', me: p.me.id, rendezvous: { host: '127.0.0.1', port: RDV_PORT } }));
+  [pa, pb].forEach((p, i) => p.bridge.send({ ...starts[i], t: 'start', me: p.me.id, rendezvous: { host: LOBBY_HOST, port: RDV_PORT } }));
   for (const p of [pa, pb]) { const peer = await p.lobby.wait('match.peer', 20000); p.bridge.send({ ...peer, t: 'peer' }); }
   for (const p of [pa, pb]) {
     const l = await p.bridge.wait('linked', 25000);
