@@ -44,6 +44,12 @@ test('pickRelease: highest non-draft release, prereleases count, foreign urls re
   assert.equal(pickRelease('nope'), null);
 });
 
+test('pickRelease: server releases (server-v tags) never count as a launcher update', () => {
+  const got = pickRelease([rel('server-v0.9.0', { prerelease: false }), rel('v0.3.3-alpha'), rel('server-v1.0.0')]);
+  assert.deepEqual(got, { version: '0.3.3-alpha', url: URL_BASE + 'v0.3.3-alpha' });
+  assert.equal(pickRelease([rel('server-v0.2.0')]), null);
+});
+
 function mk(over = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-'));
   const calls = [];
