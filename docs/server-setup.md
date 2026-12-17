@@ -108,8 +108,11 @@ panel need the same ports.)
 
 - Logs: `journalctl -u sc6netplay -f`
 - Update: unpack the new tarball over `/opt/sc6netplay`, then `systemctl restart sc6netplay`.
-- Tester reports: `/var/lib/sc6netplay/reports/<date>-<player>-<id>.json.gz`, read with
-  `zcat <file> | python3 -m json.tool | less`.
+- Tester reports: `/var/lib/sc6netplay/reports/<date>-<player>-<id>.json.gz`. On your own PC, in the project folder,
+  `node tools/reports.js --server root@<server-ip>` copies the new ones over SSH and makes a fix list from them:
+  `reports/summary.html`, and one brief per problem in `reports/fixes/`. The server is remembered. Mark progress with
+  `node tools/reports.js --status <id> fixing`, then `--status <id> fixed <version>`; if a problem shows up again in that
+  version or later, it is listed first as "came back". Keep the `reports/` folder private: it holds players' logs.
 
 ## Windows
 
