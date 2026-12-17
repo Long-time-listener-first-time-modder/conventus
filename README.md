@@ -6,7 +6,7 @@ touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
 
-> **Status: alpha (v0.3.4-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.5-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
@@ -25,7 +25,7 @@ touches Bandai Namco's official online.
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.4-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.5-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -175,6 +175,11 @@ The fight runs in the real game with **GGPO rollback** netcode:
 - Both PCs send only their inputs.
 - When a late input changes what happened, the game rewinds a few frames and replays them, without stopping the fight.
 - If a connection is very bad, the match falls back to delay-based play.
+- A small **input delay** of 1 to 4 frames, picked from the ping, keeps rollbacks short (about 3 frames at most).
+  At the start of every round it follows the ping measured in the fight, so it adapts when a connection gets better
+  or worse.
+- Both games compare a **checksum** of the fight once a second. If they ever differ, the launcher notes it in its
+  log, so **Send report** carries it.
 
 On screen during an online fight:
 
