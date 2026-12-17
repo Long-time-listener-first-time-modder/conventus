@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readZip, writeZip, createThemeStore } from '../src/themes.js';
+import { sameName, nextVersion } from '../../ui/themes.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6themes-'));
 const PNG = Buffer.from('89504e470d0a1a0a0000', 'hex');
@@ -72,4 +73,33 @@ test('built-in ids cannot be written or removed', () => {
   assert.equal(store.install(themeZip({ name: 'Dark', values: {} })).id, 'dark-2');
   assert.throws(() => store.remove('dark'));
   assert.throws(() => store.save({ id: 'default', theme: { name: 'X', values: {} }, assets: {} }));
+});
+
+test('a new theme from the editor never replaces another one of the same name; editing one keeps its place', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6th-')), s = createThemeStore(dir), make = dim => ({ format: 1, name: 'My theme', values: { dim } });
+  const a = s.save({ theme: make(0.1) }), b = s.save({ theme: make(0.2) }), c = s.save({ theme: make(0.3) });
+  assert.deepEqual([a.id, b.id, c.id], ['my-theme', 'my-theme-v1', 'my-theme-v2']); assert.equal(b.theme.name, 'My theme v1');
+  assert.equal(s.get('my-theme').values.dim, 0.1);
+  assert.equal(s.save({ id: a.id, theme: make(0.5) }).id, 'my-theme'); assert.equal(s.list().length, 3);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('overwriting the theme of the same name, only when told to: from a new theme, and by renaming another one', () => {
+  const dir = tmp(), s = createThemeStore(dir), t = (name, values) => ({ name, values });
+  const a = s.save({ theme: t('A', { background: 'a.png' }), assets: { 'a.png': PNG } }), b = s.save({ theme: t('B', { dim: 0.1 }) });
+  assert.equal(s.save({ theme: t('B', { dim: 0.2 }), replace: b.id }).id, b.id); assert.equal(s.get(b.id).values.dim, 0.2); assert.equal(s.list().length, 2);
+  const r = s.save({ id: a.id, theme: t('B', { background: 'a.png' }), replace: b.id });
+  assert.ok(s.file(r.id, 'a.png'), 'it keeps its own picture'); assert.deepEqual(s.list().map(x => x.name), ['B']);
+  assert.throws(() => s.save({ theme: t('C', {}), replace: 'default' })); assert.throws(() => s.save({ theme: t('C', {}), replace: '../x' }));
+  const x = s.save({ theme: t('月', {}) }), y = s.save({ theme: t('火', {}) });   // different names, the same folder name
+  assert.notEqual(x.id, y.id); assert.equal(y.theme.name, '火');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('same name and version numbers', () => {
+  const list = [{ id: 'moon', name: 'Moon' }, { id: 'moon-v1', name: 'Moon v1' }, { id: 'moon-v9', name: 'moon V9' }, { id: 'sun', name: 'Sun v3 b' }], names = list.map(t => t.name);
+  assert.equal(sameName(' moon ', list).id, 'moon'); assert.equal(sameName('Moon', list, 'moon'), null); assert.equal(sameName('', list), null); assert.equal(sameName('Moo', list), null);
+  assert.equal(nextVersion('Moon', ['Moon']), 'Moon v1'); assert.equal(nextVersion('Moon', names), 'Moon v10'); assert.equal(nextVersion('Moon v1', ['Moon v1']), 'Moon v2');
+  assert.equal(nextVersion('Sun', names), 'Sun v1');
+  const long = 'x'.repeat(40), v1 = nextVersion(long, [long]); assert.ok(v1.length <= 40); assert.notEqual(nextVersion(long, [long, v1]), v1);
 });

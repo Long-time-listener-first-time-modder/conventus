@@ -17,6 +17,12 @@
     "glow": "rgba(255,220,150,0)",
     "font": "game",
     "scene": "crimson",
-    "dim": 0
+    "dim": 0,
+    "panelShape": "square",
+    "panelCorner": 16,
+    "cornerMarks": "on",
+    "buttonShape": "slanted",
+    "buttonCorner": 8,
+    "borderWidth": 1
   }
 }

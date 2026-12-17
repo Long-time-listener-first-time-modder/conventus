@@ -13,7 +13,8 @@
 <!-- the chosen launcher theme before the first paint (ui/look.js keeps this cache): no flash of the other look -->
 <script>(function () { var b = document.body, c = null; try { c = JSON.parse(localStorage.getItem('sc6.lookCache')); } catch (e) {}
   if (!c || (c.look !== 'game' && c.look !== 'dark')) c = { look: 'game', scene: 'crimson', vars: {} };
-  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson';
+  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson'; b.dataset.marks = c.marks || 'on';
+  if (c.layout) { var st = document.createElement('style'); st.id = 'theme-layout'; st.textContent = c.layout; document.head.appendChild(st); }
   for (var k in c.vars || {}) if (/^--t-[A-Za-z]+$/.test(k)) b.style.setProperty(k, c.vars[k]); })();</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -46,6 +47,7 @@
   <div class="fire-embers" id="fire-embers"></div>
   <div class="fog fog-low"></div>
   <canvas class="land" id="bg-front"></canvas>
+  <video id="bg-video" muted loop playsinline preload="auto" disablepictureinpicture></video>
 </div>
 <div id="app">
   <header class="topbar" hidden>
@@ -205,7 +207,7 @@
           <label class="opt-row">Theme<select id="opt-theme"></select></label>
           <div class="theme-btns">
             <button class="btn" type="button" id="theme-install">Install theme</button>
-            <button class="btn" type="button" id="theme-edit">Make theme</button>
+            <button class="btn" type="button" id="theme-edit">Theme editor</button>
             <button class="btn" type="button" id="theme-export" hidden>Export</button>
             <button class="btn" type="button" id="theme-delete" hidden>Delete</button>
           </div>
@@ -488,11 +490,39 @@
     <p class="hint" id="report-status"></p>
     <div class="row end"><button class="btn" type="button" id="report-cancel">Cancel</button><button class="btn btn-gilt" type="button" id="report-send">Send</button></div>
   </dialog>
+  <!-- the editor's tutorial (Tutorial button): one step at a time, pointing at the part it explains (look.js) -->
+  <dialog class="frame theme-tour" id="theme-tour" aria-labelledby="tour-title">
+    <h3 id="tour-title"></h3><p id="tour-text"></p><p class="hint" id="tour-count"></p>
+    <div class="row end"><button class="btn" type="button" id="tour-close">Close</button><button class="btn" type="button" id="tour-back">Back</button><button class="btn btn-gilt" type="button" id="tour-next">Next</button></div>
+  </dialog>
+  <!-- Layout > Arrange screens: the screen shows as it is, with a handle over each block (look.js) -->
+  <dialog class="arrange" id="arrange" aria-label="Arrange screens">
+    <div class="arrange-grid" id="arrange-grid"></div>
+    <div class="arrange-blocks" id="arrange-blocks"></div>
+    <div class="frame arrange-bar" id="arrange-bar">
+      <div class="te-tabs" id="arrange-tabs" role="tablist"></div>
+      <p class="hint" id="arrange-hint"></p>
+      <div class="row end">
+        <label class="arrange-snap">Grid<select id="arrange-snap"><option value="1">1%</option><option value="2.5" selected>2.5%</option><option value="5">5%</option><option value="0">Off</option></select></label>
+        <button class="btn" type="button" id="arrange-flip">Move this bar</button><button class="btn" type="button" id="arrange-reset">Reset screen</button><button class="btn btn-gilt" type="button" id="arrange-done">Done</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="frame" id="theme-open-dialog"><h3>Theme editor</h3>
+    <label>Open<select id="theme-open-pick"></select></label>
+    <p class="hint">Editing a theme someone else made keeps their name on it and adds yours as its editor.</p>
+    <div class="row end"><button class="btn" type="button" id="theme-open-no">Cancel</button><button class="btn btn-gilt" type="button" id="theme-open-yes">Open</button></div></dialog>
+  <!-- while a theme is being tried: back to the editor (reachable by mouse, keys and pad: app.js focusables) -->
+  <div class="theme-test-bar frame" id="theme-test-bar" hidden><b>Testing your theme</b><span>Look around the launcher. Nothing is saved until you save it.</span><button class="btn btn-gilt" type="button" id="theme-test-back">Back to the editor</button></div>
+  <!-- before the editor: the keys and the pad go to the first open dialog, and this one opens over it -->
+  <dialog class="frame" id="theme-same-dialog"><p id="theme-same-text"></p><label id="theme-same-label" hidden>New name<input id="theme-same-name" maxlength="40" spellcheck="false"></label><div class="row end"><button class="btn" type="button" id="theme-same-yes">Yes</button><button class="btn" type="button" id="theme-same-no">No</button><button class="btn" type="button" id="theme-same-rename">Rename</button><button class="btn btn-gilt" type="button" id="theme-same-version">Add version number</button></div></dialog>
   <dialog class="frame" id="theme-editor" data-nav="all">
-    <h3 id="te-title">Make theme</h3>
+    <div class="te-head"><h3 id="te-title">Make theme</h3><button class="btn" type="button" id="te-tour">Tutorial</button></div>
+    <div id="te-names"></div>
+    <div class="te-tabs" id="te-tabs" role="tablist"></div>
     <div class="te-rows" id="te-rows"></div>
-    <p class="hint" id="te-hint">Changes show behind this window. Pictures and sounds must be your own.</p>
-    <div class="row end"><button class="btn" type="button" id="te-cancel">Cancel</button><button class="btn" type="button" id="te-export">Save and export</button><button class="btn btn-gilt" type="button" id="te-save">Save</button></div>
+    <p class="hint" id="te-hint">Changes show behind this window. Pictures, videos, sounds and font files must be your own or free to share.</p>
+    <div class="row end"><button class="btn" type="button" id="te-cancel">Cancel</button><button class="btn" type="button" id="te-test">Test theme</button><button class="btn" type="button" id="te-export">Save and export</button><button class="btn btn-gilt" type="button" id="te-save">Save</button></div>
   </dialog>
   <dialog class="frame" id="theme-delete-dialog"><p id="theme-delete-text"></p><div class="row end"><button class="btn" id="theme-delete-no">Cancel</button><button class="btn btn-gilt" id="theme-delete-yes">Delete</button></div></dialog>
   <dialog class="frame cc" id="cc-dialog" aria-labelledby="cc-title"><h3 id="cc-title">Created fighters</h3><div class="cc-grid" id="cc-grid" role="group" aria-label="Your created fighters"></div><div class="row end"><button class="btn" id="cc-cancel">Back</button></div></dialog>

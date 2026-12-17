@@ -1119,7 +1119,7 @@ const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume:
 const sfx = createSfx(sfxPrefs());
 const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout(drawChar, 1500);   // match found / VS screen fire
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
-const look = createLook({ onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
+const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
 // the on-screen keyboard (osk.js): A on a text field opens it
@@ -1319,7 +1319,7 @@ function onBridge(m) {
     toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;
   }
-  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
     if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Training mode is open in the game. Go back to the game's main menu to return here.";
     if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
@@ -1666,7 +1666,8 @@ function renderHints() {
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
-  else if (dlg) { const de = document.activeElement; h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
+  else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
@@ -1730,7 +1731,7 @@ $('#update-dismiss').onclick = () => {
 function focusables(root = $(`#screen-${S.screen}`)) {
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel)];
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel)];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
@@ -1757,9 +1758,13 @@ document.addEventListener('keydown', e => {
       if (a.action === 'start') startValueEdit(del);
       else if (a.action === 'step') { if (del.type === 'color') look.stepColor(del, a.dir); else stepControl(del, a.dir); }
       else if (a.action === 'confirm') endValueEdit();
+      else if (del.tagName === 'SELECT' && del.options.length > 20 && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) stepControl(del, e.key === 'ArrowUp' ? -10 : 10);   // a long list (fonts): ten at a time
       renderHints();
       return;
     }
+  }
+  if ((dlg?.id === 'theme-editor' || dlg?.id === 'arrange') && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
+    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
   }
   if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }

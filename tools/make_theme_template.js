@@ -24,9 +24,20 @@ export const PARTS = {
   outline: 'The thin outline around all text (keeps it readable on any background)',
   glow: 'A soft glow behind titles; transparent by default',
   font: 'Every piece of text: "game" (the game\'s own title serif, from the player\'s files) or the name of a font installed on the player\'s PC',
+  fontFile: 'The font\'s own file inside the theme, so players see it without installing it. The launcher\'s editor adds it for fonts whose maker allows sharing; otherwise pick a file you may share',
   scene: 'The picture behind everything: crimson moon, moonlit campfire, your own picture or plain',
   dim: 'How much the background is darkened (0 = not at all, 0.9 = nearly black)',
   background: 'Your own background picture (used when Background is "My picture")',
+  video16: 'A video behind everything, for 16:9 screens (used when Background is "My video"). The launcher plays the one nearest to the window\'s shape, without sound, over and over; it stands still while the game is in front',
+  video21: 'The same, for 21:9 screens',
+  video48: 'The same, for 48:9 screens',
+  panelShape: 'The corners of every panel and dialog',
+  panelCorner: 'How big those corners are, in pixels (not for square panels)',
+  cornerMarks: 'The gold brackets and studs at the corners of square panels',
+  buttonShape: 'The shape of buttons and menu entries',
+  buttonCorner: 'How far buttons slant, or how big their corners are, in pixels',
+  borderWidth: 'How thick the lines around panels and buttons are, in pixels (0 = none)',
+  layout: 'Where the blocks of each screen sit and how big they are. Made with Layout > Arrange screens in the launcher\'s editor',
   music: 'The menu music, instead of the game\'s',
   soundMove: 'Sound when the selection moves',
   soundDecide: 'Sound when you select',
@@ -42,12 +53,13 @@ const KIND_TEXT = {
   choice: 'one of the choices listed',
   number: 'number',
   file: 'file name of a file in the theme (see "Files")',
+  layout: 'layout: made in the launcher (Layout > Arrange screens)',
 };
 
 function constraint(t) {
   if (t.kind === 'choice') return t.choices.map(([id, l]) => `\`${id}\` (${l})`).join(', ');
   if (t.kind === 'number') return `${t.min} to ${t.max}`;
-  if (t.kind === 'file') return { image: 'PNG, JPG or WebP, up to 8 MB', sound: 'OGG, MP3 or WAV, up to 4 MB', music: 'OGG, MP3 or WAV, up to 20 MB' }[t.ext];
+  if (t.kind === 'file') return { video: 'MP4 (H.264) or WebM, up to 100 MB', font: 'TTF, OTF, WOFF or WOFF2, up to 8 MB', image: 'PNG, JPG or WebP, up to 8 MB', sound: 'OGG, MP3 or WAV, up to 4 MB', music: 'OGG, MP3 or WAV, up to 20 MB' }[t.ext];
   return '';
 }
 
@@ -102,7 +114,7 @@ Colours accept transparency (\`rgba(…, 0.4)\`). The Default look is see-throug
 
 - A setting of kind *file* names a file inside the theme, e.g. \`"background": "moon.png"\`. File names: letters, digits,
   \`_ . - space\`, up to 64 characters, no folders.
-- Limits: pictures ${LIMITS.image >> 20} MB each, sounds ${LIMITS.sound >> 20} MB, music ${LIMITS.music >> 20} MB, ${LIMITS.total >> 20} MB for the whole theme.
+- Limits: pictures ${LIMITS.image >> 20} MB each, videos ${LIMITS.video >> 20} MB each, sounds ${LIMITS.sound >> 20} MB, music ${LIMITS.music >> 20} MB, ${LIMITS.total >> 20} MB for the whole theme.
 - To use your picture, set \`"scene": "image"\` and \`"background": "yourfile.png"\`. Use a wide picture (16:9, 1920x1080 is plenty).
   Raise \`dim\` if text is hard to read on it.
 
@@ -198,7 +210,7 @@ function apply(text) {
   for (const [k, val] of Object.entries(j.values || {})) {
     const t = TOKENS.find(x => x.key === k);
     if (!t) { notes.push('unknown setting "' + k + '" is ignored'); continue; }
-    if (t.kind === 'file') continue;
+    if (t.kind === 'file' || t.kind === 'layout') continue;
     const ok = t.kind === 'color' ? CSS.supports('color', val) : t.kind === 'number' ? typeof val === 'number' && val >= t.min && val <= t.max
       : t.kind === 'choice' ? t.choices.some(c => c[0] === val) : typeof val === 'string';
     if (!ok) { notes.push('setting "' + k + '" has an unusable value and is ignored'); continue; }
