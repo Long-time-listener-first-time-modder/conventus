@@ -6,7 +6,7 @@ touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
 
-> **Status: alpha (v0.3.3-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.4-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
@@ -25,7 +25,7 @@ touches Bandai Namco's official online.
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.3-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.4-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -161,7 +161,8 @@ More options on this screen:
 - Where created fighters are allowed (Casual, lobby matches, No Holds Barred Ranked and Training), the
   **compass tile** opens your Character Creation fighters. A created fighter keeps its own colors and weapon.
 
-When both fighters are locked in, the stage is set and the game window comes forward for the fight.
+When both fighters are locked in, the VS screen shows both fighters (created fighters too) in framed portraits over
+the stage, with your names, then the game window comes forward for the fight.
 
 > The launcher can show fighter portraits and the game's font, music and menu sounds. It reads them from **your own
 > copy of the game** on your PC. None of the game's art, sound or fonts are included in this project; the screenshots
@@ -331,9 +332,31 @@ Options has five tabs. **LB / RB** switch between them on a pad.
 ![Options: Launcher](docs/images/15-options-launcher.jpg)
 
 - **Theme**: **Default** is the game's own see-through gold look, and **Dark** is the crimson-moon look.
-- **Install theme**, or **Make theme** to build your own in an editor with a live preview: colors, font, background
-  picture, menu music and interface sounds. A theme is a `.sc6theme` file you can export and share; dropping one into
-  the themes folder also installs it. [docs/theme-template](docs/theme-template) lists every setting.
+- **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
+- **Theme editor** makes a new theme or opens one you have installed. Every change shows at once behind the editor;
+  nothing is kept until you save. Its settings are on tabs (**LB / RB**, or **Page Up / Page Down**):
+  - **Colours**: every colour of the launcher, each with its own see-through slider.
+  - **Font**: any font installed on your PC, or a font file of your own. Fonts whose maker allows sharing are packed
+    into the theme, so the people you share it with see them without installing anything.
+  - **Background**: a built-in scene, a picture, or videos. You can add a **16:9**, a **21:9** and a **48:9** video
+    (mp4 or webm, no sound); the launcher plays the one that fits the window best.
+  - **Shapes**: the corners of panels and buttons (square, rounded, cut, scooped, notched, pill, pointed), their size,
+    the border thickness and the gold corner marks.
+  - **Layout**: **Arrange screens** shows each screen with a handle on every block. Drag a block to move it and its
+    corner to resize it; it snaps to a grid (1, 2.5 or 5 %, or off). With keys or a controller, press **A** on a block,
+    then the arrows: **A** again switches from moving to resizing. **LB / RB** change screens.
+  - **Sounds**: your own menu music and interface sounds.
+![Theme editor](docs/images/18-theme-editor.jpg)
+
+![Arrange screens](docs/images/19-arrange-screens.jpg)
+
+- **Test theme** closes the editor so you can try the theme all over the launcher; the bar at the bottom brings you
+  back. **Tutorial** in the editor walks you through every part of it.
+- **Made by** is your account's name. When you edit a theme someone else made, their name stays and yours is added
+  as **Edited by**. If you save or install a theme with a name you already have, the launcher asks first: overwrite
+  it, keep both with a version number (v1, v2, ...), rename it, or go back.
+- A theme is a `.sc6theme` file: **Save and export** makes one to share. [docs/theme-template](docs/theme-template)
+  lists every setting.
 - **Background**: the theme's own, or another scene.
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
