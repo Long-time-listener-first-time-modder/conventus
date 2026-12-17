@@ -1,6 +1,6 @@
 /* test_ggpo.exe - stand-ins for GGPO sessions of sc6hook.dll (mode=ggpo).
  *
- *  dll   <dir> <side> <gport> <gremote> <frames> <change> <intro> <late_ms> <gdelay> <pdelay>
+ *  dll   <dir> <side> <gport> <gremote> <frames> <change> <intro> <late_ms> <gdelay> <pdelay> [extra ctl keys]
  *        A toy battle with the game's shapes, driving sc6hook.dll exactly like the game does: input log (round +0x3A0,
  *        GameTime +0x3A4, two 512 x 16-byte record rings at +0x3C0 / +0x23C0), battle manager (log pointer +0x478,
  *        tick block +0x1488.., held TArray +0x14A8), FetchPlayerInput and battle tick with the game's prologues, and a
@@ -147,7 +147,7 @@ static int run_dll(int argc, char **argv) {
     sprintf(text, "inputlog=%llx manager=%llx\n", (unsigned long long)(uintptr_t)g_il, (unsigned long long)(uintptr_t)g_mgr);
     write_file(path, text);
     sprintf(path, "%s/sc6hook_ctl.txt", dir);
-    sprintf(text, "mode=ggpo side=%d gport=%d gremote=%d gdelay=%d gpdelay=%d gtest=1 gsums=1 rbfix=0 timeout=8000 mid=test-Match_1\n", side, gport, grem, gdelay, pdelay);
+    sprintf(text, "mode=ggpo side=%d gport=%d gremote=%d gdelay=%d gpdelay=%d gtest=1 gsums=1 rbfix=0 timeout=8000 mid=test-Match_1 %s\n", side, gport, grem, gdelay, pdelay, argc >= 13 ? argv[12] : "");
     write_file(path, text);
     sprintf(path, "%s/sc6hook.dll", dir);
     if (!LoadLibraryA(path)) { printf("LoadLibrary failed %lu\n", GetLastError()); return 1; }

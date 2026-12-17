@@ -293,6 +293,19 @@ Peer2PeerBackend::AddLocalInput(GGPOPlayerHandle player,
       // confirmed local frame for this player.  this must come first so it
       // gets incorporated into the next packet we send.
 
+      // sc6: a raised frame delay makes the input queue pad the frames in between with the last input (InputQueue::
+      // AdvanceQueueHead). Send those too, so the peer's stream stays contiguous (udp_proto asserts on a gap).
+      int last = _local_connect_status[queue].last_frame;
+      for (int f = last + 1; last != GameInput::NullFrame && f < input.frame; f++) {
+         GameInput pad;
+         if (!_sync.GetQueueInput(queue, f, &pad)) break;
+         _local_connect_status[queue].last_frame = f;
+         for (int i = 0; i < _num_players; i++) {
+            if (_endpoints[i].IsInitialized()) {
+               _endpoints[i].SendInput(pad);
+            }
+         }
+      }
       Log("setting local connect status for local queue %d to %d", queue, input.frame);
       _local_connect_status[queue].last_frame = input.frame;
 

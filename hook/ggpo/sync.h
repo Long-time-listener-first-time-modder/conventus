@@ -49,6 +49,7 @@ public:
    bool AddLocalInput(int queue, GameInput &input);
    void AddRemoteInput(int queue, GameInput &input);
    int GetConfirmedInputs(void *values, int size, int frame);
+   bool GetQueueInput(int queue, int frame, GameInput *input) { return _input_queues[queue].GetConfirmedInput(frame, input); }   /* sc6: padded frames after a delay rise */
    int SynchronizeInputs(void *values, int size);
 
    void CheckSimulation(int timeout);
