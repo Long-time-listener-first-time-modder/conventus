@@ -31,7 +31,7 @@ import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } f
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
-import { readCreations, creationOf, thumbTile, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
+import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
@@ -549,10 +549,10 @@ export class Agent {
       if (!c) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(c));
     }
-    const ct = url.pathname.match(/^\/art\/creation\/(\d{1,2})\.png$/);
+    const ct = url.pathname.match(/^\/art\/creation\/(\d{1,2})(-full)?\.png$/);
     if (ct) {                                              // its picture's upper square (select tile), from the DLL's export
       let png = null;
-      try { png = thumbTile(fs.readFileSync(path.join(this.modDir, 'creations', `${ct[1]}.thumb`))); } catch {}
+      try { png = (ct[2] ? thumbFull : thumbTile)(fs.readFileSync(path.join(this.modDir, 'creations', `${ct[1]}.thumb`))); } catch {}
       if (!png) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(png);
     }
