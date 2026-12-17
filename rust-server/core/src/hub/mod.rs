@@ -23,6 +23,18 @@ use util::*;
 
 pub(crate) const CHAT_MAX: usize = 240;
 pub(crate) const LOBBY_NAME_MAX: usize = 32;
+/// Fighters a lobby may hold (spectators are not counted).
+pub(crate) const LOBBY_FIGHTERS_MAX: f64 = 50.0;
+/// Everyone in one lobby, fighters and spectators: a ceiling so one lobby's updates stay small.
+pub(crate) const LOBBY_MEMBERS_MAX: usize = 150;
+/// A lobby with more members than this is big: its member list goes out at most once per LOBBY_PUSH_MS, chat is in
+/// slow mode (one line per person per SLOW_MODE_MS) and joins / leaves post no chat line.
+pub(crate) const BIG_LOBBY: usize = 16;
+pub(crate) const LOBBY_PUSH_MS: f64 = 1000.0;
+pub(crate) const SLOW_MODE_MS: f64 = 4000.0;
+/// Chat lines one lobby may carry per LOBBY_CHAT_WINDOW_MS (all senders together), so it stays readable.
+pub(crate) const LOBBY_CHAT_WINDOW_MS: f64 = 5000.0;
+pub(crate) const LOBBY_CHAT_MAX_IN_WINDOW: usize = 10;
 pub(crate) const SELECT_SECONDS: f64 = 45.0;
 pub(crate) const CONNECT_SECONDS: f64 = 30.0;
 /// Once both fighters are in and the stage picker has not chosen yet: this long, then a random stage.
@@ -166,6 +178,12 @@ pub struct Hub {
     pub friend_times: HashMap<String, Vec<f64>>,
     /// stats changed since the last tick (broadcast_stats)
     pub stats_due: bool,
+    /// lobby id -> (member list changed since its last push, time of that push): big lobbies push at most once a second
+    pub lobby_push: HashMap<String, (bool, f64)>,
+    /// lobby id -> times of its recent chat lines (LOBBY_CHAT_MAX_IN_WINDOW)
+    pub lobby_chat: HashMap<String, Vec<f64>>,
+    /// player -> time of their last line in a big lobby (slow mode)
+    pub chat_last: HashMap<String, f64>,
     /// ladder -> its leaderboard top 50; cleared when a rating or a shown profile changes (findings PA-13)
     pub boards: HashMap<&'static str, Value>,
     pub out: Vec<Out>,
@@ -178,7 +196,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -239,6 +257,7 @@ impl Hub {
             Ok(Err(e)) => self.err(cid, &e.code, &e.message, msg),
             Err(_) => self.err(cid, "server", "Server error.", msg),
         }
+        self.flush_lobbies();
     }
 
     fn route(&mut self, cid: u64, tt: &str, m: &Value) -> HR {
@@ -449,6 +468,10 @@ impl Hub {
         self.friend_times.retain(|_, f| { f.retain(|t| now - t < friends::FRIEND_WINDOW_MS); !f.is_empty() });
         self.register_times.retain(|_, f| { f.retain(|t| now - t < REGISTER_WINDOW_MS); !f.is_empty() });
         self.floods.retain(|_, (c, k, f)| c.iter().chain(k.iter()).chain(f.iter()).any(|t| now - t < CHAT_WINDOW_MS));
+        self.lobby_chat.retain(|_, v| { v.retain(|t| now - t < LOBBY_CHAT_WINDOW_MS); !v.is_empty() });
+        self.chat_last.retain(|_, t| now - *t < SLOW_MODE_MS);
+        let lobbies = &self.lobbies;
+        self.lobby_push.retain(|id, _| lobbies.contains_key(id));
     }
 
     /// Flood limit for lobby challenges (each one posts a system line to the whole lobby).

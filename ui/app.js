@@ -371,9 +371,11 @@ function renderLobbies() {
     <tr>
       <td>${esc(l.name)}${l.locked ? '<span class="lock" title="Password">◆ locked</span>' : ''}</td>
       <td>${esc(l.host.username ?? '')}</td><td>${esc(l.region)}</td>
-      <td>${l.players} / ${l.maxPlayers}</td>
+      <td>${l.players} / ${l.maxPlayers}${l.spectators ? ` · ${l.spectators} watching` : ''}</td>
       <td>${l.inMatch ? 'Match in progress' : 'Waiting'}</td>
-      <td><button class="btn" data-join="${esc(l.id)}" data-locked="${l.locked}" ${l.players >= l.maxPlayers ? 'disabled' : ''}>Join</button></td>
+      <td>${l.players >= l.maxPlayers
+        ? `<button class="btn" data-join="${esc(l.id)}" data-locked="${l.locked}" data-spectate="true" title="Fighter seats are full: join to watch">Watch</button>`
+        : `<button class="btn" data-join="${esc(l.id)}" data-locked="${l.locked}">Join</button>`}</td>
     </tr>`).join('');
   $('#lobby-empty').hidden = rows.length > 0;
 }
@@ -381,13 +383,14 @@ $('#lobby-filter').oninput = renderLobbies;
 $('#refresh-lobbies').onclick = () => send({ t: 'lobby.list' });
 $('#lobby-rows').onclick = e => {
   const b = e.target.closest('[data-join]'); if (!b) return;
-  if (b.dataset.locked !== 'true') return send({ t: 'lobby.join', lobbyId: b.dataset.join });
+  const spectate = b.dataset.spectate === 'true' || undefined;   // spectators don't take a fighter's seat
+  if (b.dataset.locked !== 'true') return send({ t: 'lobby.join', lobbyId: b.dataset.join, spectate });
   // a locked lobby: its password in a dialog (the browser's own prompt can't be used with a controller)
-  const d = $('#join-dialog'); d.dataset.lobby = b.dataset.join; $('#join-form').reset(); d.showModal(); $('#join-form [name=password]').focus();
+  const d = $('#join-dialog'); d.dataset.lobby = b.dataset.join; d.dataset.spectate = spectate ? 'true' : ''; $('#join-form').reset(); d.showModal(); $('#join-form [name=password]').focus();
 };
 $('#join-dialog').onclose = () => {
   const d = $('#join-dialog');
-  if (d.returnValue === 'ok') send({ t: 'lobby.join', lobbyId: d.dataset.lobby, password: $('#join-form [name=password]').value });
+  if (d.returnValue === 'ok') send({ t: 'lobby.join', lobbyId: d.dataset.lobby, password: $('#join-form [name=password]').value, spectate: d.dataset.spectate === 'true' || undefined });
   $('#join-form').reset();
 };
 $('#open-create').onclick = () => $('#create-dialog').showModal();

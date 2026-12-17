@@ -69,6 +69,15 @@ test('lobby create / browse / join / chat / leave / host migration', () => {
   assert.equal(b.last('lobby.state').lobby.members.length, 2);
   c.send({ t: 'lobby.join', lobbyId: list[0].id });
   assert.equal(c.last('error').code, 'lobby_full');
+  c.send({ t: 'lobby.join', lobbyId: list[0].id, spectate: true });   // spectators don't count toward the seats
+  assert.equal(c.last('lobby.state').lobby.members.length, 3);
+  assert.deepEqual(c.last('lobby.state').lobby.watching, [c.player.id]);
+  c.send({ t: 'lobby.watch', on: false });   // seats still full: stays a spectator
+  assert.deepEqual(c.last('lobby.state').lobby.watching, [c.player.id]);
+  b.send({ t: 'lobby.list' });
+  assert.equal(b.last('lobby.list').lobbies[0].players, 2);
+  assert.equal(b.last('lobby.list').lobbies[0].spectators, 1);
+  c.send({ t: 'lobby.leave' });
 
   b.send({ t: 'lobby.chat', text: 'hello\u0007 there' });
   const msg = a.all('lobby.chat').find(m => !m.system);
@@ -1202,4 +1211,70 @@ test('lobby.net: each member shows their ping and connection type in the lobby (
   assert.deepEqual([mb.ping, mb.ctype], [null, 'unknown']);
   b.send({ t: 'lobby.leave' }); b.send({ t: 'lobby.join', lobbyId: lid });
   assert.equal(a.last('lobby.state').lobby.members.find(m => m.id === b.player.id).ping, null, 'a new join starts unmeasured');
+});
+
+test('lobby fighter seats: 2 to 50, default 8', () => {
+  const { player } = setup();
+  for (const [ask, got] of [[999, 50], [50, 50], [16, 16], [1, 2], [undefined, 8]]) {
+    const a = player('Cap' + got + 'x' + (ask ?? 'u'));
+    a.send({ t: 'lobby.create', name: 'Cap', maxPlayers: ask });
+    assert.equal(a.last('lobby.state').lobby.maxPlayers, got, `ask ${ask}`);
+  }
+});
+
+// a lobby of n (host first)
+function bigLobby(env, n, prefix) {
+  const ps = Array.from({ length: n }, (_, i) => env.player(prefix + i));
+  ps[0].send({ t: 'lobby.create', name: 'Big', maxPlayers: 50 });
+  const id = ps[0].last('lobby.state').lobby.id;
+  for (const p of ps.slice(1)) p.send({ t: 'lobby.join', lobbyId: id });
+  return ps;
+}
+
+test('big lobby (over 16): member list pushed at most once a second; the joiner gets it at once', () => {
+  const env = setup();
+  const ps = bigLobby(env, 20, 'Big');
+  env.clock.advance(1000); env.hub.tickMatchmaking();
+  const host = ps[0], before = host.all('lobby.state').length;
+  const late = env.player('BigLate');
+  late.send({ t: 'lobby.join', lobbyId: host.last('lobby.state').lobby.id });
+  assert.equal(late.last('lobby.state').lobby.members.length, 21, 'the joiner sees the lobby at once');
+  ps[1].send({ t: 'lobby.looking', on: true });
+  ps[2].send({ t: 'lobby.looking', on: true });
+  assert.equal(host.all('lobby.state').length, before, 'held back within the second');
+  env.clock.advance(1000); env.hub.tickMatchmaking();
+  assert.equal(host.all('lobby.state').length, before + 1, 'one update for all three changes');
+  const st = host.last('lobby.state').lobby;
+  assert.equal(st.members.length, 21);
+  assert.equal(st.members.filter(m => m.looking).length, 2);
+});
+
+test('small lobby: member list still pushed at once', () => {
+  const env = setup();
+  const ps = bigLobby(env, 4, 'Small');
+  const before = ps[0].all('lobby.state').length;
+  ps[1].send({ t: 'lobby.looking', on: true });
+  assert.equal(ps[0].all('lobby.state').length, before + 1);
+});
+
+test('chat slow-down: 2 lines a second per lobby; slow mode and no join/leave lines in big lobbies', () => {
+  const env = setup();
+  const small = bigLobby(env, 12, 'Chat');
+  for (let i = 0; i < 10; i++) small[i].send({ t: 'lobby.chat', text: 'hi ' + i });
+  small[10].send({ t: 'lobby.chat', text: 'one too many' });
+  assert.equal(small[10].last('error').code, 'chat_busy');
+  env.clock.advance(5000);
+  small[10].send({ t: 'lobby.chat', text: 'now fine' });
+  assert.ok(small[0].all('lobby.chat').some(m => m.text === 'now fine'));
+
+  const env2 = setup();
+  const big = bigLobby(env2, 20, 'Loud');
+  const sys = big[0].all('lobby.chat').filter(m => m.system && /joined/.test(m.text)).length;
+  assert.ok(sys <= 16, `join lines stop once the lobby is big (${sys})`);
+  big[1].send({ t: 'lobby.chat', text: 'first' });
+  big[1].send({ t: 'lobby.chat', text: 'second' });
+  assert.equal(big[1].last('error').code, 'slow_mode');
+  env2.clock.advance(4000);
+  big[1].send({ t: 'lobby.chat', text: 'third' });
+  assert.ok(big[0].all('lobby.chat').some(m => m.text === 'third'));
 });

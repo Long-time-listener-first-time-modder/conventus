@@ -14,7 +14,7 @@ impl Hub {
         let host = l["host"].as_str().unwrap_or("");
         json!({
             "id": l["id"], "name": l["name"], "host": { "id": l["host"], "username": self.username(host) },
-            "players": arr(&l["members"]).len(), "maxPlayers": l["maxPlayers"], "locked": t(&l["password"]),
+            "players": self.lobby_fighters(l, None), "spectators": self.lobby_watching(l).len(), "maxPlayers": l["maxPlayers"], "locked": t(&l["password"]),
             "region": l["region"], "created": l["created"], "inMatch": !arr(&l["matches"]).is_empty(),
         })
     }
@@ -55,6 +55,12 @@ impl Hub {
         l["watch"].as_object().map(|o| o.keys().filter(|p| incl_s(&l["members"], p)).cloned().collect()).unwrap_or_default()
     }
 
+    /// Members who fight (not watching), leaving out `skip`.
+    pub(crate) fn lobby_fighters(&self, l: &Value, skip: Option<&str>) -> usize {
+        let w = self.lobby_watching(l);
+        arr(&l["members"]).iter().filter_map(|x| x.as_str()).filter(|p| Some(*p) != skip && !w.iter().any(|q| q == p)).count()
+    }
+
     /// Who watches this lobby match: members whose watched pair is its two players (they follow the pair's rematches).
     pub(crate) fn lobby_watchers_of(&self, l: &Value, m: &Value) -> Vec<String> {
         let mut pair = strs(&m["players"]); pair.sort();
@@ -91,11 +97,14 @@ impl Hub {
         };
         if on && mid.is_none() { return Err(herr("no_match", "That match is over.")); }
         let pair = mid.as_ref().and_then(|id| self.matches.get(id)).map(|mt| mt["players"].clone());
+        // a spectator who stops watching stays a spectator while the fighters' seats are full
+        let seats_full = { let l = &self.lobbies[&lid]; self.lobby_fighters(l, Some(&me)) as f64 >= numf(&l["maxPlayers"], f64::NAN) };
+        let was_spec = self.lobby_watching(&self.lobbies[&lid]).contains(&me);
         let l = self.lobbies.get_mut(&lid).unwrap();
         if !l["watch"].is_object() { l["watch"] = json!({}); }
         let w = l["watch"].as_object_mut().unwrap();
         w.shift_remove(&me);
-        if let Some(p) = pair { w.insert(me.clone(), p); }
+        if let Some(p) = pair { w.insert(me.clone(), p); } else if was_spec && seats_full { w.insert(me.clone(), json!([])); }
         self.push_lobby(&lid);
         let Some(mid) = mid else { return Ok(()) };
         let Some(mt) = self.matches.get(&mid) else { return Ok(()) };
@@ -134,7 +143,22 @@ impl Hub {
         Ok(())
     }
 
+    /// The member list changed: small lobbies get it at once, big ones at the next flush (at most once a second).
     pub(crate) fn push_lobby(&mut self, lid: &str) {
+        let Some(l) = self.lobbies.get(lid) else { return };
+        if arr(&l["members"]).len() > BIG_LOBBY { self.lobby_push.entry(lid.to_string()).or_insert((false, f64::NEG_INFINITY)).0 = true; return; }
+        self.push_lobby_now(lid);
+    }
+
+    /// Big lobbies whose list changed and whose last push is a second old: pushed now (after each message and each tick).
+    pub(crate) fn flush_lobbies(&mut self) {
+        let now = self.now;
+        let due: Vec<String> = self.lobby_push.iter().filter(|(_, (d, at))| *d && now - at >= LOBBY_PUSH_MS).map(|(k, _)| k.clone()).collect();
+        for lid in due { if self.lobbies.contains_key(&lid) { self.push_lobby_now(&lid); } else { self.lobby_push.remove(&lid); } }
+    }
+
+    fn push_lobby_now(&mut self, lid: &str) {
+        self.lobby_push.insert(lid.to_string(), (false, self.now));
         let Some(l) = self.lobbies.get(lid) else { return };
         let state = json!({ "t": "lobby.state", "lobby": self.lobby_state(l) });
         for pid in strs(&l["members"]) { self.to_player(&pid, state.clone()); }
@@ -154,7 +178,7 @@ impl Hub {
         if name.is_empty() { name = format!("{}'s lobby", self.uname_str(&pid)); }
         let mp = crate::js::to_number(m.get("maxPlayers").unwrap_or(&Value::Null));
         let mp = if mp == 0.0 || mp.is_nan() { 8.0 } else { mp };
-        let max_players = 8f64.min(2f64.max(mp));
+        let max_players = LOBBY_FIGHTERS_MAX.min(2f64.max(mp.floor()));
         let password = if t(m.get("password").unwrap_or(&Value::Null)) { json!(js_slice(&js_string(&m["password"]), 32)) } else { Value::Null };
         let mut region = clean(m.get("region"), 8);
         if region.is_empty() { region = "ANY".into(); }
@@ -179,7 +203,10 @@ impl Hub {
             self.send(cid, state);
             return Ok(());
         }
-        if arr(&l["members"]).len() as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
+        // spectators don't take a fighter's seat; a spectator may join a lobby whose seats are full
+        let spectate = m.get("spectate").map(t).unwrap_or(false);
+        if arr(&l["members"]).len() >= LOBBY_MEMBERS_MAX { return Err(herr("lobby_full", "Lobby is full.")); }
+        if !spectate && self.lobby_fighters(l, None) as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
         // the stored password is cut to 32 characters at create: cut the offered one the same way
         let offered = match m.get("password") { Some(Value::String(s)) => json!(js_slice(s, 32)), Some(v) => v.clone(), None => undef() };
         if t(&l["password"]) {   // one guess a second per connection (findings PA-7)
@@ -192,12 +219,22 @@ impl Hub {
         self.leave_queue(&pid);
         let l = self.lobbies.get_mut(&lid).unwrap();
         l["members"].as_array_mut().unwrap().push(json!(pid));
+        if spectate {   // a spectator watching no pair yet (lobby.watch picks one)
+            if !l["watch"].is_object() { l["watch"] = json!({}); }
+            l["watch"].as_object_mut().unwrap().insert(pid.clone(), json!([]));
+        }
         if let Some(n) = l["net"].as_object_mut() { n.shift_remove(&pid); }   // measured again by the new join
         let chat = arr(&l["chat"]);
         let hist: Vec<Value> = chat[chat.len().saturating_sub(50)..].to_vec();
         self.conns.get_mut(&cid).unwrap().lobby_id = Some(lid.clone());
         self.send(cid, json!({ "t": "lobby.history", "chat": hist }));
         self.push_lobby(&lid);
+        let l = &self.lobbies[&lid];
+        if arr(&l["members"]).len() > BIG_LOBBY {   // big lobby: the joiner sees it at once, the others at the next flush; no join line
+            let state = json!({ "t": "lobby.state", "lobby": self.lobby_state(l) });
+            self.send(cid, state);
+            return Ok(());
+        }
         let text = format!("{} joined.", self.uname_str(&pid));
         self.system_chat(&lid, text);
         Ok(())
@@ -222,7 +259,7 @@ impl Hub {
             self.system_chat(&lid, text);
         }
         let text = format!("{} left.", self.uname_str(pid.as_deref().unwrap_or("")));
-        self.system_chat(&lid, text);
+        if self.lobbies.get(&lid).is_some_and(|l| arr(&l["members"]).len() < BIG_LOBBY) { self.system_chat(&lid, text); }   // big lobbies: no leave lines
         self.push_lobby(&lid);
     }
 
@@ -245,9 +282,21 @@ impl Hub {
         let lid = self.my_lobby(cid)?;
         let text = clean(m.get("text"), CHAT_MAX);
         if text.is_empty() { return Ok(()); }
-        self.chat_slow(cid)?;
         let now = self.now;
         let pid = self.me(cid);
+        // the lobby's own slow-down: a big lobby lets each person post once per SLOW_MODE_MS, and any lobby carries at
+        // most LOBBY_CHAT_MAX_IN_WINDOW lines per LOBBY_CHAT_WINDOW_MS, so its chat stays readable
+        let big = arr(&self.lobbies[&lid]["members"]).len() > BIG_LOBBY;
+        if big && self.chat_last.get(&pid).is_some_and(|t| now - t < SLOW_MODE_MS) {
+            return Err(herr("slow_mode", "Slow mode: one message every 4 seconds in big lobbies."));
+        }
+        let recent = self.lobby_chat.get(&lid).map(|v| v.iter().filter(|t| now - **t < LOBBY_CHAT_WINDOW_MS).count()).unwrap_or(0);
+        if recent >= LOBBY_CHAT_MAX_IN_WINDOW { return Err(herr("chat_busy", "The chat is busy. Wait a moment and send it again.")); }
+        self.chat_slow(cid)?;
+        let times = self.lobby_chat.entry(lid.clone()).or_default();
+        times.retain(|t| now - t < LOBBY_CHAT_WINDOW_MS);
+        times.push(now);
+        if big { self.chat_last.insert(pid.clone(), now); }
         let entry = json!({ "from": pid, "name": self.username(&pid), "text": text, "ts": crate::js::num(now) });
         self.add_chat(&lid, entry);
         Ok(())
