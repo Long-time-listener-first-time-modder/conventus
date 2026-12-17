@@ -1039,10 +1039,22 @@ function trainingNext(look = {}, crIndex) {   // crIndex: the created fighter pi
     leftColor: lk.fighter?.color, leftWeapon: lk.fighter?.weapon, rightColor: lk.dummy?.color, rightWeapon: lk.dummy?.weapon,
     leftCreation: S.match.creations?.fighter, rightCreation: S.match.creations?.dummy,
     stage: stage === 'random' && stages.length ? stages[Math.floor(Math.random() * stages.length)].code : stage };
+  const who = (id, k) => id === 'creation' ? (S.creations?.find(c => c.index === S.match.creations?.[k])?.name ?? nameOf(id)) : nameOf(id);
+  const shown = { left: who(msg.left, 'fighter'), right: who(msg.right, 'dummy'), stage: msg.stage };
   S.match = null;
   S.bridge.send(msg);
-  go('casual');
-  toast('Opening Training mode in the game…');
+  showTrainingSplash(shown);
+}
+// While the game loads Training (hidden, about 10-20 s), the launcher shows a splash instead of going back to its menu.
+// The game comes forward over it once the fight is on; back on the game's main menu, the launcher returns to Casual.
+function showTrainingSplash({ left, right, stage }) {
+  $('#ts-fighters').textContent = `${left} vs ${right}`;
+  const st = (S.stages ?? []).find(x => x.code === stage);
+  $('#ts-stage-name').textContent = st?.name ?? '';
+  const url = stage && stage !== 'random' ? stageArt(S.art, stage) : null;
+  $('#ts-stage').style.backgroundImage = url ? `url(${url})` : '';
+  $('#ts-status').textContent = 'Opening Training mode in the game…';
+  go('training');
 }
 function trainingBack() {
   if (S.match.step === 0) { S.match = null; go('casual'); return; }
@@ -1263,10 +1275,14 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
-  if (m.t === 'training') { if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); } return; }
+  if (m.t === 'training') {
+    if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Training mode is open in the game. Go back to the game's main menu to return here.";
+    if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
+    return;
+  }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
-  if (m.t === 'error' && !S.start) { toast(m.text); return; }
+  if (m.t === 'error' && !S.start) { if (S.screen === 'training') go('casual'); toast(m.text); return; }   // Training did not open: off the splash
   if (!start) return;
   if (m.t === 'linked') {
     if (start.mode !== 'practice') send({ t: 'match.ready', matchId: start.matchId });
@@ -1607,6 +1623,7 @@ function renderHints() {
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
+  else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
   else if (S.screen === 'select' && S.match?.stageStep) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Choose stage'], [HINT.B, 'Change fighter']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
@@ -1630,6 +1647,7 @@ setInterval(renderHints, 400);            // dialogs opening / closing, lock sta
 // in the default browser (the bridge knows the URL), Dismiss hides this version for good. Reachable by mouse, keyboard
 // and pad: both buttons are in focusables().
 const inUpdateBanner = el => !!el?.closest?.('#update-banner, #guard-banner');
+const inOpenDialog = el => !!el?.closest?.('dialog[open]:not(#osk)');
 
 // ---------- version guard banner ----------
 // The lobby server ({t:'version.guard'} at login, update_required / server_outdated errors) and the bridge (the game's
@@ -1760,7 +1778,9 @@ function padKey(key) {
   if (key === 'PadStart') key = 'Enter';
   if (key === 'Enter' && isTextField(el)) { osk.open(el); return; }                          // A on a text field: type
   if (key === 'Enter' && isValueControl(el)) { document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return; }   // A: start / finish changing it
-  if (key === 'Enter' && el && el !== document.body && (inUpdateBanner(el) || S.screen !== 'title' && S.screen !== 'select')) { el.click(); return; }
+  // A clicks the focused control, also inside a pop-up on the select screen (the Created fighters window, Buy DLC):
+  // a synthetic Enter can't press a button there, so A did nothing in those windows (2026-12-15)
+  if (key === 'Enter' && el && el !== document.body && (inUpdateBanner(el) || inOpenDialog(el) || S.screen !== 'title' && S.screen !== 'select')) { el.click(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 /** The game, not the launcher, is what the player is using. */
