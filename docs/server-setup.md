@@ -9,6 +9,10 @@ launcher web UI is built in, and accounts are kept in one JSON file.
 
 ## Quick start (any PC)
 
+> Ready-made server archives are not published yet. Until they are, build it yourself (see
+> [Building it yourself](#building-it-yourself)); the README has
+> [step-by-step instructions for an Ubuntu VPS](../README.md#set-up-your-own-server-step-by-step).
+
 1. Download `conventus-server-<version>-windows-x64.zip` or `...-linux-x64.tar.gz` and unpack it anywhere.
 2. Run it: `conventus-server.exe` (Windows) or `./conventus-server` (Linux). It prints
    `SC6 Netplay server  http://localhost:7460  ws:/ws  udp:7461`.
