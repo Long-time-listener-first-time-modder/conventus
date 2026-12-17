@@ -328,3 +328,74 @@ test('type 12 (pad Y / H in the game) and spec-score from the launcher hide and 
     assert.equal(r.chat.at(-1)?.score, false, 'hidden stays hidden for the next set');
   } finally { await r.done(); }
 });
+
+// ---------- the end of a replay (live test 2026-12-16) ----------
+// NEED with the playhead: 'S','6',1,9 | u32 first frame not buffered | i32 frame being played (-1 = not started)
+const need = (n, played) => { const b = Buffer.alloc(12); b.set([0x53, 0x36, 1, 9]); b.writeUInt32LE(n, 4); b.writeInt32LE(played, 8); return b; };
+const feed = (r, n) => { for (let f = 0; f < n; f += 100) r.fromServer({ t: 'sp.in', matchId: 'm9', from: f, inputs: Array.from({ length: 100 }, () => [0, 0]), sum: null }); };
+const told = (r, t) => r.fromBridge.filter(m => m.t === t);
+async function endRig() {
+  const r = await specRig();
+  Object.assign(r.agent, { specStallMs: 400, specTailMs: 200 });
+  r.agent.spec.shown = true; r.agent.spec.shownAt = Date.now();
+  return r;
+}
+const keep = async (r, ms, n, played) => { for (let t = 0; t < ms; t += 50) { r.dllSay(need(n, typeof played === 'function' ? played(t) : played)); await sleep(50); } };
+
+test('stall: a full buffer during the stage intro is not a stall', { timeout: 10000 }, async () => {
+  const r = await endRig();
+  try {
+    feed(r, 1500);
+    await keep(r, 2200, 1200, -1);                    // the DLL looks at most 1200 frames ahead: NEED stands still
+    assert.equal(told(r, 'spec-nodata').length, 0);
+    assert.ok(r.agent.spec, 'still watching');
+  } finally { await r.done(); }
+});
+
+test('stall: the replay ran out of inputs and no more come: watching stops', { timeout: 10000 }, async () => {
+  const r = await endRig();
+  try {
+    feed(r, 300);
+    await keep(r, 2500, 300, 300);
+    assert.deepEqual(told(r, 'spec-nodata'), [{ t: 'spec-nodata', matchId: 'm9', stalled: true }]);
+    assert.equal(r.agent.spec, null);
+  } finally { await r.done(); }
+});
+
+test('stall: the game stopped reporting: watching stops', { timeout: 10000 }, async () => {
+  const r = await endRig();
+  try {
+    feed(r, 1500);
+    r.dllSay(need(900, 300));
+    await sleep(2500);
+    assert.equal(told(r, 'spec-nodata').length, 1);
+  } finally { await r.done(); }
+});
+
+test('spec-done: only once the fight is over for the players and the replay has played it all', { timeout: 10000 }, async () => {
+  const r = await endRig();
+  try {
+    feed(r, 1000);
+    r.ui.send(JSON.stringify({ t: 'spec-final', matchId: 'm9' }));
+    await keep(r, 1500, 1000, t => 100 + t / 5 | 0);    // over for the players, the replay still runs
+    assert.equal(told(r, 'spec-done').length, 0);
+    await keep(r, 1800, 1000, 999);
+    assert.deepEqual(told(r, 'spec-done'), [{ t: 'spec-done', matchId: 'm9' }], 'once');
+    assert.equal(told(r, 'spec-nodata').length, 0, 'not called a stall');
+    assert.ok(r.agent.spec, 'the launcher decides what comes next');
+  } finally { await r.done(); }
+});
+
+test('spec-done: a fight that was over before its replay began still plays out', { timeout: 10000 }, async () => {
+  const r = await endRig();
+  try {
+    r.agent.endSpectate('test');
+    r.ui.send(JSON.stringify({ t: 'spec-final', matchId: 'm9' }));          // sent before the bridge is back at the menu
+    await sleep(50);
+    await r.agent.spectate({ matchId: 'm9', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 1, round: 0, rendezvous: { host: '127.0.0.1', port: 9 },
+      players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }] });
+    r.agent.spec.next = 100;
+    await keep(r, 1800, 100, 99);
+    assert.equal(told(r, 'spec-done').length, 1);
+  } finally { await r.done(); }
+});

@@ -13,7 +13,7 @@
  * Control: mode=replay rbuf=<frames, default 120> rid=<match id: a new battle resets the buffer>
  *
  * Every 250 ms (overlay thread, rp_tick) the DLL tells the bridge the first frame it still needs: S6 type 9 NEED =
- * 'S','6',1,9 | u32 frame. The bridge sends a window of frames from there, so a reset buffer or a lost loopback
+ * 'S','6',1,9 | u32 frame | i32 frame being played (-1 = frame 0 has not started: loading, stage intro). The bridge sends a window of frames from there, so a reset buffer or a lost loopback
  * packet is simply sent again.
  */
 #define RP_RING 65536                                   /* 18 minutes of frames: a whole game fits */
@@ -66,9 +66,9 @@ static void rp_tick(ULONGLONG now) {
     static ULONGLONG at;
     if (!g_rp_active || (at && now - at < 250)) return;
     at = now;
-    uint8_t b[8] = { 'S', '6', 1, 9 };
-    LONG f = rp_need(); memcpy(b + 4, &f, 4);
-    ov_send(b, 8);
+    uint8_t b[12] = { 'S', '6', 1, 9 };
+    LONG f = rp_need(), at_f = g_rp_F; memcpy(b + 4, &f, 4); memcpy(b + 8, &at_f, 4);
+    ov_send(b, 12);
 }
 
 /* One new frame (round r, GameTime gt) at the player-0 input fetch. Fills g_out[0..1] with both players' inputs. */

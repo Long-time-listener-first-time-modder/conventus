@@ -76,8 +76,12 @@ int main(void) {
     feed(0, 10); feed(11, 1);
     CHECK(rp_need() == 10, "first missing frame is 10 (got %d)", rp_need());
     g_sent_n = 0; rp_tick(1000); rp_tick(1100);
-    CHECK(g_sent_n == 8 && g_sent[3] == 9 && *(uint32_t *)(g_sent + 4) == 10, "NEED 10 sent (n %d)", g_sent_n);
-    g_sent_n = 0; rp_tick(1200);
+    CHECK(g_sent_n == 12 && g_sent[3] == 9 && *(uint32_t *)(g_sent + 4) == 10, "NEED 10 sent (n %d)", g_sent_n);
+    CHECK(*(int32_t *)(g_sent + 8) == -1, "not started: playhead -1 (got %d)", *(int32_t *)(g_sent + 8));
+    replay_frame(1, 0); replay_frame(1, 1);
+    g_sent_n = 0; rp_tick(1400);
+    CHECK(g_sent_n == 12 && *(int32_t *)(g_sent + 8) == 1, "playhead 1 sent (got %d)", *(int32_t *)(g_sent + 8));
+    g_sent_n = 0; rp_tick(1500);
     CHECK(g_sent_n == 0, "at most every 250 ms");
     g_rp_active = 0; rp_tick(5000);
     CHECK(g_sent_n == 0, "silent when replay is off");
