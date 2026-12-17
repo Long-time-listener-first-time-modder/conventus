@@ -1792,3 +1792,22 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
 - Fix: the ChangeScene recorder sets a flag on "mainmenu"; the pad thread drops title START scripts (seq
   1800000001..40) once it is set. Re-run 19:05: ChangeScene("mainmenu") 29.898, seq 14 dropped, game on
   MainMenuScene_C_0.
+
+## 2026-12-16 - Spectator watch view with real replays (0.3.3-alpha, real game)
+- Ran: the game's deployed sc6hook.dll = hook/out (same hash); `node bridge/src/launcher.js` against a local lobby with
+  `tools/bots.js --count 3`; a throwaway account joined the Bot Lounge, `!fight`, Watch. Four bot fights watched on a
+  2560x1440 screen; the launcher window was driven through Edge DevTools, so keys were synthetic. No pad, no second PC, no tournament set.
+- Seen working: VS screen while loading (23-27 s after Watch), then the replay on the left and the chat column on the
+  right; a line sent from the column arrived; Fullscreen button and Tab both ways; score bar; "Chat (2 new)" after two
+  lines in fullscreen, cleared on return; H hides the score; the replay keeps moving in both views; Stop watching goes
+  back to the lobby; watching follows a rematch.
+- Bug 1, watch stopped early: rematch 87RXkZ_7Kzg ended "the fight stopped coming" 5 s after it came on screen, with the
+  bots still fighting for 13 s more. The stall check (agent.js, sp.needAt, 12 s) watches the DLL's NEED, but rp_need()
+  looks at most 1200 frames ahead, so once 20 s are buffered NEED stands still until frame 0 plays. Frame 0 came 14 s
+  after "on screen" in the two earlier fights (stage intro).
+- Bug 2, the end is cut off: the replay ran 28.6 s and 23.6 s behind (1716 and 1416 frames buffered at frame 0), not
+  about 2 s, and nothing catches up. WATCH_TAIL_MS is 9 s and a rematch replaces the replay at once: the 47 s fight
+  7Se2GixYRy8 was left about 30 s in. The chat also says who won while the replay still runs. Bots start sending inputs
+  without a stage intro, so the delay with real players is probably smaller; not measured.
+- Bug 3, lobby chat list emptied: another pair's character select sends spectators to the select screen (app.js cs.state
+  `go('select')`); the next lobby.state clears #chat-log without redrawing S.lobbyChat. The watch column keeps its lines.
