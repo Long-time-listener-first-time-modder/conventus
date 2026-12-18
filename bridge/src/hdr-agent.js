@@ -1,0 +1,122 @@
+// HDR output in the bridge (design docs/superpowers/specs/2026-12-18-hdr-output-design.md), mixed into Agent.
+// Launcher messages: hdr-get -> hdr-state; hdr-set {profile} (saved; the live file at once; on/off restarts the game);
+// hdr-screen {device} (the screen the game runs on: sc6hook_screen.txt for the DLL, the game's resolution, restart);
+// hdr-tune {on} (Practice with the game beside the launcher's HDR column, the watch view's dock layout).
+// Before every game start hdrPrepare() puts Engine.ini and sc6probe_hdr.txt in line with the saved profile.
+import fs from 'node:fs';
+import path from 'node:path';
+import { SLIDERS, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, HDR_FILE, cleanProfile, reshadePresent } from './hdr.js';
+import { GAME_SETTINGS_FILE, writeGameSettings } from './gamesettings.js';
+
+export const ENGINE_INI_FILE = path.join(path.dirname(GAME_SETTINGS_FILE), 'Engine.ini');
+
+function writeAtomic(file, text) {
+  fs.writeFileSync(file + '.tmp', text);
+  fs.renameSync(file + '.tmp', file);
+}
+
+/** The chosen device, else the Windows main screen, else the first; null when the DLL has listed none yet. */
+export function pickScreen(screens, device) {
+  return screens.find(s => device && s.device === device) ?? screens.find(s => s.primary) ?? screens[0] ?? null;
+}
+
+export const hdrMethods = {
+  hdrStore() { return (this._hdrStore ??= new HdrStore(this.hdrFile ?? HDR_FILE)); },
+
+  hdrScreens() {
+    try { return parseScreens(fs.readFileSync(path.join(this.modDir, 'sc6hook_screens.txt'), 'utf8')); } catch { return []; }
+  },
+
+  /** { screens, device (the choice), screen (the one used), key, profile } */
+  hdrCurrent() {
+    const store = this.hdrStore(), screens = this.hdrScreens(), screen = pickScreen(screens, store.screen);
+    const key = screen ? screenKey(screen) : '';
+    return { screens, device: store.screen, screen, key, profile: store.get(key, screen?.peak ?? 0) };
+  },
+
+  sendHdr(extra = {}) {
+    const c = this.hdrCurrent();
+    const win64 = path.resolve(this.modDir, '..', '..', '..');
+    this.toUi({ t: 'hdr-state', screens: c.screens, screen: c.device, key: c.key, profile: c.profile, winHdr: !!c.screen?.hdr,
+      reshade: reshadePresent(win64), sliders: SLIDERS, ...extra });
+  },
+
+  /** Engine.ini keys only when HDR is on and Windows HDR is on for the screen; the mod's live line. */
+  hdrPrepare() {
+    const c = this.hdrCurrent(), on = !!(c.profile.on && c.screen?.hdr);
+    const ini = this.engineIniFile ?? ENGINE_INI_FILE;
+    try {
+      const t = fs.readFileSync(ini, 'utf8'), n = setEngineHdr(t, on);
+      if (n !== t) { fs.writeFileSync(ini, n); this.log(`bridge: HDR ${on ? 'on' : 'off'} in the game's Engine.ini`); }
+    } catch (e) { if (on) this.log('bridge: could not set HDR in Engine.ini: ' + e.message); }
+    this.hdrLive(c);
+  },
+
+  hdrLive(c = this.hdrCurrent()) {
+    const f = path.join(this.modDir, 'sc6probe_hdr.txt');
+    try {
+      if (c.screen) writeAtomic(f, hdrLine(c.profile, c.screen));
+      else fs.rmSync(f, { force: true });
+    } catch (e) { this.log('bridge: could not write the HDR file: ' + e.message); }
+  },
+
+  /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame) */
+  async hdrRestart() {
+    if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
+    this.hdrPrepare();
+    this.lastRelaunch = 0;
+  },
+
+  /** the game window while Training is open: beside the launcher's HDR column when tuning, else the normal show */
+  trainingWindow() { return this.hdrTuning ? 'side' : 'show'; },
+
+  async handleHdr(msg) {
+    if (msg.t === 'hdr-get') { this.hdrWatch?.(); return this.sendHdr(); }
+    if (msg.t === 'hdr-tune') {
+      if (!msg.on) {
+        this.hdrTuning = false;
+        if (this.trainingMode?.open) this.setWindow('show');   // the player leaves Training from its pause menu as usual
+        return this.toUi({ t: 'hdr-tune', on: false });
+      }
+      this.hdrTuning = true;
+      try { await this.openTraining({ left: 'sophitia', right: 'siegfried', stage: 'STG015' }); }
+      catch (e) { this.hdrTuning = false; return this.toUi({ t: 'hdr-tune', on: false, error: e.message }); }
+      return this.toUi({ t: 'hdr-tune', on: true });
+    }
+    if ((msg.t === 'hdr-set' || msg.t === 'hdr-screen') && this.match) return this.toUi({ t: 'hdr-state', error: 'Finish the match first.' });
+    if (msg.t === 'hdr-set') {
+      const c = this.hdrCurrent();
+      const p = cleanProfile(msg.profile, c.screen?.peak ?? 0);
+      this.hdrStore().set(c.key, p);
+      if (p.on !== c.profile.on) { await this.hdrRestart(); this.sendHdr({ applied: true }); }
+      else { this.hdrLive(); this.sendHdr(); }
+      return;
+    }
+    if (msg.t === 'hdr-screen') {
+      const device = typeof msg.device === 'string' ? msg.device : '';
+      this.hdrStore().screen = device;
+      const f = path.join(this.modDir, 'sc6hook_screen.txt');
+      try { if (device) writeAtomic(f, device + '\n'); else fs.rmSync(f, { force: true }); } catch (e) { this.log('bridge: could not write the screen file: ' + e.message); }
+      const s = this.hdrScreens().find(x => x.device === device);
+      if (s) {
+        try { writeGameSettings(this.gameSettingsFile ?? GAME_SETTINGS_FILE, { width: s.right - s.left, height: s.bottom - s.top }); }
+        catch (e) { this.log('bridge: could not set the game resolution for the screen: ' + e.message); }
+      }
+      await this.hdrRestart();
+      return this.sendHdr({ applied: true });
+    }
+  },
+
+  /** the DLL rewrites sc6hook_screens.txt when a screen or its Windows HDR changes: tell the launcher, fix the live line */
+  hdrWatch() {
+    if (this._hdrWatch) return;
+    let last = null;
+    this._hdrWatch = setInterval(() => {
+      let t = null;
+      try { t = fs.readFileSync(path.join(this.modDir, 'sc6hook_screens.txt'), 'utf8'); } catch {}
+      if (last !== null && t !== last) { this.hdrLive(); this.sendHdr(); }
+      last = t;
+    }, 2000);
+    this._hdrWatch.unref?.();
+  },
+};

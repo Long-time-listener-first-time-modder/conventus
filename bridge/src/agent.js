@@ -34,6 +34,7 @@ import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
+import { hdrMethods } from './hdr-agent.js';
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo, gameCrashes } from './report.js';
@@ -371,6 +372,7 @@ export class Agent {
     if (!fs.existsSync(this.modDir)) return false;
     await this.checkVersionGuard(null);                   // game closed: old mod files are replaced before it loads them
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
+    this.hdrPrepare();                                     // HDR output: Engine.ini read at the start (hdr-agent.js)
     await this.launch(this.log);
     return true;
   }
@@ -447,7 +449,7 @@ export class Agent {
       t.open = true; clearTimeout(t.timer);
       // the fighters are loaded: the game's own pause-menu Character Select must not be overridden from here on
       try { fs.rmSync(this.overridePath, { force: true }); } catch {}
-      if (!t.hidden) this.setWindow('show');     // hidden: a match was found while Training loaded (the select is in front)
+      if (!t.hidden) this.setWindow(this.trainingWindow());   // hidden: a match was found while Training loaded (the select is in front); HDR tuning: beside the launcher
       this.toUi({ t: 'training', state: 'open' });
       this.watchTraining(t);
     } else if (t?.open && state === 'ready') {
@@ -456,6 +458,7 @@ export class Agent {
       this.trainingMode = null;
       this.setWindow('hide');
       this.toUi({ t: 'training', state: 'ended' });
+      if (this.hdrTuning) { this.hdrTuning = false; this.toUi({ t: 'hdr-tune', on: false }); }
       this.log('bridge: Training mode closed - back to the launcher');
     } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
     const c = this.creationMode;
@@ -839,6 +842,7 @@ export class Agent {
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
+    if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
     if (msg.t === 'offer') return this.showOffer(msg);
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
     if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); this.sendView(o.ov.view()); } return; }
@@ -1987,6 +1991,9 @@ export class Agent {
     }
   }
 }
+
+// HDR output and the game's screen (hdr-agent.js)
+Object.assign(Agent.prototype, hdrMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
