@@ -19,14 +19,17 @@ export const SLIDERS = [
 const LOW = { curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
 const HIGH = { curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 
+/** Render scale per screen (r.ScreenPercentage), owner 2026-12-18: 200 % is named Overkill in the launcher. */
+export const RENDER_SCALES = [100, 125, 150, 175, 200];
+
 export function defaultProfile(peakNits) {
-  return { on: false, ...(Number(peakNits) >= 800 ? HIGH : LOW) };
+  return { on: false, scale: 100, ...(Number(peakNits) >= 800 ? HIGH : LOW) };
 }
 
 /** Missing or bad fields get the default, numbers are clamped to the slider ranges. */
 export function cleanProfile(p, peakNits) {
   const d = defaultProfile(peakNits), o = p && typeof p === 'object' ? p : {};
-  const out = { on: o.on === true, curve: o.curve === 1000 || o.curve === 2000 ? o.curve : d.curve };
+  const out = { on: o.on === true, curve: o.curve === 1000 || o.curve === 2000 ? o.curve : d.curve, scale: RENDER_SCALES.includes(o.scale) ? o.scale : 100 };
   for (const s of SLIDERS) {
     const v = typeof o[s.k] === 'number' && Number.isFinite(o[s.k]) ? o[s.k] : d[s.k];
     out[s.k] = Math.min(s.max, Math.max(s.min, v));

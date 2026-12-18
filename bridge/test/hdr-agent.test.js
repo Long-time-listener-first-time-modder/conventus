@@ -254,3 +254,12 @@ test('launcher started with the game already running: the live line follows the 
   clearInterval(r.a._hdrWatch);
   assert.match(r.read('sc6probe_hdr.txt'), / 2560 1440\n?$/);
 });
+
+test('hdr-set: the render scale of the chosen screen goes into the graphics file', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  const p = { ...state(r.ui).profile, scale: 150 };
+  await r.a.handleHdr({ t: 'hdr-set', profile: p });
+  assert.match(r.read('sc6probe_gfx.txt'), /^scale 150$/m);
+  assert.equal(state(r.ui).profile.scale, 150);
+});
