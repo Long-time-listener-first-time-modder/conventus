@@ -76,7 +76,11 @@ export const hdrMethods = {
       if (!msg.on) {
         this.hdrTuning = false;
         // Done leaves Practice: the mod goes back to the main menu and parks there (owner 2026-12-18: there was no way out)
-        if (this.trainingMode?.open) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
+        // hidden first, so the game's own fade and its main menu stay behind the launcher (owner 2026-12-18)
+        if (this.trainingMode?.open) {
+          this.trainingLeaving();
+          try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {}
+        }
         return this.toUi({ t: 'hdr-tune', on: false });
       }
       this.hdrTuning = true;
