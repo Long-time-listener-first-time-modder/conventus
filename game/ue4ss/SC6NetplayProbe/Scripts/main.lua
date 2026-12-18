@@ -1067,6 +1067,24 @@ local function hdrConsole(cmd)
   return true
 end
 gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); if not ok then log("hdr: poll error " .. tostring(err)) end end)
+-- Background blur (launcher Options > Game). sc6probe_gfx.txt = "blur 0" | "blur 1"; no file or anything else = the game's own look.
+-- r.DepthOfFieldQuality 0 turns depth of field off (the game rewrites the camera's far blur every frame, so the
+-- per-camera value can't be held); 2 is the Epic default, sent only to undo our own 0.
+local gfxBlurOff = false
+gameLoop(1000, function()
+  local ok, err = pcall(function()
+    local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
+    t = t and t:match("^%s*(.-)%s*$")
+    local want
+    if t == "blur 0" then want = true elseif t == "blur 1" then want = false else return end
+    if want == gfxBlurOff then return end
+    if hdrConsole("r.DepthOfFieldQuality " .. (want and "0" or "2")) then
+      gfxBlurOff = want
+      log("gfx: background blur " .. (want and "off" or "on") .. " (cvar)")
+    end
+  end)
+  if not ok then log("gfx: error " .. tostring(err)) end
+end)
 
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
 
