@@ -661,7 +661,8 @@ static int window_place(HWND h, DockPlan d, int force) {
     MONITORINFO mi;
     if (!screen_monitor(h, &mi)) return 0;           /* the chosen screen (Options > Game > Screen), else the window's own */
     RECT m = mi.rcMonitor, r = { 0, 0, m.right - m.left, m.bottom - m.top }, cur;
-    if (d.side) dock_rect(m.right - m.left, m.bottom - m.top, &r);
+    if (d.side == 2) tune_rect(m.right - m.left, m.bottom - m.top, &r);
+    else if (d.side) dock_rect(m.right - m.left, m.bottom - m.top, &r);
     OffsetRect(&r, m.left, m.top);
     int top = (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
     if (!force && GetWindowRect(h, &cur) && EqualRect(&cur, &r) && top == d.topmost) return 0;
@@ -677,7 +678,7 @@ static void window_poll(void) {
     if (!f) { audio_poll(0); return; }
     fgets(s, sizeof(s), f); fclose(f);
     for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
-    int mode = window_mode(s), hide = mode == WMODE_HIDE, dock = mode == WMODE_SIDE || mode == WMODE_FULL;
+    int mode = window_mode(s), hide = mode == WMODE_HIDE, dock = mode == WMODE_SIDE || mode == WMODE_FULL || mode == WMODE_TUNE;
     if (!mode) { audio_poll(0); return; }
     int stale = 0;
     if (mode != WMODE_SHOW) {   /* the launcher rewrites the file every second: an old one is left over (launcher gone) -> a normal window */
@@ -719,7 +720,7 @@ static void window_poll(void) {
         }
         docked = 1; strcpy(applied, s); applied_h = h; return;
     }
-    if (hide && changed && (!strcmp(applied, "show") || !strcmp(applied, "side") || !strcmp(applied, "full")) && h == applied_h && IsWindowVisible(h)) {
+    if (hide && changed && (!strcmp(applied, "show") || !strcmp(applied, "side") || !strcmp(applied, "full") || !strcmp(applied, "tune")) && h == applied_h && IsWindowVisible(h)) {
         fade_conceal_hide(h);                           /* game -> black, then hidden: the launcher behind it fades in */
         hlog("window: hide with fade (hwnd %p)", (void *)h);
         strcpy(applied, s); applied_h = h; return;
