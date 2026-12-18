@@ -98,7 +98,7 @@ export function installWatch({ S, $, esc, toast }) {
     stop() { view = null; vsShow(false); closePicker(); if (dlg.open) dlg.close(); },
     /** the bridge moved the game window (app.js 'window'): in front = the fight is on screen, hidden = the next one loads */
     onWindow(state) {
-      gameOn = ['show', 'side', 'full'].includes(state);
+      gameOn = ['show', 'side', 'full', 'tune'].includes(state);
       if (!view) return;
       if (gameOn && waiting) { vsShow(false); show(view); push(); }
       else if (!gameOn && !waiting) { closePicker(); if (dlg.open) dlg.close(); vsShow(true); }

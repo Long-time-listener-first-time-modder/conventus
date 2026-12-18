@@ -68,7 +68,7 @@ export const hdrMethods = {
   },
 
   /** the game window while Training is open: beside the launcher's HDR column when tuning, else the normal show */
-  trainingWindow() { return this.hdrTuning ? 'side' : 'show'; },
+  trainingWindow() { return this.hdrTuning ? 'tune' : 'show'; },
 
   async handleHdr(msg) {
     if (msg.t === 'hdr-get') { this.hdrWatch?.(); return this.sendHdr(); }

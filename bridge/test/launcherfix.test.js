@@ -273,7 +273,8 @@ test('practice splash: the launcher shows it while the game loads Training, not 
   const next = app.slice(app.indexOf('function trainingNext('), app.indexOf('function showTrainingSplash('));
   assert.match(next, /showTrainingSplash\(shown\);/);
   assert.doesNotMatch(next, /go\('casual'\);\s*toast\('Opening Training/, 'no longer back to the Casual menu while it loads');
-  assert.match(app, /if \(m\.t === 'error' && !S\.start\) \{ if \(S\.screen === 'training'\) go\('casual'\);/);
+  // off the splash to the menu it came from: Casual, or Options for Adjust in Practice (HDR)
+  assert.match(app, /if \(m\.t === 'error' && !S\.start\) \{ if \(S\.screen === 'training'\) \{ go\(S\.hdrOpening \? 'options' : 'casual'\);/);
 });
 
 test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the game window in front keeps the pad', () => {

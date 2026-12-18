@@ -25,8 +25,9 @@ int main(void) {
               "tune_rect %dx%d -> %ld,%ld %ldx%ld", U[i][0], U[i][1], g.left, g.top, g.right - g.left, g.bottom - g.top);
     }
     CHECK(window_mode("tune") == WMODE_TUNE, "window_mode tune");
-    { DockPlan d = dock_plan(WMODE_TUNE, 0); CHECK(d.topmost == 1 && d.side == 2 && d.show == 1, "dock_plan tune"); }
-    { DockPlan d = dock_plan(WMODE_TUNE, 1); CHECK(d.topmost == 0 && d.side == 0 && d.show == 1, "dock_plan tune stale"); }
+    { DockPlan d = dock_plan(WMODE_TUNE, 0); CHECK(d.topmost == 1 && d.side == 2 && d.show == 1 && d.idle == 1, "dock_plan tune: idle pads for the game"); }
+    { DockPlan d = dock_plan(WMODE_SIDE, 0); CHECK(d.idle == 0, "dock_plan side: pads untouched (the overlay's watch view decides)"); }
+    { DockPlan d = dock_plan(WMODE_TUNE, 1); CHECK(d.topmost == 0 && d.side == 0 && d.show == 1 && d.idle == 0, "dock_plan tune stale"); }
     CHECK(window_mode("side") == WMODE_SIDE && window_mode("full") == WMODE_FULL, "window_mode side/full");
     CHECK(window_mode("show") == WMODE_SHOW && window_mode("hide") == WMODE_HIDE, "window_mode show/hide");
     CHECK(window_mode("sidex") == 0 && window_mode("") == 0 && window_mode("Side") == 0, "window_mode unknown -> 0");

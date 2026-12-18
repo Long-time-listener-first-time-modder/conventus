@@ -148,7 +148,7 @@ test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher 
   assert.equal(opened.length, 1);
   assert.equal(opened[0].stage, 'STG015');
   assert.equal(r.a.hdrTuning, true);
-  assert.equal(r.a.trainingWindow(), 'side');
+  assert.equal(r.a.trainingWindow(), 'tune');
   r.a.trainingMode.open = true;
   await r.a.handleHdr({ t: 'hdr-tune', on: false });
   assert.equal(r.a.hdrTuning, false);
