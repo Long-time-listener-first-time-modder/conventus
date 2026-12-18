@@ -16,6 +16,17 @@ int main(void) {
         CHECK(g.left == T[i][2] && g.top == T[i][3] && g.right - g.left == T[i][4] && g.bottom - g.top == T[i][5],
               "dock_rect %dx%d -> %ld,%ld %ldx%ld", T[i][0], T[i][1], g.left, g.top, g.right - g.left, g.bottom - g.top);
     }
+    static const int U[][6] = {   /* HDR tuning: W, H -> game x, y, w, h, set in by max(3% of H, 24) for the launcher's frame */
+        { 2560, 1440, 43, 211, 1809, 1017 }, { 1920, 1080, 32, 158, 1357, 763 }, { 1280, 720, 24, 115, 872, 490 },
+        { 3840, 2160, 64, 317, 2714, 1526 }, { 5120, 1440, 43, 43, 2407, 1354 } };
+    for (int i = 0; i < 5; i++) {
+        RECT g; tune_rect(U[i][0], U[i][1], &g);
+        CHECK(g.left == U[i][2] && g.top == U[i][3] && g.right - g.left == U[i][4] && g.bottom - g.top == U[i][5],
+              "tune_rect %dx%d -> %ld,%ld %ldx%ld", U[i][0], U[i][1], g.left, g.top, g.right - g.left, g.bottom - g.top);
+    }
+    CHECK(window_mode("tune") == WMODE_TUNE, "window_mode tune");
+    { DockPlan d = dock_plan(WMODE_TUNE, 0); CHECK(d.topmost == 1 && d.side == 2 && d.show == 1, "dock_plan tune"); }
+    { DockPlan d = dock_plan(WMODE_TUNE, 1); CHECK(d.topmost == 0 && d.side == 0 && d.show == 1, "dock_plan tune stale"); }
     CHECK(window_mode("side") == WMODE_SIDE && window_mode("full") == WMODE_FULL, "window_mode side/full");
     CHECK(window_mode("show") == WMODE_SHOW && window_mode("hide") == WMODE_HIDE, "window_mode show/hide");
     CHECK(window_mode("sidex") == 0 && window_mode("") == 0 && window_mode("Side") == 0, "window_mode unknown -> 0");
