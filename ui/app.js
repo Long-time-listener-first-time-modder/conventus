@@ -1562,6 +1562,7 @@ function hdrSend() {                                        // sliders: at most 
 function setHdrTuning(on) {
   S.hdrTuning = !!on;
   document.body.classList.toggle('hdr-tuning', S.hdrTuning);
+  $('#hdr-opts').classList.toggle('frame', S.hdrTuning);   // the theme's own panel while it stands beside the game
   $('#hdr-tune').hidden = S.hdrTuning; $('#hdr-tune-done').hidden = !S.hdrTuning;
   if (S.hdrTuning) $('#hdr-tune-done').focus();
   else requestAnimationFrame(() => { if (S.screen === 'options') $('#hdr-tune').focus(); });   // back on the item that opened it
