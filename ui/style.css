@@ -1216,3 +1216,13 @@ body:not(.lowfx) .vs-in .wvs-stage { animation: wvs-push 24s ease-out both; }
    rule as an outline that follows the corners */
 body[data-look="game"][data-marks="off"] .frame:is(.table-wrap, .tn-bracket, .members) { border-width: calc(var(--fo) + 3px); background: var(--t-panel) padding-box;
   border-radius: calc(var(--t-panelR) + var(--fo)); outline: var(--t-borderW) solid var(--t-border); outline-offset: calc(-1 * var(--fo) - var(--t-borderW)); }
+
+/* dropdowns: ‹ value › - gold chevrons each side instead of the down arrow (owner 2026-12-18: a down arrow read as a
+   list, but A then left / right changes it); a click on a chevron steps (app.js), the middle opens the list. After the
+   theme rules so a theme's select background keeps its colour but not a down arrow. */
+select, body[data-look] select { appearance: none; -webkit-appearance: none; padding-left: 36px; padding-right: 36px;
+  text-align: center; text-align-last: center; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M8 1 L2 8 L8 15' fill='none' stroke='%23e6c36f' stroke-width='2'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M2 1 L8 8 L2 15' fill='none' stroke='%23e6c36f' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: left 13px center, right 13px center; background-size: 10px 16px; }
+select.editing, body[data-look] select.editing { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M8 1 L2 8 L8 15' fill='none' stroke='%23fff4d0' stroke-width='2'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M2 1 L8 8 L2 15' fill='none' stroke='%23fff4d0' stroke-width='2'/%3E%3C/svg%3E"); }
+select:disabled { cursor: not-allowed; }

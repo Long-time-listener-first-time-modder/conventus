@@ -19,3 +19,12 @@ test('editing: left / right step the value, up / down do nothing, A or B ends ed
   assert.deepEqual(valueKey(true, 'Escape'), { action: 'confirm' });
   assert.deepEqual(valueKey(true, 'Tab'), { action: 'confirm' });
 });
+
+test('a click on a dropdown: the left chevron steps back, the right one forward, the middle opens the list', async () => {
+  const { chevronSide } = await import('../../ui/value-edit.js');
+  assert.equal(chevronSide(105, 100, 300), -1);
+  assert.equal(chevronSide(395, 100, 300), 1);
+  assert.equal(chevronSide(250, 100, 300), 0);
+  assert.equal(chevronSide(100 + 35, 100, 300), -1, 'the chevron zone is 36 px');
+  assert.equal(chevronSide(100 + 37, 100, 300), 0);
+});
