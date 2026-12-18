@@ -1856,3 +1856,12 @@ Same spike rig, with a 1000/2000-nit curve switch (OutputDevice 5 / 6). The game
 the game rendered 4K borderless on the TV, engine HDR right. Owner's values: **curve 2000 (OutputDevice 6)**, sat 1.00,
 contrast 1.02, gamma 1.04, gain 1.79, highlights 1.12, shadows 0.99, r.HDR.UI.Level 2.45. Restored again afterwards
 (Engine.ini, GameUserSettings.ini, mods.txt, spike mod removed).
+
+### 2026-12-18 - HDR tuning in Practice: the fight cannot be frozen from the engine (real game)
+
+Tried to open Practice paused for HDR tuning, with no game menu on screen:
+- console `pause`: no effect; `slomo 0` (cheat manager on): no effect - the fight keeps animating.
+- UGameplayStatics::SetGamePaused(PC, true) from the mod (spike, not committed): returns true and IsGamePaused reads true, but the fighters keep animating. The fight runs on its own frame clock, outside the engine's pause and time dilation.
+- Only route left: the hook holding the fight's frame step (not tried; it is the netplay code path).
+- Also seen: UE4SS hot reload (Ctrl+R) crashed the game; the launcher restarted it. Do not use it with this mod set.
+- The console reached the game (r.ScreenPercentage 20 visibly applied, then put back).
