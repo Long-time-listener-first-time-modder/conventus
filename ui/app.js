@@ -408,7 +408,7 @@ function renderLobby() {
   $('#lobby-name').textContent = l.name;
   const iAmHost = l.host.id === S.me.id;
   const ft = l.firstTo ?? 1;
-  $('#lobby-meta').textContent = `${l.region} · ${l.members.length}/${l.maxPlayers}${iAmHost ? '' : ` · First to ${ft}`}${l.locked ? ' · locked' : ''}`;
+  $('#lobby-meta').textContent = `${l.region} · ${l.members.length - (l.watching ?? []).length}/${l.maxPlayers}${(l.watching ?? []).length ? ` · ${(l.watching ?? []).length} watching` : ''}${iAmHost ? '' : ` · First to ${ft}`}${l.locked ? ' · locked' : ''}`;
   $('#lobby-ft').hidden = !iAmHost;
   if (document.activeElement !== $('#lobby-ft')) $('#lobby-ft').value = String(ft);
   const me = l.members.find(m => m.id === S.me.id), meBusy = !!me?.playing;
