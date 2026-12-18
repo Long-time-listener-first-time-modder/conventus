@@ -81,7 +81,8 @@ sessionLog.write(`launcher: version ${VERSION}`);                   // a report 
 // game closes too). Alt+F4 / Close tell the bridge first (the page's /closing beacon), so that takes about a second.
 if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 500).unref();
 agent.closeGameFn = noGame || fake ? null : () => closeGame();
-agent.focusWindowFn = () => focusWindow();   // Options > game graphics: restart to apply
+agent.focusWindowFn = () => focusWindow();
+agent.placeLauncherFn = rect => placeWindow(rect);   // Options > Game > Screen: the launcher goes there too   // Options > game graphics: restart to apply
 
 // While the game starts, the launcher window is always-on-top: the game creates its window a moment before its mod can
 // hide it (2026-11-25), and this keeps even that moment behind the launcher. Released once the game is parked, so the
@@ -93,6 +94,17 @@ function launcherTopmost(on) {
   const ps = `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);'; ` +
     `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
     `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.U]::SetWindowPos($h, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x13) | Out-Null } }`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
+}
+
+/** Moves the launcher window to a screen rect (physical px: the DLL's screen list): Options > Game > Screen. */
+function placeWindow({ left, top, width, height }) {
+  if (noEdge) return;
+  const n = v => Math.round(Number(v));
+  const ps = `Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);'; ` +
+    `[W.P]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null; ` +
+    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.P]::SetWindowPos($h, [IntPtr]::Zero, ${n(left)}, ${n(top)}, ${n(width)}, ${n(height)}, 0x14) | Out-Null } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
 

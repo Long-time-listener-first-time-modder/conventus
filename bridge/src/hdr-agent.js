@@ -60,6 +60,16 @@ export const hdrMethods = {
     } catch (e) { this.log('bridge: could not write the HDR file: ' + e.message); }
   },
 
+  /** the launcher window onto the chosen screen (Options > Game > Screen; the Windows main screen for none), all of it
+   *  less one px like Edge's own full screen: the launcher and the game share a screen (owner 2026-12-18). Nothing
+   *  before the game has listed the screens once. */
+  hdrPlaceLauncher() {
+    const s = pickScreen(this.hdrScreens(), this.hdrStore().screen);
+    if (!s || !this.placeLauncherFn) return;
+    try { this.placeLauncherFn({ left: s.left, top: s.top, width: s.right - s.left, height: s.bottom - s.top - 1 }); }
+    catch (e) { this.log('bridge: could not move the launcher window: ' + e.message); }
+  },
+
   /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame) */
   async hdrRestart() {
     this.hdrRestarting = (async () => {
@@ -121,6 +131,7 @@ export const hdrMethods = {
         try { writeGameSettings(this.gameSettingsFile ?? GAME_SETTINGS_FILE, { width: s.right - s.left, height: s.bottom - s.top }); }
         catch (e) { this.log('bridge: could not set the game resolution for the screen: ' + e.message); }
       }
+      this.hdrPlaceLauncher();
       await this.hdrRestart();
       return this.sendHdr({ applied: true });
     }

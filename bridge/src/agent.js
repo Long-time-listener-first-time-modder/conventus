@@ -766,6 +766,7 @@ export class Agent {
       if (this.ui && this.ui.readyState === this.ui.OPEN && born != null && this.uiBorn != null && born < this.uiBorn) { ws.close(4001, 'an older launcher window'); return; }
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
       this.ui = ws; this.uiBorn = born;
+      this.hdrPlaceLauncher?.();                         // on the chosen screen (Options > Game > Screen)
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));
