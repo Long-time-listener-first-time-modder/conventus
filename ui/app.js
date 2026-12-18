@@ -1414,6 +1414,7 @@ function openLauncherBridge() {
     S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
     S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
+    S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
@@ -1520,6 +1521,8 @@ function renderGameGfx(s) {
 }
 const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
 function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-out').textContent = gameVolume() + '%'; }
+const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
+$('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
@@ -1612,6 +1615,7 @@ function renderOptions() {
   $('#game-gfx').hidden = !CONFIG?.launcher;
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume();
+  $('#gfx-blur').checked = bgBlur();
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   look.render();
