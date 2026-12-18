@@ -447,3 +447,13 @@ test('watching: a fight on screen whose replay stops moving ends the watch', asy
     assert.ok(ui.some(m => m.t === 'spec-nodata' && m.stalled));
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Options > Game: Background blur toggle, saved in sc6.bgBlur, sent on change and on connect', () => {
+  const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(html, /<label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>/);
+  assert.match(app, /localStorage\.getItem\('sc6\.bgBlur'\) !== '0'/, 'on unless switched off');
+  const onopen = app.slice(app.indexOf("t: 'game-volume', value: gameVolume()") - 200, app.indexOf("t: 'game-volume', value: gameVolume()") + 300);
+  assert.match(onopen, /t: 'game-blur', on: bgBlur\(\)/, 'sent when the launcher connects');
+  assert.match(app, /\$\('#gfx-blur'\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.bgBlur'[^\n]*t: 'game-blur'/, 'sent on change');
+});
