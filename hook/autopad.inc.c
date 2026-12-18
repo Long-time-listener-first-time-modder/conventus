@@ -27,11 +27,12 @@ static volatile LONG g_pad_packet;
 
 static volatile LONG g_ov_capture;     /* overlay.inc.c: the launcher's overlay is up - the game gets idle pads */
 static volatile LONG g_ov_watching;    /* overlay.inc.c: a spectator's watch view is up - the player's pads stay away from the game */
+static volatile LONG g_tune_idle;      /* sc6hook.c window_poll: HDR tuning ('tune') - the pad drives the launcher's panel, not the fighter */
 static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
     /* while watching, only the autopilot's virtual pads (indexes 0-1 while it runs) reach the game */
-    if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || (g_ov_watching && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
+    if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || ((g_ov_watching || g_tune_idle) && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
     return r;
 }
 /* pad state before the overlay's capture: the virtual pad while the autopilot runs, else the real XInputGetState */

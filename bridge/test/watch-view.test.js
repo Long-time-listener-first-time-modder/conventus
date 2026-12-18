@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml, fightQueue, isResultOf } from '../../ui/watch-view.js';
+import { tuneLayout, tuneCss, dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml, fightQueue, isResultOf } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -10,6 +10,25 @@ const TABLE = [
   [3440, 1440, { x: 0, y: 4, w: 2546, h: 1432 }, { x: 2546, w: 894 }],
   [5120, 1440, { x: 0, y: 0, w: 2560, h: 1440 }, { x: 2560, w: 2560 }],
 ];
+
+test('tuneLayout: game set in by max(3% of H, 24) beside the column, same table as the DLL (tune_rect)', () => {
+  const U = [[2560, 1440, 43, 211, 1809, 1017], [1920, 1080, 32, 158, 1357, 763], [1280, 720, 24, 115, 872, 490],
+    [3840, 2160, 64, 317, 2714, 1526], [5120, 1440, 43, 43, 2407, 1354]];
+  for (const [W, H, x, y, w, h] of U) {
+    const L = tuneLayout(W, H);
+    assert.deepEqual(L.game, { x, y, w, h }, `${W}x${H}`);
+    assert.equal(L.col.x, x + w + L.margin, `${W}x${H} column starts after the game's margin`);
+    assert.equal(L.col.x + L.col.w, W, `${W}x${H} column reaches the right edge`);
+  }
+});
+
+test('tuneCss: physical px to page px (devicePixelRatio x zoom), the frame around the game sits in its margin', () => {
+  const c = tuneCss(1920, 1080, 1, 0.8);
+  assert.equal(c.game.left, 32 / 0.8); assert.equal(c.game.top, 158 / 0.8);
+  assert.equal(c.game.width, 1357 / 0.8); assert.equal(c.game.height, 763 / 0.8);
+  assert.equal(c.col.left, (32 + 1357 + 32) / 0.8); assert.equal(c.col.width, (1920 - 32 - 1357 - 32) / 0.8);
+  assert.equal(c.margin, 32 / 0.8);
+});
 
 test('dockLayout: game left as the largest 16:9 beside a column of max(26%, 360 px), same table as the DLL', () => {
   for (const [W, H, game, col] of TABLE) assert.deepEqual(dockLayout(W, H), { game, col }, `${W}x${H}`);

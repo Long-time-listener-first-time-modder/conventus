@@ -33,12 +33,12 @@ static int window_mode(const char *s) {
 
 /* what the game window becomes: topmost (watch view: in front of the full-screen launcher), placed side by side
  * (else the whole monitor), shown. A stale file (the launcher stopped rewriting it) gives a normal visible window. */
-typedef struct { int topmost, side, show; } DockPlan;   /* side: 1 = dock_rect, 2 = tune_rect */
+typedef struct { int topmost, side, show, idle; } DockPlan;   /* side: 1 = dock_rect, 2 = tune_rect; idle: the game gets idle pads */
 static DockPlan dock_plan(int mode, int stale) {
-    DockPlan d = { 0, 0, 1 };
+    DockPlan d = { 0, 0, 1, 0 };
     if (stale) return d;
     if (mode == WMODE_SIDE) { d.topmost = 1; d.side = 1; }
-    else if (mode == WMODE_TUNE) { d.topmost = 1; d.side = 2; }
+    else if (mode == WMODE_TUNE) { d.topmost = 1; d.side = 2; d.idle = 1; }   /* the pad drives the launcher's panel, not the fighter */
     else if (mode == WMODE_FULL) d.topmost = 1;
     else if (mode == WMODE_HIDE) d.show = 0;
     return d;

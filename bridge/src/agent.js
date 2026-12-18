@@ -327,7 +327,7 @@ export class Agent {
   get scenePath() { return path.join(this.modDir, 'sc6probe_scene.txt'); }
   get windowPath() { return path.join(this.modDir, 'sc6hook_window.txt'); }
 
-  /** Game window (sc6hook.dll applies it): 'hide' | 'show' | 'side' | 'full' (the watch view). Only in launcher mode (windowControl). */
+  /** Game window (sc6hook.dll applies it): 'hide' | 'show' | 'side' | 'full' (the watch view) | 'tune' (HDR tuning). Only in launcher mode (windowControl). */
   // The DLL treats a 'hide' file older than a few seconds as stale and shows the window again, so the bridge rewrites
   // it on every game poll (heartbeat) and removes it on close: a game started later without the launcher is never hidden.
   setWindow(state) {
@@ -429,7 +429,7 @@ export class Agent {
       this.updateBootCover(state);
       // (not while Character Creation is closing: its way out to the main menu stays hidden, see creationLeaving)
       if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow(state === 'busy' ? this.watchWindow() : 'show');     // let the player get back to the menu
-      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full'].includes(this.windowState)) this.setWindow('hide');
+      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full', 'tune'].includes(this.windowState)) this.setWindow('hide');
     }
     // the art: once the game is past its boot (also when the launcher starts beside a game already in a fight, which
     // never passes the main menu: the watch VS screen had no portraits or stage, 2026-12-11)

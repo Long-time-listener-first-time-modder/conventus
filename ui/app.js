@@ -4,6 +4,7 @@ import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf } from './looks.js';
+import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
 import { createMusic } from './music.js';
@@ -1559,11 +1560,27 @@ function hdrSend() {                                        // sliders: at most 
   if (!S.hdr || hdrTimer) return;
   hdrTimer = setTimeout(() => { hdrTimer = null; S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); }, 100);
 }
+// HDR tuning: the game sits set in on the left (the DLL's 'tune' placement, hook/dock.inc.c tune_rect) inside a theme
+// frame, the panel fills the column beside it. Physical px -> page px like the watch view (watch.js place()).
+function placeHdrTune() {
+  const o = $('#hdr-opts'), f = $('#hdr-game-frame');
+  if (!S.hdrTuning) { o.style.left = o.style.width = o.style.top = o.style.height = ''; return; }
+  const dpr = devicePixelRatio || 1, zoom = parseFloat(document.documentElement.style.zoom) || 1;
+  const c = tuneCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom), pageH = innerHeight / zoom;
+  const ring = Math.min(c.margin / 2, 12);   // the frame's lines and corners sit in the margin, outside the game picture
+  Object.assign(f.style, { left: `${c.game.left - ring}px`, top: `${c.game.top - ring}px`,
+    width: `${c.game.width + 2 * ring}px`, height: `${c.game.height + 2 * ring}px` });
+  Object.assign(o.style, { left: `${c.col.left}px`, width: `${c.col.width - c.margin}px`,
+    top: `${c.margin}px`, height: `${pageH - c.margin - 72}px` });   // 72: the pad-hints legend below it
+}
+addEventListener('resize', () => { if (S.hdrTuning) placeHdrTune(); });
 function setHdrTuning(on) {
   S.hdrTuning = !!on;
   document.body.classList.toggle('hdr-tuning', S.hdrTuning);
   $('#hdr-opts').classList.toggle('frame', S.hdrTuning);   // the theme's own panel while it stands beside the game
   $('#hdr-tune').hidden = S.hdrTuning; $('#hdr-tune-done').hidden = !S.hdrTuning;
+  $('#hdr-game-frame').hidden = !S.hdrTuning;
+  placeHdrTune();
   if (S.hdrTuning) $('#hdr-tune-done').focus();
   else requestAnimationFrame(() => { if (S.screen === 'options') $('#hdr-tune').focus(); });   // back on the item that opened it
 }

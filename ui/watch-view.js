@@ -10,6 +10,24 @@ export function dockLayout(W, H) {
   return { game: { x: 0, y: Math.floor((H - gh) / 2), w: gw, h: gh }, col: { x: gw, w: W - gw } };
 }
 
+/** HDR tuning on a W x H screen (physical px): like dockLayout, but the game is set in by max(3% of H, 24 px) so the
+ *  launcher can frame it, and the tuning panel fills the rest. Same formula as hook/dock.inc.c tune_rect(). */
+export function tuneLayout(W, H) {
+  const m = Math.max(Math.floor(H * 3 / 100), 24), minCol = Math.max(Math.floor(W * 26 / 100), 360);
+  const aw = W - minCol - 2 * m, ah = H - 2 * m;
+  let gw = aw, gh = Math.floor(gw * 9 / 16);
+  if (gh > ah) { gh = ah; gw = Math.floor(ah * 16 / 9); }
+  const colX = m + gw + m;
+  return { margin: m, game: { x: m, y: Math.floor((H - gh) / 2), w: gw, h: gh }, col: { x: colX, w: W - colX } };
+}
+
+/** tuneLayout in CSS px (physical px / devicePixelRatio / zoom, like columnCss). */
+export function tuneCss(W, H, dpr, zoom) {
+  const L = tuneLayout(W, H), k = dpr * (zoom || 1);
+  return { margin: L.margin / k, game: { left: L.game.x / k, top: L.game.y / k, width: L.game.w / k, height: L.game.h / k },
+    col: { left: L.col.x / k, width: L.col.w / k } };
+}
+
 /** The chat column's place in CSS px on a W x H screen (physical px): the launcher page is zoomed (app.js fitScreen), so
  *  physical px / devicePixelRatio / zoom, or the column lands to the right of the game and runs off the screen. */
 export function columnCss(W, H, dpr, zoom) {

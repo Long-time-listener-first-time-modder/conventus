@@ -689,6 +689,7 @@ static void window_poll(void) {
             stale = n > t && n - t > 8ull * 10000000ull;
         }
     }
+    InterlockedExchange(&g_tune_idle, dock_plan(mode, stale).idle);   /* idle pads for the game while HDR tuning */
     audio_poll(hide && !stale);        /* muted while the launcher keeps the game hidden (also before its window exists) */
     HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
     g_window_waiting = !h && hide && !stale;

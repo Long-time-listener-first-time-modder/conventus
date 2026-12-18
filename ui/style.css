@@ -527,10 +527,15 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
    no scrolling (the corner marks sit outside the box); the page is zoomed (fitScreen): --vh / --vw are the window in
    page px. Bottom room is kept for the pad-hints legend, which stays on top. */
 body.hdr-tuning .options .game-gfx .hdr-opts.frame { position: fixed; z-index: 60; box-sizing: border-box;
-  top: var(--s5); right: var(--s5); width: max(calc(26 * var(--vw, 1vw)), 360px);
-  max-height: calc(100 * var(--vh, 1vh) - var(--s5) - 72px);
+  /* left / top / width / height: app.js placeHdrTune(), the column beside the framed game */
   grid-template-columns: 1fr; align-content: start; gap: var(--s2); padding: var(--s5); }
-body.hdr-tuning .topbar { visibility: hidden; }   /* the see-through panel would show the top bar's text through it */
+body.hdr-tuning .topbar { visibility: hidden; }
+/* only the game, its frame and the panel while tuning: the rest of Options would peek out around the game */
+body.hdr-tuning #screen-options .screen-head, body.hdr-tuning #screen-options .options { visibility: hidden; }
+body.hdr-tuning #screen-options .hdr-opts, body.hdr-tuning #screen-options .hdr-game-frame { visibility: visible; }
+/* the frame around the game while tuning (the game window covers its inside); placed by app.js placeHdrTune() */
+.hdr-game-frame { position: fixed; z-index: 59; box-sizing: border-box; padding: 0; pointer-events: none; }
+.hdr-game-frame[hidden] { display: none; }   /* the see-through panel would show the top bar's text through it */
 body.hdr-tuning .hdr-tune-title { display: block; margin-bottom: var(--s2); }
 body.hdr-tuning .pad-hints { z-index: 61; }
 body.hdr-tuning .hdr-sliders { grid-template-columns: 1fr; gap: var(--s2); }
