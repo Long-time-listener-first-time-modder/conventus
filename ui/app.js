@@ -1575,7 +1575,7 @@ function placeHdrTune() {
   Object.assign(o.style, { left: `${c.col.left}px`, width: `${c.col.width - c.margin}px`,
     top: `${c.margin}px`, height: `${pageH - c.margin - 72}px` });   // 72: the pad-hints legend below it
 }
-addEventListener('resize', () => { if (S.hdrTuning) placeHdrTune(); });
+addEventListener('resize', () => { if (S.hdrTuning) requestAnimationFrame(placeHdrTune); });   // after fitScreen's new zoom (also when the launcher moves to the game's screen)
 function setHdrTuning(on) {
   S.hdrTuning = !!on;
   document.body.classList.toggle('hdr-tuning', S.hdrTuning);

@@ -25,6 +25,12 @@ int main(void) {
               "tune_rect %dx%d -> %ld,%ld %ldx%ld", U[i][0], U[i][1], g.left, g.top, g.right - g.left, g.bottom - g.top);
     }
     CHECK(window_mode("tune") == WMODE_TUNE, "window_mode tune");
+    {   /* HDR tuning on another screen: the launcher goes to the game's screen (full, one px short like Edge's own) */
+        RECT mon = { 4480, -290, 8320, 1870 }, here = { 4480, -290, 8320, 1869 }, main = { 0, 0, 2560, 1439 }, r;
+        CHECK(tune_launcher_rect(main, mon, &r) && r.left == 4480 && r.top == -290 && r.right == 8320 && r.bottom == 1869,
+              "tune_launcher_rect: main screen -> TV %ld,%ld,%ld,%ld", r.left, r.top, r.right, r.bottom);
+        CHECK(!tune_launcher_rect(here, mon, &r), "tune_launcher_rect: already on the game's screen -> stays");
+    }
     { DockPlan d = dock_plan(WMODE_TUNE, 0); CHECK(d.topmost == 1 && d.side == 2 && d.show == 1 && d.idle == 1, "dock_plan tune: idle pads for the game"); }
     { DockPlan d = dock_plan(WMODE_SIDE, 0); CHECK(d.idle == 0, "dock_plan side: pads untouched (the overlay's watch view decides)"); }
     { DockPlan d = dock_plan(WMODE_TUNE, 1); CHECK(d.topmost == 0 && d.side == 0 && d.show == 1 && d.idle == 0, "dock_plan tune stale"); }

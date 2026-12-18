@@ -158,6 +158,24 @@ test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher 
   assert.deepEqual(r.ui.filter(m => m.t === 'hdr-tune').map(m => m.on), [true, false]);
 });
 
+test('hdr-tune while a screen change restarts the game: Practice opens once the game is back, not on the closing one', async () => {
+  let st = 'ready', closed; const r = rig();
+  r.a.gameState = () => st;
+  r.a.closeGameFn = () => new Promise(res => { r.order.push('close'); closed = () => { st = 'missing'; res(); }; });
+  r.a.openTraining = async () => { r.order.push('practice ' + st); };
+  r.a.hdrReadyPollMs = 5;
+  const wait = ms => new Promise(res => setTimeout(res, ms));
+  const screen = r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  const tune = r.a.handleHdr({ t: 'hdr-tune', on: true });
+  await wait(20);
+  assert.ok(!r.order.some(x => x.startsWith('practice')), 'not while the old game closes');
+  closed(); await screen; await wait(20);
+  assert.ok(!r.order.some(x => x.startsWith('practice')), 'not while the game is gone');
+  st = 'ready'; await tune;
+  assert.equal(r.order.at(-1), 'practice ready');
+  assert.equal(r.ui.filter(m => m.t === 'hdr-tune').at(-1).on, true);
+});
+
 test('hdr-tune when Practice cannot open: the error goes to the launcher, tuning off', async () => {
   const r = rig();
   r.a.openTraining = async () => { throw new Error('SOULCALIBUR VI must be on its main menu first.'); };
