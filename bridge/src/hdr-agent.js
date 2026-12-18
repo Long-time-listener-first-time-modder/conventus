@@ -75,6 +75,8 @@ export const hdrMethods = {
       if (c.screen) writeAtomic(f, hdrLine(c.profile, c.screen));
       else fs.rmSync(f, { force: true });
     } catch (e) { this.log('bridge: could not write the HDR file: ' + e.message); }
+    (this.gfx ??= {}).scale = c.profile.scale;   // render scale follows the screen, like its HDR values
+    this.gfxWrite();
   },
 
   /** the launcher window onto the chosen screen (Options > Game > Screen; the Windows main screen for none), all of it

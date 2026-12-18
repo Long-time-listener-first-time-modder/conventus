@@ -67,13 +67,28 @@ test('Agent: background blur is written for the mod (blur 1 / blur 0, non-boolea
   const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
   const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
   a.setGameBlur(false);
-  assert.equal(read(), 'blur 0\n');
+  assert.match(read(), /^blur 0$/m);
   a.setGameBlur(true);
-  assert.equal(read(), 'blur 1\n');
+  assert.match(read(), /^blur 1$/m);
   a.setGameBlur('x');
-  assert.equal(read(), 'blur 1\n', 'not a boolean: unchanged');
+  assert.match(read(), /^blur 1$/m, 'not a boolean: unchanged');
   await a.onUi({ t: 'game-blur', on: false });
-  assert.equal(read(), 'blur 0\n', 'sent from the launcher');
+  assert.match(read(), /^blur 0$/m, 'sent from the launcher');
+});
+
+test('Agent: anti-aliasing is written for the mod (default/steady, others refused)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6aa-'));
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
+  a.setGameBlur(false);
+  a.setGameAa('steady');
+  assert.match(read(), /^aa steady$/m);
+  assert.match(read(), /^blur 0$/m, 'blur kept beside it');
+  a.setGameAa('ultra');
+  assert.match(read(), /^aa steady$/m, 'unknown mode: unchanged');
+  await a.onUi({ t: 'game-aa', mode: 'default' });
+  assert.match(read(), /^aa default$/m, 'sent from the launcher');
 });
 
 test('exclusive fullscreen is never offered: refused when written, shown as borderless when read', () => {

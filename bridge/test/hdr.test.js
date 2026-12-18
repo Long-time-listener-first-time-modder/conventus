@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { SLIDERS, defaultProfile, cleanProfile, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, reshadePresent } from '../src/hdr.js';
 
-const LOW = { on: false, curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
-const HIGH = { on: false, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
+const LOW = { on: false, scale: 100, curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+const HIGH = { on: false, scale: 100, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 const KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=0', 'r.HDR.UI.CompositeMode=1'];
 const INI_NO_BLOCK = '[Core.System]\r\nPaths=../../../Engine/Content\r\n';
 const INI_OWN_BLOCK = '[Core.System]\r\nPaths=x\r\n\r\n[SystemSettings]\r\nr.Foo=1\r\n';
@@ -102,4 +102,11 @@ test('ReShade found only when dxgi.dll says ReShade', () => {
   assert.equal(reshadePresent(d), false);
   fs.writeFileSync(path.join(d, 'dxgi.dll'), 'MZ...ReShade 6.5.1...');
   assert.equal(reshadePresent(d), true);
+});
+
+test('cleanProfile: render scale kept when one of 100-200, else 100', () => {
+  assert.equal(cleanProfile({ scale: 150 }, 400).scale, 150);
+  assert.equal(cleanProfile({ scale: 200 }, 400).scale, 200);
+  assert.equal(cleanProfile({ scale: 130 }, 400).scale, 100);
+  assert.equal(cleanProfile({}, 1200).scale, 100, 'profiles saved before render scale existed');
 });
