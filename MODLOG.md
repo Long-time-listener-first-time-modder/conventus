@@ -1874,3 +1874,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - While tuning the game window is disabled (EnableWindow FALSE) and the focus goes to the launcher, and the XInput hook
   gives the game idle pads: neither keys nor pad reach the fighter, so nothing can leave Practice for the game's menus.
   Input comes back when tuning ends. Owner confirmed "Looks right".
+
+### 2026-12-18 - HDR on the LG TV, and tuning there (real game)
+
+- Options > Game > Screen = LG TV: the game restarts on the TV at 3840x2160 with HDR on, the 2000-nit curve and the
+  TV's own tuned values (sc6probe_hdr.txt "1 6 1 1.02 1.04 1.79 1.12 0.99 2.45 3840 2160").
+- Adjust in Practice with the game on the TV: the DLL moves the launcher window to the TV (SetWindowPos onto the
+  game's monitor, one px short like Edge's own full screen), the game sits framed beside the panel there; Done puts
+  the launcher back on the main screen. Owner confirmed "Looks right".
+- Adjust pressed while a screen / HDR change restarts the game was lost (it went to the closing game); it now waits
+  for the new game's main menu (hdr-agent hdrAfterRestart).
