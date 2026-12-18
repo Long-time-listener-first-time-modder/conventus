@@ -84,6 +84,12 @@ project.
   The 800-nit split is my call between the two tuned screens; the 5000-nit TV starts from the TV set until tuned.
 - Stored with the launcher's other per-PC settings (same place and format as the existing options).
 
+### Which screen the game uses
+- The game opens on the Windows main screen; the owner's TVs are not the main screen. Options > Game gets a "Screen"
+  choice (default: the main screen). The game's borderless window is placed on the chosen screen and its resolution set
+  to that screen's (the spike did this with SetWindowPos + `r.SetRes WxHwf`). The HDR profile shown is the chosen
+  screen's. My call: this is part of this feature, since per-screen HDR is useless without it.
+
 ### Starting the game with HDR (bridge)
 - HDR on for the current screen and Windows HDR on: add a `[SystemSettings]` block with only
   `r.HDR.EnableHDROutput=1`, `r.HDR.Display.ColorGamut=0`, `r.HDR.UI.CompositeMode=1` to the game's Engine.ini before
