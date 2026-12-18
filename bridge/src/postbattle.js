@@ -11,8 +11,10 @@ import { badgeLabel } from './offer.js';
 //   - canRematch false (a lobby where others wait): only Leave.
 //     Both ready -> 'rematch' when the setup is the finished match's, else 'change' (a reload with the new setup).
 //   - Any stage/character change clears both readies.
-//   - Stage Select belongs to the first player to open it: compared by their open timestamps, tie -> side 1. Both PCs
-//     compare the same two numbers, so exactly one wins even with clock skew.
+//   - Losers' choice: the winner of the fight cannot open Stage Select (its row says the loser picks), and a stage-open /
+//     stage pick from a winner's PC is ignored. Without a winner (both PCs report won false), Stage Select belongs to the
+//     first player to open it: compared by their open timestamps, tie -> side 1. Both PCs compare the same two numbers,
+//     so exactly one wins even with clock skew.
 //   - 30 s from opening, or Leave on either side -> 'search' (reason 'timeout' / 'self' / 'opponent').
 //   - The outcome is decided once; later events change nothing. The PC that completes the pair proposes it ('commit'
 //     with the setup) and decides only when the other PC confirms ('commit-ok'); the other PC takes the proposal even
@@ -30,7 +32,7 @@ export class PostBattle {
    *          set?:{me:number,opp:number,ft:number}|null, leaveHint?:string, note?:string}} o
    */
   constructor(o) {
-    this.side = o.side; this.won = o.won; this.rated = o.rated !== false;
+    this.side = o.side; this.won = o.won; this.draw = o.draw === true; this.rated = o.rated !== false;
     this.stages = o.stages; this.fighters = o.fighters;
     this.base = { stage: o.stage, me: o.chars.me, opp: o.chars.opp };
     this.cur = { ...this.base };
@@ -49,6 +51,9 @@ export class PostBattle {
     this.done = null;
     this.proposal = null;          // the setup key this PC proposed, until the other PC confirms it
   }
+
+  /** The opponent won the fight: true when this PC lost and the result had a winner (won is only ever this PC's view). */
+  oppWon() { return this.won === false && !this.draw; }
 
   key(s = this.cur) { return `${s.stage}|${this.side === 1 ? s.me : s.opp}|${this.side === 1 ? s.opp : s.me}`; }
   changed() { return this.key() !== this.key(this.base); }
@@ -79,12 +84,14 @@ export class PostBattle {
       case 'ready': this.ready.opp = msg.v; break;
       case 'unready': this.ready.opp = null; break;
       case 'stage-open':
+        if (this.won === false && this.oppWon()) break;   // losers' choice: the winner never owns Stage Select
         if (this.stageOwner === 'me' && (this.stageTs < msg.ts || (this.stageTs === msg.ts && this.side === 1))) break;
         this.stageOwner = 'opp';
         if (this.mode === 'stage') { this.mode = 'main'; this.cursor = STAGE; }
         break;
       case 'stage-close': if (this.stageOwner === 'opp') this.stageOwner = null; break;
       case 'stage':
+        if (this.won === false && this.oppWon()) break;
         if (this.stages.some(s => s.code === msg.v) && (msg.ts > this.stageAt || (msg.ts === this.stageAt && this.side === 2))) {
           if (this.ready.me) this.oppChanged = 'stage';
           this.cur.stage = msg.v; this.stageAt = msg.ts; this._cleared();
@@ -126,7 +133,7 @@ export class PostBattle {
     if (btn !== 'a') return;
     if (this.cursor === REMATCH) this._setReady(out);
     else if (this.cursor === STAGE) {
-      if (this.stageOwner === 'opp') return;
+      if (this.stageOwner === 'opp' || this.won === true) return;   // losers' choice
       if (this.stageOwner !== 'me') { this.stageOwner = 'me'; this.stageTs = this.now; out.toPeer.push({ t: 'pb', a: 'stage-open', ts: this.now }); }
       this.mode = 'stage'; this.cursor = Math.max(0, this.stages.findIndex(s => s.code === this.cur.stage));
     } else if (this.cursor === CHARS) {
@@ -230,7 +237,8 @@ export class PostBattle {
       const def = {
         [REMATCH]: changed ? { label: 'Ready', hint: this.changeHint(name, stageName) } : { label: 'Rematch', hint: 'Same fighters, same stage' },
         [CHARS]: { label: 'Change character', hint: 'Pick a new fighter' },
-        [STAGE]: this.stageOwner === 'opp' ? { label: 'Change stage', hint: 'Opponent is choosing', dim: true } : { label: 'Change stage', hint: 'Same fighters, new stage' },
+        [STAGE]: this.won === true ? { label: 'Change stage', hint: 'Loser picks the stage', dim: true }
+          : this.stageOwner === 'opp' ? { label: 'Change stage', hint: 'Opponent is choosing', dim: true } : { label: 'Change stage', hint: 'Same fighters, new stage' },
         [LEAVE]: { label: 'Leave', hint: this.opts.leaveHint, sep: this.opts.canRematch },
       };
       items = this._entries().map(e => ({ ...def[e], sel: e === this.cursor || (this._entries().length === 1) }));

@@ -5,9 +5,10 @@ import { PostBattle, OVERLAY_MS } from '../src/postbattle.js';
 const stages = [{ code: 'STG001', name: 'One' }, { code: 'STG002', name: 'Two' }, { code: 'STG003', name: 'Three' }];
 const fighters = [{ id: 'sophitia', name: 'Sophitia' }, { id: 'astaroth', name: 'Astaroth' }, { id: 'kilik', name: 'Kilik' }];
 // the two PCs of one match: A is side 1 (Sophitia), B side 2 (Astaroth)
-function pair(now = 1000) {
-  const a = new PostBattle({ side: 1, now, stage: 'STG001', chars: { me: 'sophitia', opp: 'astaroth' }, stages, fighters, won: true, guardMs: 0 });
-  const b = new PostBattle({ side: 2, now, stage: 'STG001', chars: { me: 'astaroth', opp: 'sophitia' }, stages, fighters, won: false, guardMs: 0 });
+// (A won the fight; draw = true: nobody won, as a fight without a winner reports to both)
+function pair(now = 1000, draw = false) {
+  const a = new PostBattle({ side: 1, now, stage: 'STG001', chars: { me: 'sophitia', opp: 'astaroth' }, stages, fighters, won: !draw, draw, guardMs: 0 });
+  const b = new PostBattle({ side: 2, now, stage: 'STG001', chars: { me: 'astaroth', opp: 'sophitia' }, stages, fighters, won: false, draw, guardMs: 0 });
   return { a, b };
 }
 // deliver every peer message of r to pb (and their answers back to src), like the UDP link does
@@ -63,11 +64,11 @@ test('picking a fighter makes me ready on the changed setup; both ready -> chang
 
 test('picking a stage makes me ready on the changed setup', () => {
   const { a, b } = pair();
-  send(press(a, 'down', 'down', 'a', 'down', 'a'), b, a);   // a: Change stage -> STG002
-  assert.equal(a.cur.stage, 'STG002');
-  assert.equal(a.ready.me, a.key());
+  send(press(b, 'down', 'down', 'a', 'down', 'a'), a, b);   // b (the loser): Change stage -> STG002
   assert.equal(b.cur.stage, 'STG002');
-  send(press(b, 'a'), a, b);                                // b: Ready
+  assert.equal(b.ready.me, b.key());
+  assert.equal(a.cur.stage, 'STG002');
+  send(press(a, 'a'), b, a);                                // a: Ready
   assert.deepEqual(a.done, { result: 'change', setup: { stage: 'STG002', me: 'sophitia', opp: 'astaroth' } });
 });
 
@@ -110,9 +111,28 @@ test('a ready for an older setup never counts (change crossing a ready on the wi
   assert.equal(b.done, null);
 });
 
-test('Change stage: the earlier opener owns it; a tie goes to side 1; the other cannot open it', () => {
+test('losers\' choice: only the loser can change the stage; the winner sees who picks', () => {
+  const { a, b } = pair();
+  const v = a.view();
+  assert.ok(v.items[2].dim);
+  assert.match(v.items[2].hint, /Loser picks the stage/);
+  const r = press(a, 'down', 'down', 'a');                    // the winner on Change stage: refused
+  assert.equal(a.mode, 'main');
+  assert.equal(a.stageOwner, null);
+  assert.deepEqual(r.toPeer, []);
+  b.peer({ t: 'pb', a: 'stage-open', ts: 1 });                // a winner's open / pick from the wire counts for nothing
+  b.peer({ t: 'pb', a: 'stage', v: 'STG003', ts: 2 });
+  assert.equal(b.stageOwner, null);
+  assert.equal(b.cur.stage, 'STG001');
+  assert.ok(!b.view().items[2].dim);
+  send(press(b, 'down', 'down', 'a'), a, b);                  // the loser opens it as usual
+  assert.equal(b.mode, 'stage');
+  assert.equal(a.stageOwner, 'opp');
+});
+
+test('Change stage (draw): the earlier opener owns it; a tie goes to side 1; the other cannot open it', () => {
   for (const [ta, tb, owner] of [[5, 9, 'a'], [9, 5, 'b'], [7, 7, 'a']]) {
-    const { a, b } = pair();
+    const { a, b } = pair(1000, true);
     a.now = ta; b.now = tb;
     const ra = press(a, 'down', 'down', 'a'), rb = press(b, 'down', 'down', 'a');
     send(ra, b); send(rb, a);
