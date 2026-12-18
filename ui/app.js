@@ -19,7 +19,7 @@ import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
-import { valueKey, isValueControl } from './value-edit.js';
+import { valueKey, isValueControl, chevronSide } from './value-edit.js';
 import { hdrView, screenOptions } from './hdr-ui.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
@@ -1903,6 +1903,8 @@ document.addEventListener('keydown', e => {
 });
 // the value being changed (A / Enter on a dropdown, slider or colour); A or B ends it and the value stays
 let valueEdit = null;
+// a click on a dropdown's chevron steps its value like left / right; the middle opens the list as before
+document.addEventListener('mousedown', e => { const sel = e.target.closest?.('select'); if (!sel || sel.disabled || e.button !== 0) return; const r = sel.getBoundingClientRect(), side = chevronSide(e.clientX, r.left, r.width); if (!side) return; e.preventDefault(); sel.focus({ preventScroll: true }); stepControl(sel, side); });
 function startValueEdit(el) { valueEdit = { el }; el.classList.add('editing'); sfx.play('move'); }
 function endValueEdit() { const v = valueEdit; if (!v) return; valueEdit = null; v.el.classList.remove('editing'); }
 document.addEventListener('focusout', e => { if (valueEdit?.el === e.target) endValueEdit(); });

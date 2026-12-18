@@ -13,3 +13,6 @@ export function valueKey(editing, key) {
 
 /** A focused control whose value is changed with left / right. */
 export const isValueControl = el => !!el && (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && (el.type === 'range' || el.type === 'color')));
+
+/** A mouse press on a dropdown at x: -1 on the left chevron, 1 on the right one, 0 in the middle (opens the list). */
+export const chevronSide = (x, left, width, zone = 36) => (x - left < zone ? -1 : left + width - x < zone ? 1 : 0);

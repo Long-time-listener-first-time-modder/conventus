@@ -473,3 +473,14 @@ test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Gam
   assert.match(app, /t: 'game-aa', mode: gameAa\(\)/, 'anti-aliasing sent on connect');
   assert.match(app, /scale: Number\(\$\('#gfx-scale'\)\.value\)/, 'render scale saved with the screen profile');
 });
+
+test('Dropdowns show left and right chevrons and step with a click on a chevron', () => {
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  const rule = css.slice(css.indexOf('/* dropdowns: ‹ value ›'));
+  assert.match(rule, /appearance: none/, 'no down arrow');
+  assert.match(rule, /background-image: url\("data:image\/svg\+xml[^)]*\), url\("data:image\/svg\+xml/, 'a chevron each side');
+  assert.match(rule, /background-position: left [^,]+, right /);
+  assert.match(rule, /select\.editing[^{]*\{[^}]*background-image/, 'the chevrons brighten while changing');
+  assert.match(app, /addEventListener\('mousedown', e => \{[^\n]*chevronSide\(/, 'mouse steps on a chevron');
+});
