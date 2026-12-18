@@ -1564,6 +1564,7 @@ function setHdrTuning(on) {
   document.body.classList.toggle('hdr-tuning', S.hdrTuning);
   $('#hdr-tune').hidden = S.hdrTuning; $('#hdr-tune-done').hidden = !S.hdrTuning;
   if (S.hdrTuning) $('#hdr-tune-done').focus();
+  else requestAnimationFrame(() => { if (S.screen === 'options') $('#hdr-tune').focus(); });   // back on the item that opened it
 }
 $('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
