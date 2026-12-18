@@ -203,3 +203,54 @@ test('hdr-tune when Practice cannot open: the error goes to the launcher, tuning
   assert.equal(m.on, false);
   assert.match(m.error, /main menu/);
 });
+
+const TV2 = TV.replace('DISPLAY1', 'DISPLAY2'), MON1 = MON.replace('DISPLAY3', 'DISPLAY1');
+
+test('Screen choice is the screen, not its Windows number: the renumbered TV is still the one used', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  fs.writeFileSync(path.join(r.a.modDir, 'sc6hook_screens.txt'), MON1 + TV2);
+  r.a.hdrPrepare();
+  clearInterval(r.a._hdrWatch);
+  assert.equal(r.read('sc6hook_screen.txt'), '\\\\.\\DISPLAY2\n');
+  assert.match(r.read('sc6probe_hdr.txt'), / 3840 2160\n?$/);
+  await r.a.handleHdr({ t: 'hdr-get' });
+  assert.equal(state(r.ui).screen, '\\\\.\\DISPLAY2');
+});
+
+test('chosen TV unplugged and the monitor takes its number: the main screen and its own values, not the TV\'s', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  fs.writeFileSync(path.join(r.a.modDir, 'sc6hook_screens.txt'), MON1);
+  r.a.hdrPrepare();
+  clearInterval(r.a._hdrWatch);
+  assert.equal(r.read('sc6hook_screen.txt'), null);
+  assert.match(r.read('sc6probe_hdr.txt'), / 2560 1440\n?$/);
+  await r.a.handleHdr({ t: 'hdr-get' });
+  assert.equal(state(r.ui).key, '6D1E:5B7F|27GL850');
+});
+
+test('the game lists new screens (TV unplugged while running): live line, DLL file and launcher follow at once', async () => {
+  const r = rig();
+  const placed = [];
+  r.a.placeLauncherFn = rect => placed.push(rect);
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  r.a.hdrPrepare();
+  clearInterval(r.a._hdrWatch);
+  assert.ok(r.a._hdrWatch, 'the screen watch runs from the first game start');
+  fs.writeFileSync(path.join(r.a.modDir, 'sc6hook_screens.txt'), MON1);
+  r.a.hdrScreensChanged();
+  assert.equal(r.read('sc6hook_screen.txt'), null);
+  assert.match(r.read('sc6probe_hdr.txt'), / 2560 1440\n?$/);
+  assert.deepEqual(placed.at(-1), { left: 0, top: 0, width: 2560, height: 1439 });
+  assert.equal(state(r.ui).key, '6D1E:5B7F|27GL850');
+});
+
+test('launcher started with the game already running: the live line follows the screens at once', () => {
+  const r = rig(MON1);
+  r.a.hdrStore().screen = '6D1E:0001|LG TV';
+  fs.writeFileSync(path.join(r.a.modDir, 'sc6probe_hdr.txt'), '1 6 1 1 1 1 1 1 2 3840 2160\n');
+  r.a.hdrWatch();
+  clearInterval(r.a._hdrWatch);
+  assert.match(r.read('sc6probe_hdr.txt'), / 2560 1440\n?$/);
+});
