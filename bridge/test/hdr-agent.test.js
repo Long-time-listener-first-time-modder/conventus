@@ -176,6 +176,24 @@ test('hdr-tune while a screen change restarts the game: Practice opens once the 
   assert.equal(r.ui.filter(m => m.t === 'hdr-tune').at(-1).on, true);
 });
 
+test('Screen choice: the launcher goes to that screen at once (one px short, like its own full screen), back to the main one for ""', async () => {
+  const r = rig(), placed = [];
+  r.a.placeLauncherFn = rect => placed.push(rect);
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  assert.deepEqual(placed.at(-1), { left: 4480, top: -290, width: 3840, height: 2159 });
+  await r.a.handleHdr({ t: 'hdr-screen', device: '' });
+  assert.deepEqual(placed.at(-1), { left: 0, top: 0, width: 2560, height: 1439 });
+  r.a.hdrPlaceLauncher();   // a launcher window connecting: the saved choice again
+  assert.deepEqual(placed.at(-1), { left: 0, top: 0, width: 2560, height: 1439 });
+});
+
+test('Screen choice with no screens listed yet (the game never ran): the launcher is not moved', () => {
+  const r = rig(null), placed = [];
+  r.a.placeLauncherFn = rect => placed.push(rect);
+  r.a.hdrPlaceLauncher();
+  assert.equal(placed.length, 0);
+});
+
 test('hdr-tune when Practice cannot open: the error goes to the launcher, tuning off', async () => {
   const r = rig();
   r.a.openTraining = async () => { throw new Error('SOULCALIBUR VI must be on its main menu first.'); };
