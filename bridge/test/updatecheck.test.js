@@ -134,3 +134,9 @@ test('agent without an update checker (tests, practice): update-check is a no-op
   await a.onUi({ t: 'update-check' });
   assert.deepEqual(sent, []);
 });
+
+test('pickRelease: the owner name in the release link may differ in case (GitHub names ignore case)', () => {
+  const url = 'https://github.com/long-time-listener-first-time-modder/conventus/releases/tag/v9.0.0';
+  assert.deepEqual(pickRelease([{ tag_name: 'v9.0.0', html_url: url, draft: false }]), { version: '9.0.0', url });
+  assert.equal(pickRelease([{ tag_name: 'v9.0.0', html_url: 'https://github.com/someone-else/conventus/releases/tag/v9.0.0' }]), null);
+});
