@@ -25,6 +25,9 @@ project.
   on every PostProcessVolume and CameraComponent (saturation, contrast, gamma, gain, highlight gain, shadow gain, scaled
   from each object's own values) plus `r.HDR.UI.Level` got the owner's approval on the 27GL850:
   sat 1.24, contrast 0.89, gamma 0.99, gain 1.26, highlights 0.97, shadows 1.02, HUD level 2.05.
+  On the LG TV (1200 nits, Windows HDR calibrated) the owner chose the **2000-nit curve (OutputDevice 6)** and
+  sat 1.00, contrast 1.02, gamma 1.04, gain 1.79, highlights 1.12, shadows 0.99, HUD level 2.45.
+- The game renders on whichever screen its borderless window is on (moved by SetWindowPos, then `r.SetRes WxHwf`).
 - ReShade's SDR effects distort the HDR picture.
 
 ## Goals
@@ -75,8 +78,10 @@ project.
 
 ### Profiles
 - Fields: `on`, `curve` (1000 | 2000), `sat`, `contrast`, `gamma`, `gain`, `highlights`, `shadows`, `hud`.
-- New screen defaults: the owner's 27GL850 values above; curve 2000 when the screen reports a peak above 1500 nits,
-  else 1000 (my call; the owner tunes the two TVs and their values can become better defaults by peak class later).
+- New screen defaults by the screen's reported peak (two tuned points):
+  - below 800 nits: the 27GL850 set (curve 1000, sat 1.24, contrast 0.89, gamma 0.99, gain 1.26, hi 0.97, sh 1.02, HUD 2.05);
+  - 800 nits and above: the LG TV set (curve 2000, sat 1.00, contrast 1.02, gamma 1.04, gain 1.79, hi 1.12, sh 0.99, HUD 2.45).
+  The 800-nit split is my call between the two tuned screens; the 5000-nit TV starts from the TV set until tuned.
 - Stored with the launcher's other per-PC settings (same place and format as the existing options).
 
 ### Starting the game with HDR (bridge)
@@ -118,4 +123,4 @@ the objects efficiently. Tests: bridge unit tests for the Engine.ini edit (add/r
 profile defaults; a Lua-side pure function for the grade maths if practical.
 
 ## Open for the owner
-- The 1200-nit and 5000-nit TVs need their own tuning session; until then they start from the 27GL850 values.
+- The 5000-nit TV has not been tuned yet; it starts from the LG TV set.
