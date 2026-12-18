@@ -186,6 +186,7 @@
     <form class="frame options" id="options-form">
       <div class="tabs" role="tablist" data-tabs>
         <button type="button" role="tab" class="tab is-on" data-tab="game" aria-selected="true">Game</button>
+        <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
@@ -193,18 +194,28 @@
       </div>
       <div class="tab-panel" data-panel="game" data-back-to="#screen-options .tab.is-on">
         <div class="game-gfx" id="game-gfx">
-          <label class="opt-row">Resolution<select id="gfx-res"></select></label>
-          <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
           <label class="opt-row">Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
-          <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
+          <label class="opt-row">Anti-aliasing<select id="gfx-aa"><option value="default">Game default</option><option value="steady">Steady TAA</option></select></label>
+          <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
           <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status">Game volume and background blur apply at once. Music, effect and voice levels are in the game's own Options menu.</p>
+          <p class="hint" id="gfx-status">Anti-aliasing, render scale, game volume and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops. Music, effect and voice levels are in the game's own Options menu.</p>
+        </div>
+      </div>
+      <div class="tab-panel" data-panel="screen" data-back-to="#screen-options .tab.is-on" hidden>
+        <div class="screen-gfx" id="screen-gfx">
+          <div class="screen-basic">
+            <label class="opt-row">Screen<select id="hdr-screen"></select></label>
+            <label class="opt-row">Resolution<select id="gfx-res"></select></label>
+            <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
+            <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
+          </div>
+          <button class="btn" type="button" id="gfx-apply-screen">Apply (restarts the game)</button>
+          <p class="hint" id="gfx-status-screen">Screen, resolution, display and V-Sync restart the game. The HDR sliders apply at once.</p>
           <div class="frame hdr-game-frame" id="hdr-game-frame" hidden aria-hidden="true"></div>
           <div class="hdr-opts" id="hdr-opts">
             <h2 class="hdr-tune-title">Adjust HDR</h2>
-            <label class="opt-row">Screen<select id="hdr-screen"></select></label>
             <label class="toggle-row"><input type="checkbox" class="toggle" id="hdr-on"><span>HDR output<small>The game's own HDR for this screen. The game restarts when you switch it.</small></span></label>
             <label class="opt-row">HDR curve<select id="hdr-curve"><option value="1000">1000 nits (monitors)</option><option value="2000">2000 nits (bright TVs)</option></select></label>
             <div class="hdr-sliders" id="hdr-sliders"></div>

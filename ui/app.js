@@ -1309,9 +1309,9 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'game-settings') {
-    if (m.error) { $('#gfx-status').textContent = m.error; return; }
+    if (m.error) { gfxStatus(m.error); return; }
     renderGameGfx(m.settings);
-    if (m.applied) $('#gfx-status').textContent = 'Saved. The game is restarting with the new settings.';
+    if (m.applied) gfxStatus('Saved. The game is restarting with the new settings.');
     return;
   }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
@@ -1415,6 +1415,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
+    S.bridge.send({ t: 'game-aa', mode: gameAa() });
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
@@ -1524,9 +1525,16 @@ function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-ou
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
+// Apply sits on the Game tab (Quality) and the Screen tab (Resolution, Display, V-Sync): one action, the status shows on both
+function gfxStatus(text) { $('#gfx-status').textContent = text; $('#gfx-status-screen').textContent = text; }
+const gameAa = () => (localStorage.getItem('sc6.aa') === 'steady' ? 'steady' : 'default');
+$('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S.bridge?.send?.({ t: 'game-aa', mode: gameAa() }); };
+// render scale belongs to the screen's profile (hdr.json), so the TV and the monitor keep their own
+$('#gfx-scale').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
+$('#gfx-apply-screen').onclick = () => $('#gfx-apply').click();
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
-  $('#gfx-status').textContent = 'Applying… the game restarts in the background.';
+  gfxStatus('Applying… the game restarts in the background.');
   S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), vsync: $('#gfx-vsync').value === '1' } });
 };
 
@@ -1538,6 +1546,7 @@ function renderHdr(m) {
   $('#hdr-screen').innerHTML = screenOptions(m).map(o => `<option value="${esc(o.value)}"${o.value === m.screen ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
   $('#hdr-on').checked = p.on; $('#hdr-on').disabled = v.disabled;
   $('#hdr-curve').value = String(p.curve);
+  $('#gfx-scale').value = String(p.scale ?? 100); $('#gfx-scale').disabled = !m.key;
   $('#hdr-opts').classList.toggle('is-off', v.disabled || !p.on);
   const box = $('#hdr-sliders'), focused = document.activeElement?.dataset?.hdr;
   if (box.children.length !== v.rows.length) {
@@ -1554,7 +1563,7 @@ function renderHdr(m) {
   $('#hdr-hint').textContent = m.applied ? 'Saved. The game is restarting with the new settings.' + (v.hint ? ' ' + v.hint : '') : v.hint;
 }
 function hdrProfile() {
-  const p = { ...S.hdr.profile, on: $('#hdr-on').checked, curve: Number($('#hdr-curve').value) };
+  const p = { ...S.hdr.profile, on: $('#hdr-on').checked, curve: Number($('#hdr-curve').value), scale: Number($('#gfx-scale').value) };
   for (const el of $('#hdr-sliders').querySelectorAll('input[data-hdr]')) p[el.dataset.hdr] = Number(el.value);
   return p;
 }
@@ -1587,12 +1596,12 @@ function setHdrTuning(on) {
   $('#hdr-game-frame').hidden = !S.hdrTuning;
   placeHdrTune();
   if (S.hdrTuning) $('#hdr-tune-done').focus();
-  else requestAnimationFrame(() => { if (S.screen === 'options') $('#hdr-tune').focus(); });   // back on the item that opened it
+  else requestAnimationFrame(() => { if (S.screen === 'options') { showTab($('#screen-options .tab[data-tab="screen"]')); $('#hdr-tune').focus(); } });   // back on the item that opened it
 }
 $('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-screen').onchange = () => { $('#hdr-hint').textContent = 'Moving the game… it restarts on that screen.'; S.bridge?.send?.({ t: 'hdr-screen', device: $('#hdr-screen').value }); };
-$('#hdr-reset').onclick = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: { on: S.hdr.profile.on } }); };
+$('#hdr-reset').onclick = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: { on: S.hdr.profile.on, scale: S.hdr.profile.scale } }); };
 // Adjust in Practice: the Practice splash while the game loads (owner 2026-12-18), the tuning column once the fight is on
 $('#hdr-tune').onclick = () => {
   if (!S.bridge?.send) return;
@@ -1613,6 +1622,8 @@ function renderOptions() {
   $('#opt-server-cur').textContent = `Connected to: ${serverUrl()}${custom ? ' (your own address)' : ' (default)'}`;
   $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
+  $('#screen-gfx').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="screen"]').hidden = !CONFIG?.launcher;
+  $('#gfx-aa').value = gameAa();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume();
   $('#gfx-blur').checked = bgBlur();
