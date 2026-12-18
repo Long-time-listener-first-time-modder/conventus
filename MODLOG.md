@@ -1913,3 +1913,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   launcher restart with the game running applies it too (log: `gfx: background blur on (cvar)`).
 - Not possible yet: changing it while in Practice (the launcher menu is unreachable until the game's in-game menu is
   replaced).
+
+### 2026-12-18 - Anti-aliasing, render scale, Screen tab, one-screen Options, ‹ value › dropdowns (real game, 27GL850)
+
+- Shimmer / moire crawling on character edges in motion: tested live in Training with the owner (RTSS):
+  `r.TemporalAASamples 16` + `r.TemporalAACurrentFrameWeight 0.02` (Steady TAA): less shimmer, no ghosting, 60 fps;
+  plus `r.ScreenPercentage 150`: less again, GPU much busier, 60 fps; 200 %: crawling all but gone, GPU 65 %, 60 fps.
+- Built: Options > Game > Anti-aliasing (Game default | Steady TAA) and Render scale (100-175 %, "Overkill (200%)",
+  owner's name), both live through `sc6probe_gfx.txt` (`blur`, `aa`, `scale` lines; log `gfx: aa steady`,
+  `gfx: scale 150`). Render scale is saved per screen with its HDR values. New Screen tab (Screen, Resolution, Display,
+  V-Sync, HDR); every Options tab fits 1080p; dropdowns show gold chevrons each side, a click on one steps the value.
+- Owner: "all looks right, shimmer gone at 60 fps"; Adjust in Practice and Done back on the Screen tab work.
+- Seen: one stutter when the first match loaded and the pad was used after the keyboard; not on later loads. The DLL
+  log shows the game window shown without the foreground at that moment (`window: show (..., foreground no)`).
