@@ -1824,3 +1824,27 @@ Spec `docs/superpowers/specs/2026-12-03-launcher-character-select-design.md`, pl
   the result line came after the replay, the chat list was kept. Not run: a tournament set, the real game.
 - Known: in a long set the watcher falls further behind with each game (the game loads again between them).
 - Needs the new sc6hook.dll (rebuilt, in hook/out) in the game's mod folder.
+
+### 2026-12-18 - HDR output: the engine's own HDR works in borderless (spike, real game, 27GL850)
+
+Throwaway spike (code kept in `_lab/hdr-spike/`, not in git). Game launched into Training with the mod's Practice
+trigger; console commands typed into the game; Windows HDR state read with DisplayConfig (GET_ADVANCED_COLOR_INFO_2).
+- SoulcaliburVI.exe (UE 4.17) has r.HDR.EnableHDROutput, r.HDR.Display.OutputDevice/ColorGamut, r.HDR.UI.CompositeMode
+  and r.HDR.UI.Level; NvAPI + AMD AGS vendor paths; no DXGI SetColorSpace1. `stat fps` draws nothing (stripped).
+- With EnableHDROutput=1 the swap chain is **R16G16B16A16_FLOAT, blt model (DISCARD), windowed**. Windows always reads an
+  FP16 swap chain as linear scRGB, so OutputDevice 3/4 (PQ) looks grey/washed out in borderless. Setting the colour space
+  (SetColorSpace1 G2084) is refused on a blt-model swap chain (E_INVALIDARG).
+- **Works: borderless + Windows HDR on + EnableHDROutput=1 + OutputDevice 5 (ACES 1000-nit scRGB) + ColorGamut 0.**
+  Exclusive fullscreen (Windows HDR off) let the NvAPI path switch the screen to HDR but was still pale, and the
+  launcher does not work in exclusive fullscreen anyway.
+- Quirk: OutputDevice=5 from Engine.ini [SystemSettings] at startup gives the grey picture; setting it again at runtime
+  (3, then 5) fixes it. EnableHDROutput=1 from Engine.ini does take effect (FP16 swap chain from the start).
+- The HDR path is the fixed ACES curve and ignores the game's own SDR film tuning. Owner tuned a colour grade live
+  (PostProcessVolume + CameraComponent ColorSaturation/Contrast/Gamma/Gain/GainHighlights/GainShadows, scaled from the
+  object's own values) and HUD level on the 27GL850 (~400 nits): sat 1.24, contrast 0.89, gamma 0.99, gain 1.26,
+  highlights 0.97, shadows 1.02, r.HDR.UI.Level 2.05. STG015 has 1 PostProcessVolume and 2 CameraComponents
+  (LuxBattleCamera_0, CameraActor_0), none with colour overrides.
+- Compared with a DLL route (Present hook: OutputDevice 0 = the game's SDR look in the FP16 buffer, decoded and highlights
+  pushed above paper white; HUD needs UI.CompositeMode 0). It worked; the owner preferred the engine HDR.
+- Earlier judgements were void: the owner's ReShade (dxgi.dll) SDR grading was on. HDR testing needs ReShade off.
+- Everything restored: Engine.ini, GameUserSettings.ini, mods.txt, spike mod removed. Windows HDR left on (owner's normal).
