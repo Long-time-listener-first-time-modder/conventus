@@ -1890,3 +1890,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Options -> Game -> Screen moves the launcher to the chosen screen at once (LG TV <-> Windows main screen), no restart needed.
 - The launcher opens on the saved screen at start: measured 4480,-290 at 3840x2160 on the LG TV.
 - Owner confirmed "Looks right". Branch hdr-output, commit 3d3276f.
+
+### 2026-12-18 - HDR frame rate (real game, LG TV 3840x2160)
+
+- Training on the LG TV with HDR on (scRGB, curve 2000, TV profile): holds 60 fps in FrameView. Owner-measured.
+- Portrait-screenshot check dropped: fighter pictures now come from the game's files; the launcher no longer triggers `shot showui`.
+- Overlay-over-HDR check moves to the 2-PC test: the after-battle, rematch and stage menus only appear in a netplay match.
