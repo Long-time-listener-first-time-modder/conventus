@@ -19,6 +19,7 @@ import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
 import { valueKey, isValueControl } from './value-edit.js';
+import { hdrView, screenOptions } from './hdr-ui.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
 import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
@@ -1300,6 +1301,8 @@ function onBridge(m) {
     else { $('#report-status').textContent = 'Could not send: ' + m.error; $('#report-send').disabled = false; }
     return;
   }
+  if (m.t === 'hdr-state') { renderHdr(m); return; }
+  if (m.t === 'hdr-tune') { setHdrTuning(m.on); if (m.error) toast(m.error); return; }
   if (m.t === 'game-settings') {
     if (m.error) { $('#gfx-status').textContent = m.error; return; }
     renderGameGfx(m.settings);
@@ -1325,7 +1328,8 @@ function onBridge(m) {
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
     if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Training mode is open in the game. Go back to the game's main menu to return here.";
-    if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
+    if (m.state === 'ended' && S.hdrTuning) { setHdrTuning(false); go('options'); toast('Back from Training mode.'); }
+    else if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
     return;
   }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
@@ -1516,6 +1520,52 @@ $('#gfx-apply').onclick = () => {
   S.bridge?.send?.({ t: 'game-settings-set', settings: { width, height, mode: $('#gfx-mode').value, quality: Number($('#gfx-quality').value), vsync: $('#gfx-vsync').value === '1' } });
 };
 
+// ---------- Screen and HDR (the bridge's hdr-agent.js; sliders apply live, the switch and the screen restart the game) ----------
+function renderHdr(m) {
+  if (m.error) { $('#hdr-hint').textContent = m.error; return; }
+  S.hdr = m;
+  const v = hdrView(m), p = m.profile;
+  $('#hdr-screen').innerHTML = screenOptions(m).map(o => `<option value="${esc(o.value)}"${o.value === m.screen ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+  $('#hdr-on').checked = p.on; $('#hdr-on').disabled = v.disabled;
+  $('#hdr-curve').value = String(p.curve);
+  $('#hdr-opts').classList.toggle('is-off', v.disabled || !p.on);
+  const box = $('#hdr-sliders'), focused = document.activeElement?.dataset?.hdr;
+  if (box.children.length !== v.rows.length) {
+    box.innerHTML = v.rows.map(r => `<label class="opt-row">${esc(r.label)} <output data-hdr-out="${r.k}"></output><input type="range" data-hdr="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}"></label>`).join('');
+    for (const el of box.querySelectorAll('input[data-hdr]')) el.oninput = () => { el.previousElementSibling.textContent = Number(el.value).toFixed(2); hdrSend(); };
+  }
+  for (const r of v.rows) {
+    const el = box.querySelector(`input[data-hdr="${r.k}"]`);
+    if (focused !== r.k) el.value = r.value;                 // the slider being moved keeps its own value
+    box.querySelector(`[data-hdr-out="${r.k}"]`).textContent = r.text;
+    el.disabled = v.disabled;
+  }
+  $('#hdr-curve').disabled = v.disabled; $('#hdr-tune').disabled = v.disabled || !p.on;
+  $('#hdr-hint').textContent = m.applied ? 'Saved. The game is restarting with the new settings.' + (v.hint ? ' ' + v.hint : '') : v.hint;
+}
+function hdrProfile() {
+  const p = { ...S.hdr.profile, on: $('#hdr-on').checked, curve: Number($('#hdr-curve').value) };
+  for (const el of $('#hdr-sliders').querySelectorAll('input[data-hdr]')) p[el.dataset.hdr] = Number(el.value);
+  return p;
+}
+let hdrTimer = null;
+function hdrSend() {                                        // sliders: at most every 100 ms, the game follows live
+  if (!S.hdr || hdrTimer) return;
+  hdrTimer = setTimeout(() => { hdrTimer = null; S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); }, 100);
+}
+function setHdrTuning(on) {
+  S.hdrTuning = !!on;
+  document.body.classList.toggle('hdr-tuning', S.hdrTuning);
+  $('#hdr-tune').hidden = S.hdrTuning; $('#hdr-tune-done').hidden = !S.hdrTuning;
+  if (S.hdrTuning) $('#hdr-tune-done').focus();
+}
+$('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
+$('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
+$('#hdr-screen').onchange = () => { $('#hdr-hint').textContent = 'Moving the game… it restarts on that screen.'; S.bridge?.send?.({ t: 'hdr-screen', device: $('#hdr-screen').value }); };
+$('#hdr-reset').onclick = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: { on: S.hdr.profile.on } }); };
+$('#hdr-tune').onclick = () => S.bridge?.send?.({ t: 'hdr-tune', on: true });
+$('#hdr-tune-done').onclick = () => S.bridge?.send?.({ t: 'hdr-tune', on: false });
+
 $('#opt-server-reset').onclick = () => {
   localStorage.removeItem('sc6.server');
   S.ws?.close(); connect(); renderOptions(); toast('Back to the default server. Reconnecting…');
@@ -1526,7 +1576,7 @@ function renderOptions() {
   $('#opt-server-cur').textContent = `Connected to: ${serverUrl()}${custom ? ' (your own address)' : ' (default)'}`;
   $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
-  if (CONFIG?.launcher) S.bridge?.send?.({ t: 'game-settings-get' });
+  if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume();
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;

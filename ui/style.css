@@ -515,6 +515,18 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 .options .game-gfx .check { align-self: center; padding-top: var(--s4); }
 .options .hint:empty { display: none; }
 
+/* ---------- Options > Game > Screen and HDR; while tuning in Practice it is the column beside the game (dock layout) ---------- */
+.options .game-gfx .hdr-opts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); align-items: end; }
+.hdr-opts .toggle-row, .hdr-opts .hdr-sliders, .hdr-opts .row, .hdr-opts .hint, .hdr-opts .opt-row:has(#hdr-screen) { grid-column: 1 / -1; }
+.hdr-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); }
+.hdr-opts.is-off .hdr-sliders, .hdr-opts.is-off #hdr-curve { opacity: .45; }
+body.hdr-tuning .options .game-gfx .hdr-opts { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: max(26vw, 360px); overflow: auto;
+  grid-template-columns: 1fr; align-content: start; padding: var(--s4);
+  background: linear-gradient(180deg, rgba(32,39,63,.82), rgba(22,27,46,.92)); border-left: 1px solid rgba(184,145,74,.45); }
+body.hdr-tuning .hdr-sliders { grid-template-columns: 1fr; }
+.hdr-opts select { width: 100%; }
+body.hdr-tuning .options .game-gfx .hdr-opts { padding-bottom: 72px; }   /* clear of the pad-hints legend */
+
 /* ---------- toggles (Options > Advanced): gold switches in the launcher's style ---------- */
 .toggle-row { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); cursor: pointer;
   background: linear-gradient(90deg, rgba(32,39,63,.9), rgba(32,39,63,0)); border-left: 3px solid transparent; margin: 0; }
