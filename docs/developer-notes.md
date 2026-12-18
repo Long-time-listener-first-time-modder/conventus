@@ -66,6 +66,21 @@ where its game would be. Everything between A and B is real: lobby server, match
 between the two bridges, and GGPO across it. In manual mode, log in with a different account in each window and
 queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
 
+### HDR output and the game's screen (Options > Game)
+The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/superpowers/specs/2026-12-18-hdr-output-design.md`.
+- `sc6hook_screens.txt` (DLL, `hook/screens.inc.c`): one line per screen, `device name edid hdr peak left top right bottom primary`.
+- `sc6hook_screen.txt` (bridge): the chosen device; the DLL keeps the game window on that screen (missing = Windows main screen).
+- `sc6probe_hdr.txt` (bridge, `bridge/src/hdr.js` `hdrLine`): `on device sat con gamma gain hi sh hud w h`, read by
+  `Scripts/hdr.lua` on the game thread: output device, HUD level, resolution and a colour grade on every
+  PostProcessVolume / CameraComponent (their own values times the sliders).
+- `%LOCALAPPDATA%\SC6Netplay\hdr.json`: the choice and one profile per screen (EDID id + name). Starting values by peak:
+  below 800 nits the 27GL850 set, 800 and above the LG TV set (MODLOG 2026-12-18).
+- Engine.ini `[SystemSettings]` gets only `r.HDR.EnableHDROutput=1`, `r.HDR.Display.ColorGamut=0`,
+  `r.HDR.UI.CompositeMode=1`, and only while HDR is on for a screen with Windows HDR on; off removes exactly those.
+- Why scRGB (output device 5/6): the game's swap chain is FP16, which Windows reads as linear scRGB, so PQ (3/4) looks grey.
+  `r.HDR.Display.OutputDevice` from Engine.ini does not take at start: the mod sets 3, then the wanted value.
+- ReShade's SDR effects distort the HDR picture; the launcher shows a hint when `dxgi.dll` is ReShade.
+
 ## Run the server
 The lobby server is written in Rust (`rust-server/`, needs [Rust](https://rustup.rs)); `server/` holds its JS test
 suite and an `npm start` wrapper.
