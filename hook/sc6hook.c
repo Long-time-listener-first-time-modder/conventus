@@ -654,11 +654,12 @@ static void window_cloak(HWND h, BOOL cloak) {
 
 #include "fade.inc.c"
 #include "dock.inc.c"
+#include "screens.inc.c"
 
 /* places the game window as `d` says on its monitor; only when it is not there yet (or force). 1 = moved */
 static int window_place(HWND h, DockPlan d, int force) {
-    MONITORINFO mi; mi.cbSize = sizeof(mi);
-    if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) return 0;
+    MONITORINFO mi;
+    if (!screen_monitor(h, &mi)) return 0;           /* the chosen screen (Options > Game > Screen), else the window's own */
     RECT m = mi.rcMonitor, r = { 0, 0, m.right - m.left, m.bottom - m.top }, cur;
     if (d.side) dock_rect(m.right - m.left, m.bottom - m.top, &r);
     OffsetRect(&r, m.left, m.top);
@@ -700,6 +701,10 @@ static void window_poll(void) {
     }
     int changed = strcmp(s, applied) || h != applied_h;
     if (g_fade_active) return;                          /* a fade owns the game window right now */
+    if (!dock && !docked && g_inst == 0) {              /* a chosen screen: the whole of it, also while hidden (shown there later) */
+        char dev[32];
+        if (screen_choice(dev, sizeof(dev)) && window_place(h, dock_plan(WMODE_SHOW, 0), 0)) { static int moved; if (moved++ < 20) hlog("window: placed on the chosen screen %s (%d)", dev, moved); }
+    }
     if (!dock && docked) { window_place(h, dock_plan(mode, 0), 1); docked = 0; hlog("window: watch view off - whole monitor, not topmost"); }
     if (dock) {
         if (changed) {
@@ -869,6 +874,7 @@ static DWORD WINAPI worker(LPVOID arg) {
         read_ctl();
         window_poll();
         dlc_poll();
+        screens_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
             LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;
