@@ -1865,3 +1865,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Only route left: the hook holding the fight's frame step (not tried; it is the netplay code path).
 - Also seen: UE4SS hot reload (Ctrl+R) crashed the game; the launcher restarted it. Do not use it with this mod set.
 - The console reached the game (r.ScreenPercentage 20 visibly applied, then put back).
+
+### 2026-12-18 - HDR tuning in Practice: framed game beside the panel, input only to the panel (real game, 27GL850)
+
+- Adjust in Practice puts the game in its own window placement ('tune', hook/dock.inc.c tune_rect): set in by
+  max(3% of H, 24 px) on the left (measured 1809x1017 at 43,211 on 2560x1440); the launcher draws the theme frame flush
+  around it and the Adjust HDR panel in the column beside it. No overlap (owner confirmed).
+- While tuning the game window is disabled (EnableWindow FALSE) and the focus goes to the launcher, and the XInput hook
+  gives the game idle pads: neither keys nor pad reach the fighter, so nothing can leave Practice for the game's menus.
+  Input comes back when tuning ends. Owner confirmed "Looks right".
