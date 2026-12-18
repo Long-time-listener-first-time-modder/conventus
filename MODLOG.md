@@ -1848,3 +1848,11 @@ trigger; console commands typed into the game; Windows HDR state read with Displ
   pushed above paper white; HUD needs UI.CompositeMode 0). It worked; the owner preferred the engine HDR.
 - Earlier judgements were void: the owner's ReShade (dxgi.dll) SDR grading was on. HDR testing needs ReShade off.
 - Everything restored: Engine.ini, GameUserSettings.ini, mods.txt, spike mod removed. Windows HDR left on (owner's normal).
+
+### 2026-12-18 - HDR output: tuned on the LG TV (1200 nits, Windows HDR calibrated)
+
+Same spike rig, with a 1000/2000-nit curve switch (OutputDevice 5 / 6). The game window was moved onto the TV
+(DISPLAY1, 3840x2160 at 175 %) with SetWindowPos from a per-monitor-DPI-aware process, then `r.SetRes 3840x2160wf`:
+the game rendered 4K borderless on the TV, engine HDR right. Owner's values: **curve 2000 (OutputDevice 6)**, sat 1.00,
+contrast 1.02, gamma 1.04, gain 1.79, highlights 1.12, shadows 0.99, r.HDR.UI.Level 2.45. Restored again afterwards
+(Engine.ini, GameUserSettings.ini, mods.txt, spike mod removed).
