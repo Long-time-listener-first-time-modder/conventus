@@ -1712,6 +1712,7 @@ function lobbyZone(dir) {
   return true;
 }
 function switchTab(dir) {
+  if (S.hdrTuning) return false;
   const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);
   if (tabs.length < 2) return false;
   const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
@@ -1735,6 +1736,7 @@ function renderHints() {
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
     if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
+  else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
   else if (S.screen === 'select' && S.match?.stageStep) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Choose stage'], [HINT.B, 'Change fighter']);
@@ -1794,7 +1796,7 @@ $('#update-dismiss').onclick = () => {
 // ---------- keyboard / gamepad navigation ----------
 // d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc steps back one
 // level (a region's data-back-to control), and only at the top level of a screen does it leave the screen.
-function focusables(root = $(`#screen-${S.screen}`)) {
+function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}`)) {   // HDR tuning: only the column beside the game
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
   const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel)];
@@ -1849,6 +1851,7 @@ document.addEventListener('keydown', e => {
     if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
     else if (DIRS[e.key] === 'up' || DIRS[e.key] === 'down') e.preventDefault();
   }
+  if (e.key === 'Escape' && !e.defaultPrevented && S.hdrTuning) { e.preventDefault(); $('#hdr-tune-done').click(); return; }   // B: Done
   if (e.key === 'Escape' && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
     // one level up first: e.g. typing in the lobby chat, B goes back to the lobby's Join the queue
     const up = backTarget(el);
