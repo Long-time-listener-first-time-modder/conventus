@@ -153,7 +153,7 @@ test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher 
   await r.a.handleHdr({ t: 'hdr-tune', on: false });
   assert.equal(r.a.hdrTuning, false);
   assert.equal(r.read('sc6probe_menu.txt'), 'menu\n', 'Done leaves Training: the mod goes back to the main menu (owner 2026-12-18: no way out)');
-  assert.deepEqual(r.order, [], 'the game is not brought forward');
+  assert.deepEqual(r.order, ['window hide'], 'hidden first: the game\'s own fade and its main menu stay behind the launcher (owner 2026-12-18)');
   assert.equal(r.a.trainingWindow(), 'show');
   assert.deepEqual(r.ui.filter(m => m.t === 'hdr-tune').map(m => m.on), [true, false]);
 });
