@@ -251,14 +251,13 @@ the same choices:
 
 | Choice | What happens |
 |---|---|
-| **Rematch** | The same fighters and stage restart at once, without reloading |
-| **Stage Select** | Opens stage select. The first player to pick a stage decides it, then the match reloads there |
-| **Character Select** | Back to the launcher's character select |
-| **Return to Search** | Ends the set and goes back to searching |
-| **OK** | Ends the set and returns to the menu you came from |
+| **Rematch** | The same fighters and stage restart at once, without reloading, once both players pick it |
+| **Change character** | Pick a new fighter; the match reloads with it once both players are ready |
+| **Change stage** | Losers' choice: only the player who lost the fight can pick the next stage. The match reloads there once both players are ready |
+| **Leave** | Ends the set and goes back to searching (or to the lobby) |
 
-The overlay works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. If both players
-choose differently, player 1's choice wins on both PCs.
+The overlay works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. When one player
+changes a fighter or the stage, the other presses Ready to fight on the new setup.
 
 In **Ranked**, the matchmade match and the first two rematches are rated. Later rematches are friendly: they are
 recorded but do not change ratings.
