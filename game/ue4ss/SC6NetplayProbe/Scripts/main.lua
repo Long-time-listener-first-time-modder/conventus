@@ -923,6 +923,17 @@ gameLoop(500, function()
   log("portraits: game screenshot " .. (ok and "requested (scene " .. tostring(lastScene) .. ")" or ("failed: " .. tostring(err))))
 end)
 
+-- HDR output (hdr.lua): sc6probe_hdr.txt from the launcher; nothing happens without that file.
+local hdr = require("hdr")
+local function hdrConsole(cmd)
+  local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+  local pc = FindFirstOf("PlayerController")
+  if not valid(ksl) or not valid(pc) then return false end
+  ksl:ExecuteConsoleCommand(pc, cmd, pc)
+  return true
+end
+gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); if not ok then log("hdr: poll error " .. tostring(err)) end end)
+
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
 
 
