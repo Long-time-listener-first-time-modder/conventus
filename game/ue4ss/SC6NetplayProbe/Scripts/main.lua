@@ -1067,20 +1067,38 @@ local function hdrConsole(cmd)
   return true
 end
 gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); if not ok then log("hdr: poll error " .. tostring(err)) end end)
--- Background blur (launcher Options > Game). sc6probe_gfx.txt = "blur 0" | "blur 1"; no file or anything else = the game's own look.
--- r.DepthOfFieldQuality 0 turns depth of field off (the game rewrites the camera's far blur every frame, so the
--- per-camera value can't be held); 2 is the Epic default, sent only to undo our own 0.
-local gfxBlurOff = false
+-- Graphics (launcher Options > Game / Screen). sc6probe_gfx.txt holds "key value" lines: blur 0|1, aa default|steady,
+-- scale 100|125|150|175|200; no file, unknown lines or values = the game's own look. Each key is applied when it changes.
+-- blur: r.DepthOfFieldQuality 0 (the game rewrites the camera's far blur every frame, so that value can't be held); 2,
+-- the Epic default, only undoes our own 0. aa steady: 16 TAA samples, 0.02 current-frame weight (owner 2026-12-18: less
+-- shimmer, no ghosting, 60 fps); default = the engine's 8 / 0.04, only to undo it. scale: r.ScreenPercentage.
+local gfxApplied = {}
+local GFX = {
+  blur = function(v, was)
+    if v == "0" then return { "r.DepthOfFieldQuality 0" } end
+    if v == "1" then return was == "0" and { "r.DepthOfFieldQuality 2" } or {} end
+  end,
+  aa = function(v, was)
+    if v == "steady" then return { "r.TemporalAASamples 16", "r.TemporalAACurrentFrameWeight 0.02" } end
+    if v == "default" then return was == "steady" and { "r.TemporalAASamples 8", "r.TemporalAACurrentFrameWeight 0.04" } or {} end
+  end,
+  scale = function(v)
+    if v == "100" or v == "125" or v == "150" or v == "175" or v == "200" then return { "r.ScreenPercentage " .. v } end
+  end,
+}
 gameLoop(1000, function()
   local ok, err = pcall(function()
     local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
-    t = t and t:match("^%s*(.-)%s*$")
-    local want
-    if t == "blur 0" then want = true elseif t == "blur 1" then want = false else return end
-    if want == gfxBlurOff then return end
-    if hdrConsole("r.DepthOfFieldQuality " .. (want and "0" or "2")) then
-      gfxBlurOff = want
-      log("gfx: background blur " .. (want and "off" or "on") .. " (cvar)")
+    if not t then return end
+    for k, v in t:gmatch("(%a+)%s+(%S+)") do
+      if GFX[k] and gfxApplied[k] ~= v then
+        local cmds = GFX[k](v, gfxApplied[k])
+        if cmds then
+          local done = true
+          for _, c in ipairs(cmds) do if not hdrConsole(c) then done = false; break end end
+          if done then gfxApplied[k] = v; log("gfx: " .. k .. " " .. v) end
+        end
+      end
     end
   end)
   if not ok then log("gfx: error " .. tostring(err)) end
