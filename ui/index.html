@@ -200,6 +200,14 @@
           <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
           <p class="hint" id="gfx-status">Game volume applies at once. Music, effect and voice levels are in the game's own Options menu.</p>
+          <div class="hdr-opts" id="hdr-opts">
+            <label class="opt-row">Screen<select id="hdr-screen"></select></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="hdr-on"><span>HDR output<small>The game's own HDR for this screen. The game restarts when you switch it.</small></span></label>
+            <label class="opt-row">HDR curve<select id="hdr-curve"><option value="1000">1000 nits (monitors)</option><option value="2000">2000 nits (bright TVs)</option></select></label>
+            <div class="hdr-sliders" id="hdr-sliders"></div>
+            <div class="row"><button class="btn" type="button" id="hdr-reset">Reset to defaults</button><button class="btn" type="button" id="hdr-tune">Adjust in Practice</button><button class="btn btn-gilt" type="button" id="hdr-tune-done" hidden>Done</button></div>
+            <p class="hint" id="hdr-hint"></p>
+          </div>
         </div>
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
