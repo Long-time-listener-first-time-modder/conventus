@@ -1,0 +1,168 @@
+// HDR output in the bridge (hdr-agent.js): launcher messages hdr-get / hdr-set / hdr-screen, Engine.ini before a
+// game start, the mod's live file, the DLL's screen choice file.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Agent } from '../src/agent.js';
+
+const TV = '\\\\.\\DISPLAY1\tLG TV\t6D1E:0001\t1\t1200\t4480\t-290\t8320\t1870\t0\n';
+const MON = '\\\\.\\DISPLAY3\t27GL850\t6D1E:5B7F\t1\t450\t0\t0\t2560\t1440\t1\n';
+const MON_SDR = '\\\\.\\DISPLAY3\t27GL850\t6D1E:5B7F\t0\t450\t0\t0\t2560\t1440\t1\n';
+const GUS = '[/Script/LuxorGame.LuxGameUserSettings]\r\nResolutionSizeX=2560\r\nResolutionSizeY=1440\r\nFullscreenMode=1\r\n\r\n[ScalabilityGroups]\r\nsg.ShadowQuality=3\r\n';
+
+function rig(screens = TV + MON, { running = true, match = null } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6hdra-'));
+  const modDir = path.join(dir, 'mod'); fs.mkdirSync(modDir);
+  if (screens !== null) fs.writeFileSync(path.join(modDir, 'sc6hook_screens.txt'), screens);
+  const engine = path.join(dir, 'Engine.ini'); fs.writeFileSync(engine, '[Core.System]\r\nPaths=x\r\n');
+  const gus = path.join(dir, 'GameUserSettings.ini'); fs.writeFileSync(gus, GUS);
+  const ui = [], order = [];
+  const a = Object.assign(Object.create(Agent.prototype), {
+    modDir, engineIniFile: engine, gameSettingsFile: gus, hdrFile: path.join(dir, 'hdr.json'), match, log() {},
+    toUi: o => ui.push(o), setWindow: w => order.push('window ' + w), gameState: () => (running ? 'ready' : 'missing'), lastRelaunch: 5,
+    closeGameFn: async () => { order.push('close'); },
+  });
+  const read = n => { try { return fs.readFileSync(path.join(modDir, n), 'utf8'); } catch { return null; } };
+  return { a, ui, order, read, engine, gus };
+}
+const state = ui => ui.filter(m => m.t === 'hdr-state').at(-1);
+
+test('hdr-get: the main screen is chosen, its brightness picks the starting values', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  const s = state(r.ui);
+  assert.equal(s.screen, '');
+  assert.equal(s.key, '6D1E:5B7F|27GL850');
+  assert.equal(s.profile.curve, 1000);
+  assert.equal(s.profile.sat, 1.24);
+  assert.equal(s.profile.on, false);
+  assert.equal(s.winHdr, true);
+  assert.equal(s.screens.length, 2);
+  assert.equal(s.sliders.length, 7);
+});
+
+test('hdr-set on, Windows HDR on: the game restarts once with the three Engine.ini keys and the live line', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: true } });
+  assert.deepEqual(r.order, ['window hide', 'close']);
+  const ini = fs.readFileSync(r.engine, 'utf8');
+  for (const k of ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=0', 'r.HDR.UI.CompositeMode=1']) assert.ok(ini.includes(k), k);
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 5 1.24 '), r.read('sc6probe_hdr.txt'));
+  assert.ok(r.read('sc6probe_hdr.txt').endsWith(' 2560 1440\n'));
+  assert.equal(r.a.lastRelaunch, 0, 'the watchdog starts it again');
+  assert.equal(state(r.ui).profile.on, true);
+});
+
+test('hdr-set on, Windows HDR off on that screen: no Engine.ini keys, live line off', async () => {
+  const r = rig(TV + MON_SDR);
+  await r.a.handleHdr({ t: 'hdr-get' });
+  assert.equal(state(r.ui).winHdr, false);
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: true } });
+  assert.ok(!fs.readFileSync(r.engine, 'utf8').includes('r.HDR'));
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('0 '));
+});
+
+test('hdr-set with only a slider changed: live file rewritten, no restart', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: true } });
+  r.order.length = 0;
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, sat: 1.1 } });
+  assert.deepEqual(r.order, []);
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 5 1.1 '), r.read('sc6probe_hdr.txt'));
+});
+
+test('hdr-set off: our Engine.ini keys go, the file is as before', async () => {
+  const r = rig();
+  const before = fs.readFileSync(r.engine, 'utf8');
+  await r.a.handleHdr({ t: 'hdr-get' });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: true } });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: false } });
+  assert.equal(fs.readFileSync(r.engine, 'utf8'), before);
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('0 '));
+});
+
+test('hdr-set during a match: refused, nothing written', async () => {
+  const r = rig(TV + MON, { match: { id: 'm' } });
+  await r.a.handleHdr({ t: 'hdr-get' });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, on: true } });
+  assert.deepEqual(r.order, []);
+  assert.equal(r.read('sc6probe_hdr.txt'), null);
+  assert.match(r.ui.at(-1).error, /match/);
+});
+
+test('hdr-screen: the TV is chosen, the DLL file and the game resolution follow, its own profile is shown', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  assert.equal(r.read('sc6hook_screen.txt'), '\\\\.\\DISPLAY1\n');
+  assert.match(fs.readFileSync(r.gus, 'utf8'), /ResolutionSizeX=3840\r\nResolutionSizeY=2160/);
+  assert.deepEqual(r.order, ['window hide', 'close']);
+  const s = state(r.ui);
+  assert.equal(s.screen, '\\\\.\\DISPLAY1');
+  assert.equal(s.key, '6D1E:0001|LG TV');
+  assert.equal(s.profile.curve, 2000);
+});
+
+test('hdr-screen to an unplugged screen: kept as the choice, the main screen profile shown', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY9' });
+  const s = state(r.ui);
+  assert.equal(s.screen, '\\\\.\\DISPLAY9');
+  assert.equal(s.key, '6D1E:5B7F|27GL850');
+  assert.match(fs.readFileSync(r.gus, 'utf8'), /ResolutionSizeX=2560/, 'resolution untouched');
+});
+
+test('hdr-screen back to the main screen: the DLL file is removed', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  await r.a.handleHdr({ t: 'hdr-screen', device: '' });
+  assert.equal(r.read('sc6hook_screen.txt'), null);
+});
+
+test('no screens file yet (DLL not loaded): defaults, HDR shown as unavailable', async () => {
+  const r = rig(null);
+  await r.a.handleHdr({ t: 'hdr-get' });
+  const s = state(r.ui);
+  assert.deepEqual(s.screens, []);
+  assert.equal(s.winHdr, false);
+  assert.equal(s.profile.on, false);
+});
+
+test('before a game start: Engine.ini and the live file match the saved profile', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  r.a.hdrStore().set(state(r.ui).key, { ...state(r.ui).profile, on: true });
+  r.a.hdrPrepare();
+  assert.ok(fs.readFileSync(r.engine, 'utf8').includes('r.HDR.EnableHDROutput=1'));
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 '));
+});
+
+test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher once Training is open; off: shown normally', async () => {
+  const r = rig();
+  const opened = [];
+  r.a.openTraining = async o => { opened.push(o); r.a.trainingMode = { open: false }; };
+  await r.a.handleHdr({ t: 'hdr-tune', on: true });
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].stage, 'STG015');
+  assert.equal(r.a.hdrTuning, true);
+  assert.equal(r.a.trainingWindow(), 'side');
+  r.a.trainingMode.open = true;
+  await r.a.handleHdr({ t: 'hdr-tune', on: false });
+  assert.equal(r.a.hdrTuning, false);
+  assert.deepEqual(r.order, ['window show']);
+  assert.equal(r.a.trainingWindow(), 'show');
+  assert.deepEqual(r.ui.filter(m => m.t === 'hdr-tune').map(m => m.on), [true, false]);
+});
+
+test('hdr-tune when Practice cannot open: the error goes to the launcher, tuning off', async () => {
+  const r = rig();
+  r.a.openTraining = async () => { throw new Error('SOULCALIBUR VI must be on its main menu first.'); };
+  await r.a.handleHdr({ t: 'hdr-tune', on: true });
+  assert.equal(r.a.hdrTuning, false);
+  const m = r.ui.filter(x => x.t === 'hdr-tune').at(-1);
+  assert.equal(m.on, false);
+  assert.match(m.error, /main menu/);
+});
