@@ -75,7 +75,8 @@ export const hdrMethods = {
     if (msg.t === 'hdr-tune') {
       if (!msg.on) {
         this.hdrTuning = false;
-        if (this.trainingMode?.open) this.setWindow('show');   // the player leaves Training from its pause menu as usual
+        // Done leaves Practice: the mod goes back to the main menu and parks there (owner 2026-12-18: there was no way out)
+        if (this.trainingMode?.open) { try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {} }
         return this.toUi({ t: 'hdr-tune', on: false });
       }
       this.hdrTuning = true;

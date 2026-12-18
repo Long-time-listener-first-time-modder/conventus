@@ -520,12 +520,19 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 .hdr-opts .toggle-row, .hdr-opts .hdr-sliders, .hdr-opts .row, .hdr-opts .hint, .hdr-opts .opt-row:has(#hdr-screen) { grid-column: 1 / -1; }
 .hdr-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); }
 .hdr-opts.is-off .hdr-sliders, .hdr-opts.is-off #hdr-curve { opacity: .45; }
-body.hdr-tuning .options .game-gfx .hdr-opts { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: max(26vw, 360px); overflow: auto;
+/* the page is zoomed (fitScreen): --vh / --vw are the window in page px, so the column is exactly the window's height */
+body.hdr-tuning .options .game-gfx .hdr-opts { position: fixed; z-index: 60; top: 0; right: 0; height: calc(100 * var(--vh, 1vh)); width: max(calc(26 * var(--vw, 1vw)), 360px); overflow: auto; box-sizing: border-box;
   grid-template-columns: 1fr; align-content: start; padding: var(--s4);
   background: linear-gradient(180deg, rgba(32,39,63,.82), rgba(22,27,46,.92)); border-left: 1px solid rgba(184,145,74,.45); }
 body.hdr-tuning .hdr-sliders { grid-template-columns: 1fr; }
 .hdr-opts select { width: 100%; }
 body.hdr-tuning .options .game-gfx .hdr-opts { padding-bottom: 72px; }   /* clear of the pad-hints legend */
+/* tuning column: opaque (the top bar must not show through) and compact so it fits without scrolling */
+body.hdr-tuning .options .game-gfx .hdr-opts { gap: var(--s2); background: linear-gradient(180deg, #20273f, #161b2e); }
+body.hdr-tuning .hdr-opts .toggle-row small { display: none; }
+body.hdr-tuning .hdr-sliders { gap: var(--s2); }
+body.hdr-tuning .hdr-sliders .opt-row { grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; }
+body.hdr-tuning .hdr-sliders .opt-row input { grid-column: 1 / -1; }
 
 /* ---------- toggles (Options > Advanced): gold switches in the launcher's style ---------- */
 .toggle-row { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); cursor: pointer;

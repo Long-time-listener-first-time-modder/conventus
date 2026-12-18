@@ -140,7 +140,7 @@ test('before a game start: Engine.ini and the live file match the saved profile'
   assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 '));
 });
 
-test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher once Training is open; off: shown normally', async () => {
+test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher once Training is open; Done: back to the main menu', async () => {
   const r = rig();
   const opened = [];
   r.a.openTraining = async o => { opened.push(o); r.a.trainingMode = { open: false }; };
@@ -152,7 +152,8 @@ test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher 
   r.a.trainingMode.open = true;
   await r.a.handleHdr({ t: 'hdr-tune', on: false });
   assert.equal(r.a.hdrTuning, false);
-  assert.deepEqual(r.order, ['window show']);
+  assert.equal(r.read('sc6probe_menu.txt'), 'menu\n', 'Done leaves Training: the mod goes back to the main menu (owner 2026-12-18: no way out)');
+  assert.deepEqual(r.order, [], 'the game is not brought forward');
   assert.equal(r.a.trainingWindow(), 'show');
   assert.deepEqual(r.ui.filter(m => m.t === 'hdr-tune').map(m => m.on), [true, false]);
 });
