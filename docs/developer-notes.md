@@ -71,7 +71,7 @@ The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/
 - `sc6hook_screens.txt` (DLL, `hook/screens.inc.c`): one line per screen, `device name edid hdr peak left top right bottom primary`.
 - `sc6hook_screen.txt` (bridge): the chosen device; the DLL keeps the game window on that screen (missing = Windows main screen).
 - `sc6probe_hdr.txt` (bridge, `bridge/src/hdr.js` `hdrLine`): `on device sat con gamma gain hi sh hud w h`, read by
-  `Scripts/hdr.lua` on the game thread: output device, HUD level, resolution and a colour grade on every
+  the HDR section of `Scripts/main.lua` on the game thread: output device, HUD level, resolution and a colour grade on every
   PostProcessVolume / CameraComponent (their own values times the sliders).
 - `%LOCALAPPDATA%\SC6Netplay\hdr.json`: the choice and one profile per screen (EDID id + name). Starting values by peak:
   below 800 nits the 27GL850 set, 800 and above the LG TV set (MODLOG 2026-12-18).
