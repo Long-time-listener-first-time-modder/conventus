@@ -841,6 +841,7 @@ export class Agent {
       return;
     }
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
+    if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
     if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
@@ -1771,6 +1772,12 @@ export class Agent {
     const v = Math.round(Number(value));
     if (!(v >= 0 && v <= 100)) return;
     try { writeAtomic(path.join(this.modDir, 'sc6hook_volume.txt'), v + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the volume file: ' + e.message); }
+  }
+
+  /** Background blur on/off for the mod (sc6probe_gfx.txt); it applies it in the running game. */
+  setGameBlur(on) {
+    if (typeof on !== 'boolean') return;
+    try { writeAtomic(path.join(this.modDir, 'sc6probe_gfx.txt'), 'blur ' + (on ? 1 : 0) + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the graphics file: ' + e.message); }
   }
 
   // ---------- the game's graphics settings (launcher Options) ----------

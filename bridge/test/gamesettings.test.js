@@ -61,6 +61,21 @@ test('Agent: game volume is written for the DLL (0-100, bad values refused)', as
   assert.equal(fs.readFileSync(path.join(dir, 'sc6hook_volume.txt'), 'utf8').trim(), '65', 'out of range: unchanged');
 });
 
+test('Agent: background blur is written for the mod (blur 1 / blur 0, non-booleans refused)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6blur-'));
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
+  a.setGameBlur(false);
+  assert.equal(read(), 'blur 0\n');
+  a.setGameBlur(true);
+  assert.equal(read(), 'blur 1\n');
+  a.setGameBlur('x');
+  assert.equal(read(), 'blur 1\n', 'not a boolean: unchanged');
+  await a.onUi({ t: 'game-blur', on: false });
+  assert.equal(read(), 'blur 0\n', 'sent from the launcher');
+});
+
 test('exclusive fullscreen is never offered: refused when written, shown as borderless when read', () => {
   const f = file();
   assert.throws(() => writeGameSettings(f, { mode: 'fullscreen' }), /mode/);
