@@ -1,0 +1,105 @@
+// HDR output (design docs/superpowers/specs/2026-12-18-hdr-output-design.md): the engine's own HDR in borderless.
+// Per-screen profiles (curve + colour grade + HUD level), the three Engine.ini keys the game needs at start, and the
+// live file the mod reads (sc6probe_hdr.txt). The hook DLL lists the PC's screens in sc6hook_screens.txt.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const SLIDERS = [
+  { k: 'sat', label: 'Saturation', min: 0.5, max: 1.6, step: 0.01 },
+  { k: 'con', label: 'Contrast', min: 0.5, max: 1.5, step: 0.01 },
+  { k: 'gamma', label: 'Mid-tones', min: 0.6, max: 1.6, step: 0.01 },
+  { k: 'gain', label: 'Brightness', min: 0.5, max: 2, step: 0.01 },
+  { k: 'hi', label: 'Highlights', min: 0.5, max: 2.5, step: 0.01 },
+  { k: 'sh', label: 'Shadows', min: 0.5, max: 2, step: 0.01 },
+  { k: 'hud', label: 'HUD and menus', min: 0.5, max: 4, step: 0.05 },
+];
+
+/** Tuned by the owner 2026-12-18 (MODLOG): LG 27GL850 (~400 nits) and the LG TV (1200 nits). */
+const LOW = { curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+const HIGH = { curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
+
+export function defaultProfile(peakNits) {
+  return { on: false, ...(Number(peakNits) >= 800 ? HIGH : LOW) };
+}
+
+/** Missing or bad fields get the default, numbers are clamped to the slider ranges. */
+export function cleanProfile(p, peakNits) {
+  const d = defaultProfile(peakNits), o = p && typeof p === 'object' ? p : {};
+  const out = { on: o.on === true, curve: o.curve === 1000 || o.curve === 2000 ? o.curve : d.curve };
+  for (const s of SLIDERS) {
+    const v = typeof o[s.k] === 'number' && Number.isFinite(o[s.k]) ? o[s.k] : d[s.k];
+    out[s.k] = Math.min(s.max, Math.max(s.min, v));
+  }
+  return out;
+}
+
+export const screenKey = s => `${s.edid}|${s.name}`;
+
+const ENGINE_KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=0', 'r.HDR.UI.CompositeMode=1'];
+const OURS = new Set(ENGINE_KEYS.map(k => k.split('=')[0]));
+
+/** Adds (on) or removes (off) only our three keys in [SystemSettings]; a block left empty by the removal goes too. */
+export function setEngineHdr(text, on) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  let lines = text.split(/\r?\n/);
+  const trail = lines.length && lines[lines.length - 1] === '';
+  if (trail) lines.pop();
+  lines = lines.filter(l => !OURS.has(l.split('=')[0].trim()));
+  let h = lines.findIndex(l => l.trim().toLowerCase() === '[systemsettings]');
+  if (on) {
+    if (h < 0) { lines.push('[SystemSettings]'); h = lines.length - 1; }
+    lines.splice(h + 1, 0, ...ENGINE_KEYS);
+  } else if (h >= 0) {
+    const next = lines.findIndex((l, i) => i > h && /^\s*\[/.test(l));
+    const body = lines.slice(h + 1, next < 0 ? lines.length : next);
+    if (body.every(l => l.trim() === '') && (next < 0 || body.length === 0)) lines.splice(h, 1 + body.length);
+  }
+  return lines.join(eol) + (trail || on ? eol : '');
+}
+
+const num = v => String(Number(v.toFixed(2)));
+
+/** sc6probe_hdr.txt: "<on> <device 5|6> <sat> <con> <gamma> <gain> <hi> <sh> <hud> <w> <h>". On needs Windows HDR. */
+export function hdrLine(p, s) {
+  const on = p.on && s.hdr ? 1 : 0, dev = p.curve === 2000 ? 6 : 5;
+  return [on, dev, ...['sat', 'con', 'gamma', 'gain', 'hi', 'sh', 'hud'].map(k => num(p[k])), s.right - s.left, s.bottom - s.top].join(' ') + '\n';
+}
+
+/** sc6hook_screens.txt (hook/screens.inc.c): device, name, edid, hdr, peak, left, top, right, bottom, primary. */
+export function parseScreens(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const f = line.split('\t');
+    if (f.length !== 10) continue;
+    const n = f.slice(3).map(Number);
+    if (n.some(x => !Number.isFinite(x))) continue;
+    out.push({ device: f[0], name: f[1], edid: f[2], hdr: n[0] === 1, peak: n[1], left: n[2], top: n[3], right: n[4], bottom: n[5], primary: n[6] === 1 });
+  }
+  return out;
+}
+
+export const HDR_FILE = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'hdr.json');
+
+/** The chosen screen and one profile per screen key, saved at once. */
+export class HdrStore {
+  constructor(file = HDR_FILE) {
+    this.file = file;
+    let d = {};
+    try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {} };
+  }
+  get screen() { return this.data.screen; }
+  set screen(device) { this.data.screen = String(device ?? ''); this.save(); }
+  get(key, peak) { return cleanProfile(this.data.profiles[key], peak); }
+  set(key, p) { this.data.profiles[key] = p; this.save(); }
+  save() {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+  }
+}
+
+/** ReShade installs as dxgi.dll next to the game's exe. */
+export function reshadePresent(win64Dir) {
+  try { return fs.readFileSync(path.join(win64Dir, 'dxgi.dll')).includes('ReShade'); } catch { return false; }
+}
