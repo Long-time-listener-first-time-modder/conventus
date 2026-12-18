@@ -41,7 +41,7 @@ export function pickRelease(list) {
   let best = null;
   for (const r of list) {
     if (!r || r.draft || typeof r.tag_name !== 'string' || typeof r.html_url !== 'string') continue;
-    if (!r.html_url.startsWith(`https://github.com/${REPO}/`) || !SEMVER.test(r.tag_name)) continue;
+    if (!r.html_url.toLowerCase().startsWith(`https://github.com/${REPO}/`.toLowerCase()) || !SEMVER.test(r.tag_name)) continue;   // GitHub names ignore case
     const version = r.tag_name.replace(/^v/, '');
     if (!best || compareSemver(version, best.version) > 0) best = { version, url: r.html_url };
   }
