@@ -1302,7 +1302,11 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'hdr-state') { renderHdr(m); return; }
-  if (m.t === 'hdr-tune') { setHdrTuning(m.on); if (m.error) toast(m.error); return; }
+  if (m.t === 'hdr-tune') {
+    setHdrTuning(m.on);
+    if (m.error) { toast(m.error); if (S.hdrOpening) { S.hdrOpening = false; go('options'); } }
+    return;
+  }
   if (m.t === 'game-settings') {
     if (m.error) { $('#gfx-status').textContent = m.error; return; }
     renderGameGfx(m.settings);
@@ -1327,14 +1331,16 @@ function onBridge(m) {
   }
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
+    if (m.state === 'open' && S.hdrOpening) { S.hdrOpening = false; go('options'); return; }   // HDR tuning: the column beside the game
     if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Training mode is open in the game. Go back to the game's main menu to return here.";
-    if (m.state === 'ended' && S.hdrTuning) { setHdrTuning(false); go('options'); toast('Back from Training mode.'); }
+    // HDR tuning (Done, or Practice left from the game's pause menu): back to the Options screen it started from
+    if (m.state === 'ended' && (S.hdrTuning || S.hdrLeaving)) { S.hdrLeaving = false; setHdrTuning(false); go('options'); }
     else if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
     return;
   }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
-  if (m.t === 'error' && !S.start) { if (S.screen === 'training') go('casual'); toast(m.text); return; }   // Training did not open: off the splash
+  if (m.t === 'error' && !S.start) { if (S.screen === 'training') { go(S.hdrOpening ? 'options' : 'casual'); S.hdrOpening = false; } toast(m.text); return; }   // Training did not open: off the splash
   if (!start) return;
   if (m.t === 'linked') {
     if (start.mode !== 'practice') send({ t: 'match.ready', matchId: start.matchId });
@@ -1563,8 +1569,15 @@ $('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', prof
 $('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-screen').onchange = () => { $('#hdr-hint').textContent = 'Moving the game… it restarts on that screen.'; S.bridge?.send?.({ t: 'hdr-screen', device: $('#hdr-screen').value }); };
 $('#hdr-reset').onclick = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: { on: S.hdr.profile.on } }); };
-$('#hdr-tune').onclick = () => S.bridge?.send?.({ t: 'hdr-tune', on: true });
-$('#hdr-tune-done').onclick = () => S.bridge?.send?.({ t: 'hdr-tune', on: false });
+// Adjust in Practice: the Practice splash while the game loads (owner 2026-12-18), the tuning column once the fight is on
+$('#hdr-tune').onclick = () => {
+  if (!S.bridge?.send) return;
+  S.bridge.send({ t: 'hdr-tune', on: true });
+  S.hdrOpening = true;
+  showTrainingSplash({ left: 'Sophitia', right: 'Siegfried', stage: 'STG015' });
+  $('#ts-status').textContent = 'Opening Practice to adjust HDR…';
+};
+$('#hdr-tune-done').onclick = () => { S.hdrLeaving = true; S.bridge?.send?.({ t: 'hdr-tune', on: false }); };
 
 $('#opt-server-reset').onclick = () => {
   localStorage.removeItem('sc6.server');
