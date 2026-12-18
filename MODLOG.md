@@ -1901,3 +1901,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 - LG TV chosen, then unplugged: Windows renumbered the monitor to DISPLAY1. First try showed the game starting with the TV's values (stale screen list, choice saved by display number) - fixed in aaca3ce (choice saved as the screen's edid|name; screen changes refresh the live line, DLL screen file and launcher).
 - After the fix: launcher on the monitor (0,0 2560x1439), live line switched to the monitor profile (device 5, 2560x1440); mod log "hdr: on, device 5". Owner confirmed the picture matches the monitor tuning.
+
+### 2026-12-18 - Background blur toggle (real game)
+
+- Options -> Game -> "Background blur" (default on, saved in the launcher) writes `sc6probe_gfx.txt`; the mod sets
+  `r.DepthOfFieldQuality 0` for off and `2` (Epic default) to undo it, live, logged as `gfx: background blur off/on (cvar)`.
+- Method chosen in Practice with the owner watching: `r.DepthOfField.FarBlur 0` changed nothing; setting the far blur
+  on the stage/camera post-process settings was rewritten by the game every frame; quality 0 sharpened the stage.
+  Critical Edge close-ups lose their blur too; owner: "looks fine to me".
+- Owner check in Training: sharp when off, soft when on. The launcher sends the setting when it connects, so a
+  launcher restart with the game running applies it too (log: `gfx: background blur on (cvar)`).
+- Not possible yet: changing it while in Practice (the launcher menu is unreachable until the game's in-game menu is
+  replaced).
