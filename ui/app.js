@@ -1567,7 +1567,9 @@ function placeHdrTune() {
   if (!S.hdrTuning) { o.style.left = o.style.width = o.style.top = o.style.height = ''; return; }
   const dpr = devicePixelRatio || 1, zoom = parseFloat(document.documentElement.style.zoom) || 1;
   const c = tuneCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom), pageH = innerHeight / zoom;
-  const ring = Math.min(c.margin / 2, 12);   // the frame's lines and corners sit in the margin, outside the game picture
+  // the frame's double line hugs the game: the box is the game grown by the inset line's reach (theme outline-offset +
+  // its width), so both lines sit just outside the picture and the corners in the margin (owner 2026-12-18: no gap)
+  const fs = getComputedStyle(f), ring = Math.max(fs.outlineStyle === "none" ? 0 : Math.abs(parseFloat(fs.outlineOffset) || 0) + (parseFloat(fs.outlineWidth) || 0), parseFloat(fs.borderTopWidth) || 0);
   Object.assign(f.style, { left: `${c.game.left - ring}px`, top: `${c.game.top - ring}px`,
     width: `${c.game.width + 2 * ring}px`, height: `${c.game.height + 2 * ring}px` });
   Object.assign(o.style, { left: `${c.col.left}px`, width: `${c.col.width - c.margin}px`,
