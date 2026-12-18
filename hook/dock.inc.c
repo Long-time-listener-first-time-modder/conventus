@@ -23,6 +23,16 @@ static void tune_rect(int W, int H, RECT *game) {
     game->left = m; game->top = (H - gh) / 2; game->right = m + gw; game->bottom = game->top + gh;
 }
 
+/* HDR tuning with the game on another screen than the launcher (owner 2026-12-18: the launcher goes to the TV too):
+ * 1 and the launcher's rect on the game's monitor (all of it, one px short like Edge's own full screen) when the
+ * launcher's centre is not on that monitor, else 0 (it stays). */
+static int tune_launcher_rect(RECT launcher, RECT mon, RECT *out) {
+    POINT c = { (launcher.left + launcher.right) / 2, (launcher.top + launcher.bottom) / 2 };
+    if (c.x >= mon.left && c.x < mon.right && c.y >= mon.top && c.y < mon.bottom) return 0;
+    *out = mon; out->bottom -= 1;
+    return 1;
+}
+
 /* sc6hook_window.txt values: hide | show | side (watch view, chat column beside) | full (watch view, fullscreen)
  * | tune (HDR tuning: tune_rect, the launcher's panel beside) */
 enum { WMODE_HIDE = 1, WMODE_SHOW, WMODE_SIDE, WMODE_FULL, WMODE_TUNE };

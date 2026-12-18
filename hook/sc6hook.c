@@ -673,9 +673,25 @@ static int window_place(HWND h, DockPlan d, int force) {
 /* HDR tuning: the game window takes no keyboard or mouse (disabled, the focus on the launcher's panel), so keys cannot
  * leave Practice for the game's menus behind the launcher. 1 = the game window was disabled here. */
 static void window_tune_input(HWND h, int tune) {
-    static int off;
-    if (tune && !off) { EnableWindow(h, FALSE); ov_focus(ov_find_launcher(), "launcher"); off = 1; hlog("window: HDR tuning - game input off, focus to the launcher"); }
-    else if (!tune && off) { EnableWindow(h, TRUE); off = 0; hlog("window: HDR tuning over - game input back"); }
+    static int off, moved; static RECT was; static HWND moved_l;
+    if (tune && !off) {
+        EnableWindow(h, FALSE);
+        HWND l = ov_find_launcher(); MONITORINFO mi; RECT lr, to;
+        /* the game on another screen (Options > Game > Screen): the launcher goes there too, back when tuning ends */
+        if (l && screen_monitor(h, &mi) && GetWindowRect(l, &lr) && tune_launcher_rect(lr, mi.rcMonitor, &to)) {
+            was = lr; moved_l = l; moved = 1;
+            SetWindowPos(l, NULL, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            hlog("window: HDR tuning - launcher moved to the game's screen (%ld,%ld)", to.left, to.top);
+        }
+        ov_focus(l, "launcher"); off = 1; hlog("window: HDR tuning - game input off, focus to the launcher");
+    } else if (!tune && off) {
+        EnableWindow(h, TRUE); off = 0; hlog("window: HDR tuning over - game input back");
+        if (moved && IsWindow(moved_l)) {
+            SetWindowPos(moved_l, NULL, was.left, was.top, was.right - was.left, was.bottom - was.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            hlog("window: HDR tuning over - launcher back on its screen");
+        }
+        moved = 0;
+    }
 }
 
 static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */

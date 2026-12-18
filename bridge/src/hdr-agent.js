@@ -62,9 +62,22 @@ export const hdrMethods = {
 
   /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame) */
   async hdrRestart() {
-    if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
-    this.hdrPrepare();
-    this.lastRelaunch = 0;
+    this.hdrRestarting = (async () => {
+      if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
+      this.hdrPrepare();
+      this.lastRelaunch = 0;
+    })();
+    await this.hdrRestarting;
+  },
+
+  /** after a restart for HDR (on / off, screen): until the new game is on its main menu (at most maxMs), so Adjust in
+   *  Practice pressed meanwhile opens Practice in the new game, not in the closing one (owner 2026-12-18) */
+  async hdrAfterRestart(maxMs = 180000) {
+    if (!this.hdrRestarting) return;
+    await this.hdrRestarting;
+    const t0 = Date.now();
+    while (this.gameState() !== 'ready' && Date.now() - t0 < maxMs) await new Promise(r => setTimeout(r, this.hdrReadyPollMs ?? 1000));
+    this.hdrRestarting = null;
   },
 
   /** the game window while Training is open: beside the launcher's HDR column when tuning, else the normal show */
@@ -84,6 +97,7 @@ export const hdrMethods = {
         return this.toUi({ t: 'hdr-tune', on: false });
       }
       this.hdrTuning = true;
+      await this.hdrAfterRestart();
       try { await this.openTraining({ left: 'sophitia', right: 'siegfried', stage: 'STG015' }); }
       catch (e) { this.hdrTuning = false; return this.toUi({ t: 'hdr-tune', on: false, error: e.message }); }
       return this.toUi({ t: 'hdr-tune', on: true });
