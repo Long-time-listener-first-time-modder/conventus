@@ -457,3 +457,19 @@ test('Options > Game: Background blur toggle, saved in sc6.bgBlur, sent on chang
   assert.match(onopen, /t: 'game-blur', on: bgBlur\(\)/, 'sent when the launcher connects');
   assert.match(app, /\$\('#gfx-blur'\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.bgBlur'[^\n]*t: 'game-blur'/, 'sent on change');
 });
+
+test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Game tab holds anti-aliasing and render scale', () => {
+  const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(tabs.slice(0, 3), ['game', 'screen', 'launcher']);
+  const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
+  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'gfx-apply-screen']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on the Screen tab');
+  for (const id of ['gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-vol', 'gfx-apply']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
+  assert.match(panel('game'), /<option value="200">Overkill \(200%\)<\/option>/);
+  assert.match(panel('game'), /<option value="steady">Steady TAA<\/option>/);
+  assert.match(css, /\.options \{ max-width: 1100px;/);
+  assert.match(app, /t: 'game-aa', mode: gameAa\(\)/, 'anti-aliasing sent on connect');
+  assert.match(app, /scale: Number\(\$\('#gfx-scale'\)\.value\)/, 'render scale saved with the screen profile');
+});

@@ -329,7 +329,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .menu-item:focus { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
 .menu-item:focus b { color: var(--gilt); }
 #screen-casual .menu, #screen-ranked .menu { max-width: 720px; margin-top: var(--s5); }
-.options { max-width: 640px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.options { max-width: 1100px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .options .check { display: flex; align-items: center; gap: var(--s2); }
 .vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
 .closing { display: grid; place-items: center; height: calc(var(--vh) * 100); margin: 0; font-family: var(--display); color: var(--gilt); font-size: 28px; letter-spacing: .1em; }
@@ -505,7 +505,14 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 .options .tab-panel { display: grid; gap: var(--s3); }
 .options .tab-panel[hidden] { display: none; }
 .options .game-gfx { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); align-items: end; }
-.options .game-gfx .hint, .options .game-gfx #gfx-apply { grid-column: 1 / -1; }
+.options .game-gfx .hint, .options .game-gfx #gfx-apply, .options .game-gfx .toggle-row { grid-column: 1 / -1; }
+/* Screen tab: screen, resolution, display and V-Sync in one row; HDR below it, settings left and sliders right */
+.options .screen-gfx { display: grid; gap: var(--s3); }
+.options .screen-basic { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); align-items: end; }
+.options .screen-basic select { width: 100%; }
+/* Launcher tab: theme and background across, then each sound switch beside its volume, the two privacy switches side by side */
+.options .tab-panel[data-panel="launcher"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3) var(--s5); align-items: center; }
+.options .tab-panel[data-panel="launcher"] > .theme-row, .options .tab-panel[data-panel="launcher"] > .hint, .options .tab-panel[data-panel="launcher"] > .opt-row:has(#opt-scene) { grid-column: 1 / -1; }
 .opt-row { display: grid; gap: 4px; }
 .opt-row.check { display: flex; align-items: center; gap: var(--s2); }
 .options select:focus, .options input:focus, .options summary:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
@@ -516,8 +523,9 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
 .options .hint:empty { display: none; }
 
 /* ---------- Options > Game > Screen and HDR; while tuning in Practice it is the column beside the game (dock layout) ---------- */
-.options .game-gfx .hdr-opts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); align-items: end; }
-.hdr-opts .toggle-row, .hdr-opts .hdr-sliders, .hdr-opts .row, .hdr-opts .hint, .hdr-opts .opt-row:has(#hdr-screen) { grid-column: 1 / -1; }
+.options .hdr-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s3) var(--s5); align-items: start; align-content: start; }
+.hdr-opts > * { grid-column: 1; }
+.hdr-opts > .hdr-sliders { grid-column: 2; grid-row: 1 / span 6; }
 .hdr-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); }
 .hdr-opts.is-off .hdr-sliders, .hdr-opts.is-off #hdr-curve { opacity: .45; }
 .hdr-opts select { width: 100%; }
@@ -526,7 +534,7 @@ body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
    theme draws it exactly like every other panel (fill, double line, four corner marks). Set in from the window edge,
    no scrolling (the corner marks sit outside the box); the page is zoomed (fitScreen): --vh / --vw are the window in
    page px. Bottom room is kept for the pad-hints legend, which stays on top. */
-body.hdr-tuning .options .game-gfx .hdr-opts.frame { position: fixed; z-index: 60; box-sizing: border-box;
+body.hdr-tuning .options .hdr-opts.frame { position: fixed; z-index: 60; box-sizing: border-box;
   /* left / top / width / height: app.js placeHdrTune(), the column beside the framed game */
   grid-template-columns: 1fr; align-content: start; gap: var(--s2); padding: var(--s5); }
 body.hdr-tuning .topbar { visibility: hidden; }
@@ -539,6 +547,7 @@ body.hdr-tuning #screen-options .hdr-opts, body.hdr-tuning #screen-options .hdr-
 body.hdr-tuning .hdr-tune-title { display: block; margin-bottom: var(--s2); }
 body.hdr-tuning .pad-hints { z-index: 61; }
 body.hdr-tuning .hdr-sliders { grid-template-columns: 1fr; gap: var(--s2); }
+body.hdr-tuning .hdr-opts > * { grid-column: 1; grid-row: auto; }
 body.hdr-tuning .hdr-opts .toggle-row small { display: none; }
 body.hdr-tuning .hdr-sliders .opt-row { grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; }
 body.hdr-tuning .hdr-sliders .opt-row input { grid-column: 1 / -1; }
