@@ -670,6 +670,14 @@ static int window_place(HWND h, DockPlan d, int force) {
     return 1;
 }
 
+/* HDR tuning: the game window takes no keyboard or mouse (disabled, the focus on the launcher's panel), so keys cannot
+ * leave Practice for the game's menus behind the launcher. 1 = the game window was disabled here. */
+static void window_tune_input(HWND h, int tune) {
+    static int off;
+    if (tune && !off) { EnableWindow(h, FALSE); ov_focus(ov_find_launcher(), "launcher"); off = 1; hlog("window: HDR tuning - game input off, focus to the launcher"); }
+    else if (!tune && off) { EnableWindow(h, TRUE); off = 0; hlog("window: HDR tuning over - game input back"); }
+}
+
 static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */
 static void window_poll(void) {
     static char applied[8]; static HWND applied_h; static int docked;   /* docked: side / full applied */
@@ -696,6 +704,7 @@ static void window_poll(void) {
     if (!h) return;
     if (stale) {
         if (strcmp(applied, "stale")) {
+            window_tune_input(h, 0);
             if (docked) { window_place(h, dock_plan(mode, 1), 1); docked = 0; }   /* back to a normal whole-monitor window */
             window_cloak(h, FALSE); ShowWindow(h, SW_SHOW); hlog("window: stale %s file (launcher gone) - window shown", s); strcpy(applied, "stale"); applied_h = h;
         }
@@ -707,6 +716,7 @@ static void window_poll(void) {
         char dev[32];
         if (screen_choice(dev, sizeof(dev)) && window_place(h, dock_plan(WMODE_SHOW, 0), 0)) { static int moved; if (moved++ < 20) hlog("window: placed on the chosen screen %s (%d)", dev, moved); }
     }
+    window_tune_input(h, dock_plan(mode, 0).idle);   /* only while 'tune' */
     if (!dock && docked) { window_place(h, dock_plan(mode, 0), 1); docked = 0; hlog("window: watch view off - whole monitor, not topmost"); }
     if (dock) {
         if (changed) {
