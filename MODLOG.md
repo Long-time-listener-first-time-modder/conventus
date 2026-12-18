@@ -1884,3 +1884,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   the launcher back on the main screen. Owner confirmed "Looks right".
 - Adjust pressed while a screen / HDR change restarts the game was lost (it went to the closing game); it now waits
   for the new game's main menu (hdr-agent hdrAfterRestart).
+
+### 2026-12-18 - Launcher follows the chosen Screen (real game, LG TV)
+
+- Options -> Game -> Screen moves the launcher to the chosen screen at once (LG TV <-> Windows main screen), no restart needed.
+- The launcher opens on the saved screen at start: measured 4480,-290 at 3840x2160 on the LG TV.
+- Owner confirmed "Looks right". Branch hdr-output, commit 3d3276f.
