@@ -62,3 +62,6 @@ read it first and raise it only if it is lower.
 - Only STG009. The forest stage STG011_R was tried: grass black and no shadow with the plain material (its own one is
   partly self-lit; it probably stands in the trees' shade). Other grass stages not tried yet.
 - Never keep a replaced material in Lua and put it back: the engine may have freed it (crashed the game on STG011_R).
+- Windswept Plains (STG003) needs no material change: the game ships an invisible shadow copy of the ring's grass
+  (`STG003_BA_grasses_S`, hidden-shadow on). Only the contact shadows are shorter there too (0.006), with or without
+  Distant shadows (owner, 2026-12-19: steady and grounded).

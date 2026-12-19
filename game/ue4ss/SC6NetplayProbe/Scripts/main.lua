@@ -1112,6 +1112,7 @@ end)
 do
   local KEYS = { "soft", "contact", "distant", "ambient", "bounce" }
   local grassOn = false                             -- the stage's grass casts real shadows now (see grass())
+  local realGrass = false                           -- it does, through grass() or by the game itself
   local function atLeast(v) return function(own) return math.max(own, v) end end
   local function exactly(v) return function() return v end end
   local CVARS = {                                   -- switch -> { variable, new value from its own }
@@ -1123,7 +1124,7 @@ do
   local LIGHT = {                                   -- property of the shadow-casting directional lights -> { switch, value }
     LightSourceAngle = { "soft", exactly(1.5) },
     -- 0.03 flickers on thin grass, 0.006 is steady but leaves grass without a shadow: only where the grass casts a real one
-    ContactShadowLength = { "contact", function() return grassOn and 0.006 or 0.0105 end },
+    ContactShadowLength = { "contact", function() return realGrass and 0.006 or 0.0105 end },
     DynamicShadowDistanceStationaryLight = { "distant", atLeast(20000) },
     DynamicShadowCascades = { "distant", atLeast(4) },
   }
@@ -1219,7 +1220,10 @@ do
   local function pass()
     local seen, lights, posts = {}, 0, 0
     local clumps = grass()                          -- first: the contact shadows' length depends on it
-    for _, e in ipairs(live("DirectionalLightComponent")) do
+    local suns = live("DirectionalLightComponent")
+    realGrass = grassOn                             -- Windswept Plains (STG003) has the game's own shadow copy of its grass
+    for _, e in ipairs(suns) do realGrass = realGrass or e.key:find("/Game/Stage/STG003/", 1, true) ~= nil end
+    for _, e in ipairs(suns) do
       if e.o.CastShadows then
         seen[e.key] = true; lights = lights + 1
         local b = own[e.key]

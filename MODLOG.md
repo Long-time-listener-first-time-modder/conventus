@@ -1967,3 +1967,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   likely caused the fatal error of 2026-12-18 22:22. The mod looks the material up by name instead.
 - Not checked yet: leaving the stage and opening it a second time in the same game run.
 - Silver Wolves' Haven (STG011_R): the same change gave no shadows and turned the grass black; left as the game has it.
+
+### 2026-12-19 - Grass on Windswept Plains (STG003, real game)
+
+- Needs no grass fix: the game has an invisible shadow copy of the ring's grass (`STG003_BA_grasses_S`, casts shadows while
+  hidden). With contact shadows at 0 the owner still saw shadows under the grass.
+- Contact shadows 0.006 there as on STG009, set live: "Steady and grounded". Built into the mod for this stage
+  (syntax check OK; the built version itself not seen in a fight yet).
