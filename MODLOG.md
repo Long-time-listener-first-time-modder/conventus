@@ -2053,3 +2053,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - `hook/overlay.inc.c` has its CRLF line endings back (a4fddf9 had changed the whole file).
 - Deferred: with a chosen screen the game always fills it, so the Display option "Window" has no effect.
 - Tests: 543/543, DLL build tests pass.
+
+### 2026-12-19 - Practice menu: the launcher's overlay instead of the game's pause menu (real game)
+
+- Why: the game's own pause menu in Practice (Character Select, Main Menu, ranked Standby Settings) broke the launcher's flow.
+- `SC.bAllowControllPauseMenu=false` keeps it shut. Start, Tab, Esc or Back+X open ours; Back+A resets the positions.
+- Seen working: all five pages; move lists, lessons, controls, both action lists; instant replay; record, stop and play; counter
+  hits, gauges, place and display settings; reset all; a new dummy and a new stage (about 25 s, behind the launcher); exit.
+- The window was sampled every 10 ms during a fighter change and an exit: no scene but the fight was ever visible.
+- The game's lists come from its own menu, opened off screen: Down until the wanted row is lit, then Enter. The menu remembers its
+  row across fights and skips greyed rows, so counted presses opened the quick character grid once. The lit row is the one whose
+  last `ActiveSequencePlayers` animation is `focusIn`.
+- Record and Play: their rows do nothing from the hidden menu; `LuxBattleKeyRecorder:ReadyToRecord/ReadyToPlayback` do.
+- The game keeps the training settings in its save, so the launcher sends its whole set at every start.
+- A button that closed the menu between two pad reads reached the fighter as a kick; fixed in `pm_release`.
+- Never build a `FUIDataObject` in Lua (`{}` crashed the game). `Conv_IntToUIDataObject` / `Conv_BooleanToUIDataObject` work.
+- An action picked in the game's list needs `SC:ApplyDummySlotSetting()` after it closes, or the dummy keeps its old action.
+- CPU mode fights; a virtual pad unplugged mid-fight opened nothing. Not checked: a real pad pulled out; the other CPU levels.

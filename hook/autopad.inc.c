@@ -33,8 +33,11 @@ static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
     if (r == ERROR_DEVICE_NOT_CONNECTED && idx < 4) InterlockedOr(&g_dc_lost, 1L << idx);
+    static WORD stuck[4];
+    if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_release(st->Gamepad.wButtons, g_ov_capture, &stuck[idx]);
     /* while watching, only the autopilot's virtual pads (indexes 0-1 while it runs) reach the game */
-    if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || ((g_ov_watching || g_tune_idle) && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
+    if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || ((g_ov_watching || g_tune_idle || g_pm_hidden) && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
+    else if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_mask(st->Gamepad.wButtons, g_pm_flags);
     return r;
 }
 /* pad state before the overlay's capture: the virtual pad while the autopilot runs, else the real XInputGetState */

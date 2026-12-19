@@ -35,6 +35,7 @@ import { readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
+import { practiceMethods } from './practice-agent.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
@@ -48,7 +49,8 @@ import dns from 'node:dns';
 export const OVERLAY_STAGES = ['STG001', 'STG002', 'STG003', 'STG004', 'STG005', 'STG006', 'STG008', 'STG009', 'STG010',
   'STG011', 'STG012', 'STG013', 'STG014', 'STG011_R', 'STG006_R', 'STG015', 'STG015_R', 'STG016', 'STG017', 'STG018',
   'STG001_V', 'STG011_R_V', 'STG006_V', 'STG017_V'].map(code => ({ code, name: code }));
-const PAD_BTNS = { 1: 'up', 2: 'down', 3: 'left', 4: 'right', 5: 'a', 6: 'b' };
+const PAD_BTNS = { 1: 'up', 2: 'down', 3: 'left', 4: 'right', 5: 'a', 6: 'b', 9: 'menu', 10: 'reset', 11: 'lb', 12: 'rb' };   // 9-12: the Practice menu (hook/practice.inc.c)
+const MENU_ONLY = ['menu', 'reset', 'lb', 'rb'];
 
 /** The local network type for the HUD: 'Wired' | 'Wi-Fi' | '?' (the first physical adapter that is up). */
 export function connectionType() {
@@ -445,15 +447,17 @@ export class Agent {
       this.log(`bridge: spectating ${spv.id}: the game left the fight (${state}) - hidden`);
     }
     const t = this.trainingMode;
+    if (t?.again && !/^TrainingBattleScene_C/.test(scene ?? '')) t.again = false;   // the fight it starts again from is gone
     // Practice starts Training directly: the game comes forward only in the battle (its training setup scene, the
     // game's own character select, stays hidden)
-    if (t && state === 'training' && !t.open && /^TrainingBattleScene_C/.test(this.game.lastScene ?? '')) {
+    if (t && state === 'training' && !t.open && !t.again && /^TrainingBattleScene_C/.test(this.game.lastScene ?? '')) {
       t.open = true; clearTimeout(t.timer);
       // the fighters are loaded: the game's own pause-menu Character Select must not be overridden from here on
       try { fs.rmSync(this.overridePath, { force: true }); } catch {}
       if (!t.hidden) this.setWindow(this.trainingWindow());   // hidden: a match was found while Training loaded (the select is in front); HDR tuning: beside the launcher
       this.toUi({ t: 'training', state: 'open' });
       this.watchTraining(t);
+      this.practiceStart(t);
     } else if (t?.open && state === 'ready') {
       this.trainingLeaving(t);                   // (already done if the fast watch saw the main menu first)
       clearInterval(t.watch);
@@ -462,7 +466,7 @@ export class Agent {
       this.toUi({ t: 'training', state: 'ended' });
       this.hdrTuneEnd();
       this.log('bridge: Training mode closed - back to the launcher');
-    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); this.hdrTuneEnd(); }
+    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.practiceStop(t); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); this.hdrTuneEnd(); }
     const c = this.creationMode;
     if (c && state === 'creation' && !c.open) {
       c.open = true; clearTimeout(c.timer);
@@ -880,10 +884,10 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false } = {}) {
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false } = {}, again = null) {
     if (!tune) this.hdrTuneEnd();                        // a Practice the player picked is never the HDR tuning one
     const st = this.gameState();
-    if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
+    if (st !== 'ready' && !(again && st === 'training')) throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
     if (!left || !right) throw new Error('Choose a fighter and a training dummy first.');
     let code = stage;
@@ -907,7 +911,9 @@ export class Agent {
     writeAtomic(this.overridePath, text);
     const file = path.join(this.modDir, 'sc6probe_practice.txt');
     writeAtomic(file, 'practice\n');
-    this.trainingMode = { since: Date.now(), open: false };
+    // again: the Practice menu's new fighter or stage, from the running Practice fight (the mod goes over its main menu)
+    this.trainingMode = { since: Date.now(), open: false, again: !!again,
+      setup: tune ? null : { left, right, stage: code, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } };
     const t = this.trainingMode;
     t.timer = setTimeout(() => {
       if (this.trainingMode !== t || t.open) return;
@@ -991,12 +997,13 @@ export class Agent {
 
   /** Practice (Training) is closing: the game is back on its main menu. Hide the game and put the launcher on top at
    *  once, before the game's main menu can show (2026-12-15: the main menu showed for a moment on the way back, as it
-   *  did for Character Creation in 0.2.0-alpha). Only the main menu counts: the pause menu's Character Select goes to
-   *  the training setup scene, which the player uses in the game. */
+   *  did for Character Creation in 0.2.0-alpha). Any scene but the fight counts: the player cannot get to any other scene: the
+   *  launcher's menu (practice-agent.js) stands in for the game's pause menu. */
   trainingLeaving(t = this.trainingMode) {
     if (!t?.open || t.leaving) return;
     t.leaving = Date.now();
     clearInterval(t.watch);
+    this.practiceStop(t);
     this.setWindow('hide');
     this.coverBriefly();
     this.log('bridge: leaving Training - game hidden, launcher in front');
@@ -1008,7 +1015,12 @@ export class Agent {
     t.watch = setInterval(() => {
       if (this.trainingMode !== t || t.leaving) return clearInterval(t.watch);
       let scene = ''; try { scene = fs.readFileSync(this.scenePath, 'utf8').trim(); } catch { return; }
-      if (/^MainMenuScene_C/.test(scene)) this.trainingLeaving(t);
+      if (!scene || /^TrainingBattleScene_C/.test(scene)) return;
+      this.trainingLeaving(t);
+      if (!/^MainMenuScene_C/.test(scene)) {                  // the game's own character select: no way back for the launcher
+        this.log(`bridge: Practice left for ${scene} - restarting the game`);
+        Promise.resolve(this.restartGame?.()).catch(e => this.log('bridge: game restart failed: ' + e.message));
+      }
     }, this.trainingWatchMs ?? 100);
     t.watch.unref?.();
   }
@@ -1455,6 +1467,7 @@ export class Agent {
 
   overlayPad(btn) {
     if (this.offer && !this.match) {           // ranked match offer over Training
+      if (MENU_ONLY.includes(btn)) return;
       const o = this.offer;
       const r = o.ov.input(btn);
       if (r.answer !== undefined) {
@@ -1464,7 +1477,8 @@ export class Agent {
       return this.sendView(o.ov.view());
     }
     const m = this.match;
-    if (!btn || !m?.pb || m.phase !== 'menu') return;
+    if (!m && btn && this.practicePad(btn)) return;
+    if (!btn || MENU_ONLY.includes(btn) || !m?.pb || m.phase !== 'menu') return;
     const r = m.pb.input(btn, Date.now());
     this.log(`bridge: overlay ${btn} -> ${m.pb.mode} cursor ${m.pb.cursor}`);
     this.pbOut(m, r);
@@ -1857,7 +1871,7 @@ export class Agent {
     if (!o || (id && o.id !== id)) return;
     clearInterval(o.timer);
     this.offer = null;
-    if (!this.match?.pb) this.sendView(null);
+    if (!this.match?.pb && !this.trainingMode?.menuUp) this.sendView(null);   // the Practice menu under it comes back
   }
 
   // ---------- Send report (pre-alpha): only the mod's own logs, only on the player's click ----------
@@ -2034,7 +2048,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods);
+Object.assign(Agent.prototype, hdrMethods, practiceMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

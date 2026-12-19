@@ -34,12 +34,15 @@
  */
 #pragma comment(lib, "gdi32.lib")
 
-typedef struct { wchar_t label[64], hint[64]; int sel, dim, mark, sep; } OvItem;
+typedef struct { wchar_t label[64], hint[64]; int sel, dim, mark, sep, val; } OvItem;   /* val: the hint is a value Left / Right changes */
+typedef struct { wchar_t k[8], label[32]; } OvKey;             /* one button prompt: a, b, lr, pages */
 typedef struct {
-    int shown, timer, hot, list, nitems, nlines, total, hold;
+    int shown, timer, hot, list, nitems, nlines, total, hold, menu, ntabs, tab, nkeys;   /* menu: the Practice menu (no countdown; page tabs and prompts) */
     wchar_t title[48], score[64];
     OvItem items[12];
     wchar_t lines[6][128];
+    wchar_t tabs[6][20];
+    OvKey keys[6];
 } OvView;
 typedef struct { int running; int ping; LONG64 rollbacks, rbframes, stalls; } OvStats;
 /* the spectator watch view: view 0 none, 1 side by side, 2 fullscreen; bar = the names/score bar was sent, noscore = the
@@ -182,6 +185,21 @@ static int ov_parse_view(const char *s, int n, OvView *v) {
         else if (!wcscmp(key, L"hold")) v->hold = js_bool(&j);
         else if (!wcscmp(key, L"score")) js_str(&j, v->score, 64);
         else if (!wcscmp(key, L"list")) v->list = js_bool(&j);
+        else if (!wcscmp(key, L"menu")) v->menu = js_bool(&j);
+        else if (!wcscmp(key, L"tab")) v->tab = js_int(&j);
+        else if (!wcscmp(key, L"tabs") || !wcscmp(key, L"keys")) {
+            int tabs = key[0] == L't';
+            js_ws(&j);
+            while (js_next_elem(&j)) {
+                wchar_t t[40];
+                if (!js_str(&j, t, 40)) { js_skip(&j); continue; }
+                if (tabs) { if (v->ntabs < 6) { wcsncpy(v->tabs[v->ntabs], t, 19); v->tabs[v->ntabs++][19] = 0; } }
+                else if (v->nkeys < 6) {                     /* "a:Select" */
+                    wchar_t *c = wcschr(t, L':'); if (!c || c - t > 7) continue;
+                    *c = 0; wcscpy(v->keys[v->nkeys].k, t); wcsncpy(v->keys[v->nkeys].label, c + 1, 31); v->keys[v->nkeys++].label[31] = 0;
+                }
+            }
+        }
         else if (!wcscmp(key, L"items")) {
             js_ws(&j);
             while (js_next_elem(&j)) {
@@ -196,6 +214,7 @@ static int ov_parse_view(const char *s, int n, OvView *v) {
                     else if (!wcscmp(k2, L"mark")) it.mark = js_bool(&j);
                     else if (!wcscmp(k2, L"hint")) js_str(&j, it.hint, 64);
                     else if (!wcscmp(k2, L"sep")) it.sep = js_bool(&j);
+                    else if (!wcscmp(k2, L"val")) it.val = js_bool(&j);
                     else js_skip(&j);
                 }
                 if (v->nitems < 12) v->items[v->nitems++] = it;
@@ -417,7 +436,84 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     DeleteObject(big); DeleteObject(mid); DeleteObject(smallf);
 }
 
+#include "padicons.inc.c"
+static void ov_pad_icon(HDC dc, int x, int y, int sz, int id);
+static void ov_keycap(HDC dc, int x, int y, int w, int h, const wchar_t *key, HFONT kf);
+static void ov_prompt(HDC dc, const RECT *r, int icon, const wchar_t *key, int cw, const wchar_t *label, COLORREF lc, HFONT kf, HFONT lf, double s);
+/* the Practice menu: the after-battle menu's panel and rows without the countdown; the pages across the top (the open one
+ * in gold between the LB / RB buttons), values between arrows, the selected row's help at the bottom */
+static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
+    double s = H / 1080.0;
+    HFONT big = ov_font((int)(42 * s), 1), mid = ov_font((int)(27 * s), 1), smallf = ov_font((int)(23 * s), 0);
+    HFONT ar = CreateFontW(-(int)(20 * s), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
+    int pw = (int)(W * 0.50), px = (W - pw) / 2, pad = (int)(24 * s);
+    int headh = (int)(52 * s), tabh = (int)(42 * s), rowh = (int)(41 * s), gap = (int)(5 * s), seph = (int)(12 * s), lineh = (int)(30 * s);
+    int itemsh = 0;
+    for (int i = 0; i < v->nitems; i++) itemsh += rowh + gap + (v->items[i].sep && i ? seph : 0);
+    int ph = pad + headh + tabh + (int)(8 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
+    int py = (H - ph) / 2 + (int)(H * 0.03);
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
+    ov_fill(dc, px, py, pw, ph, OV_PANEL);
+    ov_frame2(dc, px, py, pw, ph, bt);
+    ov_corners(dc, px, py, pw, ph, s);
+    int x0 = px + pad, iw = pw - 2 * pad, y = py + pad, arw = ov_text_w(dc, ar, L"\x25C0") + (int)(10 * s);
+    ov_text_sh(dc, big, v->title, x0, y, iw, headh, OV_GOLD, DT_CENTER);
+    y += headh;
+    if (v->ntabs > 0) {
+        int ic = (int)(32 * s), tx = x0 + ic + (int)(8 * s), tw = (iw - 2 * ic - (int)(16 * s)) / v->ntabs, iy = y + (tabh - ic) / 2;
+        if (g_ov_pad_in_use) { ov_pad_icon(dc, x0, iy, ic, OV_PI_LB); ov_pad_icon(dc, x0 + iw - ic, iy, ic, OV_PI_RB); }
+        else { ov_keycap(dc, x0, iy, ic, ic, L"Q", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"E", smallf); }
+        for (int i = 0; i < v->ntabs; i++) {
+            ov_text_sh(dc, i == v->tab ? mid : smallf, v->tabs[i], tx + i * tw, y, tw, tabh, i == v->tab ? OV_GOLD : OV_HINT, DT_CENTER);
+            if (i == v->tab) ov_fill(dc, tx + i * tw + tw / 6, y + tabh - 2 * bt, tw * 2 / 3, 2 * bt, OV_GOLD);
+        }
+    }
+    y += tabh + (int)(8 * s);
+    for (int i = 0; i < v->nitems; i++) {
+        const OvItem *it = &v->items[i];
+        if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt, OV_LINE); y += seph; }
+        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_GOLD : OV_BOX);
+        int lx = x0 + pad, lw = iw / 2 - pad, hx = x0 + iw / 2, hw = iw / 2 - pad;
+        COLORREF tc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_TEXT, hc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_HINT;
+        #define PT(f, t, x, w, c, al) do { if (it->sel) ov_text(dc, f, t, x, y, w, rowh, c, al); else ov_text_sh(dc, f, t, x, y, w, rowh, c, al); } while (0)
+        PT(mid, it->label, lx, lw, tc, DT_LEFT);
+        if (it->val) {
+            PT(ar, L"\x25C0", hx, arw, hc, DT_LEFT); PT(ar, L"\x25B6", hx + hw - arw, arw, hc, DT_RIGHT);
+            PT(smallf, it->hint, hx + arw, hw - 2 * arw, it->sel ? OV_SELTEXT : OV_TEXT, DT_CENTER);
+        } else if (it->hint[0]) PT(smallf, it->hint, hx, hw, hc, DT_RIGHT);
+        #undef PT
+        y += rowh + gap;
+    }
+    y += pad / 2;
+    for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_sh(dc, smallf, v->lines[i], x0, y, iw, lineh, OV_TEXT, DT_CENTER);
+    DeleteObject(big); DeleteObject(mid); DeleteObject(smallf); DeleteObject(ar);
+}
+/* the menu's button prompts, bottom right, as the launcher and the watch view draw theirs */
+static void ov_draw_keys(HDC dc, int W, int H, const OvView *v) {
+    double s = H / 1080.0;
+    HFONT lf = ov_font((int)(24 * s), 1), kf = ov_font((int)(18 * s), 1);
+    int ch = (int)(34 * s), x = W - (int)(40 * s), bottom = H - (int)(30 * s), padu = g_ov_pad_in_use != 0;
+    for (int i = v->nkeys - 1; i >= 0; i--) {
+        const OvKey *k = &v->keys[i];
+        int a = !wcscmp(k->k, L"a"), b = !wcscmp(k->k, L"b"), lr = !wcscmp(k->k, L"lr");
+        const wchar_t *key = a ? L"Enter" : b ? L"Esc" : lr ? L"\x2190 \x2192" : L"Q E";
+        int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : -1) : -1;
+        if (padu && lr) key = L"D-pad \x2194";
+        if (padu && !a && !b && !lr) key = L"LB RB";
+        HFONT use = kf, seg = NULL;
+        if (lr) use = seg = CreateFontW(-(int)(18 * s), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
+        int cw = icon >= 0 ? ch : ov_text_w(dc, use, key) + (int)(18 * s);
+        RECT r = { x - ov_text_w(dc, lf, k->label) - (int)(10 * s) - cw, bottom - ch, x, bottom };
+        ov_prompt(dc, &r, icon, key, cw, k->label, OV_TEXT, use, lf, s);
+        if (seg) DeleteObject(seg);
+        x = r.left - (int)(30 * s);
+    }
+    DeleteObject(lf); DeleteObject(kf);
+}
+
 static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
+    if (v->nkeys) ov_draw_keys(dc, W, H, v);
+    if (v->menu && !v->list) { ov_draw_practice(dc, W, H, v); return; }
     if (v->total > 0 && !v->list) { ov_draw_menu(dc, W, H, v); return; }
     double s = H / 1080.0;
     HFONT big = ov_font((int)(44 * s), 1), mid = ov_font((int)(30 * s), 1), smallf = ov_font((int)(24 * s), 0);
@@ -433,7 +529,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
     int y = py + pad;
     ov_text_sh(dc, big, v->title, px + pad, y, pw / 2, (int)(56 * s), OV_GOLD, DT_LEFT);
     wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer);
-    ov_text_sh(dc, big, t, px + pw / 2, y, pw / 2 - pad, (int)(56 * s), v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
+    if (!v->menu) ov_text_sh(dc, big, t, px + pw / 2, y, pw / 2 - pad, (int)(56 * s), v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
     y += (int)(56 * s) + (int)(6 * s);
     if (v->list) {
         for (int i = 0; i < v->nitems; i++) {
@@ -580,7 +676,6 @@ static void ov_prompts(int W, int H, const OvWatch *w, OvPrompts *P) {
 }
 static void ov_chat_rect(int W, int H, const OvWatch *w, RECT *r) { OvPrompts P; ov_prompts(W, H, w, &P); *r = P.chat; }
 static void ov_score_rect(int W, int H, const OvWatch *w, RECT *r) { OvPrompts P; ov_prompts(W, H, w, &P); *r = P.score; }
-#include "padicons.inc.c"
 /* the 32-bit top-down frame a DC draws into (the overlay's DIB section), or NULL */
 static uint32_t *ov_dib(HDC dc, int *w, int *h) {
     DIBSECTION ds; HGDIOBJ b = GetCurrentObject(dc, OBJ_BITMAP);
@@ -820,12 +915,31 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_KEYDOWN) {
             int rep = (lp & 0x40000000) != 0;            /* auto-repeat: moves repeat, A / B do not */
             uint8_t code = wp == VK_UP ? 1 : wp == VK_DOWN ? 2 : wp == VK_LEFT ? 3 : wp == VK_RIGHT ? 4
+                         : (wp == 'Q' || wp == VK_PRIOR) && !rep ? PM_CODE_LB : (wp == 'E' || wp == VK_NEXT) && !rep ? PM_CODE_RB
+                         : wp == VK_TAB && !rep ? PM_CODE_MENU
                          : (wp == VK_RETURN || wp == VK_SPACE) && !rep ? 5 : (wp == VK_ESCAPE || wp == VK_BACK) && !rep ? 6 : 0;
+            DWORD t = GetTickCount(); if (t - g_ov_pad_at > 150) InterlockedExchange(&g_ov_kb_at, (LONG)(t ? t : 1));   /* prompts: the keyboard (not Steam Input's keys for a pad press) */
             if (code) { uint8_t p[5] = { 'S', '6', 1, 3, code }; ov_send(p, 5); }
         }
         return 0;
     }
+    if (!g_ov_capture && g_pm_flags && (msg == WM_KEYDOWN || msg == WM_KEYUP)) {        /* Practice: Tab / Esc open the launcher's menu */
+        int c = pm_key((int)wp, (int)g_pm_flags);
+        if (c > 0 && msg == WM_KEYDOWN && !(lp & 0x40000000)) {
+            DWORD t = GetTickCount(); InterlockedExchange(&g_ov_kb_at, (LONG)(t ? t : 1));
+            uint8_t p[5] = { 'S', '6', 1, 3, (uint8_t)c }; ov_send(p, 5);
+        }
+        if (c) return 0;
+    }
     return g_ov_game_old ? CallWindowProcW(g_ov_game_old, w, msg, wp, lp) : DefWindowProcW(w, msg, wp, lp);
+}
+/* a key press for the game itself, past the overlay's capture (the mod opens the game's own lists with it, game thread) */
+static void ov_game_key(int vk) {
+    HWND w = g_ov_game_sub;
+    if (!w || !g_ov_game_old) return;
+    LPARAM lp = 1 | ((LPARAM)MapVirtualKeyW(vk, 0) << 16) | (vk == VK_UP || vk == VK_DOWN ? 1 << 24 : 0);
+    CallWindowProcW(g_ov_game_old, w, WM_KEYDOWN, vk, lp);
+    CallWindowProcW(g_ov_game_old, w, WM_KEYUP, vk, lp | (LPARAM)0xC0000000);
 }
 
 /* a real key press (not one a program sends, e.g. Steam Input turning the pad into keys): the prompts show the keyboard */
@@ -923,6 +1037,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
     } else hlog("overlay: socket failed %d", WSAGetLastError());
     ov_check_fullscreen();
     ULONGLONG hello_at = 0, place_at = 0;
+    ULONGLONG pm_at = 0; WORD pm_prev = 0xFFFF;
     WORD prev = 0, held = 0; ULONGLONG rep_at = 0; int shown = 0, capturing = 0; RECT placed = { 0 };
     for (;;) {
         MSG m;
@@ -952,6 +1067,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 ov_watch_changed();
                 dirty = 1;
             }
+            else if (buf[3] == 19) { InterlockedExchange(&g_pm_flags, n > 4 ? buf[4] : 0); pm_at = now; }   /* Practice menu (practice.inc.c) */
             else if (buf[3] == 8) rp_feed(buf, n);              /* spectator replay inputs (replay.inc.c) */
         }
         if (g_ov_view.shown && now - g_ov_view_at > 3000) {   /* the bridge stopped refreshing: give the game its pad back */
@@ -961,6 +1077,19 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
         }
         if (g_ov_watch.view && now - g_ov_watch_at > 3000) {  /* the bridge stopped sending the watch view: end it */
             EnterCriticalSection(&g_ov_cs); g_ov_watch.view = 0; LeaveCriticalSection(&g_ov_cs); ov_watch_changed(); dirty = 1;
+        }
+        if (g_pm_flags && now - pm_at > 3000) { InterlockedExchange(&g_pm_flags, 0); hlog("overlay: Practice menu not refreshed for 3 s - Start is the game's again"); }
+        if (g_pm_flags && !g_ov_capture) {                    /* Practice: Start / Back+X open the menu, Back+A resets */
+            XState st; memset(&st, 0, sizeof(st));
+            WORD b = ov_read_pad(&st) == ERROR_SUCCESS ? st.Gamepad.wButtons : 0;
+            int c = pm_code(b, pm_prev, (int)g_pm_flags);
+            if (b & (WORD)~pm_prev) { DWORD t = GetTickCount(); g_ov_pad_at = t ? t : 1; }
+            if (c && ov_game_focused(g_ov_game_sub)) { uint8_t p[5] = { 'S', '6', 1, 3, (uint8_t)c }; ov_send(p, 5); }
+            pm_prev = b;
+        } else pm_prev = 0xFFFF;
+        if (g_ov_capture && g_ov_view.nkeys) {                /* the prompts follow the device in use */
+            XState st; int use_pad = ov_legend_pad(ov_read_pad(&st) == ERROR_SUCCESS, g_ov_pad_at, (DWORD)g_ov_kb_at);
+            if (use_pad != (g_ov_pad_in_use != 0)) { InterlockedExchange(&g_ov_pad_in_use, use_pad); dirty = 1; }
         }
         if (!g_ov_capture && g_ov_watch.view) {               /* watch view: Back / View on the pad toggles, Y hides the score (edges) */
             static WORD back_prev, y_prev, act_prev;
@@ -992,8 +1121,10 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             held &= b;
             b &= (WORD)~held;
             static const struct { WORD mask; uint8_t code; int rep; } K[] = {
-                { 0x0001, 1, 1 }, { 0x0002, 2, 1 }, { 0x0004, 3, 1 }, { 0x0008, 4, 1 }, { 0x1000, 5, 0 }, { 0x2000, 6, 0 } };
-            for (int i = 0; i < 6; i++) {
+                { 0x0001, 1, 1 }, { 0x0002, 2, 1 }, { 0x0004, 3, 1 }, { 0x0008, 4, 1 }, { 0x1000, 5, 0 }, { 0x2000, 6, 0 },
+                { 0x0010, PM_CODE_MENU, 0 }, { 0x0100, PM_CODE_LB, 0 }, { 0x0200, PM_CODE_RB, 0 } };
+            if (b & (WORD)~prev) { DWORD t = GetTickCount(); g_ov_pad_at = t ? t : 1; }
+            for (int i = 0; i < 9; i++) {
                 int down = (b & K[i].mask) != 0, was = (prev & K[i].mask) != 0;
                 if (down && (!was || (K[i].rep && now >= rep_at))) {
                     uint8_t p[5] = { 'S', '6', 1, 3, K[i].code }; ov_send(p, 5);

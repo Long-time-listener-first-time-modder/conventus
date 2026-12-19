@@ -223,9 +223,6 @@ test('practice: back on the game\'s main menu hides the game and puts the launch
     assert.notEqual(win(), 'show', 'the training setup scene stays hidden');
     scene('TrainingBattleScene_C_0'); await agent.pollGame();
     assert.equal(win(), 'show');
-    scene('TrainingBattleSetupScene_C_1'); await sleep(80);       // pause menu -> Character Select: still the game's
-    assert.equal(win(), 'show', 'the game\'s own character select is not a way out');
-    scene('TrainingBattleScene_C_1'); await sleep(40);
     cover.length = 0;
     scene('MainMenuScene_C_1');                                 // back on the main menu; the game poll has not run yet
     await sleep(80);
@@ -233,6 +230,12 @@ test('practice: back on the game\'s main menu hides the game and puts the launch
     assert.equal(cover[0], true, 'launcher on top');
     await agent.pollGame();
     assert.equal(agent.trainingMode, null);
+    // the game's own character select (it loads stages wrong on the way back): never shown, the game starts afresh
+    let restarts = 0; agent.restartGame = async () => { restarts++; };
+    await agent.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    scene('TrainingBattleScene_C_2'); await agent.pollGame(); assert.equal(win(), 'show');
+    scene('TrainingBattleSetupScene_C_1'); await sleep(80);
+    assert.equal(win(), 'hide'); assert.equal(restarts, 1);
     assert.equal(win(), 'hide');
     await sleep(100);
     assert.equal(cover.at(-1), false, 'the launcher stops being always-on-top again');

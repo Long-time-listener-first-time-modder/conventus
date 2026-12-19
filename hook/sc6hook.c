@@ -244,6 +244,7 @@ trace:
 }
 
 #include "rblab.inc.c"
+#include "practice.inc.c"
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
 #include "replay.inc.c"
@@ -701,7 +702,7 @@ static void window_poll(void) {
     char s[16] = ""; FILE *f = _wfopen(p, L"r");
     static ULONGLONG gone;   /* no window file for 3 s (launcher closed cleanly while HDR tuning): the game's input and window back */
     if (!f) {
-        audio_poll(0);
+        audio_poll(0); InterlockedExchange(&g_pm_hidden, 0);
         if (!gone) gone = GetTickCount64();
         if (g_tune_idle && GetTickCount64() - gone > 3000) {
             HWND t = NULL; EnumWindows(window_enum, (LPARAM)&t);
@@ -726,6 +727,7 @@ static void window_poll(void) {
         }
     }
     InterlockedExchange(&g_tune_idle, dock_plan(mode, stale).idle);   /* idle pads for the game while HDR tuning */
+    InterlockedExchange(&g_pm_hidden, hide && !stale);   /* idle pads too: launcher navigation must not move the game's menus */
     audio_poll(hide && !stale);        /* muted while the launcher keeps the game hidden (also before its window exists) */
     HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
     g_window_waiting = !h && hide && !stale;
@@ -970,6 +972,7 @@ static void write_info(const char *hooks) {
 }
 
 #include "direct.inc.c"
+#include "uicmd.inc.c"
 #include "creation.inc.c"
 
 /* Exported so Lua's package.loadlib(path, "sc6hook_status") can call it; returns 1 if the hook is installed. */

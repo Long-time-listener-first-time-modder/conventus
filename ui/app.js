@@ -1334,11 +1334,15 @@ function onBridge(m) {
   }
   if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
+    if (m.state === 'loading') { showTrainingSplash({ left: nameOf(m.left), right: nameOf(m.right), stage: m.stage }); return; }   // another fighter or stage from the Practice menu
     if (m.state === 'open' && S.hdrOpening) { S.hdrOpening = false; go('options'); return; }   // HDR tuning: the column beside the game
-    if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Training mode is open in the game. Go back to the game's main menu to return here.";
+    if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Practice is on in the game. Its menu (Start on the pad, Tab on the keyboard) brings you back here.";
     // HDR tuning (Done, or Practice left from the game's pause menu): back to the Options screen it started from
     if (m.state === 'ended' && (S.hdrTuning || S.hdrLeaving)) { S.hdrLeaving = false; setHdrTuning(false); go('options'); }
-    else if (m.state === 'ended') { go('casual'); toast('Back from Training mode.'); }
+    else if (m.state === 'ended') {                            // one level up, on the item that opened it
+      go('casual'); toast('Back from Practice.');
+      setTimeout(() => $$('#practice-btn, #offline-practice').find(b => b.offsetParent)?.focus({ preventScroll: true }), 30);
+    }
     return;
   }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
@@ -1480,7 +1484,7 @@ function gameProblem() {
   if (!S.bridge?.live) return 'The launcher bridge is not running. Restart the launcher.';
   if (S.game === 'missing') return 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.';
   if (S.game === 'busy') return 'SOULCALIBUR VI is in another mode. Return it to its main menu, then try again.';
-  if (S.game === 'training') return "Training mode is open in the game. Go back to the game's main menu first.";
+  if (S.game === 'training') return "Practice is open in the game. Choose Exit to launcher in its menu first.";
   if (S.game === 'creation') return "Character Creation is open in the game. Go back to the game's main menu first.";
   return null;
 }

@@ -22,4 +22,8 @@ cl /nologo /W4 /O2 /MT test_dock.c /Fe:out\test_dock.exe /Fo:out\ /link /NOLOGO 
 out\test_dock.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_screens.c /Fe:out\test_screens.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_screens.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_uicmd.c /Fe:out\test_uicmd.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_uicmd.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_practice.c /Fe:out\test_practice.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_practice.exe || exit /b 1
 echo BUILD OK
