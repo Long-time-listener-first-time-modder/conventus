@@ -71,9 +71,9 @@ await a.onUi({ t: 'game-light', key: 'soft', on: false }); assert.match(read(), 
 
 | Key | Console (set / read first, put back when off) | Object values |
 |---|---|---|
-| soft | `r.Shadow.FilterMethod 1` | light `LightSourceAngle` = 4 |
-| contact | `r.ContactShadows 1` | light `ContactShadowLength` = 0.03 |
-| distant | `r.Shadow.RadiusThreshold 0.005`; `r.Shadow.CSM.MaxCascades 4` only if lower | light `DynamicShadowDistanceStationaryLight` = 20000, `DynamicShadowCascades` = 4 (neither ever lowered) |
+| soft | `r.Shadow.FilterMethod 1` | light `LightSourceAngle` = 1.5 |
+| contact | `r.ContactShadows 1` | light `ContactShadowLength` = 0.0105 |
+| distant | `r.Shadow.RadiusThreshold 0.005`; `r.Shadow.CSM.MaxCascades 4`, `r.Shadow.MaxResolution 4096` and `r.Shadow.MaxCSMResolution 4096`, each only if lower | light `DynamicShadowDistanceStationaryLight` = 20000, `DynamicShadowCascades` = 4 (neither ever lowered) |
 | ambient | - | post-process `AmbientOcclusionIntensity` = min(1, own x 1.43), `AmbientOcclusionRadius` = own x 1.33 |
 | bounce | - | post-process `IndirectLightingIntensity` = own x 1.25 |
 

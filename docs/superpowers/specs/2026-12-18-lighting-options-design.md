@@ -10,7 +10,9 @@ effect at a time. Everything starts off: the default is the base game's own pict
 - Goal: five switches, each saved on this PC, each applied at once and after every stage load, no restart.
 - Goal: switching one off gives back exactly what the stage had.
 - Non-goal: live light bounce (Light Propagation Volumes: no visible change), screen-space reflections (no visible
-  change), capsule shadows (they remove the fighters' ground shadows), 4096 shadow maps (barely sharper, not measured).
+  change), capsule shadows (they remove the fighters' ground shadows), real shadows from grass (tried with the mesh
+  shadow flags on and no size limit: the grass models cast none, contact shadows are all they get), blurring the contact
+  shadows (the engine has no setting for it).
 - Anti-goals: any change to game state or netplay; a hitch during a fight; a changed picture for someone who never
   opened these options.
 
@@ -24,9 +26,9 @@ A new Options tab "Lighting" after "Screen" (the Game tab has no room on one scr
 
 | Switch (all off by default) | Small text | What it sets |
 |---|---|---|
-| Soft shadows | Sharp at the feet, softer further away. | `r.Shadow.FilterMethod 1`; `LightSourceAngle` 4 |
-| Contact shadows | Grounds feet and grass. | `r.ContactShadows 1`; `ContactShadowLength` 0.03 (0.1 speckles on far leaves) |
-| Distant shadows | Far grass and small objects keep their shadows. | `DynamicShadowDistanceStationaryLight` 20000; `DynamicShadowCascades` 4; `r.Shadow.RadiusThreshold` 0.005 |
+| Soft shadows | Sharp at the feet, softer further away. | `r.Shadow.FilterMethod 1`; `LightSourceAngle` 1.5 (the game: 1; 4 blurred too early) |
+| Contact shadows | Grounds feet and grass. | `r.ContactShadows 1`; `ContactShadowLength` 0.0105 (0.03 and more flickers on grass; 0.006 leaves grass without a shadow) |
+| Distant shadows | Far grass and small objects keep their shadows. | `DynamicShadowDistanceStationaryLight` 20000; `DynamicShadowCascades` 4; `r.Shadow.RadiusThreshold` 0.005; 4096 shadow maps (`r.Shadow.MaxResolution`, `r.Shadow.MaxCSMResolution`) |
 | Deeper ambient shading | Darker creases and corners. | `AmbientOcclusionIntensity` x1.43 (max 1.0); `AmbientOcclusionRadius` x1.33 |
 | Brighter bounce light | A little more light in the shade. | post-process `IndirectLightingIntensity` x1.25 |
 
