@@ -90,10 +90,16 @@ export class HdrStore {
     this.file = file;
     let d = {};
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {} };
+    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', at: typeof d.at === 'string' ? d.at : '', ini: d.ini === true, profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {} };
   }
   get screen() { return this.data.screen; }
   set screen(device) { this.data.screen = String(device ?? ''); this.save(); }
+  /** the choice and where that screen stands ("left,top"): tells two identical monitors apart */
+  choose(choice, at = '') { this.data.at = at; this.screen = choice; }
+  get at() { return this.data.at; }
+  /** our keys may be in Engine.ini: set when written; a file from before this flag counts when HDR was ever set up */
+  get ini() { return this.data.ini || Object.values(this.data.profiles).some(p => p?.on !== undefined); }
+  set ini(on) { if (this.data.ini !== on) { this.data.ini = on; this.save(); } }
   get(key, peak) { return cleanProfile(this.data.profiles[key], peak); }
   set(key, p) { this.data.profiles[key] = p; this.save(); }
   save() {

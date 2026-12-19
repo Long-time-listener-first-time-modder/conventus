@@ -460,9 +460,9 @@ export class Agent {
       this.trainingMode = null;
       this.setWindow('hide');
       this.toUi({ t: 'training', state: 'ended' });
-      if (this.hdrTuning) { this.hdrTuning = false; this.toUi({ t: 'hdr-tune', on: false }); }
+      this.hdrTuneEnd();
       this.log('bridge: Training mode closed - back to the launcher');
-    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
+    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); this.hdrTuneEnd(); }
     const c = this.creationMode;
     if (c && state === 'creation' && !c.open) {
       c.open = true; clearTimeout(c.timer);
@@ -880,7 +880,8 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } = {}) {
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false } = {}) {
+    if (!tune) this.hdrTuneEnd();                        // a Practice the player picked is never the HDR tuning one
     const st = this.gameState();
     if (st !== 'ready') throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
@@ -911,6 +912,7 @@ export class Agent {
     t.timer = setTimeout(() => {
       if (this.trainingMode !== t || t.open) return;
       this.trainingMode = null;
+      this.hdrTuneEnd();
       for (const f of [file, this.overridePath]) { try { fs.rmSync(f, { force: true }); } catch {} }
       if (this.gameState() === 'training') {
         // stuck on the hidden training setup scene: show the game so the player can back out with the controller
@@ -1160,6 +1162,7 @@ export class Agent {
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
     if (this.trainingMode) { clearTimeout(this.trainingMode.timer); clearInterval(this.trainingMode.watch); this.trainingMode = null; }
+    this.hdrTuneEnd();
     if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const cr = this.matchCreations(msg);

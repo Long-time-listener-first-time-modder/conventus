@@ -15,16 +15,19 @@ function writeAtomic(file, text) {
   fs.renameSync(file + '.tmp', file);
 }
 
+const placeOf = s => `${s.left},${s.top}`;
+
 /** The screen a choice names: its key (edid|name, kept when Windows renumbers the screens) or, from before that, its
- *  device (\\.\DISPLAYn); null when it is not plugged in. */
-export function chosenScreen(screens, choice) {
+ *  device (\\.\DISPLAYn); null when it is not plugged in. Identical monitors share a key: the one at place `at`. */
+export function chosenScreen(screens, choice, at = '') {
   if (!choice) return null;
-  return screens.find(s => screenKey(s) === choice) ?? screens.find(s => s.device === choice) ?? null;
+  const same = screens.filter(s => screenKey(s) === choice);
+  return same.find(s => placeOf(s) === at) ?? same[0] ?? screens.find(s => s.device === choice) ?? null;
 }
 
 /** The chosen screen, else the Windows main screen, else the first; null when the DLL has listed none yet. */
-export function pickScreen(screens, choice) {
-  return chosenScreen(screens, choice) ?? screens.find(s => s.primary) ?? screens[0] ?? null;
+export function pickScreen(screens, choice, at) {
+  return chosenScreen(screens, choice, at) ?? screens.find(s => s.primary) ?? screens[0] ?? null;
 }
 
 export const hdrMethods = {
@@ -36,7 +39,7 @@ export const hdrMethods = {
 
   /** { screens, device (the choice), screen (the one used), key, profile } */
   hdrCurrent() {
-    const store = this.hdrStore(), screens = this.hdrScreens(), screen = pickScreen(screens, store.screen);
+    const store = this.hdrStore(), screens = this.hdrScreens(), screen = pickScreen(screens, store.screen, store.at);
     const key = screen ? screenKey(screen) : '';
     return { screens, device: store.screen, screen, key, profile: store.get(key, screen?.peak ?? 0) };
   },
@@ -44,9 +47,9 @@ export const hdrMethods = {
   sendHdr(extra = {}) {
     const c = this.hdrCurrent();
     const win64 = path.resolve(this.modDir, '..', '..', '..');
-    const chosen = chosenScreen(c.screens, c.device);
+    const chosen = chosenScreen(c.screens, c.device, this.hdrStore().at);
     this.toUi({ t: 'hdr-state', screens: c.screens, screen: chosen ? chosen.device : (c.device.includes('|') ? '' : c.device), key: c.key, profile: c.profile, winHdr: !!c.screen?.hdr,
-      reshade: reshadePresent(win64), sliders: SLIDERS, ...extra });
+      reshade: (this._reshade ??= reshadePresent(win64)), sliders: SLIDERS, ...extra });
   },
 
   /** Engine.ini keys only when HDR is on and Windows HDR is on for the screen; the mod's live line. */
@@ -55,16 +58,25 @@ export const hdrMethods = {
     this.hdrScreenFile();
     const c = this.hdrCurrent(), on = !!(c.profile.on && c.screen?.hdr);
     const ini = this.engineIniFile ?? ENGINE_INI_FILE;
+    const store = this.hdrStore();
+    this._reshade = undefined;                       // looked at once per game start, not on every slider step
     try {
-      const t = fs.readFileSync(ini, 'utf8'), n = setEngineHdr(t, on);
-      if (n !== t) { fs.writeFileSync(ini, n); this.log(`bridge: HDR ${on ? 'on' : 'off'} in the game's Engine.ini`); }
-    } catch (e) { if (on) this.log('bridge: could not set HDR in Engine.ini: ' + e.message); }
+      const t = fs.readFileSync(ini, 'utf8'), n = on || store.ini ? setEngineHdr(t, on) : t;   // HDR never used: the player's own lines stay
+      if (n !== t) { writeAtomic(ini, n); this.log(`bridge: HDR ${on ? 'on' : 'off'} in the game's Engine.ini`); }
+      if (on) store.ini = true;
+    } catch (e) {
+      if (on) {                                      // the game starts without HDR: no HDR values on an SDR picture
+        this.log('bridge: could not set HDR in Engine.ini: ' + e.message);
+        this.toUi({ t: 'hdr-state', error: "HDR could not be turned on: the game's Engine.ini cannot be written." });
+        c.profile = { ...c.profile, on: false };
+      }
+    }
     this.hdrLive(c);
   },
 
   /** sc6hook_screen.txt for the DLL: the chosen screen's device as Windows numbers it now; none when it is unplugged */
   hdrScreenFile() {
-    const s = chosenScreen(this.hdrScreens(), this.hdrStore().screen), f = path.join(this.modDir, 'sc6hook_screen.txt');
+    const s = chosenScreen(this.hdrScreens(), this.hdrStore().screen, this.hdrStore().at), f = path.join(this.modDir, 'sc6hook_screen.txt');
     try { if (s) writeAtomic(f, s.device + '\n'); else fs.rmSync(f, { force: true }); }
     catch (e) { this.log('bridge: could not write the screen file: ' + e.message); }
   },
@@ -83,16 +95,25 @@ export const hdrMethods = {
    *  less one px like Edge's own full screen: the launcher and the game share a screen (owner 2026-12-18). Nothing
    *  before the game has listed the screens once. */
   hdrPlaceLauncher() {
-    const s = pickScreen(this.hdrScreens(), this.hdrStore().screen);
+    const s = pickScreen(this.hdrScreens(), this.hdrStore().screen, this.hdrStore().at);
     if (!s || !this.placeLauncherFn) return;
     try { this.placeLauncherFn({ left: s.left, top: s.top, width: s.right - s.left, height: s.bottom - s.top - 1 }); }
     catch (e) { this.log('bridge: could not move the launcher window: ' + e.message); }
   },
 
-  /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame) */
-  async hdrRestart() {
+  /** HDR tuning is over, whatever ended it (Done, the game gone, a match, Practice that never opened) */
+  hdrTuneEnd() {
+    if (!this.hdrTuning) return;
+    this.hdrTuning = false;
+    this.toUi({ t: 'hdr-tune', on: false });
+  },
+
+  /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame);
+   *  closed: work for when it has closed (the game writes its settings file on the way out) */
+  async hdrRestart(closed) {
     this.hdrRestarting = (async () => {
       if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
+      closed?.();
       this.hdrPrepare();
       this.lastRelaunch = 0;
     })();
@@ -127,7 +148,7 @@ export const hdrMethods = {
       }
       this.hdrTuning = true;
       await this.hdrAfterRestart();
-      try { await this.openTraining({ left: 'sophitia', right: 'siegfried', stage: 'STG015' }); }
+      try { await this.openTraining({ left: 'sophitia', right: 'siegfried', stage: 'STG015', tune: true }); }
       catch (e) { this.hdrTuning = false; return this.toUi({ t: 'hdr-tune', on: false, error: e.message }); }
       return this.toUi({ t: 'hdr-tune', on: true });
     }
@@ -142,16 +163,17 @@ export const hdrMethods = {
     }
     if (msg.t === 'hdr-screen') {
       const device = typeof msg.device === 'string' ? msg.device : '';
-      const s = this.hdrScreens().find(x => x.device === device);
-      this.hdrStore().screen = s ? screenKey(s) : device;   // the screen itself: Windows renumbers them when one is unplugged
+      const screens = this.hdrScreens(), s = screens.find(x => x.device === device);
+      this.hdrStore().choose(s ? screenKey(s) : device, s ? placeOf(s) : '');   // the screen itself: Windows renumbers them when one is unplugged
       if (s || !device) this.hdrScreenFile();
       else { try { writeAtomic(path.join(this.modDir, 'sc6hook_screen.txt'), device + '\n'); } catch {} }
-      if (s) {
-        try { writeGameSettings(this.gameSettingsFile ?? GAME_SETTINGS_FILE, { width: s.right - s.left, height: s.bottom - s.top }); }
-        catch (e) { this.log('bridge: could not set the game resolution for the screen: ' + e.message); }
-      }
+      const used = s ?? (device ? null : pickScreen(screens, ''));   // '' = the Windows main screen; an unplugged one: left as it is
       this.hdrPlaceLauncher();
-      await this.hdrRestart();
+      await this.hdrRestart(() => {
+        if (!used) return;
+        try { writeGameSettings(this.gameSettingsFile ?? GAME_SETTINGS_FILE, { width: used.right - used.left, height: used.bottom - used.top }); }
+        catch (e) { this.log('bridge: could not set the game resolution for the screen: ' + e.message); }
+      });
       return this.sendHdr({ applied: true });
     }
   },
@@ -160,11 +182,11 @@ export const hdrMethods = {
   hdrWatch() {
     if (this._hdrWatch) return;
     if (!this.match) { this.hdrScreenFile(); this.hdrLive(); }   // the launcher may start with the game already running
-    let last = null;
+    const list = () => { try { return fs.readFileSync(path.join(this.modDir, 'sc6hook_screens.txt'), 'utf8'); } catch { return null; } };
+    let last = list();                               // (none yet on a first run: its first appearance counts as a change)
     this._hdrWatch = setInterval(() => {
-      let t = null;
-      try { t = fs.readFileSync(path.join(this.modDir, 'sc6hook_screens.txt'), 'utf8'); } catch {}
-      if (last !== null && t !== last) this.hdrScreensChanged();
+      const t = list();
+      if (t !== null && t !== last) this.hdrScreensChanged();
       last = t;
     }, 2000);
     this._hdrWatch.unref?.();
