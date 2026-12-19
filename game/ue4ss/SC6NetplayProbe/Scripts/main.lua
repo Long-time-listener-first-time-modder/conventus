@@ -1104,6 +1104,153 @@ gameLoop(1000, function()
   if not ok then log("gfx: error " .. tostring(err)) end
 end)
 
+-- Lighting (launcher Options > Lighting). Lines "soft|contact|distant|ambient|bounce 0|1" in the same sc6probe_gfx.txt; all
+-- 0 or missing = nothing is touched, the base game's own lighting. Values: the owner's live tuning, 2026-12-18 (design
+-- docs/superpowers/specs/2026-12-18-lighting-options-design.md). Every object's own value is kept before the first
+-- change and put back when the switch goes off. Objects are searched only when a switch changes and once
+-- after a stage load (new light or volume), never repeatedly in a fight. A changed light needs SetVisibility off/on.
+do
+  local KEYS = { "soft", "contact", "distant", "ambient", "bounce" }
+  local function atLeast(v) return function(own) return math.max(own, v) end end
+  local function exactly(v) return function() return v end end
+  local CVARS = {                                   -- switch -> { variable, new value from its own }
+    soft = { { "r.Shadow.FilterMethod", exactly(1) } },
+    contact = { { "r.ContactShadows", exactly(1) } },
+    distant = { { "r.Shadow.RadiusThreshold", function(own) return math.min(own, 0.005) end }, { "r.Shadow.CSM.MaxCascades", atLeast(4) },
+      { "r.Shadow.MaxResolution", atLeast(4096) }, { "r.Shadow.MaxCSMResolution", atLeast(4096) } },
+  }
+  local LIGHT = {                                   -- property of the shadow-casting directional lights -> { switch, value }
+    LightSourceAngle = { "soft", exactly(1.5) },
+    ContactShadowLength = { "contact", exactly(0.0105) },   -- 0.03 flickers on thin grass, 0.006 leaves it without a shadow
+    DynamicShadowDistanceStationaryLight = { "distant", atLeast(20000) },
+    DynamicShadowCascades = { "distant", atLeast(4) },
+  }
+  local POST = {                                    -- post-process setting -> { switch, value }
+    AmbientOcclusionIntensity = { "ambient", function(own) return math.max(own, math.min(1, own * 1.43)) end },
+    AmbientOcclusionRadius = { "ambient", function(own) return own * 1.33 end },
+    IndirectLightingIntensity = { "bounce", function(own) return own * 1.25 end },
+  }
+  local on, cvOwn, own, dirtyAt, hooked = {}, {}, {}, nil, false
+  local function anyOn() for _, k in ipairs(KEYS) do if on[k] then return true end end return false end
+  local function near(a, b) return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(b)) end
+
+  -- The game has no call to read a console variable: its own value is the engine's default, or for the shadow quality
+  -- group the engine's standard value at the game's Quality (index 1 = Low .. 4 = Epic). A game restart is always exact.
+  local DEFAULTS = { ["r.Shadow.FilterMethod"] = 0, ["r.ContactShadows"] = 1 }
+  local BY_QUALITY = {
+    ["r.Shadow.RadiusThreshold"] = { 0.06, 0.05, 0.04, 0.01 }, ["r.Shadow.CSM.MaxCascades"] = { 1, 1, 4, 10 },
+    ["r.Shadow.MaxResolution"] = { 512, 1024, 1024, 2048 }, ["r.Shadow.MaxCSMResolution"] = { 512, 1024, 2048, 2048 },
+  }
+  local function cvarValue(name)
+    if DEFAULTS[name] then return DEFAULTS[name] end
+    local q = safe(function() return FindFirstOf("GameUserSettings"):GetShadowQuality() end)
+    if type(q) ~= "number" then q = 3 end
+    return BY_QUALITY[name][math.max(0, math.min(3, math.floor(q))) + 1]
+  end
+  local function cvars()                            -- false = the console is not ready: try again
+    for k, list in pairs(CVARS) do
+      for _, c in ipairs(list) do
+        local name = c[1]
+        if on[k] and cvOwn[name] == nil then
+          local v = cvarValue(name)
+          if not hdrConsole(string.format("%s %g", name, c[2](v))) then return false end
+          cvOwn[name] = v
+        elseif not on[k] and cvOwn[name] ~= nil then
+          if not hdrConsole(string.format("%s %g", name, cvOwn[name])) then return false end
+          cvOwn[name] = nil
+        end
+      end
+    end
+    return true
+  end
+
+  local function live(cls)
+    local t = {}
+    for _, o in ipairs(FindAllOf(cls) or {}) do
+      if valid(o) then
+        local name = o:GetFullName()
+        if not name:find("Default__") then t[#t + 1] = { o = o, key = tostring(o:GetAddress()) .. " " .. name } end
+      end
+    end
+    return t
+  end
+  local function pass()
+    local seen, lights, posts = {}, 0, 0
+    for _, e in ipairs(live("DirectionalLightComponent")) do
+      if e.o.CastShadows then
+        seen[e.key] = true; lights = lights + 1
+        local b = own[e.key]
+        if not b then b = {}; for f in pairs(LIGHT) do b[f] = e.o[f] end; own[e.key] = b end
+        local changed = false
+        for f, r in pairs(LIGHT) do
+          local want = on[r[1]] and r[2](b[f]) or b[f]
+          if not near(e.o[f], want) then e.o[f] = want; changed = true end
+        end
+        if changed and e.o.bVisible then e.o:SetVisibility(false, false); e.o:SetVisibility(true, false) end
+      end
+    end
+    local all = {}
+    for _, cls in ipairs({ "PostProcessVolume", "CameraComponent" }) do
+      for _, e in ipairs(live(cls)) do
+        e.volume = cls == "PostProcessVolume"; e.s = e.volume and e.o.Settings or e.o.PostProcessSettings
+        seen[e.key] = true; all[#all + 1] = e
+        if not own[e.key] then
+          local b = {}
+          for f in pairs(POST) do b[f] = { v = e.s[f], on = e.s["bOverride_" .. f] } end
+          own[e.key] = b
+        end
+      end
+    end
+    for f, r in pairs(POST) do
+      -- who decides this setting on the stage: the objects that set it themselves; if none does, its volumes; else the cameras
+      local setters, volumes = false, false
+      for _, e in ipairs(all) do setters = setters or own[e.key][f].on; volumes = volumes or e.volume end
+      for _, e in ipairs(all) do
+        local b, take = own[e.key][f], nil
+        if setters then take = b.on elseif volumes then take = e.volume else take = true end
+        local use = on[r[1]] and take
+        local want, flag = use and r[2](b.v) or b.v, use and true or b.on
+        if not near(e.s[f], want) then e.s[f] = want end
+        if e.s["bOverride_" .. f] ~= flag then e.s["bOverride_" .. f] = flag end
+      end
+    end
+    for k in pairs(own) do if not seen[k] then own[k] = nil end end   -- gone with its stage
+    if not anyOn() then own = {} end
+    return lights, #all
+  end
+
+  local function watchNew()
+    if hooked then return end
+    hooked = true
+    for _, cls in ipairs({ "/Script/Engine.DirectionalLightComponent", "/Script/Engine.PostProcessVolume" }) do
+      pcall(NotifyOnNewObject, cls, function() if anyOn() then dirtyAt = os.time() + 2 end end)
+    end
+  end
+  local cvPending, lastError = false, nil
+  gameLoop(1000, function()
+    local ok, err = pcall(function()
+      local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
+      if t then
+        local changed = false
+        for _, k in ipairs(KEYS) do
+          local v = ("\n" .. t):match("\n" .. k .. " ([01])")
+          if v and (v == "1") ~= (on[k] or false) then on[k] = v == "1"; changed = true end
+        end
+        if changed then watchNew(); cvPending = true; dirtyAt = os.time() end
+      end
+      if cvPending and cvars() then cvPending = false end
+      if dirtyAt and os.time() >= dirtyAt then
+        dirtyAt = nil
+        local lights, posts = pass()
+        local s = {}
+        for _, k in ipairs(KEYS) do s[#s + 1] = k .. (on[k] and " on" or " off") end
+        log("light: " .. table.concat(s, ", ") .. " - " .. lights .. " lights, " .. posts .. " post-process")
+      end
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("light: error " .. lastError) end
+  end)
+end
+
 -- Pad warm-up: the first pad input of a game run made the game load its controller prompts - a stutter the first time a
 -- player switched from the keyboard to the pad (owner 2026-12-18; one virtual right-stick click at the hidden main menu
 -- took it away). So once per run, 2 s into the first main menu and when no pad script runs (the file says "off"), the
