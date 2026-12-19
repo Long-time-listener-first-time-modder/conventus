@@ -1,0 +1,53 @@
+# Lighting and shadows options - design (short)
+
+Waiting for owner approval. Values come from the live test in Practice (2026-12-18, two stages, 60 fps throughout).
+
+## Intent
+Stages look flat: grass floats and glows, fighters are not grounded. Players can switch on better shadows and light, one
+effect at a time. Everything starts off: the default is the base game's own picture.
+
+## Goals / non-goals / anti-goals
+- Goal: five switches, each saved on this PC, each applied at once and after every stage load, no restart.
+- Goal: switching one off gives back exactly what the stage had.
+- Non-goal: live light bounce (Light Propagation Volumes: no visible change), screen-space reflections (no visible
+  change), capsule shadows (they remove the fighters' ground shadows), 4096 shadow maps (barely sharper, not measured).
+- Anti-goals: any change to game state or netplay; a hitch during a fight; a changed picture for someone who never
+  opened these options.
+
+## Approaches
+1. One switch, Original / Enhanced: simple, all or nothing on slow PCs.
+2. Levels (Original / Enhanced / Enhanced Light): needs tuning on a weaker PC.
+3. A switch per effect: most control, more rows. **Owner's pick**, default = base game.
+
+## What the player sees
+A new Options tab "Lighting" after "Screen" (the Game tab has no room on one screen), with the existing toggle rows:
+
+| Switch (all off by default) | Small text | What it sets |
+|---|---|---|
+| Soft shadows | Sharp at the feet, softer further away. | `r.Shadow.FilterMethod 1`; `LightSourceAngle` 4 |
+| Contact shadows | Grounds feet and grass. | `r.ContactShadows 1`; `ContactShadowLength` 0.03 (0.1 speckles on far leaves) |
+| Distant shadows | Far grass and small objects keep their shadows. | `DynamicShadowDistanceStationaryLight` 20000; `DynamicShadowCascades` 4; `r.Shadow.RadiusThreshold` 0.005 |
+| Deeper ambient shading | Darker creases and corners. | `AmbientOcclusionIntensity` x1.43 (max 1.0); `AmbientOcclusionRadius` x1.33 |
+| Brighter bounce light | A little more light in the shade. | post-process `IndirectLightingIntensity` x1.25 |
+
+Mouse, keyboard and gamepad like every row, legend entries, B / Esc back to the tab. Hint line: the switches apply at
+once; turn them off one by one if the frame rate drops.
+
+## How it fits the project
+- Launcher: one localStorage key per switch, sent on change and on connect, like `game-blur` / `game-aa`.
+- Bridge: five more `key 0|1` lines in `<mod>/sc6probe_gfx.txt` (`gfxWrite`). A switch never touched writes 0.
+- Mod: light values go on the directional lights that cast shadows, followed by a SetVisibility off/on (without it the
+  engine ignores the change). Shading and bounce go on the post-process volumes and cameras, as a multiple of each
+  one's own value, never of an already changed one.
+- The mod remembers each object's own values, and reads the console values (`GetConsoleVariableFloatValue`) before it
+  first changes them; off writes them back. With all five off it touches nothing.
+- Searching for lights and volumes happens only after a stage load and when a switch changes, never repeatedly in a fight.
+
+## Checks
+- Tests: bridge message -> file lines; defaults all 0; launcher tab in the browser preview (fit, pad focus, legend).
+- Real game (owner): each switch on and off in Practice; a night or indoor stage and two more; stage change; game
+  restart; 60 fps; with all off the picture is the base game's. MODLOG entry.
+
+## Left to the builder
+Key names, log wording, how soon after a stage load the lights are ready. `r.Shadow.CSM.MaxCascades` was 4 in the test;
+read it first and raise it only if it is lower.
