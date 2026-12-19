@@ -59,6 +59,8 @@ read it first and raise it only if it is lower.
   does not see it. With the game's plain masked material and the same texture the grass casts real shadows and looks the
   same (owner, switched back and forth four times).
 - With it, contact shadows on this stage are 0.006 long instead of 0.0105: grass and feet steady and grounded, no flicker.
+- Changed 2026-12-19: the plain material has no glow, so blades in shadow turned black. The stage's own material is used
+  instead with its camera fade setting `CamOpacity` at 1 (own 400): same look as the base game, and it casts shadows.
 - Only STG009. The forest stage STG011_R was tried: grass black and no shadow with the plain material (its own one is
   partly self-lit; it probably stands in the trees' shade). Other grass stages not tried yet.
 - Never keep a replaced material in Lua and put it back: the engine may have freed it (crashed the game on STG011_R).
