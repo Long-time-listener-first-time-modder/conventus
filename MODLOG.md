@@ -2005,3 +2005,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   the look of the bare screenshots (2026-12-18 08:22, before any grass work, and 2026-12-19). 06 and ANIMAL_09 not tried.
 - The graphics options don't remove it: all switched on live with the grass in view, no change.
 - So "wolves instead of deer" = the fox tile (no wolf is referenced by this stage), not a wrong load.
+
+### 2026-12-19 - Faraway Meadow always starts on full grass
+
+- Owner's choice. `main.lua`: when the start tile is a sparse one (03, 04, 05, 06, ANIMAL_08, ANIMAL_09), the full-grass tile placed in
+  the map (`Chip_stg015_00_59`, always loaded, hidden at the origin) is shown on top; same ground mesh, place and material. The
+  game's own tiles are not changed. Once per stage load; log line `meadow: start tile NN`.
+- Live on the open stage over tile 05: full grass around the fighters, no flicker in the ground, no errors.
+- Not checked yet: a fresh load, and walking far from the start.
