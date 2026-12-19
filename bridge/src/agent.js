@@ -1966,12 +1966,19 @@ export class Agent {
     m.timers.push(punch);
   }
 
+  /** Once linked: from the opponent's linked address, or one it announced (public, LAN; exact port). Two players on one
+   *  network can link over different paths, each then sends from an address the other did not link to. */
+  fromPeer(m, rinfo) {
+    if (!m.peerAddr) return false;
+    return [m.peerAddr, m.peer, m.peer?.local].some(a => a && a.address === rinfo.address && a.port === rinfo.port);
+  }
+
   onUdp(m, buf, rinfo) {
     if (this.match !== m || buf.length > 2048) return;
-    if (m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port) m.lastPeerSeen = Date.now();
+    if (this.fromPeer(m, rinfo)) m.lastPeerSeen = Date.now();
     if (buf.length >= 2 && buf[0] === 0x47 && buf[1] === 0x36) {
       // 'G6': the opponent's GGPO datagram; deliver it to our DLL's GGPO port from the DLL socket (its GGPO remote)
-      if (this.netcode === 'ggpo' && m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port) {
+      if (this.netcode === 'ggpo' && m.linked && this.fromPeer(m, rinfo)) {
         this.dllSock.send(buf.subarray(2), this.ggpoPort, '127.0.0.1');
         this.relayed.toDll++;
       }
@@ -1980,7 +1987,7 @@ export class Agent {
     if (buf.length >= 4 && buf[0] === 0x53 && buf[1] === 0x36) {
       // game input from the opponent's DLL (lockstep INPUT, type 2 only: views, HUD, replay frames are ours alone):
       // only accept it from the linked peer, pass it to our DLL
-      if (buf[3] === 2 && m.linked && m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port && this.dll) {
+      if (buf[3] === 2 && m.linked && this.fromPeer(m, rinfo) && this.dll) {
         this.dllSock.send(buf, this.dll.port, this.dll.address);
         this.relayed.toDll++;
       }
@@ -1997,9 +2004,9 @@ export class Agent {
       this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
       return;
     }
-    // everything else only from the opponent: once linked its exact address, before that one of its known IPs
+    // everything else only from the opponent: once linked its exact addresses, before that one of its known IPs
     // (public or LAN; NAT may change the port). The match id and player ids are no secret.
-    if (m.linked ? !(m.peerAddr && rinfo.address === m.peerAddr.address && rinfo.port === m.peerAddr.port)
+    if (m.linked ? !this.fromPeer(m, rinfo)
       : ![m.peer.address, m.peer.local?.address].includes(rinfo.address)) return;
     if (pkt.t === 'ka') {                                    // keep-alive (lastPeerSeen already updated)
       if (typeof pkt.ct === 'string') m.peerCtype = pkt.ct.slice(0, 8);

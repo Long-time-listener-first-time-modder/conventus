@@ -275,6 +275,13 @@ const H = {
 
 // ---------- navigation ----------
 const SCREEN_HOOKS = {};
+// the menu item last pressed on each screen, until that screen shows again; a fresh start from Home forgets the rest
+const openedBy = {};
+document.addEventListener('click', e => {
+  const item = e.target.closest('.menu-item'); if (!item) return;
+  if (S.screen === 'home') for (const k in openedBy) delete openedBy[k];
+  openedBy[S.screen] = item;
+}, true);
 function onScreen(name, fn) { SCREEN_HOOKS[name] = fn; }
 function go(name) {
   if (S.offline && name === 'casual') name = 'home';           // offline: Practice returns to the offline menu
@@ -296,7 +303,9 @@ function go(name) {
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
-  setTimeout(() => $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start, #screen-${name} [data-autofocus]`)?.focus({ preventScroll: true }), 0);
+  const back = openedBy[name]; delete openedBy[name];           // coming back to a menu: the item that was opened from it
+  setTimeout(() => (back?.offsetParent && !back.disabled ? back
+    : $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start, #screen-${name} [data-autofocus]`))?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
   if (S.match) S.watchStop?.();                           // a match of my own: the watch view (tournament.js) ends
   renderHints();

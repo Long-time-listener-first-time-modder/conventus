@@ -603,6 +603,7 @@ local directSeen, directDone = nil, not (directWanted or directPark)
 local directIdleCheck = 0
 -- The flow manager (outer of the launcher, a stable boot-time object) names the current UI scene; log each change.
 -- Calling the launcher during the boot logos crashed (null read in a UFunction, 05:48): start only on the title scene.
+local sceneWritten = nil   -- the scene name the launcher's file holds
 local flowLauncher, lastScene, sceneSince = nil, nil, 0
 local padHooksDone, directPads, directLoaded, directBattle
 local directPress, directPresses, gameFlowDumped, directAsked, directInterrupt, directStarted, directBattleAsks, directCodes
@@ -669,6 +670,12 @@ local function directMatch()
       end
     end
   end
+  -- current UI scene for the launcher (bridge): written atomically; tried again while another program has the file open
+  if name ~= sceneWritten then
+    local f = MOD_DIR .. "sc6probe_scene.txt"
+    local fs = io.open(f .. ".tmp", "w")
+    if fs then fs:write(name); fs:close(); os.remove(f); if os.rename(f .. ".tmp", f) then sceneWritten = name end end
+  end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
     -- the game's OWN Versus setup scene (not a launcher direct start: Random Stage / Character Selection / Select Stage
@@ -679,9 +686,6 @@ local function directMatch()
       if fd then fd:write("dirty\n"); fd:close() end
       log("stage state: the game's own setup scene ran - the launcher restarts the game before its next match")
     end
-    -- current UI scene for the launcher (bridge): written atomically
-    local fs = io.open(MOD_DIR .. "sc6probe_scene.txt.tmp", "w")
-    if fs then fs:write(name); fs:close(); os.remove(MOD_DIR .. "sc6probe_scene.txt"); os.rename(MOD_DIR .. "sc6probe_scene.txt.tmp", MOD_DIR .. "sc6probe_scene.txt") end
     if not directWanted and name:find("^MainMenuScene_C") then directCallFile() end   -- fresh addresses for the DLL's recorders
     if name:find("^MainMenuScene_C") then      -- where does the "GameFlow" scene/transition table live?
       for _, p in ipairs({ "/Game/UI/GameFlow/GameFlow.GameFlow", "/Game/UI/GameFlow/GameFlow", "/Game/UI/GameFlow/DT_GameFlow.DT_GameFlow",
