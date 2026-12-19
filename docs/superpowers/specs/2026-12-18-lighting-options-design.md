@@ -53,3 +53,12 @@ once; turn them off one by one if the frame rate drops.
 ## Left to the builder
 Key names, log wording, how soon after a stage load the lights are ready. `r.Shadow.CSM.MaxCascades` was 4 in the test;
 read it first and raise it only if it is lower.
+
+## Addition: real shadows for the snow stage's grass (owner approved 2026-12-18)
+- Part of Distant shadows, no new switch. Finding: STG009's grass material fades by distance to the camera, so the light
+  does not see it. With the game's plain masked material and the same texture the grass casts real shadows and looks the
+  same (owner, switched back and forth four times).
+- With it, contact shadows on this stage are 0.006 long instead of 0.0105: grass and feet steady and grounded, no flicker.
+- Only STG009. The forest stage STG011_R was tried: grass black and no shadow with the plain material (its own one is
+  partly self-lit; it probably stands in the trees' shade). Other grass stages not tried yet.
+- Never keep a replaced material in Lua and put it back: the engine may have freed it (crashed the game on STG011_R).
