@@ -36,6 +36,8 @@ import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, f
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
+/** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
+export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo, gameCrashes } from './report.js';
 import { steamPicturePath, avatarRequest } from './steampic.js';
@@ -843,6 +845,7 @@ export class Agent {
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
+    if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
     if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
@@ -1789,12 +1792,20 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale); the mod applies each when it changes. */
+  /** One lighting switch (LIGHT_KEYS); all off = the base game's own lighting. */
+  setGameLight(key, on) {
+    if (!LIGHT_KEYS.includes(key) || typeof on !== 'boolean') return;
+    (this.gfx ??= {})[key] = on ? 1 : 0;
+    this.gfxWrite();
+  }
+
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, LIGHT_KEYS); the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
     if (g.aa) lines.push('aa ' + g.aa);
     if (g.scale) lines.push('scale ' + g.scale);
+    for (const k of LIGHT_KEYS) if (g[k] !== undefined) lines.push(k + ' ' + g[k]);
     if (!lines.length) return;
     try { writeAtomic(path.join(this.modDir, 'sc6probe_gfx.txt'), lines.join(String.fromCharCode(10)) + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the graphics file: ' + e.message); }
   }
