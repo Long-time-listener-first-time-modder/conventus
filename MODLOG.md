@@ -1987,3 +1987,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   only, not in the mod.
 - A stage changed in the game's own Practice menu mixes into the next launcher start (Windswept Plains assets seen in this
   stage); a fresh game start loads it properly. Left to the Practice mode work (owner).
+
+### 2026-12-19 - A stage picture for Faraway Meadow
+
+- The game has no preview picture for STG015 (the launcher showed "FM"). `ui/stages/STG015.png` is painted from our own
+  in-game screenshot (fighters hidden for the shot, colours and canvas matched to the other previews, same round soft edge);
+  no extracted game file. `stageArt()` uses it only when the art cache has none. Owner approved the look.
+- The bare ring on this stage is the game's own: the same with every graphics option off.
