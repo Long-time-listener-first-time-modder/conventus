@@ -1268,3 +1268,18 @@ test('practice menu: a new dummy starts Practice again and opens only in the new
     assert.equal(a.trainingMode.open, true); assert.equal(s.file('sc6hook_window.txt'), 'show');
   } finally { await s.done(); }
 });
+
+test('peer link: both of the opponent\'s announced addresses count once linked, no other does', () => {
+  const sent = [], seen = addr => {
+    const m = { id: 'M', linked: true, lastPeerSeen: 0, peer: { id: 'B', address: '203.0.113.5', port: 4000, local: { address: '192.168.0.20', port: 5000 } }, peerAddr: { address: '203.0.113.5', port: 4000 } };
+    const a = Object.assign(Object.create(Agent.prototype), { match: m, netcode: 'ggpo', ggpoPort: 7, dllSock: { send: b => sent.push(b.toString()) }, relayed: { toDll: 0 } });
+    sent.length = 0;
+    a.onUdp(m, Buffer.from('G6x'), { address: addr[0], port: addr[1] });
+    a.onUdp(m, Buffer.from(JSON.stringify({ t: 'ka', matchId: 'M', from: 'B', ct: 'Wired' })), { address: addr[0], port: addr[1] });
+    return [m.lastPeerSeen > 0, sent.length, m.peerCtype ?? null];
+  };
+  assert.deepEqual(seen(['203.0.113.5', 4000]), [true, 1, 'Wired']);
+  assert.deepEqual(seen(['192.168.0.20', 5000]), [true, 1, 'Wired'], 'their side linked over the LAN, ours over the public address');
+  assert.deepEqual(seen(['192.168.0.20', 5001]), [false, 0, null], 'another port on that PC');
+  assert.deepEqual(seen(['198.51.100.9', 4000]), [false, 0, null], 'a stranger');
+});

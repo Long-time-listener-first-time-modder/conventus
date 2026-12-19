@@ -2084,3 +2084,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   - Leaving Options (go()) focuses the first menu item, not Options.
   - hook/run_lockstep_test.py times out, also in an older checkout (lockstep is not the netcode in use). run_ggpo_test.py: 1488 frames, 0 different.
 - tools/bots.js has no --help: any argument starts the bots. A fake-game launcher (SC6_FAKE_GAME) still writes the real hdr.json and Engine.ini.
+
+## 2026-12-19 - three older bugs fixed after 0.3.7-alpha (not released)
+- Same-network link loss: once linked, onUdp takes the opponent's packets from any address it announced (public or LAN, exact port),
+  not only the one this side linked to (fromPeer). Test: "peer link: both of the opponent's announced addresses".
+- Scene file: the mod tries the swap again until the rename works. NOT yet run in the game.
+- Launcher: leaving a screen puts focus on the menu item that opened it (openedBy in go()). Checked in headless Edge: Options (Esc and
+  Back button), Practice's fighter select, Ranked > Leaderboard.
