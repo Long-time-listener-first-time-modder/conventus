@@ -2013,3 +2013,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   game's own tiles are not changed. Once per stage load; log line `meadow: start tile NN`.
 - Live on the open stage over tile 05: full grass around the fighters, no flicker in the ground, no errors.
 - Not checked yet: a fresh load, and walking far from the start.
+
+### 2026-12-19 - Snow-Capped Showdown: grass no longer black in shadow (real game)
+
+- Owner: shadows too dark, the grass behind shadowed too harshly. Cause: the plain material (b1de41d) has no glow; the stage's own
+  one has `Emissive` 0.6. Its camera fade is a setting, `CamOpacity` (400): at 1 the own material casts shadows too.
+- `grass()` now keeps the stage's own material with `CamOpacity` 1 for the 70 clumps; the plain material is not used any more.
+- Live with the same change from a test script: golden blades, shadows on the snow stay. Owner: "Looks right".
+- Windswept Plains, built version (contact shadows 0.006): owner "is fine".
+- Not checked yet: the built code in a fresh start.
