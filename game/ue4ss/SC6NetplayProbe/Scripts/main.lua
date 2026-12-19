@@ -1104,6 +1104,34 @@ gameLoop(1000, function()
   if not ok then log("gfx: error " .. tostring(err)) end
 end)
 
+-- Pad warm-up: the first pad input of a game run made the game load its controller prompts - a stutter the first time a
+-- player switched from the keyboard to the pad (owner 2026-12-18; one virtual right-stick click at the hidden main menu
+-- took it away). So once per run, 2 s into the first main menu and when no pad script runs (the file says "off"), the
+-- virtual pad clicks the right stick (nothing in menus), then the real controllers are given back.
+local warmState, warmAt = 0, 0
+gameLoop(500, function()
+  local ok, err = pcall(function()
+    if warmState == 2 then return end
+    local padFile = MOD_DIR .. "sc6hook_pad.txt"
+    if warmState == 0 then
+      if not (lastScene and lastScene:find("^MainMenuScene") and os.time() - (sceneSince or 0) >= 2) then return end
+      local cur = readAll(padFile)
+      if cur and not cur:match("^seq=%d+ off") then return end
+      local f = io.open(padFile, "w")
+      if not f then return end
+      f:write("seq=1800000090 on\n0 RS 80\nwait 200\n"); f:close()
+      warmState, warmAt = 1, os.time(); log("pad warm-up: right-stick click on the virtual pad")
+    elseif os.time() - warmAt >= 2 then
+      local cur = readAll(padFile)
+      if cur and cur:match("^seq=1800000090 on") then
+        local f = io.open(padFile, "w"); if f then f:write("seq=1800000091 off\n"); f:close() end
+      end
+      warmState = 2
+    end
+  end)
+  if not ok then log("pad warm-up: error " .. tostring(err)); warmState = 2 end
+end)
+
 log("probe loaded (game-thread loops: " .. tostring(LoopInGameThreadWithDelay ~= nil) .. "); override " .. (o and string.format("left=%s right=%s seed=%s", tostring(o.left), tostring(o.right), tostring(o.seed)) or "none"))
 
 
