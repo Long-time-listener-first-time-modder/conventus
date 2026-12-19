@@ -1994,3 +1994,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   in-game screenshot (fighters hidden for the shot, colours and canvas matched to the other previews, same round soft edge);
   no extracted game file. `stageArt()` uses it only when the art cache has none. Owner approved the look.
 - The bare ring on this stage is the game's own: the same with every graphics option off.
+
+### 2026-12-19 - Faraway Meadow: why the grass (and the animals) change between visits (real game)
+
+- Corrects the two entries above about this stage: its ring is not always bare, and the material's camera fade is not the reason.
+- The stage is built from tiles: `STG015_InfinitySetting` (LuxBatleStageInfinitySettingDataAsset) lays a 5x5 grid of 5000-unit
+  tiles out of `Chip_stg015_00..07`, `_ANIMAL_08` (deer) and `_ANIMAL_09` (foxes), different on each load, the start tile too.
+  Unused tiles wait hidden at the origin.
+- Checked live by showing each tile under the fighters: 00, 01, 02, 07 = full grass; 03, 04, ANIMAL_08 = patchy; 05 = almost bare,
+  the look of the bare screenshots (2026-12-18 08:22, before any grass work, and 2026-12-19). 06 and ANIMAL_09 not tried.
+- The graphics options don't remove it: all switched on live with the grass in view, no change.
+- So "wolves instead of deer" = the fox tile (no wolf is referenced by this stage), not a wrong load.
