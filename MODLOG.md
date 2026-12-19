@@ -2091,3 +2091,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Scene file: the mod tries the swap again until the rename works. NOT yet run in the game.
 - Launcher: leaving a screen puts focus on the menu item that opened it (openedBy in go()). Checked in headless Edge: Options (Esc and
   Back button), Practice's fighter select, Ranked > Leaderboard.
+
+## 2026-12-19 - the three fixes checked in the real game
+- two_launchers --overlay --mode ranked --netsim 40,8,1: PASS. 2 of 3 links had each side on a different address (127.0.0.1 / LAN), the
+  case that dropped before; both held. 4 rematches, stage and fighter change, countdown; 4108 frames, 29 rollbacks, 0 stalls.
+- Scene file held open by another program across a Practice exit (game on its main menu 11 s before the release): the file was
+  updated 0.2 s after the release and the launcher came back. A plain exit works too.
