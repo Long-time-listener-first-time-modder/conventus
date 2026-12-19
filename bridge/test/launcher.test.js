@@ -1200,3 +1200,71 @@ test('one launcher window: the newest window wins, an older one (left over from 
     newest.ws.close();
   } finally { await s.done(); }
 });
+
+// ---------- the Practice menu (practice-agent.js) ----------
+async function inPractice() {
+  const s = await setup();
+  fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+  s.scene('MainMenuScene_C_0');
+  await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+  s.ui.send(TRAIN);
+  await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+  fs.rmSync(path.join(s.dir, 'sc6probe_practice.txt'));
+  s.scene('TrainingBattleScene_C_0');
+  await s.ui.until(m => m.t === 'training' && m.state === 'open');
+  s.pm = () => s.file('sc6probe_pm.txt') ?? '';
+  s.ack = (state = 'idle') => fs.writeFileSync(path.join(s.dir, 'sc6probe_pmstate.txt'), `seq=${/seq=(\d+)/.exec(s.pm())[1]} state=${state} m1=1 m2=0 replay=1\n`);
+  s.ack(); s.agent.practiceTick(s.agent.trainingMode);      // the settings of this battle are in
+  return s;
+}
+test('practice menu: opens paused, one batch at a time, the list hides it, resume unpauses', async () => {
+  const s = await inPractice();
+  try {
+    const a = s.agent;
+    a.overlayPad('menu');
+    assert.match(s.pm(), /\npause 1\n/);
+    a.overlayPad('down'); a.overlayPad('a');                              // Move list: waits for the pause to be done
+    assert.doesNotMatch(s.pm(), /open/);
+    s.ack(); a.practiceTick(a.trainingMode);
+    assert.match(s.pm(), /\nopen 0 commandList\n/);
+    fs.writeFileSync(path.join(s.dir, 'sc6probe_pmstate.txt'), 'seq=1 state=list m1=1 m2=0 replay=1\n');
+    a.practiceTick(a.trainingMode);
+    assert.equal(a.trainingMode.listUp, true);
+    s.ack(); a.practiceTick(a.trainingMode);
+    assert.equal(a.trainingMode.listUp, false); assert.equal(a.trainingMode.menuUp, true);
+    a.overlayPad('b');
+    assert.equal(a.trainingMode.menuUp, false); assert.match(s.pm(), /\npause 0\n/);
+  } finally { await s.done(); }
+});
+test('practice menu: exit hides the game before it leaves the fight', async () => {
+  const s = await inPractice();
+  try {
+    const a = s.agent;
+    a.overlayPad('menu'); a.overlayPad('up'); a.overlayPad('a');
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+    assert.equal(s.file('sc6probe_menu.txt'), null);
+    await s.ui.until(() => s.file('sc6probe_menu.txt') !== null, 2000);
+    assert.equal(s.file('sc6probe_pm.txt'), null);
+    s.scene('MainMenuScene_C_1');
+    await s.ui.until(m => m.t === 'training' && m.state === 'ended');
+  } finally { await s.done(); }
+});
+test('practice menu: a new dummy starts Practice again and opens only in the new fight', async () => {
+  const s = await inPractice();
+  try {
+    const a = s.agent;
+    const t = a.trainingMode;
+    a.overlayPad('menu');
+    while (!a.trainingMode.pm.view().items.find(i => i.sel).label.startsWith("Dummy's fighter")) a.overlayPad('down');
+    a.overlayPad('a'); a.overlayPad('down'); a.overlayPad('a');
+    assert.equal(s.file('sc6hook_window.txt'), 'hide');
+    await s.ui.until(m => m.t === 'training' && m.state === 'loading');
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null, 2000);
+    assert.notEqual(a.trainingMode, t); assert.notEqual(a.trainingMode.setup.right, 'kilik'); assert.equal(a.trainingMode.setup.left, 'mitsurugi');
+    await sleep(200);
+    assert.equal(a.trainingMode.open, false, 'still the old fight');
+    s.scene('MainMenuScene_C_1'); await sleep(150);
+    s.scene('TrainingBattleScene_C_1'); await sleep(250);
+    assert.equal(a.trainingMode.open, true); assert.equal(s.file('sc6hook_window.txt'), 'show');
+  } finally { await s.done(); }
+});

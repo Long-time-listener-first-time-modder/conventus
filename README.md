@@ -117,8 +117,9 @@ Pictures show next to names everywhere in the launcher: lobbies, chat, friends, 
 
 - **Quick match** finds anyone else who is searching. **B / Esc** stops the search.
 - **Lobby browser** lists open rooms (below).
-- **Practice** opens the game's own Training mode. Leaving Training back to the game's main menu returns you to the
-  launcher.
+- **Practice** opens the game's own Training mode with the launcher's menu in place of the game's pause menu. **Start**,
+  **Tab** or **Back + X** opens it: move lists, the dummy's settings, recording, gauges, positions, another fighter or
+  stage, and Exit to launcher. **Back + A** puts both fighters back to their starting positions.
 
 ### Lobby browser
 

@@ -1541,6 +1541,256 @@ gameLoop(250, function()
   end
 end)
 
+-- ---------- Practice menu (the launcher's overlay instead of the game's pause menu) ----------
+-- The game's own pause menu in Practice broke things (its Character Select and Main Menu leave the launcher's flow), so
+-- the launcher draws its own (bridge/src/practicemenu.js, hook/practice.inc.c) and this part only does what it asks:
+--   sc6probe_pm.txt (bridge)      beat=<n>   changes every second while Practice is open; stale 4 s = the game's menu again
+--                                 seq=<n>    a new number runs the lines below it, in order:
+--     pause 0|1, reset, set <t|1|2|3> <key> <json> (a training setting / a dummy slot's), apply (what "set" changed)
+--     open <page> <row name>      the game's own list behind that pause menu row (move list, lessons, controls ...): the
+--                                 pause menu opens off screen, the DLL presses Down until that row is lit (the menu
+--                                 remembers its row and skips greyed ones), then Enter; it is closed
+--                                 again when the list closes (its window is transparent exactly while a list is open)
+--     run <page> <row>            the same for a row that acts at once (the instant replay)
+--     record, play, erase <slot>  the game's command recorder; pausing stops it, as the game's menu did
+--   sc6probe_pmstate.txt (here)   seq=<n> state=idle|opening|list  m1= m2= (the dummy's actions)  replay=0|1
+do
+  local FP, SP = MOD_DIR .. "sc6probe_pm.txt", MOD_DIR .. "sc6probe_pmstate.txt"
+  local DLL = MOD_DIR .. "sc6hook.dll"
+  local beat, beatAt, doneSeq = nil, 0, nil
+  local sceneId, sc, tm, queue, seq = nil, nil, nil, {}, 0
+  local state, flow, paused, slot, dirty, written, readAt = "idle", nil, false, 1, {}, nil, 0
+  local UC = {}
+  local function live(class)                                   -- the battle's own object, never the class default
+    for _, o in pairs(FindAllOf(class) or {}) do
+      if valid(o) and not (safe(function() return o:GetFullName() end) or "Default__"):find("Default__") then return o end
+    end
+  end
+
+  local function dll(fn) local f = package.loadlib(DLL, fn); if f then f() end end
+  local function ui() return safe(function() return sc.RefPauseWindow end) end
+  -- the game's pause menu: "menu" on screen, "list" one of its lists in front of it (or closed: the caller knows), nil none
+  local function menuState()
+    local w = ui(); if not valid(w) then return nil end
+    local v, a = safe(function() return w:GetVisibility() end), safe(function() return w.ColorAndOpacity.A end)
+    if v == 3 and (a or 0) > 0.95 then return "menu" end
+    return v ~= 1 and "fading" or "list"
+  end
+  local function shift(o, y) if valid(o) then pcall(function() o:SetRenderTranslation({ X = 0.0, Y = y }) end) end end
+
+  -- a training setting into the game's own store: the value object is made by the DLL (from Lua it crashed the game)
+  local function setData(store, key, json)
+    local lib = UC.lib
+    if not valid(lib) then
+      lib = StaticFindObject("/Script/UMGUtil.Default__UMGUtilUIDataObjectLibrary"); UC.lib = lib
+      UC.int = StaticFindObject("/Script/UMGUtil.UMGUtilUIDataObjectLibrary:Conv_IntToUIDataObject")
+      UC.bool = StaticFindObject("/Script/UMGUtil.UMGUtilUIDataObjectLibrary:Conv_BooleanToUIDataObject")
+    end
+    local f = StaticFindObject("/UMGUtil/GameData/GameDataProxy.GameDataProxy_C:SetData")
+    if not (valid(lib) and valid(UC.int) and valid(UC.bool) and valid(f) and valid(store)) then return false end
+    local o = {}
+    f:ForEachProperty(function(p) o[p:GetFName():ToString()] = p:GetOffset_Internal() end)
+    local isBool = json == "true" or json == "false"
+    if not o.Key or not o.Value or not (isBool or json:match("^%-?%d+$")) then return false end
+    local h = io.open(MOD_DIR .. "sc6hook_uicmd.txt", "w"); if not h then return false end
+    h:write(string.format("lib %X\n%s %X 0 8\ntarget %X\nfunc %X %d %d -1 0\ncmd %s\njson %s\n", lib:GetAddress(), isBool and "bool" or "int",
+      (isBool and UC.bool or UC.int):GetAddress(), store:GetAddress(), f:GetAddress(), o.Key, o.Value, key, json))
+    h:close(); dll("sc6hook_uicmd")
+    return true
+  end
+
+  local function setPause(on)
+    paused = on
+    local fl = StaticFindObject("/Script/LuxorGame.Default__LuxBattleFunctionLibrary")
+    local ok, err = pcall(function() fl:SetBattlePause(sc, 0, on) end)
+    if not ok then log("practice menu: pause failed: " .. tostring(err)) end
+  end
+
+  local function writeState()
+    local c = valid(tm) and safe(function() return tm:GetDummyCustomizer() end)
+    local m1, m2 = 0, 0
+    if valid(c) then m1 = safe(function() return c:GetMoveType(slot - 1, 0) end) or 0; m2 = safe(function() return c:GetMoveType(slot - 1, 1) end) or 0 end
+    local bm = live("LuxBattleManager")
+    local rp = valid(bm) and safe(function() return bm:IsExistShortReplay() end) and 1 or 0
+    local s = string.format("seq=%d state=%s m1=%s m2=%s replay=%d\n", doneSeq or 0, state, tostring(m1), tostring(m2), rp)
+    if s == written then return end
+    local f = io.open(SP .. ".tmp", "w"); if not f then return end
+    f:write(s); f:close(); os.remove(SP)
+    if os.rename(SP .. ".tmp", SP) then written = s end
+  end
+
+  -- the menu's rows, and the lit one: the only one whose last animation is focusIn (off screen they never end)
+  local function menuRows()
+    local r = {}
+    for _, class in ipairs({ "LuxLabeledItem_C", "LuxLabeledSpinBox_C", "LuxLabeledTextContentItem_C" }) do
+      for _, o in pairs(FindAllOf(class) or {}) do
+        local full = safe(function() return o:GetFullName() end) or ""
+        if full:find("LuxPaginatePauseMenuWindow_C", 1, true) and not full:find("Default__", 1, true) then
+          r[#r + 1] = { o = o, name = safe(function() return o.UINodeName:ToString() end) or "" }
+        end
+      end
+    end
+    return r
+  end
+  local function litRow(rows)
+    local lit, n = nil, 0
+    for _, r in ipairs(rows) do
+      local anim = valid(r.o) and safe(function()
+        local a = r.o.ActiveSequencePlayers
+        return #a > 0 and a[#a].Animation:GetFName():ToString() or nil
+      end)
+      if anim and anim:find("^focusIn") then lit, n = r.name, n + 1 end
+    end
+    if n == 1 then return lit end
+  end
+
+  local function finishFlow(why)
+    log("practice menu: game list " .. why)
+    shift(safe(function() return sc.RefBattleMenu end), 9000.0)
+    pcall(function() sc:ClosePauseMenu() end)
+    flow = { step = "closed", at = os.clock(), run = flow.run, page = flow.page }
+  end
+  -- one step of opening / watching / closing one of the game's lists; nil when it is over
+  local function stepFlow()
+    local now, st = os.clock(), menuState()
+    local bmenu = safe(function() return sc.RefBattleMenu end)
+    if flow.step == "page" then
+      setData(safe(function() return sc.TrainingSettingsData end), "TrainingPauseMenuPageNo", tostring(flow.page))
+      flow.step, flow.at = "open", now
+    elseif flow.step == "open" then
+      shift(bmenu, 9000.0)
+      local ok = pcall(function() sc:OpenPauseMenu(0) end)
+      shift(ui(), 9000.0)
+      flow.step, flow.at = ok and "wait" or "fail", now
+    elseif flow.step == "wait" then
+      shift(bmenu, 9000.0)
+      shift(ui(), 9000.0)
+      if st == "menu" then flow.readyAt = flow.readyAt or now else flow.readyAt = nil end
+      if flow.readyAt and now - flow.readyAt > 0.35 then flow.step, flow.rows, flow.presses, flow.at = "down", menuRows(), 0, now
+      elseif now - flow.at > 3 then flow.step = "fail" end
+    elseif flow.step == "down" then
+      shift(bmenu, 9000.0)
+      if now - flow.at > 8 or flow.presses > 30 then flow.step = "fail"; return end
+      if now - (flow.keyAt or 0) < 0.08 then return end
+      local lit = litRow(flow.rows)
+      if not lit then return end
+      flow.keyAt = now
+      if lit == flow.row then dll("sc6hook_key_enter"); flow.step, flow.at = "enter", now
+      else flow.presses = flow.presses + 1; dll("sc6hook_key_down") end
+    elseif flow.step == "enter" then
+      if st == "list" then
+        shift(bmenu, 0.0)
+        if flow.run then flow = nil; log("practice menu: row started"); return end
+        state = "list"; flow.step, flow.at = "list", now
+      elseif now - flow.at > 1.5 then flow.step = "fail" end
+    elseif flow.step == "list" then
+      if st == "menu" or st == "fading" then state = "opening"; finishFlow("closed") end
+    elseif flow.step == "fail" then finishFlow("did not open (page " .. flow.page .. ", row " .. flow.row .. ")")
+    elseif flow.step == "closed" then
+      if now - flow.at > 0.35 then
+        shift(bmenu, 0.0)
+        -- an action picked in the Dummy page's lists: the game applies it when its menu is left, so it is done here
+        if flow.page == 1 then pcall(function() sc:ApplyDummySlotSetting() end) end
+        flow = nil
+        if paused then setPause(true) end
+      end
+    end
+  end
+
+  local function apply()
+    for fn in pairs(dirty) do
+      local ok, err = pcall(function() sc[fn](sc) end)
+      if not ok then log("practice menu: " .. fn .. " failed: " .. tostring(err)) end
+    end
+    dirty = {}
+  end
+  local function recorder(fn, ifBusy)
+    local k = safe(function() return tm:GetKeyRecorder() end)
+    if not valid(k) or (ifBusy and not safe(function() return k:IsRecording() or k:IsPlayingback() end)) then return end
+    local ok, err = pcall(function() k[fn](k) end)
+    if not ok then log("practice menu: " .. fn .. " failed: " .. tostring(err)) end
+  end
+  local function run(line)
+    local cmd, rest = line:match("^(%a+)%s*(.-)%s*$")
+    if cmd == "pause" then
+      if rest == "1" then recorder("StopRecordAndPlayback", true) end
+      setPause(rest == "1")
+    elseif cmd == "record" then recorder("ReadyToRecord")        -- its menu row did nothing from the hidden menu
+    elseif cmd == "play" then recorder("ReadyToPlayback")
+    elseif cmd == "reset" then
+      local bm = live("LuxBattleManager")
+      local ok, err = pcall(function() bm:TrainingModePositionReset() end)
+      if not ok then log("practice menu: position reset failed: " .. tostring(err)) end
+    elseif cmd == "set" then
+      local where, key, json = rest:match("^(%S+)%s+(%S+)%s+(%S+)$")
+      local n = tonumber(where)
+      local store = safe(function() if n then return sc.DummySlotData[n] end return sc.TrainingSettingsData end)
+      if not (key and setData(store, key, json)) then log("practice menu: could not set " .. rest) end
+      if n then dirty.ApplyDummySlotSetting = true
+      elseif key == "dummy.slotNo" then slot = (tonumber(json) or 0) + 1; dirty.ApplyDummySlotSetting = true
+      elseif key and key:find("^position%.") then dirty.ApplyPositionSetting = true
+      elseif key and key:find("TrainingMode$") then dirty.ApplyDummyMode = true end
+    elseif cmd == "apply" then apply()
+    elseif cmd == "erase" then
+      local k = safe(function() return tm:GetKeyRecorder() end)
+      local ok, err = pcall(function() k:ResetSlotInfo(tonumber(rest) or 0) end)
+      if not ok then log("practice menu: erase failed: " .. tostring(err)) end
+    elseif cmd == "open" or cmd == "run" then
+      local page, row = rest:match("^(%d+)%s+([%w_]+)$")
+      if page and not (tonumber(page) == 2) then               -- page 2 is the game's ranked search: never
+        flow = { step = "page", page = tonumber(page), row = row, run = cmd == "run", at = os.clock() }
+        state = "opening"
+      end
+    elseif cmd then log("practice menu: unknown command " .. line) end
+  end
+
+  local fast = false
+  local function tick()
+    local scene = valid(flowLauncher) and safe(function() return flowLauncher:GetOuter().CurrentScene end) or nil
+    local name = valid(scene) and safe(function() return scene:GetFName():ToString() end) or ""
+    if not name:find("^TrainingBattleScene_C") then
+      if sceneId then sceneId, sc, tm, queue, flow, state, paused, dirty, written = nil, nil, nil, {}, nil, "idle", false, {}, nil end
+      return
+    end
+    local txt = readAll(FP)
+    local b = txt and txt:match("beat=(%d+)")
+    if b and b ~= beat then beat, beatAt = b, os.clock() end
+    local on = b ~= nil and os.clock() - beatAt < 4
+    if on and sceneId ~= name then
+      sc, tm = scene, live("LuxBattleTrainingManager")
+      if not valid(tm) then return end
+      sceneId, written = name, nil
+      log("practice menu: the launcher's menu is on - the game's pause menu is off (" .. name .. ")")
+    elseif not on then
+      if sceneId then
+        pcall(function() scene.bAllowControllPauseMenu = true; scene.bEnableLongPressPause = true end)
+        if flow then shift(safe(function() return scene.RefBattleMenu end), 0.0); shift(ui(), 0.0) end
+        if paused then setPause(false) end
+        sceneId, queue, flow, state = nil, {}, nil, "idle"
+        log("practice menu: the launcher is gone - the game's pause menu is back on")
+      end
+      return
+    end
+    pcall(function() sc.bAllowControllPauseMenu = false; sc.bEnableLongPressPause = false end)
+    if not flow and menuState() == "menu" then                 -- a controller was unplugged: the game opened its menu
+      log("practice menu: the game's pause menu opened by itself - closed"); pcall(function() sc:ClosePauseMenu() end)
+    end
+    local s = tonumber(txt:match("seq=(%d+)") or "")
+    if s and s ~= seq and #queue == 0 and not flow then
+      seq = s
+      for line in txt:gmatch("[^\r\n]+") do if not line:find("^%a+=") then queue[#queue + 1] = line end end
+      queue[#queue + 1] = "done"
+    end
+    if flow then stepFlow()
+    elseif #queue > 0 then
+      local line = table.remove(queue, 1)
+      if line == "done" then doneSeq = seq; state = "idle" else run(line) end
+    end
+    if os.clock() - readAt > 0.2 or flow then readAt = os.clock(); writeState() end
+  end
+  gameLoop(40, function() local ok, err = pcall(tick); if not ok then log("practice menu error: " .. tostring(err)) end end)
+end
+
 -- ---------- stage list for the launcher's overlay ----------
 -- Once on the main menu: the game's regular stages (GetStageCodes) with their
 -- display names, one "CODE<tab>Name" line each, to sc6probe_stages.txt. The bridge shows these in Stage Select and

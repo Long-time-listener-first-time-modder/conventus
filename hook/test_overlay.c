@@ -39,10 +39,11 @@ static int ov_game_focused(HWND g) { (void)g; return 1; }
 static int ov_settings_path(wchar_t *p, size_t cap) { (void)p; (void)cap; return 0; }
 static void rp_feed(const uint8_t *b, int n) { (void)b; (void)n; }
 static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in this test */
+#include "practice.inc.c"
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
 
-static int g_game_keys, g_game_clicks, g_pad_a, g_toggles;                           /* keys the game saw; PAD 'A' packets the bridge got */
+static int g_game_keys, g_game_clicks, g_pad_a, g_toggles, g_menu;                           /* keys the game saw; PAD 'A' packets the bridge got */
 static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_KEYDOWN) g_game_keys++;
     if (m == WM_DEVICECHANGE) g_devchanges++;
@@ -83,6 +84,7 @@ static void pump(int ms) {
         int n = recvfrom(g_bridge, (char *)b, sizeof(b), 0, (struct sockaddr *)&from, &fl);
         if (n >= 4 && b[0] == 'S' && b[3] == 1) g_ov_addr = from;
         if (n >= 5 && b[0] == 'S' && b[3] == 3 && b[4] == 5) g_pad_a++;
+        if (n >= 5 && b[0] == 'S' && b[3] == 3 && b[4] == PM_CODE_MENU) g_menu++;
         if (n >= 4 && b[0] == 'S' && b[3] == 11) g_toggles++;
         Sleep(10);
     }
@@ -226,5 +228,25 @@ int main(void) {
     for (int i = 0; i < 6; i++) { dc_poll(); Sleep(100); } pump(200);
     dc_ok = dc_ok && g_devchanges == 4;
     printf("device filter %s (notices reaching the game %d, want 4)\n", dc_ok ? "ok" : "FAILED", g_devchanges);
-    return ok && keys_ok && json_ok && watch_ok && dc_ok ? 0 : 1;
+    /* Practice menu: Tab and Esc open it while the bridge keeps the flag alive, and the game never sees them */
+    keys0 = g_game_keys;
+    send_pkt(19, "\x01"); pump(200);
+    PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); PostMessageW(g_game, WM_KEYDOWN, VK_ESCAPE, 0); pump(200);
+    int pm_ok = g_menu == 2 && g_game_keys == keys0;
+    PostMessageW(g_game, WM_KEYDOWN, 'K', 0); pump(100);
+    pm_ok = pm_ok && g_game_keys == keys0 + 1;
+    send_pkt(4, "{\"menu\":true,\"title\":\"PRACTICE\",\"tabs\":[\"Training\",\"Dummy\",\"Gauges\",\"Position\",\"Display\"],\"tab\":1,\"items\":["
+        "{\"label\":\"Mode\",\"hint\":\"Free\",\"val\":true,\"sel\":true},{\"label\":\"Settings slot\",\"hint\":\"No. 1\",\"val\":true},"
+        "{\"label\":\"Action 1\",\"hint\":\"Crouch: Normal\"},{\"label\":\"Reset this page\",\"sep\":true}],\"lines\":[\"What the dummy does\"],"
+        "\"keys\":[\"a:Select\",\"lr:Change\",\"pages:Page\",\"b:Back\"]}"); pump(400);
+    ok &= save_bmp("out\\test_overlay_practice.bmp", g_game);
+    pm_ok = pm_ok && g_ov_view.ntabs == 5 && g_ov_view.nkeys == 4 && g_ov_view.items[0].val && !wcscmp(g_ov_view.keys[3].label, L"Back");
+    PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(200);
+    pm_ok = pm_ok && g_menu == 3;
+    ov_game_key(VK_DOWN); pm_ok = pm_ok && g_game_keys == keys0 + 2;          /* our own list keys pass the capture */
+    send_pkt(4, ""); pump(3300);                                              /* the launcher is gone: the game's again */
+    PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(200);
+    pm_ok = pm_ok && g_game_keys == keys0 + 3 && g_pm_flags == 0;
+    printf("practice menu %s (menu %d, game keys %d)\n", pm_ok ? "ok" : "FAILED", g_menu, g_game_keys - keys0);
+    return ok && keys_ok && json_ok && watch_ok && dc_ok && pm_ok ? 0 : 1;
 }
