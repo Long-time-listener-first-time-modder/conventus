@@ -1,6 +1,6 @@
 # Lighting and shadows options - design (short)
 
-Waiting for owner approval. Values come from the live test in Practice (2026-12-18, two stages, 60 fps throughout).
+Owner approved 2026-12-18. Values come from the live test in Practice (2026-12-18, two stages, 60 fps throughout).
 
 ## Intent
 Stages look flat: grass floats and glows, fighters are not grounded. Players can switch on better shadows and light, one
