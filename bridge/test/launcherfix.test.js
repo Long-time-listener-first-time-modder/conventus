@@ -463,7 +463,7 @@ test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Gam
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs.slice(0, 3), ['game', 'screen', 'launcher']);
+  assert.deepEqual(tabs.slice(0, 4), ['game', 'screen', 'lighting', 'launcher']);
   const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
   for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'gfx-apply-screen']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on the Screen tab');
   for (const id of ['gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-vol', 'gfx-apply']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
@@ -472,6 +472,22 @@ test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Gam
   assert.match(css, /\.options \{ max-width: 1100px;/);
   assert.match(app, /t: 'game-aa', mode: gameAa\(\)/, 'anti-aliasing sent on connect');
   assert.match(app, /scale: Number\(\$\('#gfx-scale'\)\.value\)/, 'render scale saved with the screen profile');
+});
+
+test('Options > Lighting: five switches, all off by default, sent on change and on connect', () => {
+  const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  const i = html.indexOf('data-panel="lighting"');
+  assert.ok(i > 0, 'the panel is there');
+  const panel = html.slice(i, html.indexOf('<div class="tab-panel"', i + 10));
+  for (const [k, name] of [['soft', 'Soft shadows'], ['contact', 'Contact shadows'], ['distant', 'Distant shadows'], ['ambient', 'Deeper ambient shading'], ['bounce', 'Brighter bounce light']]) {
+    assert.match(panel, new RegExp(`<label class="toggle-row"><input type="checkbox" class="toggle" id="lit-${k}"><span>${name}<small>`), name);
+  }
+  assert.match(app, /const gameLight = k => localStorage\.getItem\('sc6\.light\.' \+ k\) === '1';/, 'off unless switched on');
+  const at = app.indexOf("t: 'game-volume', value: gameVolume()");
+  assert.match(app.slice(at, at + 500), /for \(const k of LIGHT_KEYS\) S\.bridge\.send\(\{ t: 'game-light', key: k, on: gameLight\(k\) \}\)/, 'sent when the launcher connects');
+  assert.match(app, /\$\('#lit-' \+ k\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.light\.' \+ k[^\n]*t: 'game-light', key: k/, 'sent on change');
+  assert.match(app, /data-tab="lighting"\]'\)\.hidden = !CONFIG\?\.launcher/, 'only in the launcher');
 });
 
 test('Dropdowns show left and right chevrons and step with a click on a chevron', () => {

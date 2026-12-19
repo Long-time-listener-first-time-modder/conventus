@@ -1416,6 +1416,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
+    for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
@@ -1529,6 +1530,10 @@ $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.v
 function gfxStatus(text) { $('#gfx-status').textContent = text; $('#gfx-status-screen').textContent = text; }
 const gameAa = () => (localStorage.getItem('sc6.aa') === 'steady' ? 'steady' : 'default');
 $('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S.bridge?.send?.({ t: 'game-aa', mode: gameAa() }); };
+// Options > Lighting: five switches, off = the base game's own lighting
+const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
+const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
+for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
 // render scale belongs to the screen's profile (hdr.json), so the TV and the monitor keep their own
 $('#gfx-scale').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#gfx-apply-screen').onclick = () => $('#gfx-apply').click();
@@ -1627,6 +1632,8 @@ function renderOptions() {
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume();
   $('#gfx-blur').checked = bgBlur();
+  for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
+  $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher;
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   look.render();

@@ -187,6 +187,7 @@
       <div class="tabs" role="tablist" data-tabs>
         <button type="button" role="tab" class="tab is-on" data-tab="game" aria-selected="true">Game</button>
         <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
+        <button type="button" role="tab" class="tab" data-tab="lighting" aria-selected="false">Lighting</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
@@ -222,6 +223,16 @@
             <div class="row"><button class="btn" type="button" id="hdr-reset">Reset to defaults</button><button class="btn" type="button" id="hdr-tune">Adjust in Practice</button><button class="btn btn-gilt" type="button" id="hdr-tune-done" hidden>Done</button></div>
             <p class="hint" id="hdr-hint"></p>
           </div>
+        </div>
+      </div>
+      <div class="tab-panel" data-panel="lighting" data-back-to="#screen-options .tab.is-on" hidden>
+        <div class="game-gfx" id="light-gfx">
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-soft"><span>Soft shadows<small>Sharp at the feet, softer further away.</small></span></label>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-contact"><span>Contact shadows<small>Grounds feet and grass.</small></span></label>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-distant"><span>Distant shadows<small>Far grass and small objects keep their shadows.</small></span></label>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
+          <p class="hint">Every switch is off in the original game. They apply at once; if the frame rate drops, turn them off one by one.</p>
         </div>
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
