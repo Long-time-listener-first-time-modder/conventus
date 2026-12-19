@@ -1926,3 +1926,32 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Owner: "all looks right, shimmer gone at 60 fps"; Adjust in Practice and Done back on the Screen tab work.
 - Seen: one stutter when the first match loaded and the pad was used after the keyboard; not on later loads. The DLL
   log shows the game window shown without the foreground at that moment (`window: show (..., foreground no)`).
+
+### 2026-12-18 - Lighting options: shadows, shading, bounce light (real game, 27GL850, 4K x render scale 200 %)
+
+- Tuned live in Practice with the owner, then built as five switches on a new Options > Lighting tab, all off by default
+  (base game). Lines `soft|contact|distant|ambient|bounce 0|1` in `sc6probe_gfx.txt`; log `light: soft on, ... - N lights`.
+  - Soft shadows: `r.Shadow.FilterMethod 1` (PCSS), `LightSourceAngle` 1.5 (game 1; 4 and 2 blurred too early).
+  - Contact shadows: `ContactShadowLength` 0.0105 (game 0). 0.1 speckles on far leaves, 0.03 flickers on thin grass,
+    0.006 leaves the grass without a shadow.
+  - Distant shadows: `DynamicShadowDistanceStationaryLight` 20000 (STG009: 2400), 4 cascades (2), small-object limit 0.005
+    (Epic 0.03), shadow maps 4096 (2048).
+  - Deeper ambient shading: the stage's own AO intensity x1.43 (max 1) and radius x1.33. Bounce: indirect light x1.25
+    (1.9 turned a sunset blue).
+- Did not work: capsule shadows (fighters lose their ground shadow), screen-space reflections and Light Propagation Volumes
+  (no visible change), real shadows from grass (`bCastDynamicShadow` on, no size limit: STG009_DrygrassA/B cast none).
+- A light property only takes after `SetVisibility` false / true. The exe has no `GetConsoleVariable*`: the shadow settings
+  put back on "off" were read from the running game's memory at all four Quality levels. An `Engine.ini` line added by
+  hand is written back by the game on a normal close; remove it while the game runs, then end the process.
+- Checked: each switch on and off alone and together, light and post-process values return to the stage's own; STG009 and
+  three more stages with all on: "all three stages look right, still 60 fps"; the choices survive a game restart.
+
+### 2026-12-18 - Controller stutters: pad warm-up and device filter (real game)
+
+- First switch from keyboard to pad in a game run hitched: the mod now clicks the right stick of the virtual pad once at
+  the hidden main menu (`autopad on seq 1800000090`). Owner: "the stutter is gone".
+- Random hitches after minutes in Practice: the game re-scans its controllers on every Windows device notice. The DLL
+  keeps notices without a controller change from the game (`devices: ... kept from the game`, 57 in one evening) and
+  passes a lost or added controller on within 0.3 s. Owner: "no stutters".
+- Still there: a controller turned on during a fight costs a few frames (needed, so that a replacement pad works).
+- Seen once, not explained: a crash at 17:45 in Practice (access violation at exe+0xf6a1a9, UE4SS Lua on the stack).
