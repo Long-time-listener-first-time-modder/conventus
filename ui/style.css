@@ -820,6 +820,9 @@ dialog.arrange::backdrop { background: none; }
 /* the launcher is an app, not a page: no text dragging, no pinch zoom (ui/lockdown.js blocks the rest) */
 html { touch-action: pan-x pan-y; }
 body { -webkit-user-drag: none; }
+/* an app, not a web page: text cannot be highlighted, except where typing or copying is meant (also .profile .pid, #tn-obs code) */
+body { user-select: none; }
+input, textarea, .chat-log { user-select: text; }
 img, a { -webkit-user-drag: none; }
 
 /* ---------- on-screen keyboard (ui/osk.js): a controller types in any text field ---------- */
