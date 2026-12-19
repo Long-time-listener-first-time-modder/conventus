@@ -91,6 +91,26 @@ test('Agent: anti-aliasing is written for the mod (default/steady, others refuse
   assert.match(read(), /^aa default$/m, 'sent from the launcher');
 });
 
+test('Agent: lighting switches are written for the mod (five known keys, booleans only)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6light-'));
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
+  a.setGameAa('steady');
+  for (const k of ['soft', 'contact', 'distant', 'ambient', 'bounce']) {
+    a.setGameLight(k, true);
+    assert.match(read(), new RegExp(`^${k} 1$`, 'm'));
+  }
+  assert.match(read(), /^aa steady$/m, 'the other settings stay');
+  a.setGameLight('soft', 'x');
+  assert.match(read(), /^soft 1$/m, 'not a boolean: unchanged');
+  const before = read();
+  a.setGameLight('constructor', true); a.setGameLight('scale', true);
+  assert.equal(read(), before, 'unknown key: unchanged');
+  await a.onUi({ t: 'game-light', key: 'soft', on: false });
+  assert.match(read(), /^soft 0$/m, 'sent from the launcher');
+});
+
 test('exclusive fullscreen is never offered: refused when written, shown as borderless when read', () => {
   const f = file();
   assert.throws(() => writeGameSettings(f, { mode: 'fullscreen' }), /mode/);
