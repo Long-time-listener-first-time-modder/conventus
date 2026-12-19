@@ -1135,10 +1135,10 @@ do
   local function near(a, b) return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(b)) end
 
   -- The game has no call to read a console variable: its own value is the engine's default, or for the shadow quality
-  -- group the engine's standard value at the game's Quality (index 1 = Low .. 4 = Epic). A game restart is always exact.
+  -- group the game's value at its Quality (index 1 = Low .. 4 = Epic; read from the running game's memory 2026-12-18).
   local DEFAULTS = { ["r.Shadow.FilterMethod"] = 0, ["r.ContactShadows"] = 1 }
   local BY_QUALITY = {
-    ["r.Shadow.RadiusThreshold"] = { 0.06, 0.05, 0.04, 0.01 }, ["r.Shadow.CSM.MaxCascades"] = { 1, 1, 4, 10 },
+    ["r.Shadow.RadiusThreshold"] = { 0.06, 0.05, 0.04, 0.03 }, ["r.Shadow.CSM.MaxCascades"] = { 1, 1, 4, 10 },
     ["r.Shadow.MaxResolution"] = { 512, 1024, 1024, 2048 }, ["r.Shadow.MaxCSMResolution"] = { 512, 1024, 2048, 2048 },
   }
   local function cvarValue(name)
