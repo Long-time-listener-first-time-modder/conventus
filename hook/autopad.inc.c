@@ -79,7 +79,8 @@ static BOOL CALLBACK pad_devchange_cb(HWND w, LPARAM lp) {
     if (pid == GetCurrentProcessId()) PostMessageW(w, WM_DEVICECHANGE, DBT_DEVNODES_CHANGED, 0);
     (void)lp; return TRUE;
 }
-static void pad_devchange(void) { EnumWindows(pad_devchange_cb, 0); }
+static volatile LONG g_dc_pass;          /* overlay.inc.c device filter: the next WM_DEVICECHANGE goes through */
+static void pad_devchange(void) { InterlockedExchange(&g_dc_pass, 1); EnumWindows(pad_devchange_cb, 0); }
 
 static void pad_set(int which, WORD btn, LONG trig) {
     for (int p = 0; p < 2; p++) if (which == p || which == 2) { InterlockedExchange(&g_pad_btn[p], btn); InterlockedExchange(&g_pad_trig[p], trig); }

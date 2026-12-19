@@ -901,6 +901,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     while (g_installed) {
         read_ctl();
         window_poll();
+        dc_poll();
         dlc_poll();
         screens_poll();
         if (g_inst == 0) {

@@ -22,6 +22,10 @@ typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX
 typedef struct { DWORD dwPacketNumber; XPad Gamepad; } XState;
 static HWND ov_find_game(void) { return NULL; }
 static DWORD ov_read_pad(XState *st) { (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
+typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
+static XGetStateFn g_xget_real;                           /* device filter: off without a hooked XInput */
+static DWORD xget_read(DWORD i, XState *st) { (void)i; (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
+static volatile LONG g_dc_pass;
 static int ov_bridge_port(void) { return 0; }
 static int ov_hello_ok(void) { return 1; }
 static int ov_game_focused(HWND g) { (void)g; return 1; }

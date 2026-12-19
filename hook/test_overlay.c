@@ -27,6 +27,12 @@ static SOCKET g_bridge;                                   /* the test plays the 
 static int g_bridge_port;
 static HWND ov_find_game(void) { return g_game; }
 static DWORD ov_read_pad(XState *st) { (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
+typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
+static XGetStateFn g_xget_real = (XGetStateFn)1;          /* the device filter only runs with a hooked XInput */
+static LONG g_pads = 1;                                   /* connected controller slots the test reports */
+static DWORD xget_read(DWORD i, XState *st) { (void)st; return (g_pads >> i) & 1 ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED; }
+static volatile LONG g_dc_pass;
+static int g_devchanges;
 static int ov_bridge_port(void) { return g_bridge_port; }
 static int ov_hello_ok(void) { return 1; }
 static int ov_game_focused(HWND g) { (void)g; return 1; }
@@ -39,6 +45,7 @@ static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 
 static int g_game_keys, g_game_clicks, g_pad_a, g_toggles;                           /* keys the game saw; PAD 'A' packets the bridge got */
 static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_KEYDOWN) g_game_keys++;
+    if (m == WM_DEVICECHANGE) g_devchanges++;
     if (m == WM_LBUTTONDOWN) g_game_clicks++;
     if (m == WM_PAINT) {                                  /* a "fight scene": a gradient stand-in */
         PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps); RECT r; GetClientRect(w, &r);
@@ -192,5 +199,21 @@ int main(void) {
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(300);                  /* not watching: Tab is the game's again */
     watch_ok = watch_ok && g_toggles == 4 && g_game_keys == keys0 + 1;
     printf("watch: capture, Tab and widget click %s (toggles %d, game clicks %d)\n", watch_ok ? "ok" : "FAILED", g_toggles, g_game_clicks);
-    return ok && keys_ok && json_ok && watch_ok ? 0 : 1;
+    /* device filter: a notice with no controller change never reaches the game; a lost or added pad does, once */
+    dc_poll();                                                                /* first look: pad 0 connected */
+    PostMessageW(g_game, WM_DEVICECHANGE, 7, 0); pump(100);
+    for (int i = 0; i < 30; i++) { dc_poll(); Sleep(100); }
+    int dc_ok = g_devchanges == 0;
+    g_pads = 0;                                                               /* battery died */
+    PostMessageW(g_game, WM_DEVICECHANGE, 7, 0); pump(100);
+    for (int i = 0; i < 5; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 1;
+    g_pads = 1;                                                               /* new pad, after the passed notice: its look sees it */
+    for (int i = 0; i < 5; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 2;
+    PostMessageW(g_game, WM_DEVICECHANGE, 7, 0); pump(100);                  /* then noise again: kept */
+    for (int i = 0; i < 5; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 2;
+    printf("device filter %s (notices reaching the game %d, want 2)\n", dc_ok ? "ok" : "FAILED", g_devchanges);
+    return ok && keys_ok && json_ok && watch_ok && dc_ok ? 0 : 1;
 }
