@@ -24,7 +24,8 @@ export function tileArt(manifest, charId) {
   if (charId === 'creation') return manifest?.creationTile ? '/art/' + manifest.creationTile : null;   // the compass
   const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null;
 }
-export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : null; }
+const OWN_STAGES = { STG015: '/stages/STG015.png' };   // stages the game has no picture for (painted from a screenshot)
+export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : OWN_STAGES[code] ?? null; }
 
 /** Next cursor index for a direction; rows from gridRows; locked(i) tiles are skipped in the direction pressed. */
 export function moveCursor(i, dir, rows, locked) {

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor } from '../../ui/select-layout.js';
 
 const MAN = { stamp: 's', fighters: { kilik: { full: 'fighters/kilik.png', tile: 'tiles/kilik.png' } },
@@ -29,6 +30,10 @@ test('sideArt / tileArt / stageArt: urls from the manifest, null when there is n
   assert.equal(sideArt(null, 'kilik'), null);
   assert.equal(stageArt(MAN, 'STG003'), '/art/stages/STG003.png');
   assert.equal(stageArt(MAN, 'STG099'), null);
+  // Faraway Meadow: the game has no picture for it, the launcher brings its own
+  assert.equal(stageArt(MAN, 'STG015'), '/stages/STG015.png');
+  assert.equal(stageArt({ stages: { STG015: 'stages/STG015.png' } }, 'STG015'), '/art/stages/STG015.png');
+  assert.ok(existsSync(new URL('../../ui/stages/STG015.png', import.meta.url)));
 });
 
 test('moveCursor: left/right wrap, up/down keep the column across uneven rows, locked tiles are skipped', () => {
