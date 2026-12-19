@@ -1974,3 +1974,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   hidden). With contact shadows at 0 the owner still saw shadows under the grass.
 - Contact shadows 0.006 there as on STG009, set live: "Steady and grounded". Built into the mod for this stage
   (syntax check OK; the built version itself not seen in a fight yet).
+
+### 2026-12-19 - Grass on Faraway Meadow (STG015, real game): left as the game has it
+
+- The stage's grass (`model_grass01..034`, `STG015_grass1*`) fades out near the camera on purpose: the fighters stand on bare
+  ground, though grass meshes stand all over the ring (shown by the plain material, which has no fade).
+- Its own material casts no shadow with `bCastDynamicShadow` on. The plain material does, but turns the grass nearly black,
+  stops the wind and fills the ring with grass. Owner: "way to dark".
+- Hidden shadow-only copies (one StaticMeshActor per clump, 243 placed in 0.1 s) cast nothing, neither with
+  `bHiddenInGame` nor with `bVisible` off, hidden shadow on. If they did, they would shade the bare ground under faded grass.
+- Fatal error at 08:05, most likely from test code that read components of the copies just destroyed (`GetOwner`). Test code
+  only, not in the mod.
+- A stage changed in the game's own Practice menu mixes into the next launcher start (Windswept Plains assets seen in this
+  stage); a fresh game start loads it properly. Left to the Practice mode work (owner).
