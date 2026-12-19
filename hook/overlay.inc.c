@@ -748,8 +748,44 @@ static void ov_send(const uint8_t *b, int n) {
  * (arrows move, Enter / Space = A, Esc / Backspace = B); system keys (Alt+F4 ...) always pass. */
 static WNDPROC g_ov_game_old;
 static HWND g_ov_game_sub;
+
+/* Device filter (owner 2026-12-18): every Windows device notice (a pad going to sleep, Bluetooth, any USB device, the TV
+ * waking) makes the game re-scan its controllers, a hitch of a few frames mid-fight. The game window drops the notice;
+ * the DLL's loop (dc_poll) then reads the controller slots itself, off the game's thread, and passes one notice on only
+ * if a controller was lost or added - a dead battery or a pulled cable still reaches the game at once (300 ms), and a
+ * pad the driver reports late is caught by a second look 2.5 s on. */
+static volatile LONG g_dc_mask = -1, g_dc_pending;   /* pending: 1 = a notice was dropped, look; 2 = one passed, look once */
+static volatile LONG64 g_dc_at;
+static LONG dc_pads(void) {
+    LONG m = 0; XState st;
+    for (DWORD i = 0; i < 4; i++) if (xget_read(i, &st) == ERROR_SUCCESS) m |= 1 << i;
+    return m;
+}
+static void dc_poll(void) {
+    if (!g_ov_game_sub || !g_xget_real) return;
+    if (g_dc_mask < 0) { InterlockedExchange(&g_dc_mask, dc_pads()); hlog("devices: controllers %lx", g_dc_mask); return; }
+    LONG p = g_dc_pending; if (!p) return;
+    LONG64 age = (LONG64)GetTickCount64() - g_dc_at;
+    if (age < 300) return;
+    LONG m = dc_pads();
+    if (m != g_dc_mask) {                                /* (after a passed notice too: a pad that changed since) */
+        hlog("devices: controllers changed (%lx -> %lx) - the game re-checks", g_dc_mask, m);
+        InterlockedExchange(&g_dc_mask, m); InterlockedExchange(&g_dc_pending, 0);
+        InterlockedExchange(&g_dc_pass, 1); PostMessageW(g_ov_game_sub, WM_DEVICECHANGE, 0x0007 /* DBT_DEVNODES_CHANGED */, 0);
+    } else if (p == 2) InterlockedCompareExchange(&g_dc_pending, 0, 2);
+    else if (age >= 2500) {
+        InterlockedExchange(&g_dc_pending, 0);
+        static int n; if (n++ < 50) hlog("devices: a device notice with no controller change - kept from the game");
+    }
+}
+
 static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     static int seen;
+    if (msg == WM_DEVICECHANGE) {
+        InterlockedExchange64(&g_dc_at, (LONG64)GetTickCount64());
+        if (!InterlockedExchange(&g_dc_pass, 0) && g_dc_mask >= 0 && g_xget_real) { InterlockedExchange(&g_dc_pending, 1); return TRUE; }
+        InterlockedExchange(&g_dc_pending, 2);
+    }
     if ((msg == WM_KEYDOWN || msg == WM_INPUT) && seen < 8) { seen++; hlog("overlay: game window got %s vk %d (capture %ld)", msg == WM_KEYDOWN ? "WM_KEYDOWN" : "WM_INPUT", (int)wp, g_ov_capture); }
     if (!g_ov_capture && g_ov_watch.view && wp == VK_TAB && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
         if (msg == WM_KEYDOWN && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }   /* watch view: Tab toggles */
