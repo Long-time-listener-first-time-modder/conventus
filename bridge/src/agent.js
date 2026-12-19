@@ -35,9 +35,9 @@ import { readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
-// after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
+// after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo, gameCrashes } from './report.js';
 import { steamPicturePath, avatarRequest } from './steampic.js';
