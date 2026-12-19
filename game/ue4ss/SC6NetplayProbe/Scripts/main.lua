@@ -1299,6 +1299,41 @@ do
   end)
 end
 
+-- Faraway Meadow (STG015) always starts on full grass (owner 2026-12-19). The game deals this stage's tiles at random on
+-- each load (STG015_InfinitySetting); some start tiles have little or no grass. The tile placed in the map itself is a
+-- full one and is always loaded, hidden at the start position when unused, with the same ground as every tile: it is shown
+-- on top. The game's own tiles stay as they are, so its layout and its recycling of them are not touched. Looks only.
+do
+  local SPARE = "/Game/DLC/07/Stage/STG015/Maps/STG015.STG015:PersistentLevel.Chip_stg015_00_59"
+  local FULL, SPARSE = { "00", "01", "02", "07" }, { "03", "04", "05", "06", "ANIMAL_08", "ANIMAL_09" }
+  local function startTile(list)                    -- the number of the tile shown at the start position, if it is in list
+    for _, c in ipairs(list) do
+      for _, a in ipairs(FindAllOf("Chip_stg015_" .. c .. "_C") or {}) do
+        if a:IsValid() and not a.bHidden and not a:GetFullName():find("Default__", 1, true) then
+          local p = a:K2_GetActorLocation()
+          if math.abs(p.X) < 100 and math.abs(p.Y) < 100 then return c end
+        end
+      end
+    end
+  end
+  local doneFor, lastError = nil, nil               -- address of the spare tile already dealt with: once per stage load
+  gameLoop(1000, function()
+    local ok, err = pcall(function()
+      local spare = StaticFindObject(SPARE)
+      if not (spare and spare:IsValid()) then doneFor = nil; return end
+      local id = spare:GetAddress()
+      if id == doneFor then return end
+      local c = startTile(SPARSE)
+      if c then spare:SetActorHiddenInGame(false) else
+        c = startTile(FULL)
+        if not c then return end                    -- tiles not dealt yet
+      end
+      doneFor = id; log("meadow: start tile " .. c)
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("meadow: error " .. lastError) end
+  end)
+end
+
 -- Pad warm-up: the first pad input of a game run made the game load its controller prompts - a stutter the first time a
 -- player switched from the keyboard to the pad (owner 2026-12-18; one virtual right-stick click at the hidden main menu
 -- took it away). So once per run, 2 s into the first main menu and when no pad script runs (the file says "off"), the
