@@ -1111,6 +1111,7 @@ end)
 -- after a stage load (new light or volume), never repeatedly in a fight. A changed light needs SetVisibility off/on.
 do
   local KEYS = { "soft", "contact", "distant", "ambient", "bounce" }
+  local grassOn = false                             -- the stage's grass casts real shadows now (see grass())
   local function atLeast(v) return function(own) return math.max(own, v) end end
   local function exactly(v) return function() return v end end
   local CVARS = {                                   -- switch -> { variable, new value from its own }
@@ -1121,7 +1122,8 @@ do
   }
   local LIGHT = {                                   -- property of the shadow-casting directional lights -> { switch, value }
     LightSourceAngle = { "soft", exactly(1.5) },
-    ContactShadowLength = { "contact", exactly(0.0105) },   -- 0.03 flickers on thin grass, 0.006 leaves it without a shadow
+    -- 0.03 flickers on thin grass, 0.006 is steady but leaves grass without a shadow: only where the grass casts a real one
+    ContactShadowLength = { "contact", function() return grassOn and 0.006 or 0.0105 end },
     DynamicShadowDistanceStationaryLight = { "distant", atLeast(20000) },
     DynamicShadowCascades = { "distant", atLeast(4) },
   }
@@ -1174,8 +1176,49 @@ do
     end
     return t
   end
+
+  -- Snow stage grass ("distant"): its own material fades out by distance to the camera, which hides it from the light, so
+  -- it casts no shadow. The game's plain masked material with the same texture does, and looks the same (owner, 2026-12-18).
+  -- The own material is looked up by name to put it back, never kept: a material nothing uses any more is freed by the
+  -- engine, and handing it back crashes the game. The mesh itself uses this one, so it lives as long as the grass.
+  local SNOW = "/Game/Stage/STG009/BGBase/"
+  local SNOW_MAT, SNOW_TEX = SNOW .. "Materials/MI_STG009_DrybushA.MI_STG009_DrybushA", SNOW .. "Textures/T_STG009_DrybushA_BC.T_STG009_DrybushA_BC"
+  local PLAIN = "/Game/Stage/Common/BaseMaterials/BGBase_Masked/MI_BGBase_Msk_BC_TS.MI_BGBase_Msk_BC_TS"
+  local function grass()
+    local want = on.distant or false
+    if not want and not grassOn then return 0 end
+    grassOn = false
+    local ownMat, tex = StaticFindObject(SNOW_MAT), StaticFindObject(SNOW_TEX)
+    if not (valid(ownMat) and valid(tex)) then return 0 end          -- another stage
+    local base = want and LoadAsset(PLAIN) or nil
+    if want and not valid(base) then base = StaticFindObject(PLAIN) end
+    if want and not valid(base) then return 0 end
+    local n, plain, ownName = 0, nil, ownMat:GetFullName()
+    for _, e in ipairs(live("StaticMeshComponent")) do
+      local mesh = safe(function() return e.o.StaticMesh:GetFullName() end) or ""
+      if mesh:find("STG009_Drygrass[AB]$") then
+        local isOwn = safe(function() return e.o:GetMaterial(0):GetFullName() end) == ownName
+        if want and isOwn then
+          if plain then e.o:SetMaterial(0, plain)
+          else
+            plain = e.o:CreateDynamicMaterialInstance(0, base)
+            plain:SetTextureParameterValue(FName("Base Color Texture"), tex)
+          end
+        elseif not want and not isOwn then e.o:SetMaterial(0, ownMat) end
+        if e.o.bCastDynamicShadow ~= want then
+          e.o.bCastDynamicShadow = want
+          e.o:SetCastShadow(false); e.o:SetCastShadow(true)          -- makes the engine take the flag
+        end
+        n = n + 1
+      end
+    end
+    grassOn = want and n > 0
+    return grassOn and n or 0
+  end
+
   local function pass()
     local seen, lights, posts = {}, 0, 0
+    local clumps = grass()                          -- first: the contact shadows' length depends on it
     for _, e in ipairs(live("DirectionalLightComponent")) do
       if e.o.CastShadows then
         seen[e.key] = true; lights = lights + 1
@@ -1216,7 +1259,7 @@ do
     end
     for k in pairs(own) do if not seen[k] then own[k] = nil end end   -- gone with its stage
     if not anyOn() then own = {} end
-    return lights, #all
+    return lights, #all, clumps
   end
 
   local function watchNew()
@@ -1241,10 +1284,11 @@ do
       if cvPending and cvars() then cvPending = false end
       if dirtyAt and os.time() >= dirtyAt then
         dirtyAt = nil
-        local lights, posts = pass()
+        local lights, posts, clumps = pass()
         local s = {}
         for _, k in ipairs(KEYS) do s[#s + 1] = k .. (on[k] and " on" or " off") end
-        log("light: " .. table.concat(s, ", ") .. " - " .. lights .. " lights, " .. posts .. " post-process")
+        log("light: " .. table.concat(s, ", ") .. " - " .. lights .. " lights, " .. posts .. " post-process"
+          .. (clumps > 0 and (", " .. clumps .. " grass") or ""))
       end
     end)
     if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("light: error " .. lastError) end

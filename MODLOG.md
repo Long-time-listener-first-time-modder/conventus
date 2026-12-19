@@ -1955,3 +1955,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   passes a lost or added controller on within 0.3 s. Owner: "no stutters".
 - Still there: a controller turned on during a fight costs a few frames (needed, so that a replacement pad works).
 - Seen once, not explained: a crash at 17:45 in Practice (access violation at exe+0xf6a1a9, UE4SS Lua on the stack).
+
+### 2026-12-19 - Real grass shadows on Snow-Capped Showdown (STG009, real game)
+
+- Corrects "real shadows from grass ... cast none" above: the grass material fades with the distance to the camera, so the
+  light never sees the grass. On the game's plain masked material (`MI_BGBase_Msk_BC_TS`, own texture) with
+  `bCastDynamicShadow` on, the clumps cast real shadows. Part of Distant shadows; contact shadows drop to 0.006 there.
+- Log `light: ... 70 grass` (all clumps). Distant shadows off and on twice in the fight: grass goes back to its own material
+  and returns, no errors, about 60 game updates/s. Owner: "Looks right".
+- Never keep the replaced material in Lua and put it back: the engine may have freed it. A test command that did this most
+  likely caused the fatal error of 2026-12-18 22:22. The mod looks the material up by name instead.
+- Not checked yet: leaving the stage and opening it a second time in the same game run.
+- Silver Wolves' Haven (STG011_R): the same change gave no shadows and turned the grass black; left as the game has it.
