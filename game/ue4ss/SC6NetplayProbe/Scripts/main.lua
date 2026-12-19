@@ -1179,31 +1179,27 @@ do
   end
 
   -- Snow stage grass ("distant"): its own material fades out by distance to the camera, which hides it from the light, so
-  -- it casts no shadow. The game's plain masked material with the same texture does, and looks the same (owner, 2026-12-18).
+  -- it casts no shadow. CamOpacity is the length of that fade (own 400): at 1 the grass casts and keeps its own glow. (The
+  -- game's plain masked material also casts, but has no glow: black blades in the shadow of others, owner 2026-12-19.)
   -- The own material is looked up by name to put it back, never kept: a material nothing uses any more is freed by the
   -- engine, and handing it back crashes the game. The mesh itself uses this one, so it lives as long as the grass.
-  local SNOW = "/Game/Stage/STG009/BGBase/"
-  local SNOW_MAT, SNOW_TEX = SNOW .. "Materials/MI_STG009_DrybushA.MI_STG009_DrybushA", SNOW .. "Textures/T_STG009_DrybushA_BC.T_STG009_DrybushA_BC"
-  local PLAIN = "/Game/Stage/Common/BaseMaterials/BGBase_Masked/MI_BGBase_Msk_BC_TS.MI_BGBase_Msk_BC_TS"
+  local SNOW_MAT = "/Game/Stage/STG009/BGBase/Materials/MI_STG009_DrybushA.MI_STG009_DrybushA"
   local function grass()
     local want = on.distant or false
     if not want and not grassOn then return 0 end
     grassOn = false
-    local ownMat, tex = StaticFindObject(SNOW_MAT), StaticFindObject(SNOW_TEX)
-    if not (valid(ownMat) and valid(tex)) then return 0 end          -- another stage
-    local base = want and LoadAsset(PLAIN) or nil
-    if want and not valid(base) then base = StaticFindObject(PLAIN) end
-    if want and not valid(base) then return 0 end
-    local n, plain, ownName = 0, nil, ownMat:GetFullName()
+    local ownMat = StaticFindObject(SNOW_MAT)
+    if not valid(ownMat) then return 0 end                           -- another stage
+    local n, solid, ownName = 0, nil, ownMat:GetFullName()
     for _, e in ipairs(live("StaticMeshComponent")) do
       local mesh = safe(function() return e.o.StaticMesh:GetFullName() end) or ""
       if mesh:find("STG009_Drygrass[AB]$") then
         local isOwn = safe(function() return e.o:GetMaterial(0):GetFullName() end) == ownName
         if want and isOwn then
-          if plain then e.o:SetMaterial(0, plain)
+          if solid then e.o:SetMaterial(0, solid)
           else
-            plain = e.o:CreateDynamicMaterialInstance(0, base)
-            plain:SetTextureParameterValue(FName("Base Color Texture"), tex)
+            solid = e.o:CreateDynamicMaterialInstance(0, ownMat)
+            solid:SetScalarParameterValue(FName("CamOpacity"), 1)
           end
         elseif not want and not isOwn then e.o:SetMaterial(0, ownMat) end
         if e.o.bCastDynamicShadow ~= want then
