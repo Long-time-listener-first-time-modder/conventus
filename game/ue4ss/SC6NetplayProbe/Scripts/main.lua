@@ -1299,6 +1299,10 @@ end
 -- each load (STG015_InfinitySetting); some start tiles have little or no grass. The tile placed in the map itself is a
 -- full one and is always loaded, hidden at the start position when unused, with the same ground as every tile: it is shown
 -- on top. The game's own tiles stay as they are, so its layout and its recycling of them are not touched. Looks only.
+-- Grass everywhere (owner 2026-12-19): an even carpet of the stage's own big grass patch, enlarged, on a fixed grid around
+-- the camera; a patch left behind is moved to a new grid place ahead, so the carpet follows on this endless stage. The
+-- tiles' own copies of that grass are hidden: stacked up they cost 5 fps at render scale 200 and flickered in motion. The
+-- tiles' other grass loses its draw distance (5000), which made it pop in.
 do
   local SPARE = "/Game/DLC/07/Stage/STG015/Maps/STG015.STG015:PersistentLevel.Chip_stg015_00_59"
   local FULL, SPARSE = { "00", "01", "02", "07" }, { "03", "04", "05", "06", "ANIMAL_08", "ANIMAL_09" }
@@ -1312,19 +1316,73 @@ do
       end
     end
   end
+  local PATCH = "/Game/DLC/07/Stage/STG015/BGBase/Meshes/STG015_grass1_set.STG015_grass1_set"
+  local R, SX, SY = 5000, 1900, 1100                -- carpet radius and grid; patches are about 2140 x 2090, enlarged 1.5
+  local patches, free = {}, {}                      -- "i,j" -> patch actor; patches without a place
+  local function ownGrass()
+    local n = 0
+    for _, o in ipairs(FindAllOf("StaticMeshComponent") or {}) do
+      if o:IsValid() and o:GetFullName():find("Chip_stg015", 1, true) and o.StaticMesh:IsValid() then
+        local m = o.StaticMesh:GetFullName():match("[^/.]+$") or ""
+        if m:find("^STG015_grass1") then o:SetVisibility(false, false); n = n + 1
+        elseif m:find("^model_grass") then o:SetCullDistance(0); n = n + 1 end
+      end
+    end
+    return n
+  end
+  local function newPatch(spare)
+    local gs, cls = StaticFindObject("/Script/Engine.Default__GameplayStatics"), StaticFindObject("/Script/Engine.StaticMeshActor")
+    local mesh, xf = StaticFindObject(PATCH), spare:GetTransform()
+    if not valid(mesh) then return nil end
+    local a = gs:BeginDeferredActorSpawnFromClass(spare, cls, xf, 1, nil)
+    gs:FinishSpawningActor(a, xf)
+    a:SetActorEnableCollision(false)
+    local c = a.StaticMeshComponent
+    c.Mobility = 2; c:SetStaticMesh(mesh); c:SetCastShadow(false)
+    a:SetActorScale3D({ X = 1.5, Y = 1.5, Z = 0.7 })
+    return a
+  end
+  local function carpet(spare)                      -- returns how many patches were placed or moved
+    local cam = FindFirstOf("PlayerCameraManager")
+    if not valid(cam) then return 0 end
+    local p = cam:GetCameraLocation()
+    local want, n = {}, 0
+    for j = math.floor((p.Y - R) / SY), math.ceil((p.Y + R) / SY) do
+      for i = math.floor((p.X - R) / SX) - 1, math.ceil((p.X + R) / SX) do
+        local x, y = (i + (j % 2) / 2) * SX, j * SY
+        if (x - p.X) ^ 2 + (y - p.Y) ^ 2 <= R * R then want[i .. "," .. j] = { x, y, i, j } end
+      end
+    end
+    for k, a in pairs(patches) do if not want[k] then patches[k] = nil; free[#free + 1] = { k, a } end end
+    for k, w in pairs(want) do
+      if not patches[k] then
+        local f = table.remove(free)
+        local a = f and f[2] or newPatch(spare)
+        if not a then return n end
+        a:K2_SetActorLocation({ X = w[1], Y = w[2], Z = 0 }, false, {}, true)
+        a:K2_SetActorRotation({ Pitch = 0, Yaw = ((w[3] + 2 * w[4]) % 2) * 180 + ((w[3] * 7 + w[4] * 3) % 5 - 2) * 8, Roll = 0 }, true)
+        patches[k] = a; n = n + 1
+      end
+    end
+    for _, f in ipairs(free) do patches[f[1]] = f[2] end   -- not needed yet: they stay where they are
+    free = {}
+    return n
+  end
   local doneFor, lastError = nil, nil               -- address of the spare tile already dealt with: once per stage load
   gameLoop(1000, function()
     local ok, err = pcall(function()
       local spare = StaticFindObject(SPARE)
       if not (spare and spare:IsValid()) then doneFor = nil; return end
       local id = spare:GetAddress()
-      if id == doneFor then return end
+      if id == doneFor then carpet(spare); return end
       local c = startTile(SPARSE)
       if c then spare:SetActorHiddenInGame(false) else
         c = startTile(FULL)
         if not c then return end                    -- tiles not dealt yet
       end
-      doneFor = id; log("meadow: start tile " .. c)
+      doneFor = id; patches, free = {}, {}          -- the last stage load's patches are gone with it: never touch them
+      local own = ownGrass()
+      log("meadow: start tile " .. c .. ", " .. own .. " own grass, " .. carpet(spare) .. " patches")
     end)
     if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("meadow: error " .. lastError) end
   end)
