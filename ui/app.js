@@ -158,6 +158,8 @@ const H = {
   },
   'mm.found'(m) {
     S.search = null; renderSearch();
+    if (S.hdrTuning) setHdrTuning(false);   // a match found while adjusting HDR in Practice: out of that layout
+    S.hdrOpening = S.hdrLeaving = false;
     // a lobby's next match found us while the last one's after-battle overlay is still up (the rotation moved on):
     // close it (the game goes back to its main menu, from where the new match starts)
     if (S.series && S.start?.mode === 'lobby') { S.bridge?.send?.({ t: 'leave-series' }); S.series = null; }

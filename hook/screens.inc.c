@@ -41,7 +41,8 @@ static int screen_pick(const ScreenInfo *list, int count, const char *device) {
 #define SCREENS_MAX 8
 static ScreenInfo g_screens[SCREENS_MAX];
 static int g_screen_count;
-static ULONGLONG g_screens_last;
+static ULONGLONG g_screens_last, g_screens_full;
+static IDXGIFactory1 *g_screens_factory;   /* of the last scan: IsCurrent() turns false when a screen or its HDR changes */
 
 /* DXGI outputs (rectangle, HDR, peak) joined to DisplayConfig (friendly name, EDID ids) by the GDI device name */
 static int screens_enum(ScreenInfo *out, int max) {
@@ -86,17 +87,21 @@ static int screens_enum(ScreenInfo *out, int max) {
         }
         a->lpVtbl->Release(a);
     }
-    f->lpVtbl->Release(f);
+    if (g_screens_factory) g_screens_factory->lpVtbl->Release(g_screens_factory);
+    g_screens_factory = f;
     return count;
 }
 
-/* at start, then every 5 s: rewrite sc6hook_screens.txt when it changed (first game instance only) */
+/* at start, then every 5 s: rewrite sc6hook_screens.txt when it changed (first game instance only). The scan itself can
+ * stall on some drivers: it runs only when DXGI says something changed, else once a minute and never in a battle. */
 static void screens_poll(void) {
     static char last[2048];
     if (g_inst != 0) return;
     ULONGLONG now = GetTickCount64();
     if (g_screens_last && now - g_screens_last < 5000) return;
     g_screens_last = now;
+    if (g_screens_factory && g_screens_factory->lpVtbl->IsCurrent(g_screens_factory) && (g_inputlog || now - g_screens_full < 60000)) return;
+    g_screens_full = now;
     g_screen_count = screens_enum(g_screens, SCREENS_MAX);
     char text[2048] = ""; size_t len = 0;
     for (int i = 0; i < g_screen_count; i++) {

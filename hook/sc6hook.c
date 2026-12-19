@@ -699,7 +699,19 @@ static void window_poll(void) {
     static char applied[8]; static HWND applied_h; static int docked;   /* docked: side / full applied */
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_window.txt", g_dir);
     char s[16] = ""; FILE *f = _wfopen(p, L"r");
-    if (!f) { audio_poll(0); return; }
+    static ULONGLONG gone;   /* no window file for 3 s (launcher closed cleanly while HDR tuning): the game's input and window back */
+    if (!f) {
+        audio_poll(0);
+        if (!gone) gone = GetTickCount64();
+        if (g_tune_idle && GetTickCount64() - gone > 3000) {
+            HWND t = NULL; EnumWindows(window_enum, (LPARAM)&t);
+            InterlockedExchange(&g_tune_idle, 0);
+            if (t) { window_tune_input(t, 0); window_place(t, dock_plan(WMODE_SHOW, 0), 1); }
+            docked = 0; applied[0] = 0; hlog("window: no window file while HDR tuning - a normal window again");
+        }
+        return;
+    }
+    gone = 0;
     fgets(s, sizeof(s), f); fclose(f);
     for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
     int mode = window_mode(s), hide = mode == WMODE_HIDE, dock = mode == WMODE_SIDE || mode == WMODE_FULL || mode == WMODE_TUNE;

@@ -2039,3 +2039,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Built mod after a game restart. Faraway Meadow opened twice: start tile ANIMAL_08 (patchy; 37 patches laid over it) and 02.
   Snow-Capped Showdown: 70 clumps. No errors. Owner: "Both look right".
 - Still open: slower graphics cards, and a 2-PC online match on these stages.
+
+### 2026-12-19 - Final review of the graphics branch: fixes (not yet tried in the real game)
+
+- One fresh reviewer over 47450c3..2f3c23d: nothing critical, seven important points, all real, all fixed:
+  HDR tuning state left on after a game restart, a match or a Practice that never opened (`hdrTuneEnd`); a pad dead after a short
+  dropout (`g_dc_lost`: the game stops polling a slot it read as not connected); render scale 100 overrode a player's own
+  `sg.ResolutionQuality`; the second of two identical monitors could not be chosen (place kept with the choice); the meadow carpet
+  kept actors across a possible stage reload (names now); the screen scan ran every 5 s in fights (now when DXGI says so); the
+  resolution of a chosen screen was written before the game closed and saved its own.
+- Also: own `r.HDR.*` lines of a player who never used our HDR stay in Engine.ini; a failed Engine.ini write turns the live HDR
+  values off too; tuning leftovers go when the window file is gone for 3 s.
+- `hook/overlay.inc.c` has its CRLF line endings back (a4fddf9 had changed the whole file).
+- Deferred: with a chosen screen the game always fills it, so the Display option "Window" has no effect.
+- Tests: 543/543, DLL build tests pass.

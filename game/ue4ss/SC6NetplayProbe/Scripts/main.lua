@@ -1071,7 +1071,8 @@ gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); i
 -- scale 100|125|150|175|200; no file, unknown lines or values = the game's own look. Each key is applied when it changes.
 -- blur: r.DepthOfFieldQuality 0 (the game rewrites the camera's far blur every frame, so that value can't be held); 2,
 -- the Epic default, only undoes our own 0. aa steady: 16 TAA samples, 0.02 current-frame weight (owner 2026-12-18: less
--- shimmer, no ghosting, 60 fps); default = the engine's 8 / 0.04, only to undo it. scale: r.ScreenPercentage.
+-- shimmer, no ghosting, 60 fps); default = the engine's 8 / 0.04, only to undo it. scale: r.ScreenPercentage; 100 only
+-- undoes our own.
 local gfxApplied = {}
 local GFX = {
   blur = function(v, was)
@@ -1082,8 +1083,9 @@ local GFX = {
     if v == "steady" then return { "r.TemporalAASamples 16", "r.TemporalAACurrentFrameWeight 0.02" } end
     if v == "default" then return was == "steady" and { "r.TemporalAASamples 8", "r.TemporalAACurrentFrameWeight 0.04" } or {} end
   end,
-  scale = function(v)
-    if v == "100" or v == "125" or v == "150" or v == "175" or v == "200" then return { "r.ScreenPercentage " .. v } end
+  scale = function(v, was)
+    if v == "100" then return was and was ~= "100" and { "r.ScreenPercentage 100" } or {} end   -- untouched: a player's own sg.ResolutionQuality stays
+    if v == "125" or v == "150" or v == "175" or v == "200" then return { "r.ScreenPercentage " .. v } end
   end,
 }
 gameLoop(1000, function()
@@ -1302,7 +1304,8 @@ end
 -- Grass everywhere (owner 2026-12-19): an even carpet of the stage's own big grass patch, enlarged, on a fixed grid around
 -- the camera; a patch left behind is moved to a new grid place ahead, so the carpet follows on this endless stage. The
 -- tiles' own copies of that grass are hidden: stacked up they cost 5 fps at render scale 200 and flickered in motion. The
--- tiles' other grass loses its draw distance (5000), which made it pop in.
+-- tiles' other grass loses its draw distance (5000), which made it pop in. Patches are kept by name and looked up when one
+-- moves, never as objects: a stage reload frees them, and touching a freed actor crashes the game.
 do
   local SPARE = "/Game/DLC/07/Stage/STG015/Maps/STG015.STG015:PersistentLevel.Chip_stg015_00_59"
   local FULL, SPARSE = { "00", "01", "02", "07" }, { "03", "04", "05", "06", "ANIMAL_08", "ANIMAL_09" }
@@ -1318,7 +1321,7 @@ do
   end
   local PATCH = "/Game/DLC/07/Stage/STG015/BGBase/Meshes/STG015_grass1_set.STG015_grass1_set"
   local R, SX, SY = 5000, 1900, 1100                -- carpet radius and grid; patches are about 2140 x 2090, enlarged 1.5
-  local patches, free = {}, {}                      -- "i,j" -> patch actor; patches without a place
+  local patches, free = {}, {}                      -- "i,j" -> the patch actor's name; patches without a place
   local function ownGrass()
     local n = 0
     for _, o in ipairs(FindAllOf("StaticMeshComponent") or {}) do
@@ -1340,11 +1343,13 @@ do
     local c = a.StaticMeshComponent
     c.Mobility = 2; c:SetStaticMesh(mesh); c:SetCastShadow(false)
     a:SetActorScale3D({ X = 1.5, Y = 1.5, Z = 0.7 })
-    return a
+    return a, a:GetFullName():match("%s(.+)$")
   end
-  local function carpet(spare)                      -- returns how many patches were placed or moved
+  local function carpet(spare)                      -- returns how many patches were placed or moved; nil: a patch is gone
     local cam = FindFirstOf("PlayerCameraManager")
     if not valid(cam) then return 0 end
+    local _, first = next(patches)
+    if first and not valid(StaticFindObject(first)) then return nil end
     local p = cam:GetCameraLocation()
     local want, n = {}, 0
     for j = math.floor((p.Y - R) / SY), math.ceil((p.Y + R) / SY) do
@@ -1357,33 +1362,41 @@ do
     for k, w in pairs(want) do
       if not patches[k] then
         local f = table.remove(free)
-        local a = f and f[2] or newPatch(spare)
-        if not a then return n end
+        local a, name
+        if f then name = f[2]; a = StaticFindObject(name) else a, name = newPatch(spare) end
+        if not valid(a) or not name then return nil end    -- gone with a reloaded stage (or no mesh): the caller starts over
         a:K2_SetActorLocation({ X = w[1], Y = w[2], Z = 0 }, false, {}, true)
         a:K2_SetActorRotation({ Pitch = 0, Yaw = ((w[3] + 2 * w[4]) % 2) * 180 + ((w[3] * 7 + w[4] * 3) % 5 - 2) * 8, Roll = 0 }, true)
-        patches[k] = a; n = n + 1
+        patches[k] = name; n = n + 1
       end
     end
     for _, f in ipairs(free) do patches[f[1]] = f[2] end   -- not needed yet: they stay where they are
     free = {}
     return n
   end
-  local doneFor, lastError = nil, nil               -- address of the spare tile already dealt with: once per stage load
+  local function reset() patches, free = {}, {} end
+  local doneFor, lastError, tries = nil, nil, 0     -- address of the spare tile already dealt with: once per stage load
   gameLoop(1000, function()
     local ok, err = pcall(function()
       local spare = StaticFindObject(SPARE)
-      if not (spare and spare:IsValid()) then doneFor = nil; return end
+      if not (spare and spare:IsValid()) then doneFor, tries = nil, 0; reset(); return end
+      if tries >= 30 then return end                -- no known start tile, or errors: leave this stage load alone
       local id = spare:GetAddress()
-      if id == doneFor then carpet(spare); return end
+      if id == doneFor then
+        if not carpet(spare) then doneFor = nil; reset(); tries = tries + 10 end
+        return
+      end
+      tries = tries + 1
       local c = startTile(SPARSE)
       if c then spare:SetActorHiddenInGame(false) else
         c = startTile(FULL)
         if not c then return end                    -- tiles not dealt yet
       end
-      doneFor = id; patches, free = {}, {}          -- the last stage load's patches are gone with it: never touch them
+      doneFor = id; reset()                         -- the last stage load's patches are gone with it
       local own = ownGrass()
-      log("meadow: start tile " .. c .. ", " .. own .. " own grass, " .. carpet(spare) .. " patches")
+      log("meadow: start tile " .. c .. ", " .. own .. " own grass, " .. (carpet(spare) or 0) .. " patches")
     end)
+    if not ok then tries = tries + 10 end
     if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("meadow: error " .. lastError) end
   end)
 end

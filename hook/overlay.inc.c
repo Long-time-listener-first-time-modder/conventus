@@ -753,7 +753,8 @@ static HWND g_ov_game_sub;
  * waking) makes the game re-scan its controllers, a hitch of a few frames mid-fight. The game window drops the notice;
  * the DLL's loop (dc_poll) then reads the controller slots itself, off the game's thread, and passes one notice on only
  * if a controller was lost or added - a dead battery or a pulled cable still reaches the game at once (300 ms), and a
- * pad the driver reports late is caught by a second look 2.5 s on. */
+ * pad the driver reports late is caught by a second look 2.5 s on. A short dropout (loose cable, wireless) counts too: once
+ * the game has read a slot as not connected it polls it no more until a notice, so the pad would stay dead (g_dc_lost). */
 static volatile LONG g_dc_mask = -1, g_dc_pending;   /* pending: 1 = a notice was dropped, look; 2 = one passed, look once */
 static volatile LONG64 g_dc_at;
 static LONG dc_pads(void) {
@@ -763,14 +764,19 @@ static LONG dc_pads(void) {
 }
 static void dc_poll(void) {
     if (!g_ov_game_sub || !g_xget_real) return;
-    if (g_dc_mask < 0) { InterlockedExchange(&g_dc_mask, dc_pads()); hlog("devices: controllers %lx", g_dc_mask); return; }
-    LONG p = g_dc_pending; if (!p) return;
+    if (g_dc_mask < 0) { InterlockedExchange(&g_dc_mask, dc_pads()); InterlockedExchange(&g_dc_lost, 0); hlog("devices: controllers %lx", g_dc_mask); return; }
+    LONG p = g_dc_pending, lost = g_dc_lost & g_dc_mask;
+    if (!p && lost) {                                    /* lost without a Windows notice: look in 300 ms */
+        InterlockedExchange64(&g_dc_at, (LONG64)GetTickCount64()); InterlockedCompareExchange(&g_dc_pending, 1, 0);
+        return;
+    }
+    if (!p) return;
     LONG64 age = (LONG64)GetTickCount64() - g_dc_at;
     if (age < 300) return;
     LONG m = dc_pads();
-    if (m != g_dc_mask) {                                /* (after a passed notice too: a pad that changed since) */
+    if (m != g_dc_mask || (lost & m)) {                                /* (after a passed notice too: a pad that changed since) */
         hlog("devices: controllers changed (%lx -> %lx) - the game re-checks", g_dc_mask, m);
-        InterlockedExchange(&g_dc_mask, m); InterlockedExchange(&g_dc_pending, 0);
+        InterlockedExchange(&g_dc_mask, m); InterlockedExchange(&g_dc_lost, 0); InterlockedExchange(&g_dc_pending, 0);
         InterlockedExchange(&g_dc_pass, 1); PostMessageW(g_ov_game_sub, WM_DEVICECHANGE, 0x0007 /* DBT_DEVNODES_CHANGED */, 0);
     } else if (p == 2) InterlockedCompareExchange(&g_dc_pending, 0, 2);
     else if (age >= 2500) {

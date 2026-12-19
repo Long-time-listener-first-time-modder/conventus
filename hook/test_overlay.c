@@ -31,7 +31,7 @@ typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
 static XGetStateFn g_xget_real = (XGetStateFn)1;          /* the device filter only runs with a hooked XInput */
 static LONG g_pads = 1;                                   /* connected controller slots the test reports */
 static DWORD xget_read(DWORD i, XState *st) { (void)st; return (g_pads >> i) & 1 ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED; }
-static volatile LONG g_dc_pass;
+static volatile LONG g_dc_pass, g_dc_lost;
 static int g_devchanges;
 static int ov_bridge_port(void) { return g_bridge_port; }
 static int ov_hello_ok(void) { return 1; }
@@ -214,6 +214,17 @@ int main(void) {
     PostMessageW(g_game, WM_DEVICECHANGE, 7, 0); pump(100);                  /* then noise again: kept */
     for (int i = 0; i < 5; i++) { dc_poll(); Sleep(100); } pump(200);
     dc_ok = dc_ok && g_devchanges == 2;
-    printf("device filter %s (notices reaching the game %d, want 2)\n", dc_ok ? "ok" : "FAILED", g_devchanges);
+    /* a short dropout: the game read "not connected" and polls that slot no more, but the pad is back before the look */
+    InterlockedOr(&g_dc_lost, 1);
+    PostMessageW(g_game, WM_DEVICECHANGE, 7, 0); pump(100);
+    for (int i = 0; i < 5; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 3;
+    InterlockedOr(&g_dc_lost, 1 | 8);                                         /* the same without any Windows notice; slot 3 was never in use */
+    for (int i = 0; i < 6; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 4;
+    InterlockedOr(&g_dc_lost, 8);
+    for (int i = 0; i < 6; i++) { dc_poll(); Sleep(100); } pump(200);
+    dc_ok = dc_ok && g_devchanges == 4;
+    printf("device filter %s (notices reaching the game %d, want 4)\n", dc_ok ? "ok" : "FAILED", g_devchanges);
     return ok && keys_ok && json_ok && watch_ok && dc_ok ? 0 : 1;
 }

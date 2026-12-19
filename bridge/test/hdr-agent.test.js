@@ -263,3 +263,101 @@ test('hdr-set: the render scale of the chosen screen goes into the graphics file
   assert.match(r.read('sc6probe_gfx.txt'), /^scale 150$/m);
   assert.equal(state(r.ui).profile.scale, 150);
 });
+
+// ---------- final review 2026-12-19 ----------
+const UI = path.join(import.meta.dirname, '..', '..', 'ui');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** a listening bridge with Practice open for HDR tuning */
+async function tuning({ open = true, startTimeoutMs } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6hdrt-'));
+  let proc = { pid: 1, startMs: Date.now() - 60000 };
+  const a = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 100000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
+    gameProcess: async () => proc, onBootCover: () => {} }).listen();
+  if (startTimeoutMs) a.startTimeoutMs = startTimeoutMs;
+  const ui = []; a.toUi = m => ui.push(m); a.hdrFile = path.join(dir, 'hdr.json');
+  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
+  const win = () => { try { return fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8').trim(); } catch { return null; } };
+  fs.writeFileSync(path.join(dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
+  scene('MainMenuScene_C_0'); await a.pollGame();
+  await a.handleHdr({ t: 'hdr-tune', on: true });
+  if (open) { scene('TrainingBattleScene_C_0'); await a.pollGame(); assert.equal(win(), 'tune'); }
+  return { a, ui, scene, win, gone: () => { proc = null; }, back: () => { proc = { pid: 2, startMs: Date.now() - 1000 }; },
+    done: async () => { clearTimeout(a.trainingMode?.timer); clearInterval(a.trainingMode?.watch); await a.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('HDR tuning ends when the game goes away (HDR switch, crash): the next Practice is a normal one', async () => {
+  const r = await tuning();
+  try {
+    r.gone(); await r.a.pollGame();
+    assert.equal(r.a.hdrTuning, false);
+    assert.equal(r.ui.filter(m => m.t === 'hdr-tune').at(-1).on, false);
+    r.back(); r.scene('MainMenuScene_C_0'); await r.a.pollGame();
+    await r.a.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    r.scene('TrainingBattleScene_C_0'); await r.a.pollGame();
+    assert.equal(r.win(), 'show');
+  } finally { await r.done(); }
+});
+
+test('HDR tuning ends when Practice never opens', async () => {
+  const r = await tuning({ open: false, startTimeoutMs: 30 });
+  try { await sleep(80); assert.equal(r.a.trainingMode, null); assert.equal(r.a.hdrTuning, false); } finally { await r.done(); }
+});
+
+test('HDR tuning ends when a match starts, and a Practice picked by the player is never a tuning one', async () => {
+  const r = await tuning();
+  try {
+    await r.a.start({ matchId: 'm', key: 'k', me: 'x', side: 1, players: [{ side: 1, char: 'mitsurugi', username: 'x' }, { side: 2, char: 'kilik', username: 'y' }] }).catch(() => {});
+    assert.equal(r.a.hdrTuning, false);
+    r.a.end('test'); r.a.match = null; r.a.hdrTuning = true;
+    r.scene('MainMenuScene_C_0'); await r.a.pollGame();
+    await r.a.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
+    assert.equal(r.a.hdrTuning, false);
+  } finally { await r.done(); }
+});
+
+test('a match found while tuning: the launcher leaves the tuning layout', () => {
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8'), found = app.slice(app.indexOf("'mm.found'(m)"), app.indexOf("'cs.state'(m)"));
+  assert.match(found, /if \(S\.hdrTuning\) setHdrTuning\(false\);/);
+});
+
+test('two identical monitors: the second can be chosen, also after Windows renumbers them', async () => {
+  const A = '\\\\.\\DISPLAY1\tTwin\tAAAA:0001\t0\t300\t0\t0\t1920\t1080\t1\n', B = '\\\\.\\DISPLAY2\tTwin\tAAAA:0001\t0\t300\t1920\t0\t3840\t1080\t0\n';
+  const r = rig(A + B);
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY2' });
+  assert.equal(r.read('sc6hook_screen.txt'), '\\\\.\\DISPLAY2\n');
+  assert.equal(state(r.ui).screen, '\\\\.\\DISPLAY2');
+  fs.writeFileSync(path.join(r.a.modDir, 'sc6hook_screens.txt'), A.replace('DISPLAY1', 'DISPLAY2') + B.replace('DISPLAY2', 'DISPLAY1'));
+  r.a.hdrScreenFile();
+  assert.equal(r.read('sc6hook_screen.txt'), '\\\\.\\DISPLAY1\n', 'the one at the same place');
+});
+
+test('Screen choice: the resolution is written after the game closed (it saves its own on the way out), the main screen gets its own back', async () => {
+  const r = rig();
+  r.a.closeGameFn = async () => { fs.writeFileSync(r.gus, GUS); };
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
+  assert.match(fs.readFileSync(r.gus, 'utf8'), /ResolutionSizeX=3840\r\nResolutionSizeY=2160/);
+  r.a.closeGameFn = async () => {};
+  await r.a.handleHdr({ t: 'hdr-screen', device: '' });
+  assert.match(fs.readFileSync(r.gus, 'utf8'), /ResolutionSizeX=2560\r\nResolutionSizeY=1440/);
+});
+
+test("HDR never used: a player's own HDR lines in Engine.ini stay", () => {
+  const r = rig(), own = '[SystemSettings]\r\nr.HDR.EnableHDROutput=1\r\n';
+  fs.writeFileSync(r.engine, own);
+  r.a.hdrPrepare(); clearInterval(r.a._hdrWatch);
+  assert.equal(fs.readFileSync(r.engine, 'utf8'), own);
+});
+
+test('Engine.ini cannot be written: the live line says HDR off too', async () => {
+  const r = rig();
+  await r.a.handleHdr({ t: 'hdr-get' });
+  r.a.hdrStore().set(state(r.ui).key, { ...state(r.ui).profile, on: true });
+  r.a.engineIniFile = path.join(r.a.modDir, 'nowhere', 'Engine.ini');
+  r.a.hdrPrepare(); clearInterval(r.a._hdrWatch);
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('0 '), r.read('sc6probe_hdr.txt'));
+});
+
+test('render scale 100 % touches nothing unless another one was set in this game run', () => {
+  const lua = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'game', 'ue4ss', 'SC6NetplayProbe', 'Scripts', 'main.lua'), 'latin1');
+  assert.match(lua, /scale = function\(v, was\)\s+if v == "100" then return was and was ~= "100" and \{ "r\.ScreenPercentage 100" \} or \{\} end/);
+});
