@@ -2022,3 +2022,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Live with the same change from a test script: golden blades, shadows on the snow stay. Owner: "Looks right".
 - Windswept Plains, built version (contact shadows 0.006): owner "is fine".
 - Not checked yet: the built code in a fresh start.
+
+### 2026-12-19 - Faraway Meadow: grass everywhere, no pop-in (real game)
+
+- Owner: grass pops in at distance, many bare spots, wants everything grass. Pop-in = draw distance 5000/6000 of the tiles' grass.
+- Now: an even carpet of the stage's own patch `STG015_grass1_set`, enlarged 1.5, on a 1900 x 1100 grid within 5000 of the camera
+  (about 39 patches); patches left behind are moved ahead. The tiles' own `STG015_grass1*` are hidden, their other grass has no
+  draw distance. Always on, like the grassy start; looks only.
+- Cost at render scale 200: first try (95 patches of own size, 1250 x 700, own copies kept) fell to 55 fps and flickered in
+  motion (owner). The built one holds 60. At 250 (not capped): no carpet 49.6, built 47.5, first try 42.5 fps.
+- Same code run live from a test script: owner "Looks right", and after running far in one direction "Stays full".
+- Not checked yet: the built code in a fresh start; a bare start tile under the carpet; slower graphics cards.
