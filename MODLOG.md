@@ -2033,3 +2033,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   motion (owner). The built one holds 60. At 250 (not capped): no carpet 49.6, built 47.5, first try 42.5 fps.
 - Same code run live from a test script: owner "Looks right", and after running far in one direction "Stays full".
 - Not checked yet: the built code in a fresh start; a bare start tile under the carpet; slower graphics cards.
+
+### 2026-12-19 - Both grass fixes checked in a fresh start (real game)
+
+- Built mod after a game restart. Faraway Meadow opened twice: start tile ANIMAL_08 (patchy; 37 patches laid over it) and 02.
+  Snow-Capped Showdown: 70 clumps. No errors. Owner: "Both look right".
+- Still open: slower graphics cards, and a 2-PC online match on these stages.
