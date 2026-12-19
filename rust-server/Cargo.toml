@@ -3,7 +3,7 @@ resolver = "2"
 members = ["core", "node", "server"]
 
 [workspace.package]
-version = "0.3.6-alpha"
+version = "0.3.7-alpha"
 edition = "2021"
 
 [workspace.dependencies]

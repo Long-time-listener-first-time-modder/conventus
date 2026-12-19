@@ -474,7 +474,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
         if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt, OV_LINE); y += seph; }
         ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_GOLD : OV_BOX);
         int lx = x0 + pad, lw = iw / 2 - pad, hx = x0 + iw / 2, hw = iw / 2 - pad;
-        COLORREF tc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_TEXT, hc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_HINT;
+        COLORREF tc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_TEXT, hc = tc;
         #define PT(f, t, x, w, c, al) do { if (it->sel) ov_text(dc, f, t, x, y, w, rowh, c, al); else ov_text_sh(dc, f, t, x, y, w, rowh, c, al); } while (0)
         PT(mid, it->label, lx, lw, tc, DT_LEFT);
         if (it->val) {
