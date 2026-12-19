@@ -121,6 +121,8 @@ Pictures show next to names everywhere in the launcher: lobbies, chat, friends, 
   **Tab** or **Back + X** opens it: move lists, the dummy's settings, recording, gauges, positions, another fighter or
   stage, and Exit to launcher. **Back + A** puts both fighters back to their starting positions.
 
+![Practice menu](docs/images/22-practice-menu.jpg)
+
 ### Lobby browser
 
 ![Lobby browser](docs/images/04-lobby-browser.jpg)
@@ -321,16 +323,42 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has five tabs. **LB / RB** switch between them on a pad.
+Options has seven tabs: Game, Screen, Lighting, Launcher, Help, Account and Advanced. **LB / RB** switch between them
+on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
+arrows.
 
 ### Game
 
 ![Options: Game](docs/images/14-options-game.jpg)
 
-- **Resolution, display mode** (Borderless or Window), **quality** and **V-Sync**. Changing these restarts the
-  game; **Apply** does it for you. The mod needs a normal window, so the launcher always starts the game borderless:
-  if exclusive fullscreen was picked in the game's own Options, it switches back at the next start.
-- **Game volume** applies at once. Music, effect and voice levels are in the game's own Options menu.
+- **Quality** is the game's own graphics level. Changing it restarts the game; **Apply** does it for you.
+- **Anti-aliasing**: **Steady TAA** keeps thin lines calmer than the game's default.
+- **Render scale** draws the game at up to 200 % of your resolution for a cleaner picture. It is kept per screen. Lower
+  it if the frame rate drops.
+- **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
+- **Game volume**. Music, effect and voice levels are in the game's own Options menu.
+
+Everything but Quality applies at once.
+
+### Screen
+
+![Options: Screen](docs/images/20-options-screen.jpg)
+
+- **Screen** picks the monitor or TV for the game; the launcher moves there too. **Resolution**, **display mode**
+  (Borderless or Window) and **V-Sync** are here as well. These restart the game. The mod needs a normal window, so the
+  launcher always starts the game borderless: if exclusive fullscreen was picked in the game's own Options, it switches
+  back at the next start.
+- **HDR output** turns on the game's own HDR for that screen, if the screen supports it and HDR is on in Windows.
+  **Adjust in Practice** shows the sliders beside the running game, so you see every change. Each screen keeps its own
+  settings.
+
+### Lighting
+
+![Options: Lighting](docs/images/21-options-lighting.jpg)
+
+Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
+brighter bounce light. All are off in the original game. They apply at once; if the frame rate drops, turn them off one
+by one.
 
 ### Launcher
 

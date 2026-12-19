@@ -2070,3 +2070,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Never build a `FUIDataObject` in Lua (`{}` crashed the game). `Conv_IntToUIDataObject` / `Conv_BooleanToUIDataObject` work.
 - An action picked in the game's list needs `SC:ApplyDummySlotSetting()` after it closes, or the dummy keeps its old action.
 - CPU mode fights; a virtual pad unplugged mid-fight opened nothing. Not checked: a real pad pulled out; the other CPU levels.
+
+## 2026-12-19 - 0.3.7-alpha checks (merged master, packaged build, real game)
+- two_launchers --overlay --mode ranked: PASS (match, 4 rematches, stage change by the loser, fighter change, countdown). The script now
+  lets the loser pick the stage.
+- Packaged app (installer/out/stage/app): offline Practice from the menu to the fight, menu, exit (focus back on Practice, game hidden);
+  Adjust HDR opened, left with Done, and the game killed while adjusting: back on Options > Screen each time.
+- Found, older than this work, not fixed:
+  - Two bridges on one network can settle on different addresses for each other (127.0.0.1 / LAN); each then drops the other's packets
+    and the link is lost after 6 s. Seen with --netsim jitter on one PC. onUdp compares with the one linked address.
+  - sc6probe_scene.txt: if another program has the file open when the mod swaps it, the rename fails, is not retried, and the launcher
+    stays on "Practice is on" although the game is on its main menu.
+  - Leaving Options (go()) focuses the first menu item, not Options.
+  - hook/run_lockstep_test.py times out, also in an older checkout (lockstep is not the netcode in use). run_ggpo_test.py: 1488 frames, 0 different.
+- tools/bots.js has no --help: any argument starts the bots. A fake-game launcher (SC6_FAKE_GAME) still writes the real hdr.json and Engine.ini.
