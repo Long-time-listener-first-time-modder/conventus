@@ -64,7 +64,7 @@ process.on('exit', cleanup);
 // --overlay: after match 1 the launcher's own overlay replaces the game's after-battle menu. The harness plays both
 // players' controllers - A through the DLL's virtual pad (sc6hook_pad.txt; the overlay reads it while it captures the
 // pad), B through PAD packets to B's bridge - and both launcher UIs (lobby messages). Rounds: Rematch A first, B first,
-// A first (ranked: the 4th match is friendly), B first; a stage change (B picks); a character change (A picks); then
+// A first (ranked: the 4th match is friendly), B first; a stage change (A, the loser, picks); a character change (B picks); then
 // nobody chooses and the 30 s countdown sends both to search. Screen grabs (overlay included): _lab/shots/ovl_*.png.
 async function overlayRounds(pa, pb, st, who) {
   const ue4ssLog = () => { try { return fs.readFileSync(path.join(modA, '..', '..', 'UE4SS.log'), 'utf8'); } catch { return ''; } };
@@ -152,18 +152,18 @@ wait 50
     summary.push(`rematch ${n} (${bFirst ? 'B' : 'A'} first, ${res.friendly ? 'friendly' : 'rated'}${friendlyOk ? '' : ' - WRONG'}): in-place restart ${restarted}; server ${res.reason}; screen ${pic}`);
     if (!restarted || !friendlyOk || res.reason !== 'reported') ok = false;
   }
-  // stage change: B opens Change stage and picks the next stage (that readies B); A presses Ready (the first entry)
-  await pressB('down', 'down', 'a', 'down', 'a');
+  // stage change: only the loser may (A: the scripted B always wins); A picks the next stage (that readies A); B presses Ready
+  await pressA('down', 'down', 'a', 'down', 'a');
   await sleep(500);
-  summary.push(`stage picked by B: ${grab('ovl_stage_pick')}`);
-  await pressA('a');
+  summary.push(`stage picked by A: ${grab('ovl_stage_pick')}`);
+  await pressB('a');
   const rs = await agree('change');
   await sleep(15000);
   summary.push(`stage change -> ${rs.stage}: battle loaded; screen ${grab('ovl_stage_fight')}`);
   await fight('stage change');
-  // character change: A opens Change character and picks the next fighter (that readies A); B presses Ready
-  await pressA('down', 'a', 'down', 'a');
-  await pressB('a');
+  // character change: B opens Change character and picks the next fighter (that readies B); A presses Ready
+  await pressB('down', 'a', 'down', 'a');
+  await pressA('a');
   const rc2 = await agree('change');
   await sleep(15000);
   summary.push(`character change -> ${rc2.players.map(p => p.char).join(' vs ')}: battle loaded; screen ${grab('ovl_chars_fight')}`);
