@@ -32,7 +32,7 @@ import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } f
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
 import { readOwned, pickable, ownedChange } from './dlc.js';
-import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, fighterForStyle, readCreationStatus } from './creations.js';
+import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, STYLES, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 import { practiceMethods } from './practice-agent.js';
@@ -179,6 +179,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DIRECT_TEMPLATE = path.join(HERE, '..', '..', 'game', 'ue4ss', 'SC6NetplayProbe', 'direct_versus.json');
 export const SC6_STEAM_URL = 'steam://rungameid/544750';
 
+/** Each side's weapon style in a battle setting: the HUD draws its weapon icon from it (the templates are Kilik vs Groh). */
+function setWeaponStyles(setting, players) {
+  for (const p of players) {
+    const w = (p.side === 1 ? setting.PlayerLeft : p.side === 2 ? setting.PlayerRight : null)?.[0]?.WeaponSetting;
+    const name = STYLES[p.char === 'creation' ? p.creation?.style : STYLE_BY_CHAR.get(p.char)];
+    if (w && name) w.style = name;
+  }
+}
+
 /** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
 export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
   const o = JSON.parse(template);
@@ -190,6 +199,7 @@ export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE,
     if (Number.isInteger(p.color) && p.color >= 0 && p.color <= 9) slot.CharaColor = p.color;
     if (Number.isInteger(p.weapon) && p.weapon >= 0 && p.weapon <= 9 && slot.WeaponSetting) slot.WeaponSetting.variation = `EWV_0${p.weapon}`;
   }
+  setWeaponStyles(o, start.players ?? []);
   return JSON.stringify(o, null, 1);
 }
 
@@ -906,6 +916,7 @@ export class Agent {
     const jsonPath = path.join(this.modDir, 'direct_training.json');
     const setting = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     setting.StageSetting = { ...setting.StageSetting, StageCode: code };
+    setWeaponStyles(setting, players);
     this.end('training');
     writeAtomic(jsonPath, JSON.stringify(setting, null, 1));
     writeAtomic(this.overridePath, text);

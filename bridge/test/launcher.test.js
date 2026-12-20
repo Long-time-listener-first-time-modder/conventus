@@ -260,13 +260,14 @@ const TRAIN = { t: 'training', left: 'mitsurugi', right: 'kilik', stage: 'STG003
 test('practice = Training started directly: fighters, stage, request file; the game shows only in the battle', async () => {
   const s = await setup();
   try {
-    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' }, PlayerLeft: [{ CharaCode: '001' }], PlayerRight: [{ CharaCode: '001' }] }, null, 1));
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' }, PlayerLeft: [{ CharaCode: '001', WeaponSetting: { style: 'EFS_KILIK' } }], PlayerRight: [{ CharaCode: '001' }] }, null, 1));
     s.scene('MainMenuScene_C_0');
     await s.ui.until(m => m.t === 'game' && m.state === 'ready');
     s.ui.send(TRAIN);
     await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
     assert.match(s.file('override.txt'), /^left=0\r?\nright=8\r?\nseed=-?\d+/);
     assert.equal(JSON.parse(s.file('direct_training.json')).StageSetting.StageCode, 'STG003');
+    assert.match(JSON.parse(s.file('direct_training.json')).PlayerLeft[0].WeaponSetting.style, /^EFS_(?!KILIK)/, 'the HUD weapon icon is the chosen fighter\'s');
     assert.equal(s.file('sc6probe_training.txt'), null, 'the old request (the game\'s own select) is never used');
     s.scene('TrainingBattleSetupScene_C_0');
     await sleep(200);

@@ -15,7 +15,7 @@ export const MAX_DATA = 8192;       // base64 chars (the lobby server takes 16 K
 export const MAX_THUMB = 12000;     // base64 chars of the small PNG
 
 // ELuxFightStyle names 0..34 (the same table as rust-server/core/src/creation.rs)
-const STYLES = ['EFS_MITSURUGI', 'EFS_MINA', 'EFS_TAKI', 'EFS_MAXI', 'EFS_VOLDO', 'EFS_SOPHITIA', 'EFS_SIEG', 'EFS_IVY',
+export const STYLES = ['EFS_MITSURUGI', 'EFS_MINA', 'EFS_TAKI', 'EFS_MAXI', 'EFS_VOLDO', 'EFS_SOPHITIA', 'EFS_SIEG', 'EFS_IVY',
   'EFS_KILIK', 'EFS_XIANGHUA', 'EFS_YOSHIMITSU', 'EFS_NIGHTMARE', 'EFS_ASTAROTH', 'EFS_CERVANTES', 'EFS_RAPHAEL', 'EFS_TALIM',
   'EFS_TIRA', 'EFS_ZASALAMEL', 'EFS_YOSHIMITSU2', 'EFS_GROH', 'EFS_AZWEL', 'EFS_GERALT', 'EFS_LESSER_LIZARDMAN', 'EFS_EVIL_KILIK',
   'EFS_EVIL_GROH', 'EFS_BOSS_AZWEL', 'EFS_INFERNO', 'EFS_EDGEMASTER', 'EFS_2B', 'EFS_CASSANDRA', 'EFS_AMY', 'EFS_HILDA',
