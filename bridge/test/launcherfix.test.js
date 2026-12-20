@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { blockedKey, navButton } from '../../ui/lockdown.js';
 import { nearestInDirection, backTarget } from '../../ui/spatial-nav.js';
 import { oskApply, isTextField, OSK_PAGES } from '../../ui/osk.js';
-import { edgeAppArgs } from '../src/appwindow.js';
+import { appArgs } from '../src/appwindow.js';
 import { Agent } from '../src/agent.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -42,14 +42,14 @@ test('lockdown: installed in the launcher, with the pinch / swipe / translate fl
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   assert.match(app, /installLockdown\(\)/);
   assert.doesNotMatch(app, /\bprompt\(/, 'no browser prompt (not usable with a pad): the locked lobby asks in a dialog');
-  const args = edgeAppArgs('http://127.0.0.1:7462/', 'C:\\p');
+  const args = appArgs('http://127.0.0.1:7462/', 'C:\\p');
   assert.equal(args[0], '--app=http://127.0.0.1:7462/');
   for (const f of ['--disable-pinch', '--overscroll-history-navigation=0', '--start-fullscreen', '--no-first-run', '--autoplay-policy=no-user-gesture-required'])
     assert.ok(args.includes(f), f);
   assert.ok(args.some(a => /^--disable-features=.*OverscrollHistoryNavigation/.test(a)));
-  assert.ok(edgeAppArgs('u', 'p', { windowed: true }).includes('--window-size=1280,760'));
+  assert.ok(appArgs('u', 'p', { windowed: true }).includes('--window-size=1280,760'));
   const launcher = fs.readFileSync(path.join(here, '..', 'src', 'launcher.js'), 'utf8');
-  assert.match(launcher, /edgeAppArgs\(/);
+  assert.match(launcher, /appArgs\(/);
 });
 
 test('scroll bars are hidden in every theme', () => {

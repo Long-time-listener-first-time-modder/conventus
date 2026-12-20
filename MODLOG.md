@@ -2097,3 +2097,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   case that dropped before; both held. 4 rematches, stage and fighter change, countdown; 4108 frames, 29 rollbacks, 0 stalls.
 - Scene file held open by another program across a Practice exit (game on its main menu 11 s before the release): the file was
   updated 0.2 s after the release and the launcher came back. A plain exit works too.
+
+## 2026-12-19 - the launcher window's browser (launcher only, no game run)
+- A new launcher profile in Edge signed itself in to the Windows user's Microsoft account and synced everything, saved passwords
+  included. Profile settings alone (signin.allowed=false) do not stop it on a first start; the switches --allow-browser-signin=false,
+  --disable-sync and the feature msImplicitSignin off do, and they also sign an existing profile out. The synced files stay behind
+  after that, so prepareProfile() deletes them once (Local Storage, the launcher's own data, stays).
+- Without Edge no window opened at all. Now: Edge, Chrome, Brave, Vivaldi, Chromium, else a tab in the default browser.
+- Checked live with a fake game: Edge, Chrome and Brave (own window, no account, Exit closes it), no browser found (tab in the default
+  browser), watchdog closing a Chrome window. Title screen rendered in a Firefox engine (Zen), nothing more there. Not run: Vivaldi, Chromium.

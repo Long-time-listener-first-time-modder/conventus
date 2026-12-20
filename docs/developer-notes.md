@@ -49,8 +49,9 @@ Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated net
 cd server && npm start            # a local lobby server: then set SC6_LOBBY=ws://localhost:7460/ws (default: the public lobby)
 cd bridge && npm run launcher     # opens the launcher window and preloads the game hidden
 ```
-The launcher opens as its own window (Microsoft Edge app mode, profile in `%LOCALAPPDATA%\SC6Netplay\launcher`, so you
-log in once). Title screen → Press Start (Enter, or A / Start on a pad) → log in or create an account → main menu:
+The launcher opens as its own window (Microsoft Edge app mode; without Edge: Chrome, Brave, Vivaldi or Chromium, else the
+default browser; `SC6_BROWSER=<exe>` picks one; signed out of any browser account; all in `bridge/src/appwindow.js`;
+profile in `%LOCALAPPDATA%\SC6Netplay\launcher`, so you log in once). Title screen → Press Start (Enter, or A / Start on a pad) → log in or create an account → main menu:
 **Casual** (quick match, lobby browser, practice vs a scripted test opponent), **Ranked** (find match, leaderboard),
 **Character creator** (coming soon), **Options** (lobby server, show the game window, log out).
 SOULCALIBUR VI starts in the background and waits on its main menu, hidden. A matchup goes character select → VS screen
