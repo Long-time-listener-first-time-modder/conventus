@@ -319,6 +319,7 @@ impl Hub {
         self.now = now;
         let tt = packet.get("t");
         if tt == Some(&json!("sp.in")) || tt == Some(&json!("sp.sub")) { self.sp_udp(packet, endpoint); return; }
+        if tt == Some(&json!("sp.au")) { self.sp_au(packet); return; }
         let Some(mid) = packet.get("matchId").and_then(Value::as_str).map(String::from) else { return };
         let ep = json!({ "address": endpoint["address"], "port": endpoint["port"], "local": nn(packet.get("local")) });
         let ack_ep = json!({ "address": endpoint["address"], "port": endpoint["port"] });

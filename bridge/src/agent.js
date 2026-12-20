@@ -36,6 +36,7 @@ import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, S
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 import { practiceMethods } from './practice-agent.js';
+import { commentaryMethods } from './commentary-agent.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
@@ -285,7 +286,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000, winAnimMs = WIN_ANIM_MS, pbGuardMs = GUARD_MS,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder,
+                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder, obsPort = null,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null, versionGuard = null } = {}) {
     // netsim: harness-only fake network conditions {delayMs, jitterMs, lossPct} on what we send to the peer (netsim.js)
     this.netsim = netsim ? createNetSim(netsim) : null;
@@ -316,6 +317,7 @@ export class Agent {
     // updateCheck: {check(), dismiss(version)} (updatecheck.js), launcher only; this.update is the release on offer
     Object.assign(this, { updateChecker: updateCheck, update: null });
     this.streamDir = streamDir;
+    this.obsPort = obsPort;                           // the Conventus OBS plugin's link (commentary-agent.js); null = none
     this.obs = null;                                  // the OBS overlay page's data (the Stream Tech's launcher sends it)
     this.openFolder = openFolder ?? (p => spawnChild('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref());
     // first run (firstrun.js): the game has never reached its main menu here; until it has, the launcher does not
@@ -779,6 +781,9 @@ export class Agent {
       this.gameTimer = setInterval(() => { if (busy) return; busy = true; this.pollGame().finally(() => { busy = false; }); }, this.gamePollMs);
     }
     this.wss.on('connection', (ws, req) => {
+      // an OBS Browser Source page for one commentator's voice (obs-voice.html): not the launcher window
+      let at = null; try { at = new URL(req?.url ?? '/', 'http://x'); } catch {}
+      if (at?.pathname === '/obs/voice') return this.acceptVoicePage(ws, at);
       // one launcher window: the newest one (its page load time, ?w=) wins. A window left over from a closed launcher
       // reconnects every 2 s; it is turned away (4001) instead of taking the bridge from the new window and back.
       let born = null;                                   // no ?w= (a browser page, a test): the newest, as before
@@ -794,13 +799,15 @@ export class Agent {
       ws.send(JSON.stringify({ t: 'firstrun', needed: this.firstRunPending }));
       if (this.guard.state !== 'ok') ws.send(JSON.stringify({ t: 'version-guard', ...this.guard }));
       if (this.windowState) ws.send(JSON.stringify({ t: 'window', state: this.windowState }));
-      ws.on('message', data => {
+      ws.on('message', (data, isBinary) => {
+        if (isBinary) return this.onUiBinary(data);      // a commentator's voice (commentary-agent.js)
         let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
         this.onUi(msg).catch(e => this.toUi({ t: 'error', text: e.message }));
       });
       this.uiSeen = true; this.uiLostAt = null; this.uiClosingAt = null;
       ws.on('close', () => { if (this.ui === ws) { this.ui = null; this.uiLostAt = Date.now(); } });
     });
+    await this.commentaryListen();
     await this.openDllSocket();
     this.writeCtl('mode=off\n');
     this.ensureMusic();
@@ -825,6 +832,7 @@ export class Agent {
   status(text) { this.log('bridge: ' + text); this.toUi({ t: 'status', text }); }
 
   async onUi(msg) {
+    if (this.onCommentaryUi(msg)) return;
     if (msg.t === 'firstrun-check') return this.firstRunCheckAgain();
     if (msg.t === 'firstrun-start-game') return this.firstRunStartGame();
     if (this.firstRunPending && ['start', 'practice', 'training', 'creation', 'probe', 'ranked-search'].includes(msg.t))
@@ -1314,6 +1322,7 @@ export class Agent {
     clearInterval(this.gameTimer);
     clearInterval(this.creationMode?.watch); clearInterval(this.trainingMode?.watch); clearTimeout(this.briefCoverTimer);
     if (this.windowControl) { try { fs.rmSync(this.windowPath, { force: true }); } catch {} }
+    await this.commentaryClose();
     for (const c of this.wss?.clients ?? []) c.terminate();          // an open UI would keep the server from closing
     await new Promise(r => this.wss ? this.wss.close(r) : r());
     if (this.http) { this.http.closeAllConnections?.(); await new Promise(r => this.http.close(r)); }
@@ -1573,7 +1582,7 @@ export class Agent {
     await new Promise(r => sp.udp.bind(0, r));
     const sub = () => {
       if (this.spec !== sp) return;
-      const b = Buffer.from(JSON.stringify({ t: 'sp.sub', matchId: sp.id, playerId: sp.me, key: sp.key, have: sp.next }));
+      const b = Buffer.from(JSON.stringify({ t: 'sp.sub', matchId: sp.id, playerId: sp.me, key: sp.key, have: sp.next, au: !!this.auOn }));
       try { sp.udp.send(b, sp.rv.port, sp.rv.host); } catch {}
     };
     sub();
@@ -1599,6 +1608,7 @@ export class Agent {
 
   onSpecUdp(sp, b) {
     let m; try { m = JSON.parse(b.toString()); } catch { return; }
+    if (this.spec === sp && m?.t === 'sp.au') return this.onSpecAu(sp, m);       // the commentary (commentary-agent.js)
     if (this.spec !== sp || m.t !== 'sp.in' || m.matchId !== sp.id || !Array.isArray(m.inputs) || !Number.isInteger(m.from)) return;
     m.inputs.forEach((x, i) => { const f = m.from + i; if (f >= sp.next && !sp.pend.has(f)) sp.pend.set(f, x); });
     sp.gotAt = Date.now();
@@ -1637,7 +1647,7 @@ export class Agent {
     const sp = this.spec;
     if (!sp) return;
     sp.need = need; sp.needSeen = Date.now();
-    if (played !== sp.played) { sp.played = played; sp.playedAt = Date.now(); }
+    if (played !== sp.played) { sp.played = played; sp.playedAt = Date.now(); if (Number.isInteger(played)) this.toUi({ t: 'spec-frame', matchId: sp.id, played }); }
     // the replay is playing (the DLL asks past frame 0): the fight is on screen, so the game comes forward (side / full
     // as the watch column says). Until then it stays hidden and quiet: setup, loading and an in-place rematch's restart
     // are never seen, the launcher shows its VS screen instead (2026-12-11).
@@ -2071,7 +2081,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods, practiceMethods);
+Object.assign(Agent.prototype, hdrMethods, practiceMethods, commentaryMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
@@ -2084,6 +2094,7 @@ if (isMain) {
     fixedDelay: process.env.SC6_DELAY ? Number(process.env.SC6_DELAY) : null,
     netcode: process.env.SC6_NETCODE === 'ggpo' ? 'ggpo' : 'lockstep',
     ggpoPort: Number(process.env.SC6_GGPO_PORT ?? 7472),
+    obsPort: Number(process.env.SC6_OBS_PORT ?? 7463),     // the Conventus OBS plugin (commentary)
     direct: process.env.SC6_DIRECT !== '0',                 // straight into the battle (SC6_DIRECT=0: use the menus)
     launch: process.env.SC6_AUTOLAUNCH === '1' ? launchGame : null,
   });

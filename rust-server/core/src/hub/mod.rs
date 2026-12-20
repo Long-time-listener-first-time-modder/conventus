@@ -9,6 +9,7 @@ mod matches;
 mod tourney;
 mod friends;
 pub mod tn_roles;
+mod tn_voice;
 
 use crate::accounts::{AccountError, AccountStore};
 use crate::rating::{rank_for, tier_for};
@@ -172,6 +173,10 @@ pub struct Hub {
     pub register_times: HashMap<String, Vec<f64>>,
     /// player id -> (chat, challenge, fan-out times) kept while offline, so reconnecting does not reset the flood limits
     pub floods: HashMap<String, (Vec<f64>, Vec<f64>, Vec<f64>)>,
+    /// player id -> times of their recent tn.rtc voice messages (tn_voice::RTC_WINDOW_MS)
+    pub rtc_times: HashMap<String, Vec<f64>>,
+    /// match id -> (sp.au packets it may still pass on, time of the last one): the commentary budget per game
+    pub au_budget: HashMap<String, (f64, f64)>,
     /// player id -> (times of invite code tries in the last minute, locked until)
     pub code_tries: HashMap<String, (Vec<f64>, f64)>,
     /// player id -> times of their recent friend requests (FRIEND_WINDOW_MS)
@@ -196,7 +201,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -362,6 +367,8 @@ impl Hub {
             "tn_mod" => self.on_tn_mod(cid, m),
             "tn_stream" => self.on_tn_stream(cid, m),
             "tn_streamChat" => self.on_tn_stream_chat(cid, m),
+            "tn_voice" => self.on_tn_voice(cid, m),
+            "tn_rtc" => self.on_tn_rtc(cid, m),
             _ => { self.err(cid, "unknown", &format!("Unknown message {}", tt), m); Ok(()) }
         }
     }

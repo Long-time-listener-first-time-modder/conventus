@@ -64,6 +64,7 @@ const agent = new Agent({
   wsPort: port,
   dllPort: Number(process.env.SC6_DLL_PORT ?? 7471),
   ggpoPort: Number(process.env.SC6_GGPO_PORT ?? 7472),
+  obsPort: fake ? null : Number(process.env.SC6_OBS_PORT ?? 7463),   // the Conventus OBS plugin's link (commentary); none for the stand-in
   netcode: process.env.SC6_NETCODE === 'lockstep' ? 'lockstep' : 'ggpo',
   direct: true,
   launch: noGame || fake ? null : launchGame,

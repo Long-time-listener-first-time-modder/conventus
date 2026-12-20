@@ -2145,3 +2145,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   (the bridge's e2e test needs target/release/conventus-server, built first). Release because mm_scale.rs's 1.5 s tick
   limit failed once in a debug build. Not run there: hook C tests, GGPO/lockstep scripts, two_launchers, bots, installer.
 - Checked on Linux (Node 22, stable Rust): cargo 48/48, server 256/256, bridge 556/556.
+
+## 2026-12-20 - commentary into OBS and into viewers' games (branch feature/obs-commentary, not run in the real game)
+- Design: docs/superpowers/specs/2026-12-20-obs-commentary-design.md (from the tournament spec's OBS plugin and viewer-commentary
+  sections). Server: tn.voice (one receiving Stream Tech, voice key), tn.rtc (signalling, Commentator <-> that Stream Tech only,
+  16 KB, 60 per 10 s), sp.au (the mix, only for the set on stream, only to watchers with au:true in sp.sub, never to its players).
+- Launcher: Commentary tab (mic, meter, mute, push to talk, Go on air / Receive commentary here, OBS pairing, Browser Source
+  addresses), the watch column's Commentary on/off and volume (on at 70 % for viewers, off for the crew).
+- Bridge: OBS plugin link on 127.0.0.1:7463 (6-digit pairing code, HMAC proofs both ways), obs-voice.html Browser Source fallback,
+  sp.au out for the receiving launcher, and the viewer's queue that plays each packet when the replay reaches its frame.
+- obs-plugin/: the native plugin (C, libobs). Built and loaded on Linux only (libobs 30.0.2, headless under Xvfb): paired with the
+  real bridge and a voice came out of its source (obs-plugin/test/interop.mjs). Windows build steps in obs-plugin/README.md, untested.
+- Tests: server/test/tournament.commentary.test.js, rust-server/core/tests/commentary.rs, bridge/test/commentary*.test.js, a viewer
+  test in spectate.test.js. Not run: OBS on Windows, two PCs, a real microphone, WebRTC through real routers, the pages in a browser.

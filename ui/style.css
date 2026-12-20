@@ -968,6 +968,16 @@ body[data-look="game"] .emoji-picker :is(.emoji:hover:not(.pad-nav *), .emoji:fo
 .tn-flag { font-size: .75em; color: #1a0f12; background: var(--gilt); padding: 0 .35em; margin-left: .2em; }
 #tn-obs code { user-select: all; word-break: break-all; }
 #tn-obs .row { display: flex; gap: .4em; flex-wrap: wrap; }
+/* commentary (commentary.js): the Commentary tab and the volume in the watch column */
+#tn-panel-commentary .row, .cm-row { display: flex; gap: .4em; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.cm-row select { flex: 1; min-width: 10em; }
+.cm-meter { display: inline-block; width: 80px; height: 8px; background: rgba(0, 0, 0, .45); border: 1px solid var(--bronze); vertical-align: middle; }
+.cm-meter.wide { display: block; width: 100%; margin: 4px 0; }
+.cm-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--bronze), var(--gilt) 70%, var(--p2)); transition: width 80ms linear; }
+.cm-pages code { user-select: all; word-break: break-all; font-size: .8em; }
+.watch-comm { display: flex; gap: var(--s2); align-items: center; padding: 0 var(--s4) var(--s2); }
+.watch-comm input[type=range] { flex: 1; accent-color: var(--gilt); }
+.watch-comm input[type=range]:disabled { opacity: .4; }
 /* a launcher window left over from a closed launcher (app.js launcherReplaced): covers the page, nothing to click */
 .replaced-note { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(4,5,12,.85); }
 .replaced-note .frame { max-width: 460px; text-align: center; }

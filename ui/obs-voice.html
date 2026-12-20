@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conventus commentator</title>
+<!-- OBS Browser Source, the fallback until the Conventus OBS plugin is installed: one commentator's voice from the
+     Stream Tech's launcher. Address (the launcher's Commentary panel copies it): http://127.0.0.1:7462/obs-voice.html?k=KEY&slot=N
+     Tick "Control audio via OBS" in the source's properties: the voice then has its own fader, filters and Sync Offset.
+     Width and height do not matter (100 x 40 is enough); the page shows the commentator's name, small, for the preview.
+     Design: docs/superpowers/specs/2026-12-20-obs-commentary-design.md -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 16px Georgia, serif; color: #c49c48; text-shadow: 0 0 3px #000; }
+  #who { padding: 6px 10px; }
+</style>
+</head>
+<body>
+<div id="who">Conventus</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), slot = Number(q.get('slot')) || 0, key = q.get('k') || '';
+  var RATE = 48000, ctx = null, gain = null, next = 0, who = document.getElementById('who');
+  function audio() {
+    if (ctx) return ctx;
+    ctx = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
+    gain = ctx.createGain(); gain.connect(ctx.destination);
+    return ctx;
+  }
+  /** one 20 ms frame: 'C','V',1,slot | u32 seq | int16 samples -> scheduled right after the one before (50 ms of slack) */
+  function play(buf) {
+    var c = audio(), n = (buf.byteLength - 8) >> 1;
+    if (n <= 0) return;
+    var s = new Int16Array(buf, 8, n), f = new Float32Array(n);
+    for (var i = 0; i < n; i++) f[i] = s[i] / 32768;
+    var b = c.createBuffer(1, n, RATE); b.copyToChannel(f, 0);
+    var src = c.createBufferSource(); src.buffer = b; src.connect(gain);
+    var now = c.currentTime;
+    if (next < now + 0.02 || next > now + 0.5) next = now + 0.05;   // a gap or a drift: start again a little ahead
+    src.start(next); next += n / RATE;
+  }
+  function connect() {
+    var ws = new WebSocket('ws://' + location.host + '/obs/voice?k=' + encodeURIComponent(key) + '&slot=' + slot);
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = function (ev) {
+      if (typeof ev.data !== 'string') return play(ev.data);
+      try {
+        var m = JSON.parse(ev.data), v = (m.voices || []).filter(function (x) { return x.slot === slot; })[0];
+        who.textContent = v ? v.name + (v.live ? '' : ' (off air)') : 'Conventus: no commentator ' + (slot + 1);
+      } catch (e) {}
+    };
+    ws.onclose = function (ev) {
+      if (ev.code === 4003) { who.textContent = 'Conventus: copy this address again from the launcher'; return; }
+      setTimeout(connect, 2000);                                      // the launcher restarted: try again
+    };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

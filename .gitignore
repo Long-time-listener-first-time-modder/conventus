@@ -54,3 +54,6 @@ lobby-data/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# the OBS plugin build folder (obs-plugin/README.md)
+obs-plugin/build/
