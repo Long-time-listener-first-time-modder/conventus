@@ -2135,3 +2135,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   with the same choice. Checked with local server restarts: casual, No Holds Barred ranked, Esc while disconnected, and a match found
   afterwards. The match offer inside the bar was only looked at with made-up text.
 - The short messages (toast) had lost their style in the same change: a framed panel at the top centre again, above the top bar.
+
+## 2026-12-20 - loose ends: stand-in settings, bots --help, GitHub test runs (not released)
+- Fake-game launcher (SC6_FAKE_GAME=1): Engine.ini, GameUserSettings.ini and hdr.json now live in `<its mod folder>/settings`
+  (FakeGame.settingsFiles(), made on first use), so two_launchers.js and the bots never write the real PC's files.
+  Test: fakegame.test.js "settings files stay in the stand-in's own mod folder". NOT yet run with two_launchers on Windows.
+- tools/bots.js: --help / -h; an unknown option, a missing value or a non-number count/port stops with the help.
+- .github/workflows/tests.yml: on every push and PR, Ubuntu: cargo test --workspace --release; server and bridge npm test
+  (the bridge's e2e test needs target/release/conventus-server, built first). Release because mm_scale.rs's 1.5 s tick
+  limit failed once in a debug build. Not run there: hook C tests, GGPO/lockstep scripts, two_launchers, bots, installer.
+- Checked on Linux (Node 22, stable Rust): cargo 48/48, server 256/256, bridge 556/556.

@@ -1,0 +1,64 @@
+# Automatic test runs: on every push and pull request, GitHub runs the Rust server tests, the lobby server's hub tests
+# and the bridge tests, the same commands as CONTRIBUTING.md. Nothing is built for release and nothing is uploaded.
+#
+# Not run here, because they need Windows and the game: the hook's C tests (hook/build.bat, MSVC), the GGPO and lockstep
+# scripts in hook/, tools/two_launchers.js and tools/bots.js (real or fake game, Edge window), and the installer.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust server (cargo test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-server
+      # release, as on the server: mm_scale.rs times a matchmaking tick and fails now and then in a debug build
+      - name: cargo test
+        working-directory: rust-server
+        run: cargo test --workspace --locked --release
+
+  node:
+    name: ${{ matrix.suite }} tests (npm test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [server, bridge]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.suite }}/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-server
+      # the bridge's end-to-end test starts the real lobby server binary (target/release/conventus-server)
+      - name: build the lobby server
+        working-directory: rust-server
+        run: cargo build --release --locked -p conventus-server
+      - name: npm ci
+        working-directory: ${{ matrix.suite }}
+        run: npm ci
+      - name: npm test (builds the Rust core as a Node add-on first)
+        working-directory: ${{ matrix.suite }}
+        run: npm test

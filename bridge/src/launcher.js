@@ -83,6 +83,8 @@ const agent = new Agent({
   versionGuard: fake ? null : { bundleDir: ROOT },   // the mod files this launcher shipped with (repo / installed app)
   netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
+// a fake-game launcher keeps the game's settings and hdr.json in its own mod folder: never this PC's real files
+if (fake) Object.assign(agent, fake.settingsFiles());
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
 sessionLog.write(`launcher: version ${VERSION}`);                   // a report holds two sessions: each names its own version
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the

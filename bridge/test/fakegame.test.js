@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FakeGame } from '../src/fakegame.js';
+import { readGameSettings } from '../src/gamesettings.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(pred, ms = 3000) { const end = Date.now() + ms; while (Date.now() < end) { if (pred()) return true; await sleep(20); } return false; }
@@ -79,4 +80,17 @@ test('copies a fresh result from the real game', async () => {
     fs.writeFileSync(path.join(real, 'result.txt'), `winnerIndex=1\ntime=${Math.floor(Date.now() / 1000)}\n`);
     assert.ok(await until(() => /winnerIndex=1/.test(s.read('result.txt') ?? '')));
   } finally { s.done(); fs.rmSync(real, { recursive: true, force: true }); }
+});
+
+test("settings files stay in the stand-in's own mod folder, made once, never overwritten", () => {
+  const s = setup();
+  try {
+    const f = s.game.settingsFiles();
+    for (const k of ['hdrFile', 'engineIniFile', 'gameSettingsFile']) assert.ok(f[k].startsWith(path.join(s.dir, 'settings') + path.sep), k);
+    assert.equal(fs.readFileSync(f.engineIniFile, 'utf8'), '');
+    assert.deepEqual(readGameSettings(f.gameSettingsFile), { width: 1920, height: 1080, mode: 'borderless', vsync: false, fps: 60, quality: 3 });
+    fs.writeFileSync(f.engineIniFile, '[SystemSettings]\r\nr.HDR.EnableHDROutput=1\r\n');
+    s.game.settingsFiles();
+    assert.match(fs.readFileSync(f.engineIniFile, 'utf8'), /EnableHDROutput=1/, 'a second call keeps what was written');
+  } finally { s.done(); }
 });
