@@ -35,10 +35,12 @@ static volatile LONG g_dc_pass, g_dc_lost;
 static int g_devchanges;
 static int ov_bridge_port(void) { return g_bridge_port; }
 static int ov_hello_ok(void) { return 1; }
-static int ov_game_focused(HWND g) { (void)g; return 1; }
+static int g_focused = 1;
+static int ov_game_focused(HWND g) { (void)g; return g_focused; }
 static int ov_settings_path(wchar_t *p, size_t cap) { (void)p; (void)cap; return 0; }
 static void rp_feed(const uint8_t *b, int n) { (void)b; (void)n; }
 static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in this test */
+#define OV_PACKS_DIR L"out\\no_packs"                      /* the overlay's own look, whatever this PC has applied */
 #include "practice.inc.c"
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
@@ -94,7 +96,9 @@ static void send_pkt(int type, const char *json) {
     sendto(g_bridge, (const char *)b, 4 + n, 0, (struct sockaddr *)&g_ov_addr, sizeof(g_ov_addr));
 }
 
-int main(void) {
+static int look(const char *packs, const char *out);
+int main(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[1], "--look")) return look(argv[2], argv[3]);
     SetProcessDPIAware();
     WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
     g_bridge = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -152,6 +156,22 @@ int main(void) {
     ok &= save_bmp("out\\test_overlay_hud.bmp", g_game);
     printf("capture %s; overlay capture flag after hide = %ld\n", ok ? "ok" : "FAILED", g_ov_capture);
     if (g_ov_capture != 0) ok = 0;
+    /* the player clicked away: the HUD stays, right above the game and no longer over everything; a window over the game
+     * covers both; back in the game it is topmost again */
+    #define OV_TOP ((GetWindowLongPtrW(g_ov_wnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+    int away_ok = OV_TOP;
+    g_focused = 0; pump(400);
+    away_ok = away_ok && IsWindowVisible(g_ov_wnd) && !OV_TOP;
+    HWND other = CreateWindowW(L"TestGame", L"another window", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 200, 200, 400, 300, NULL, NULL, wc.hInstance, NULL);
+    SetWindowPos(other, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); pump(400);
+    int seen = 0; for (HWND z = GetTopWindow(NULL); z; z = GetWindow(z, GW_HWNDNEXT)) {
+        if (z == other) { away_ok = away_ok && seen == 0; seen = 1; } else if (z == g_ov_wnd) { away_ok = away_ok && seen == 1; seen = 2; } else if (z == g_game) { away_ok = away_ok && seen == 2; seen = 3; }
+    }
+    away_ok = away_ok && seen == 3;
+    DestroyWindow(other); g_focused = 1; pump(400);
+    away_ok = away_ok && IsWindowVisible(g_ov_wnd) && OV_TOP;
+    printf("clicked away: the overlay stays above the game only: %s\n", away_ok ? "ok" : "FAILED");
+    ok &= away_ok;
     /* review #6: while the overlay is up, Enter reaches the overlay (PAD A), not the game */
     send_pkt(4, view); pump(400);
     PostMessageW(g_game, WM_KEYDOWN, VK_RETURN, 0); pump(400);
@@ -249,4 +269,49 @@ int main(void) {
     pm_ok = pm_ok && g_game_keys == keys0 + 3 && g_pm_flags == 0;
     printf("practice menu %s (menu %d, game keys %d)\n", pm_ok ? "ok" : "FAILED", g_menu, g_game_keys - keys0);
     return ok && keys_ok && json_ok && watch_ok && dc_ok && pm_ok ? 0 : 1;
+}
+
+/* test_overlay --look <packs folder> <out.bmp>: no windows; four 1920x1080 pictures below each other (names + ping bar, the
+ * after-battle menu, the Practice menu, the score bar) in that folder's overlay.json look, over a stand-in scene. Exit 0
+ * when drawn and every see-through part of the look has its own colour and alpha. */
+static int look(const char *packs, const char *out) {
+    enum { W = 1920, H = 1080, N = 4 };
+    wchar_t dir[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, packs, -1, dir, MAX_PATH);
+    ov_load_font(); ov_load_style(dir);
+    wcscpy(g_ov_name[0], L"Alpha_One"); wcscpy(g_ov_name[1], L"Bravo-Two \x6b66"); wcscpy(g_ov_ct_me, L"Wired"); wcscpy(g_ov_ct_opp, L"Wi-Fi");
+    g_ov_hud_ping = 84; g_ov_hud_bars = 3; g_ov_hud_rb = 1.2;
+    static const char *menu = "{\"title\":\"YOU WIN\",\"timer\":24,\"total\":30,\"score\":\"Set 2-1  (first to 3)\",\"items\":["
+        "{\"label\":\"Rematch\",\"hint\":\"Same fighters, same stage\",\"sel\":true},{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\"},"
+        "{\"label\":\"Change stage\",\"hint\":\"Opponent is choosing\",\"dim\":true},{\"label\":\"Leave\",\"hint\":\"Forfeit the set\",\"sep\":true}],"
+        "\"lines\":[\"Stage: Ostrheinsburg Castle\",\"You: Gr\xc3\xb8h    Opponent: Astaroth  (Ready)\"]}";
+    static const char *prac = "{\"menu\":true,\"title\":\"PRACTICE\",\"tabs\":[\"Training\",\"Dummy\",\"Gauges\",\"Position\",\"Display\"],\"tab\":1,\"items\":["
+        "{\"label\":\"Mode\",\"hint\":\"Free\",\"val\":true,\"sel\":true},{\"label\":\"Settings slot\",\"hint\":\"No. 1\",\"val\":true},"
+        "{\"label\":\"Action 1\",\"hint\":\"Crouch: Normal\"},{\"label\":\"Reset this page\",\"sep\":true}],\"lines\":[\"What the dummy does\"],"
+        "\"keys\":[\"a:Select\",\"lr:Change\",\"pages:Page\",\"b:Back\"]}";
+    OvWatch w; memset(&w, 0, sizeof(w)); w.view = 2; w.widget = w.bar = 1; w.unread = 4; w.sl = 2; w.sr = 1; w.ft = 3; wcscpy(w.left, L"Alpha_One"); wcscpy(w.right, L"Bravo-Two");
+    BITMAPINFO bi; memset(&bi, 0, sizeof(bi)); bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    HDC dc = CreateCompatibleDC(NULL); uint32_t *px = NULL; SelectObject(dc, CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0));
+    FILE *f = fopen(out, "wb"); if (!f || !px) return 1;
+    BITMAPFILEHEADER fh; memset(&fh, 0, sizeof(fh)); bi.bmiHeader.biHeight = -H * N;
+    fh.bfType = 0x4D42; fh.bfOffBits = sizeof(fh) + sizeof(bi.bmiHeader); fh.bfSize = fh.bfOffBits + W * H * N * 4;
+    fwrite(&fh, sizeof(fh), 1, f); fwrite(&bi.bmiHeader, sizeof(bi.bmiHeader), 1, f);
+    for (int k = 0; k < N; k++) {
+        ov_fill(dc, 0, 0, W, H, OV_KEY);
+        OvView v;
+        if (k == 0) ov_draw_hud(dc, W, H);
+        else if (k == 3) ov_draw_watch(dc, W, H, &w);
+        else { const char *j = k == 1 ? menu : prac; if (!ov_parse_view(j, (int)strlen(j), &v)) return 1; ov_draw_view(dc, W, H, &v); }
+        GdiFlush();
+        for (int i = 0; i < W * H; i++) {                  /* as UpdateLayeredWindow would: over a bluish-grey scene, light to dark */
+            uint32_t c = ov_px_alpha(px[i]), a = c >> 24; int y = i / W, x = i % W, s = 40 + (x * 120 / W) + (y * 50 / H) + ((x / 40 + y / 40) & 1) * 8;
+            uint32_t r = ((c >> 16) & 255) + s * (255 - a) / 255, g = ((c >> 8) & 255) + (s + 8) * (255 - a) / 255, b = (c & 255) + (s + 24) * (255 - a) / 255;
+            px[i] = (r << 16) | (g << 8) | b;
+        }
+        fwrite(px, 4, W * H, f);
+    }
+    fclose(f);
+    int ok = 1;
+    for (int i = 0; i < OC_N; i++) { int a = (int)(ov_px_alpha(OV_PX(g_oc[i])) >> 24); if (a != (i < OC_SEE ? g_oa[i] : 255)) { printf("colour %d shows with alpha %d\n", i, a); ok = 0; } }
+    printf("look drawn (pack fonts: overlay %ls, names %ls): %s\n", g_ov_pface[0] ? g_ov_pface : L"-", g_ov_nface[0] ? g_ov_nface : L"-", ok ? "ok" : "FAILED");
+    return ok ? 0 : 1;
 }

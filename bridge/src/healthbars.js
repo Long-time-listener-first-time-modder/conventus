@@ -5,7 +5,14 @@
 // the game loads at its next start, over its own pictures. Only this PC's game shows them: nothing goes to the opponent.
 //
 // bars.json: { "format": 1, "name": "Neon", "author": "...", "preview": "preview.png" (optional),
-//              "pictures": { "<game picture name>": "<png in the pack>", ... } }
+//              "pictures": { "<game picture name>": "<png in the pack>", ... },
+//              "recolor": [{ "pictures": ["SG*", ...], "ramp": ["#000000", ..., "#ffffff"] }, ...] (optional),
+//              "barColors": { "full": "#...", "high": "#...", "low": "#...", "danger": "#..." } (optional) }
+// recolor repaints the game's own fight pictures that the pack does not draw: each pixel's brightness picks a colour from
+// the ramp (dark to bright); the first rule that names a picture counts. Masks are never recoloured.
+// barColors: the game multiplies the life bar picture by a colour for 100 % / 30-100 % / 5-30 % / 0-5 % health. A pack
+// with a coloured bar and no "full" / "high" gets white there, so that the bar looks as drawn.
+// "playerName" and "theme" (optional) dress Conventus's own in-game overlay: overlaystyle.js.
 // A game picture name is the texture's own name (the file name without .uexp, any case), as the starter pack lists them.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +24,7 @@ import { decodePng, isPng, pngSize, PNG_MAX_SIDE } from './gameart/pngread.js';
 import { writeTexture, textureLayout } from './gameart/texwrite.js';
 import { buildPak } from './gameart/pakwrite.js';
 import { readZip, writeZip } from './themes.js';
+import { cleanLook, packFonts, dropBadFonts, isLicence } from './overlaystyle.js';
 import { themeId, sameName, nextVersion } from '../../ui/themes.js';
 
 export const BARS_PAK = 'zzz_ConventusHealthBars_P.pak';
@@ -27,6 +35,14 @@ export const BARS_LIMITS = { pictures: 4096, file: 32 << 20, total: 512 << 20 };
  *  HUD/Cockpit/Images (seen in the real game files). The starter pack and the launcher's Game column are these. */
 export const isBarPath = entry => /(?:^|\/)hud\/cockpit\/images\/[^/]+\.uexp$/i.test(entry);
 const STARTER_MAX = 80;
+/** What recolor rules may repaint: the fight HUD and the announcer's lettering and effects, never a mask (those steer
+ *  how a gauge fills or an effect fades, they are not seen). */
+const canRecolor = entry => /(?:^|\/)hud\/(?:cockpit\/images|announce\/texture)\/[^/]+\.uexp$/i.test(entry) && !/mask[^/]*$/i.test(entry);
+const RECOLOR_MAX = 64;
+const GLOB = /^[A-Za-z0-9_*][A-Za-z0-9_.*-]{0,95}$/, HEX = /^#[0-9a-f]{6}$/i;
+const LIFE_MATERIAL = /(?:^|\/)hud\/cockpit\/material\/m_lifegauge\.uexp$/i;
+/** the colours in the game's M_LifeGauge (linear), by health: 100 %, 30-100 %, 5-30 %, 0-5 % */
+export const GAME_TINTS = { full: [0.305689, 0.517401, 0.994792], high: [0.472493, 0.770865, 1.05], low: [1.05, 0.868, 0.3675], danger: [1.05, 0.5976, 0.472493] };
 const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
 const PIC_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/;
@@ -56,7 +72,27 @@ export function validatePack(json, { files = {} } = {}) {
   }
   if (total > BARS_LIMITS.total) return { ok: false, errors: [`the pack's pictures add up to more than ${BARS_LIMITS.total >> 20} MB`] };
   if (json.preview !== undefined) { if (has(json.preview) && files[json.preview] <= BARS_LIMITS.file) pack.preview = json.preview; else errors.push('the preview picture is missing and was left out'); }
-  if (!Object.keys(pack.pictures).length) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
+  if (json.recolor !== undefined) {
+    const rules = [];
+    for (const [i, x] of (Array.isArray(json.recolor) ? json.recolor : [null]).entries()) {
+      if (i >= RECOLOR_MAX) { errors.push(`more than ${RECOLOR_MAX} recolour rules: the rest were left out`); break; }
+      const names = x?.pictures, ramp = x?.ramp;
+      if (Array.isArray(names) && names.length && names.length <= 256 && names.every(n => typeof n === 'string' && GLOB.test(n) && n.split('*').length <= 4)
+        && Array.isArray(ramp) && ramp.length >= 2 && ramp.length <= 16 && ramp.every(c => typeof c === 'string' && HEX.test(c))) rules.push({ pictures: [...names], ramp: ramp.map(c => c.toLowerCase()) });
+      else errors.push(`recolour rule ${i + 1} cannot be read and was left out`);
+    }
+    if (rules.length) pack.recolor = rules;
+  }
+  if (json.barColors !== undefined) {
+    const c = {};
+    for (const [k, v] of Object.entries(json.barColors && typeof json.barColors === 'object' ? json.barColors : {})) {
+      if (Object.hasOwn(GAME_TINTS, k) && typeof v === 'string' && HEX.test(v)) c[k] = v.toLowerCase();
+      else errors.push(`bar colour "${String(k).slice(0, 40)}" cannot be read and was left out`);
+    }
+    if (Object.keys(c).length) pack.barColors = c;
+  }
+  Object.assign(pack, cleanLook(json, files, errors));
+  if (!Object.keys(pack.pictures).length && !pack.recolor && !pack.barColors) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
   return { ok: true, pack, errors };
 }
 
@@ -141,9 +177,61 @@ export function exportGamePictures({ gameDir, outDir, openGameFn = openGame, sta
   } finally { game.close(); }
 }
 
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+/** A picture in the ramp's colours: brightness 0..255 runs over the evenly spaced stops; alpha stays. */
+export function recolorPicture({ w, h, rgba }, ramp) {
+  const stops = ramp.map(rgb), lut = Buffer.alloc(256 * 3), out = Buffer.from(rgba);
+  for (let v = 0; v < 256; v++) {
+    const t = v / 255 * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(t)), f = t - i;
+    const n = Math.min(1, v / 15), fade = n * n * (3 - 2 * n);     // near-black stays black: glows are added over the fight
+    for (let c = 0; c < 3; c++) lut[v * 3 + c] = Math.round((stops[i][c] + (stops[i + 1][c] - stops[i][c]) * f) * fade);
+  }
+  for (let o = 0; o < out.length; o += 4) {
+    const v = Math.min(255, Math.round(rgba[o] * 0.299 + rgba[o + 1] * 0.587 + rgba[o + 2] * 0.114)) * 3;
+    out[o] = lut[v]; out[o + 1] = lut[v + 1]; out[o + 2] = lut[v + 2];
+  }
+  return { w, h, rgba: out };
+}
+
+/** A coloured life bar picture as the game needs it to show it as drawn: the game brightens the picture (linear light to
+ *  the power 0.52, measured in a fight with HDR off), which turns drawn colours pale, so the opposite is applied here. */
+const AS_DRAWN = Uint8Array.from({ length: 256 }, (_, v) => {
+  const s = v / 255, l = (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4) ** (1 / 0.52);
+  return Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055));
+});
+export function barAsDrawn({ w, h, rgba }) {
+  const out = Buffer.from(rgba);
+  for (let o = 0; o < out.length; o++) if ((o & 3) !== 3) out[o] = AS_DRAWN[out[o]];
+  return { w, h, rgba: out };
+}
+
+/** M_LifeGauge's .uexp with other bar colours ({ full, high, low, danger }: hex, any of them). Same size. */
+export function tintMaterial(uexp, colors) {
+  const out = Buffer.from(uexp), f32 = o => uexp.readFloatLE(o);
+  for (const [k, hex] of Object.entries(colors)) {
+    const was = GAME_TINTS[k], to = rgb(hex).map(v => (v /= 255, v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    let n = 0;
+    for (let o = 0; o + 16 <= uexp.length; o++) {
+      if (f32(o + 12) !== 1 || !was.every((v, i) => Math.abs(f32(o + i * 4) - v) < 0.0005)) continue;
+      to.forEach((v, i) => out.writeFloatLE(v, o + i * 4)); n++;
+    }
+    if (!n) throw new Error('the game\'s bar colours were not found (has the game been updated?)');
+  }
+  return out;
+}
+
+/** does a picture have colour of its own, or is it grey like the game's life bar? */
+function isColoured({ rgba }) {
+  let n = 0, c = 0;
+  for (let o = 0; o < rgba.length; o += 4) if (rgba[o + 3] > 127) { n++; if (Math.max(rgba[o], rgba[o + 1], rgba[o + 2]) - Math.min(rgba[o], rgba[o + 1], rgba[o + 2]) > 40) c++; }
+  return c * 4 > n;
+}
+
 /**
  * The pak for a pack: every picture it names, rebuilt from its PNG. packDir holds the PNGs.
- * -> { pak: Buffer|null, report: [{ name, ok, error?, resized?, w?, h?, from? }] } (pak null when no picture worked)
+ * plus the game's own pictures its recolor rules name, and the life bar's colours.
+ * -> { pak: Buffer|null, report: [{ name, ok, error?, resized?, w?, h?, from?, recolored? }] } (pak null when nothing worked)
  */
 export function buildBarsPak(args) { const g = buildSteps(args); let s; do s = g.next(); while (!s.done); return s.value; }
 /** The same, letting the launcher breathe between pictures (a big pack takes a while). */
@@ -153,26 +241,53 @@ export async function buildBarsPakAsync(args) {
   return s.value;
 }
 function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
-  const game = openGameFn(gameDir), files = [], report = [];
+  const game = openGameFn(gameDir), files = [], report = [], done = new Set();
+  let tint = { ...pack.barColors };
+  const add = (e, f, t) => {
+    files.push({ name: game.gamePath(e, '.uasset'), data: f.uasset }, { name: game.gamePath(e, '.uexp'), data: t.uexp });
+    if (t.ubulk) files.push({ name: game.gamePath(e, '.ubulk'), data: t.ubulk });
+  };
   try {
-    for (const [name, file] of Object.entries(pack.pictures)) {
+    for (const [name, file] of Object.entries(pack.pictures ?? {})) {
       yield;
+      done.add(name.toLowerCase());
       const all = game.byName.get(name.toLowerCase()) ?? [], bars = all.filter(e => isBarPath(e.entry));
       const hits = bars.length ? bars : all;            // CockpitBase is also the name of a layout file: the picture wins
       if (!hits.length) { report.push({ name, ok: false, error: 'the game has no UI picture of that name' }); continue; }
       let pic;
       try { pic = decodePng(fs.readFileSync(path.join(packDir, file))); }
       catch (e) { report.push({ name, ok: false, error: `${file}: ${e.message}` }); continue; }
+      if (/^vitalgauge$/i.test(name) && isColoured(pic)) { tint = { full: '#ffffff', high: '#ffffff', ...tint }; pic = barAsDrawn(pic); }
       for (const e of hits) {
         try {
           const f = game.files(e);
           if (!f.uasset || !f.uexp) throw new Error('its files are incomplete in the game');
           const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, pic);
-          files.push({ name: game.gamePath(e, '.uasset'), data: f.uasset }, { name: game.gamePath(e, '.uexp'), data: t.uexp });
-          if (t.ubulk) files.push({ name: game.gamePath(e, '.ubulk'), data: t.ubulk });
+          add(e, f, t);
           report.push({ name, ok: true, w: t.w, h: t.h, resized: t.resized, from: t.resized ? `${pic.w}x${pic.h}` : undefined });
         } catch (err) { report.push({ name, ok: false, error: err.message }); }
       }
+    }
+    const rules = (pack.recolor ?? []).map(r => ({ ramp: r.ramp, re: new RegExp('^(?:' + r.pictures.map(p => p.split(/\*+/).map(x => x.replace(/[.-]/g, '\\$&')).join('.*')).join('|') + ')$', 'i') }));
+    if (rules.length) for (const [base, list] of game.byName) {
+      const rule = !done.has(base) && rules.find(r => r.re.test(base));
+      if (rule) for (const e of list) {
+        if (!canRecolor(e.entry)) continue;
+        yield;
+        const name = e.entry.slice(e.entry.lastIndexOf('/') + 1, -5);
+        try {
+          const f = game.files(e);
+          const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, recolorPicture(decodeTexture(f.uexp), rule.ramp));
+          add(e, f, t); report.push({ name, ok: true, recolored: true, w: t.w, h: t.h });
+        } catch (err) { if (err.message !== 'no texture data') report.push({ name, ok: false, error: err.message }); }   // a material or layout next to the pictures
+      }
+    }
+    if (Object.keys(tint).length) {
+      const e = (game.byName.get('m_lifegauge') ?? []).find(x => LIFE_MATERIAL.test(x.entry));
+      try {
+        if (!e) throw new Error('the game\'s life bar material was not found');
+        const f = game.files(e); add(e, f, { uexp: tintMaterial(f.uexp, tint), ubulk: f.ubulk });
+      } catch (err) { report.push({ name: 'Life bar colours', ok: false, error: err.message }); }
     }
   } finally { game.close(); }
   return { pak: files.length ? buildPak(files) : null, report };
@@ -227,6 +342,8 @@ export function createBarsStore(dir) {
     if (!r.ok) throw new Error(r.errors[0]);
     const keep = new Set([...Object.values(r.pack.pictures), ...(r.pack.preview ? [r.pack.preview] : [])]);
     for (const n of keep) if (!isPng(files[n])) throw new Error(`${n} is not a PNG picture`);
+    dropBadFonts(r.pack, n => files[n], r.errors);
+    for (const n of [...packFonts(r.pack), ...Object.keys(files).filter(n => packFonts(r.pack).length && isLicence(n, files[n].length))]) keep.add(n);
     const list = installed();
     if (sameName(r.pack.name, list)) r.pack.name = nextVersion(r.pack.name, list.map(p => p.name));
     const id = freeId(r.pack.name);
@@ -256,7 +373,7 @@ export function createBarsStore(dir) {
     install: (buf, how) => install(buf, how),
     exportZip(id) {
       const p = readPack(id); if (!p) throw new Error('no such pack');
-      const { warnings, ...json } = p, names = new Set([...Object.values(p.pictures), ...(p.preview ? [p.preview] : [])]);
+      const { warnings, ...json } = p, names = new Set([...Object.values(p.pictures), ...(p.preview ? [p.preview] : []), ...packFonts(p), ...Object.entries(sizes(id)).filter(([n, s]) => packFonts(p).length && isLicence(n, s)).map(([n]) => n)]);
       return writeZip([{ name: PACK_FILE, data: Buffer.from(JSON.stringify(json, null, 2)) }, ...[...names].map(n => ({ name: n, data: fs.readFileSync(path.join(folder(id), n)) }))]);
     },
     remove(id) {

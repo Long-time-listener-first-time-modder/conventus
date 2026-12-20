@@ -56,6 +56,16 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
 - `pictures`: game picture name (the texture's file name without `.uexp`, any case) -> a PNG in the pack. At most 4096 (every UI picture of the game).
 - PNG only (any colour type, 8 or 16 bit, not interlaced), up to 4096x4096 and 32 MB each, 512 MB a pack.
 - `preview` (optional): a screenshot shown above the pictures.
+- `recolor` (optional): `[{ "pictures": ["SGTame01", "UI_BA_*"], "ramp": ["#000000", "#c49c48", "#fff4d6"] }]`. Repaints the
+  game's own fight HUD and announcer pictures that the pack does not draw: brightness picks a colour from the ramp, dark to
+  bright. `*` stands for any letters (at most 3 in a name); the first rule that names a picture counts; at most 64 rules,
+  2 to 16 colours each. Pictures with "mask" in their name are never recoloured.
+- `barColors` (optional): `{ "full", "high", "low", "danger" }`, each `"#rrggbb"`. The game multiplies the life bar picture
+  (`VitalGauge`) by one colour per health range (100 %, 30-100 %, 5-30 %, 0-5 %); these replace its blue, light blue, yellow
+  and orange. White shows the picture as drawn. When the pack's `VitalGauge` is coloured, `full` and `high` are white unless
+  the pack says otherwise; `low` and `danger` keep the game's warning colours.
+  The game also brightens `VitalGauge` (linear light to the power 0.52); a coloured one is corrected for that when the
+  pack is applied, so artists draw the colours they want to see. Grey ones are used as they are, like the game's own.
 - Anything else in bars.json is dropped; files bars.json does not use are not kept. No code, no paths.
 - Same name as a pack already here: installed as "Name v1", as themes do.
 
@@ -73,3 +83,15 @@ launcher's own page.
 existing decoder, mips inline / end of file / .ubulk rewritten in place, the pak read back by pak.js with the hashes the
 engine checks, pack checks, the store, a whole synthetic game (encrypted pak, key in a fake exe) through export and build,
 apply / prepare / restart, and the HTTP requests.
+
+## The overlay's look (2026-12-20)
+`playerName` { font, fill (1-5 #rrggbb, top to bottom), outline, plate, border } and `theme` (the launcher themes' names and values from `ui/themes.js`, plus
+`fontFile`) are optional. Bad values are left out with a note. Fonts (.ttf/.otf, 4 MB at most) and their licence text stay with the pack on install and share.
+`writeOverlayStyle` turns them into `healthbars\overlay.json` on Apply and before every game start, and removes the file when the game's own bars are chosen.
+`ov_load_style` (hook/overlay.inc.c) reads it once at game start. The connection bars keep green / yellow / red in every look.
+`hook/out/test_overlay.exe --look <packs folder> <out.bmp>` draws the overlay in a pack's look without the game.
+
+## The default pack (2026-12-20, owner: "On for everyone")
+The launcher ships `bridge/src/healthbars-packs/conventus-gilt.sc6bars` (swap the file to update it). Before a game start `barsFirstUse` installs it and
+puts it on, until a pack or the game's own bars were put on once (`.chosen` in the packs folder). A failure never stops the game start. A first-time player
+gets it from the first start the launcher makes itself, not the guided first run. The uninstaller removes the pak.

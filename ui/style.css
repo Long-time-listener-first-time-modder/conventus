@@ -639,6 +639,8 @@ textarea:focus { border-color: var(--gilt); outline: none; }
    ====================================================================================================================== */
 /* the game's title serif, copied from the player's own game files by the bridge (gameart/extract.js extractFont);
    never shipped. Loaded only while a theme uses it; a system serif when the file is missing. */
+/* the default look's title lettering; SIL Open Font License (ui/fonts/CinzelDecorative-LICENSE.txt) */
+@font-face { font-family: 'Cinzel Decorative'; src: url('fonts/CinzelDecorative.ttf') format('truetype'); font-display: swap; }
 @font-face { font-family: 'SC6 Game Serif'; src: url('/art/overlay-font.otf') format('opentype'); font-display: swap; }
 :root {
   --t-panel: rgba(16,15,14,0.68); --t-button: rgba(62,55,38,0.47); --t-buttonHover: rgba(103,92,65,0.62);
@@ -649,9 +651,17 @@ textarea:focus { border-color: var(--gilt); outline: none; }
   --t-buttonClip: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); --t-itemClip: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   --t-font: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif;
 }
+/* the default theme (ui/themes.js GILT) until look.js has put the chosen theme's values on the body */
+body[data-look="game"] {
+  --t-panel: rgba(15,14,12,0.72); --t-button: rgba(78,62,29,0.5); --t-buttonHover: rgba(127,101,47,0.62);
+  --t-selected: rgba(232,195,90,1); --t-selectedText: rgba(8,7,6,1); --t-highlight: rgba(216,70,58,1); --t-border: rgba(196,156,72,0.6);
+  --t-text: rgba(255,250,237,1); --t-muted: rgba(255,250,237,0.68); --t-title: rgba(196,156,72,1);
+  --t-outline: rgba(6,5,5,0.9); --t-glow: rgba(255,210,122,0.25);
+  --t-font: 'Cinzel Decorative', 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif; --t-bodyFont: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif; --t-kerning: none;
+}
 body[data-look="game"] {
   --gilt: var(--t-title); --bronze: var(--t-border); --vellum: var(--t-text); --vellum-dim: var(--t-muted);
-  --lacquer-3: var(--t-button); --display: var(--t-font); --body: var(--t-font);
+  --lacquer-3: var(--t-button); --display: var(--t-font); --body: var(--t-bodyFont, var(--t-font));
   --ol: 1px 0 0 var(--t-outline), -1px 0 0 var(--t-outline), 0 1px 0 var(--t-outline), 0 -1px 0 var(--t-outline);
   --rule: 3px double var(--t-border);          /* two 1 px lines with a 1 px gap of panel fill between them */
 }
@@ -1299,15 +1309,15 @@ dialog.btncheck { max-width: 780px; }
 /* ---------- no launcher page scrolls: the main menu fits, and a long list scrolls inside its own frame (like the lobby
    chat), which ends above the pad-hints legend ---------- */
 #screen-home .menu-item { padding-block: calc(var(--s3) - 1px); }
-#app:has(> :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments):not([hidden])) { height: calc(var(--vh) * 100); }
-:is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments):not([hidden]) { display: flex; flex-direction: column; min-height: 0; padding-bottom: calc(var(--s6) + 34px); }
-:is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments) > .screen-head { flex: none; }
+#app:has(> :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments, #screen-options):not([hidden])) { height: calc(var(--vh) * 100); }
+:is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments, #screen-options):not([hidden]) { display: flex; flex-direction: column; min-height: 0; padding-bottom: calc(var(--s6) + 34px); }
+:is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments, #screen-options) > .screen-head { flex: none; }
 :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments) > .table-wrap { flex: 0 1 auto; min-height: 84px; }
 :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments) > .table-wrap[hidden] { display: none; }
 #screen-friends > .table-wrap + .table-wrap { margin-top: var(--s4); }
 /* the search bar is open: the legend moves up over it, so the lists end above both */
-body:has(.searching:not([hidden])) :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments) { padding-bottom: 154px; }
-body:has(.searching:not([hidden]) .offer:not([hidden])) :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments) { padding-bottom: 194px; }
+body:has(.searching:not([hidden])) :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments, #screen-options) { padding-bottom: 154px; }
+body:has(.searching:not([hidden]) .offer:not([hidden])) :is(#screen-browser, #screen-friends, #screen-leaderboard, #screen-tournaments, #screen-options) { padding-bottom: 194px; }
 
 /* Options > Health bars (ui/healthbars.js): the picker, the buttons, then each picture as Game | Pack on a checkerboard
    (clear parts show as clear) */
@@ -1326,3 +1336,25 @@ body:has(.searching:not([hidden]) .offer:not([hidden])) :is(#screen-browser, #sc
 .bars-pic small, .bars-card figcaption small { opacity: .75; font-size: 11px; }
 .bars-card figcaption { font-size: 12px; overflow-wrap: anywhere; display: grid; }
 .bars-note { color: var(--gilt); opacity: 1 !important; }
+
+/* ---------- the default look's lettering (Conventus Gilt): titles are capitals in a decorated face, small text is the
+   game's serif (--t-bodyFont); both looks and other themes use one font for all and are not changed by this ---------- */
+body[data-look="game"] { font-kerning: var(--t-kerning, auto); }                    /* this face draws pairs (OO, LL) into each other */
+.title { font-kerning: normal; }                                                  /* the big title keeps them */
+.toggle-row small { font-family: var(--body); }
+.profile .pid { font-family: var(--body); }                                       /* an ID to read out and type: plain letters */
+.title { word-spacing: .12em; }                                                   /* the L of SOUL reaches under the next word */
+.plate > b { display: inline; } .plate > small { display: block; margin-top: 2px; }   /* picture and name on one line, the ID under them */
+.login-extra .btn { white-space: nowrap; flex: 1 1 auto; font-size: 12px; }
+/* Options: a setting's value beside its name, and a page taller than the screen scrolls inside its own frame, above the pad hints */
+.options label.opt-row:has(> output) { grid-template-columns: auto 1fr; }
+.options label.opt-row > output { text-align: right; color: var(--vellum); }
+.options label.opt-row > output ~ input { grid-column: 1 / -1; }
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s4); }
+.filters .menu-item.filter b { font-size: 18px; white-space: nowrap; }
+.filters > :is(h3, .hint) { grid-column: 1 / -1; margin-bottom: 0; }
+#screen-options > .options { flex: 0 1 auto; min-height: 0; width: 100%; }
+.options > .tabs { flex: none; }
+.options > .tab-panel { min-height: 0; overflow-y: auto; margin: -5px; padding: 5px; }   /* room for the focus ring */
+#create-dialog { max-width: 520px; }
+#create-form .row > label:has([name="firstTo"]) { flex: 1.4; }                    /* "First to 1" between its arrows */

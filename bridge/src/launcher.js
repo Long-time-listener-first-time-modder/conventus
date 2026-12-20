@@ -1,5 +1,6 @@
 // SC6 Netplay launcher: the bridge agent + the launcher UI in a browser app window + the game preloaded in the background.
 //   npm run launcher        (SC6_LOBBY=ws://host:7460/ws, SC6_MOD_DIR, SC6_BRIDGE_PORT as for the bridge)
+import { DEFAULT_PACK } from './healthbars-agent.js';
 import { netsimFromEnv } from './netsim.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -84,6 +85,7 @@ const agent = new Agent({
   versionGuard: fake ? null : { bundleDir: ROOT },   // the mod files this launcher shipped with (repo / installed app)
   netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
+if (!fake && !noGame) agent.barsDefault = DEFAULT_PACK;   // the in-game look this launcher ships with (healthbars-agent.js)
 // a fake-game launcher keeps the game's settings and hdr.json in its own mod folder: never this PC's real files
 if (fake) Object.assign(agent, fake.settingsFiles());
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs

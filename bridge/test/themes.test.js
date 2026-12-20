@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { readZip } from '../src/themes.js';
+import { DEFAULT_PACK } from '../src/healthbars-agent.js';
 import { TOKENS, BUILTIN, parseColor, formatColor, validateTheme, themeVars, fontStack, themeId, fullValues, LIMITS }
   from '../../ui/themes.js';
 
@@ -18,17 +21,27 @@ test('formatColor writes rgba with a short alpha', () => {
   assert.equal(formatColor({ r: 1, g: 2, b: 3, a: 1 }), 'rgba(1,2,3,1)');
 });
 
-test('the default theme is the in-game overlay style', () => {
-  const v = fullValues(BUILTIN.default);
-  assert.equal(v.panel, 'rgba(16,15,14,0.68)');
-  assert.equal(v.button, 'rgba(62,55,38,0.47)');
-  assert.equal(v.selected, 'rgba(196,156,72,1)');
-  assert.equal(v.selectedText, 'rgba(18,14,22,1)');
-  assert.equal(v.border, 'rgba(146,130,95,0.55)');
-  assert.equal(v.text, 'rgba(236,230,214,1)');
-  assert.equal(v.title, 'rgba(196,156,72,1)');
-  assert.equal(v.font, 'game');
-  assert.equal(BUILTIN.default.look, 'game');
+test('the default theme is Conventus Gilt: the shipped health bar pack\'s look, on the moon background', () => {
+  const pack = readZip(fs.readFileSync(DEFAULT_PACK)), file = n => pack.find(e => e.name === n).data, { fontFile, ...look } = JSON.parse(file('bars.json').toString('utf8')).theme;
+  const { font, ...own } = BUILTIN.default.values;
+  assert.deepEqual(own, look); assert.equal(font, 'Cinzel Decorative'); assert.equal(BUILTIN.default.look, 'game');
+  assert.equal(fullValues(BUILTIN.default).scene, 'crimson'); assert.equal(fullValues(BUILTIN.default).dim, 0);
+  assert.ok(file(fontFile).equals(fs.readFileSync(new URL('../../ui/fonts/CinzelDecorative.ttf', import.meta.url))));   // the launcher's copy of the same font
+  const css = fs.readFileSync(new URL('../../ui/style.css', import.meta.url), 'utf8');       // the first paint, before look.js: the same values
+  const first = css.slice(css.indexOf('the default theme (ui/themes.js GILT)')).split('}')[0], vars = themeVars(BUILTIN.default);
+  for (const t of TOKENS.filter(t => t.kind === 'color')) assert.ok(first.includes(`--t-${t.key}: ${vars['--t-' + t.key]};`), t.key);
+});
+
+test('titles in the default font, small text in the game\'s serif; another font is used for both', () => {
+  const v = themeVars(BUILTIN.default);
+  assert.match(v['--t-font'], /^'Cinzel Decorative'/); assert.match(v['--t-bodyFont'], /^'SC6 Game Serif'/); assert.equal(v['--t-kerning'], 'none');
+  const g = themeVars({ values: { font: 'Georgia' } }); assert.equal(g['--t-bodyFont'], g['--t-font']); assert.equal(g['--t-kerning'], 'auto');
+});
+
+test('Classic is the default from before Gilt, and what a theme file leaves out', () => {
+  const v = fullValues(BUILTIN['conventus-classic']);
+  assert.deepEqual(v, fullValues({ values: {} }));
+  for (const [k, x] of Object.entries({ panel: 'rgba(16,15,14,0.68)', button: 'rgba(62,55,38,0.47)', selected: 'rgba(196,156,72,1)', border: 'rgba(146,130,95,0.55)', font: 'game' })) assert.equal(v[k], x);
 });
 
 test('Dark is the previous look on the crimson moon', () => {
@@ -69,7 +82,7 @@ test('font names are limited to plain names', () => {
 
 test('themeVars maps every colour and the fonts to custom properties', () => {
   const vars = themeVars(BUILTIN.default);
-  assert.equal(vars['--t-panel'], 'rgba(16,15,14,0.68)');
+  assert.equal(vars['--t-panel'], 'rgba(15,14,12,0.72)');
   assert.match(vars['--t-font'], /SC6 Game Serif/);
   for (const t of TOKENS.filter(t => t.kind === 'color')) assert.ok(vars['--t-' + t.key], t.key);
   assert.equal(vars['--t-dim'], String(fullValues(BUILTIN.default).dim));

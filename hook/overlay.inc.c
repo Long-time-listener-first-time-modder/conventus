@@ -20,8 +20,8 @@
  *   DLL -> bridge  'S' '6' 1 11              TOGGLE side <-> full (Tab in the game window, a click on the widget,
  *                                             Back / View on the pad)
  * Drawing: a click-through, never-activated, topmost layered popup over the game window's client area (colour key
- * magenta), redrawn with GDI. Shown only while the game window is visible and in the foreground (in the watch view's
- * "full" also while the launcher has the foreground: the game is topmost there and the launcher keeps the keys).
+ * magenta), redrawn with GDI. Shown over the visible game window: topmost while the game has the focus (and in the watch
+ * view's "full"), right above the game window while the player is in another one, so that one can cover both.
  * Controller: while a view is shown, g_ov_capture is set and the XInputGetState hook (autopad.inc.c) gives the game an
  * idle pad 0/1, so the game's own result menu never opens; this thread reads the real pad for the overlay instead.
  * A view not refreshed for 3 s is dropped (bridge gone): the game never stays without its controller.
@@ -33,6 +33,7 @@
  * ov_hello_ok(), ov_settings_path(wchar_t *, size_t), ov_game_focused(HWND).
  */
 #pragma comment(lib, "gdi32.lib")
+#include <math.h>
 
 typedef struct { wchar_t label[64], hint[64]; int sel, dim, mark, sep, val; } OvItem;   /* val: the hint is a value Left / Right changes */
 typedef struct { wchar_t k[8], label[32]; } OvKey;             /* one button prompt: a, b, lr, pages */
@@ -50,6 +51,9 @@ typedef struct { int running; int ping; LONG64 rollbacks, rbframes, stalls; } Ov
 typedef struct { int view, unread, widget, bar, noscore, pad; wchar_t left[20], right[20]; int sl, sr, ft; } OvWatch;
 static void ov_stats(OvStats *o);                             /* provided by the includer */
 
+#ifndef OV_PACKS_DIR
+#define OV_PACKS_DIR L"%LOCALAPPDATA%\\SC6Netplay\\healthbars"   /* the bridge's packs folder (healthbars-agent.js) */
+#endif
 static volatile LONG g_ov_capture;
 static CRITICAL_SECTION g_ov_cs;
 static OvView g_ov_view;
@@ -251,20 +255,44 @@ static void ov_parse_hud(const char *s, int n) {
  * backgrounds and the border are see-through so the fight stays visible, text and icons stay solid. Each see-through
  * part has its own exact colour, which the alpha pass recognises (nothing else may use those colours). */
 #define OV_KEY RGB(255, 0, 255)          /* fully transparent */
-#define OV_GOLD RGB(196, 156, 72)        /* solid gold: titles, the selected button */
-#define OV_LINE RGB(146, 130, 95)        /* border gold, see-through (the game's weapon-icon frame) */
-#define OV_PANEL RGB(16, 15, 14)         /* panel background, see-through: a smoky black like the game's weapon-icon display in a match (the launcher's --t-panel) */
-#define OV_BOX RGB(62, 55, 38)           /* button / unlit bar background, see-through */
-#define OV_SELTEXT RGB(18, 14, 22)       /* text on the selected (gold) button */
 #define OV_SHADOW RGB(0, 0, 0)           /* 1 px text shadow, keeps text legible over bright scenes */
-#define OV_TEXT RGB(236, 230, 214)
-#define OV_DIMTEXT RGB(110, 104, 96)
-#define OV_HOT RGB(232, 64, 56)
-#define OV_HINT RGB(188, 178, 156)       /* the after-battle menu's row hints: quieter than labels, still legible */
+#define OV_SIGNAL_RED RGB(232, 64, 56)   /* a weak connection: the signal bars keep their colours in every look */
+/* The look: these defaults, or the chosen health bar pack's (ov_load_style). The first five are see-through. */
+enum { OC_PANEL, OC_BOX, OC_LINE, OC_PLATE, OC_PLINE, OC_SEE, OC_GOLD = OC_SEE, OC_SEL, OC_SELTEXT, OC_TEXT, OC_DIMTEXT, OC_HOT, OC_HINT, OC_N };
+static COLORREF g_oc[OC_N] = {
+    RGB(16, 15, 14),                     /* panel background: a smoky black like the game's weapon-icon display in a match (the launcher's --t-panel) */
+    RGB(62, 55, 38),                     /* button / unlit bar background */
+    RGB(146, 130, 95),                   /* border gold (the game's weapon-icon frame) */
+    RGB(16, 15, 14), RGB(146, 130, 95),  /* the name tags' plate and its line */
+    RGB(196, 156, 72), RGB(196, 156, 72),/* solid gold: titles; the selected button */
+    RGB(18, 14, 22),                     /* text on the selected (gold) button */
+    RGB(236, 230, 214), RGB(110, 104, 96), RGB(232, 64, 56),
+    RGB(188, 178, 156) };                /* the after-battle menu's row hints: quieter than labels, still legible */
+static int g_oa[OC_SEE] = { 173, 120, 140, 173, 140 };    /* panel 68%: the gold-brown at 37% read far too bright next to the game's own panels (2026-12-11) */
+#define OV_PANEL g_oc[OC_PANEL]
+#define OV_BOX g_oc[OC_BOX]
+#define OV_LINE g_oc[OC_LINE]
+#define OV_PLATE g_oc[OC_PLATE]
+#define OV_PLINE g_oc[OC_PLINE]
+#define OV_GOLD g_oc[OC_GOLD]
+#define OV_SEL g_oc[OC_SEL]
+#define OV_SELTEXT g_oc[OC_SELTEXT]
+#define OV_TEXT g_oc[OC_TEXT]
+#define OV_DIMTEXT g_oc[OC_DIMTEXT]
+#define OV_HOT g_oc[OC_HOT]
+#define OV_HINT g_oc[OC_HINT]
+enum { OS_SQUARE, OS_ROUNDED, OS_CUT, OS_SCOOP, OS_NOTCH };
+static int g_ov_shape = OS_SQUARE, g_ov_corner = 16, g_ov_marks = 1, g_ov_linew = 1;     /* panels, sizes at 1080p */
+static COLORREF g_ov_nfill[5], g_ov_nout = OV_SHADOW;                                     /* the player names' letters, top to bottom */
+static int g_ov_nfills;                                                                  /* 0: plain OV_GOLD */
 
-#define OV_A_PANEL 173    /* 68%: the gold-brown at 37% read far too bright next to the game's own panels (2026-12-11) */
-#define OV_A_BOX 120
-#define OV_A_LINE 140
+/* a solid colour that the alpha pass (ov_px_alpha) cannot mistake for a see-through one or a shadow's edge */
+static COLORREF ov_solid(COLORREF c) {
+    int r = GetRValue(c), g = GetGValue(c), b = GetBValue(c);
+    if (g == 0 && r > 0 && abs(r - b) <= 1) g = 1;
+    for (int n = 0, i = 0; i < OC_SEE && n < 8; i++) if (g_oc[i] == RGB(r, g, b)) { b += b < 128 ? 1 : -1; i = -1; n++; }
+    return RGB(r, g, b);
+}
 
 static void ov_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
     RECT r = { x, y, x + w, y + h };
@@ -273,12 +301,6 @@ static void ov_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
 static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
     ov_fill(dc, x, y, w, t, c); ov_fill(dc, x, y + h - t, w, t, c);
     ov_fill(dc, x, y, t, h, c); ov_fill(dc, x + w - t, y, t, h, c);
-}
-/* the game's panel frame: two thin gold lines with a gap of panel between them (3 line widths, as the game's own
- * panels and the launcher's .frame); t = line width */
-static void ov_frame2(HDC dc, int x, int y, int w, int h, int t) {
-    ov_frame(dc, x, y, w, h, t, OV_LINE);
-    ov_frame(dc, x + 4 * t, y + 4 * t, w - 8 * t, h - 8 * t, t, OV_LINE);
 }
 /* the launcher's panel corners (ui/style.css body[data-look="game"] .frame::before/::after): on each corner a gold
  * bracket (2 px arms, 28 px long, 5 px outside the panel), a finer one inside it (1 px, 12 px, 7 px further in) and a
@@ -303,21 +325,87 @@ static void ov_corners(HDC dc, int x, int y, int w, int h, double s) {
         SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(b);
     }
 }
-/* a parallelogram panel (the game's health bars are slanted): fill OV_PANEL, border OV_LINE; lean +1 = "/", -1 = "\" */
+/* a panel's outline with the look's corners (c px), clockwise; returns the number of points (at most 4 * 7) */
+static int ov_outline(POINT *p, int x, int y, int w, int h, int c) {
+    static const int D[4][4] = { { 0, 1, 1, 0 }, { -1, 0, 0, 1 }, { 0, -1, -1, 0 }, { 1, 0, 0, -1 } };   /* at each corner: back along the edge before it, on along the edge after it */
+    static const double S[7] = { 0, .2588, .5, .7071, .8660, .9659, 1 };                                /* sines of 0..90 degrees */
+    int n = 0;
+    for (int k = 0; k < 4; k++) {
+        int cx = k == 1 || k == 2 ? x + w : x, cy = k >= 2 ? y + h : y, m = g_ov_shape == OS_CUT ? 2 : g_ov_shape == OS_NOTCH ? 3 : g_ov_shape == OS_SQUARE ? 1 : 7;
+        for (int i = 0; i < m; i++) {
+            double a, b;                                                                                /* along the edge before, along the edge after */
+            if (m == 1) a = b = 0;
+            else if (m == 2) { a = !i; b = i; }
+            else if (m == 3) { a = i < 2; b = i > 0; }
+            else if (g_ov_shape == OS_SCOOP) { a = S[6 - i]; b = S[i]; }
+            else { a = 1 - S[i]; b = 1 - S[6 - i]; }
+            p[n].x = cx + (int)floor((a * D[k][0] + b * D[k][2]) * c + 0.5); p[n++].y = cy + (int)floor((a * D[k][1] + b * D[k][3]) * c + 0.5);
+        }
+    }
+    return n;
+}
+static void ov_stroke(HDC dc, int x, int y, int w, int h, int c, int t) {
+    POINT p[29]; int n = ov_outline(p, x + t / 2, y + t / 2, w - t, h - t, c);
+    p[n] = p[0];
+    HPEN pen = CreatePen(PS_SOLID, t, OV_LINE); HGDIOBJ op = SelectObject(dc, pen);
+    Polyline(dc, p, n + 1);
+    SelectObject(dc, op); DeleteObject(pen);
+}
+/* the overlay's standard panel: see-through fill, double line, and on square panels the launcher's corner marks (big = a menu) */
+static void ov_panel(HDC dc, int x, int y, int w, int h, double s, int big) {
+    int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
+    int t = big ? bt * g_ov_linew : g_ov_linew ? bt : 0, in = big ? bt * (g_ov_linew + 3) : 4 * bt;     /* a slim bar keeps thin lines: text sits close to them */
+    if (g_ov_shape == OS_SQUARE) {
+        ov_fill(dc, x, y, w, h, OV_PANEL);
+        if (t) { ov_frame(dc, x, y, w, h, t, OV_LINE); ov_frame(dc, x + in, y + in, w - 2 * in, h - 2 * in, t, OV_LINE); }
+        if (big && g_ov_marks) ov_corners(dc, x, y, w, h, s);
+        return;
+    }
+    int c = (int)(g_ov_corner * s + 0.5); if (c > h / (big ? 3 : 6)) c = h / (big ? 3 : 6);
+    POINT p[28]; int n = ov_outline(p, x, y, w, h, c);
+    HBRUSH b = CreateSolidBrush(OV_PANEL); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+    Polygon(dc, p, n);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(b);
+    if (!t) return;
+    ov_stroke(dc, x, y, w, h, c, t);
+    int ci = g_ov_shape == OS_ROUNDED ? c - in : g_ov_shape == OS_CUT ? c - in * 6 / 10 : c;
+    ov_stroke(dc, x + in, y + in, w - 2 * in, h - 2 * in, ci > 0 ? ci : 0, t);
+}
+/* a parallelogram panel (the game's health bars are slanted): fill OV_PLATE, border OV_PLINE; lean +1 = "/", -1 = "\" */
 static void ov_slant_panel(HDC dc, int x, int y, int w, int h, int sl, int lean, int t) {
     int top = lean > 0 ? sl : 0, bot = lean > 0 ? 0 : sl;           /* x offset of the top / bottom edge's left end */
     POINT p[4] = { { x + top, y }, { x + top + w - sl, y }, { x + bot + w - sl, y + h }, { x + bot, y + h } };
-    HBRUSH b = CreateSolidBrush(OV_PANEL); HPEN np = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN)); HBRUSH ob = (HBRUSH)SelectObject(dc, b);
+    HBRUSH b = CreateSolidBrush(OV_PLATE); HPEN np = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN)); HBRUSH ob = (HBRUSH)SelectObject(dc, b);
     Polygon(dc, p, 4);
     SelectObject(dc, ob); DeleteObject(b);
-    HPEN pen = CreatePen(PS_SOLID, t, OV_LINE); SelectObject(dc, pen);
+    HPEN pen = CreatePen(PS_SOLID, t, OV_PLINE); SelectObject(dc, pen);
     Polyline(dc, (POINT[]){ p[0], p[1], p[2], p[3], p[0] }, 5);
     SelectObject(dc, np); DeleteObject(pen);
 }
+/* the text face: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names), which the launcher
+ * copies from the player's game files into its art folder; Segoe UI when it is not there yet. A health bar pack may bring
+ * its own for the overlay and for the player names. */
+static wchar_t g_ov_face[32] = L"Segoe UI";
+static int g_ov_game_font;
+static wchar_t g_ov_pface[32], g_ov_nface[32];             /* the pack's faces: overlay text, player names ("" = none) */
+/* f, or a font of the same size in the overlay's usual face when f is a pack's font that lacks a letter of s */
+static HFONT ov_pick(HDC dc, HFONT f, const wchar_t *s, HFONT *tmp) {
+    LOGFONTW lf; WORD gi[256]; int n = (int)wcslen(s);
+    *tmp = NULL;
+    if ((!g_ov_pface[0] && !g_ov_nface[0]) || !n || n > 256 || !GetObjectW(f, sizeof(lf), &lf)) return f;
+    if (wcscmp(lf.lfFaceName, g_ov_pface) && wcscmp(lf.lfFaceName, g_ov_nface)) return f;
+    SelectObject(dc, f);
+    DWORD got = GetGlyphIndicesW(dc, s, n, gi, GGI_MARK_NONEXISTING_GLYPHS); int miss = got == GDI_ERROR;
+    for (int i = 0; i < n && !miss; i++) miss = gi[i] == 0xFFFF;
+    if (!miss) return f;
+    wcscpy(lf.lfFaceName, g_ov_face);
+    return (*tmp = CreateFontIndirectW(&lf)) != NULL ? *tmp : f;
+}
 static void ov_text(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c, UINT align) {
-    RECT r = { x, y, x + w, y + h };
-    SelectObject(dc, f); SetTextColor(dc, c); SetBkMode(dc, TRANSPARENT);
-    DrawTextW(dc, s, -1, &r, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    RECT r = { x, y, x + w, y + h }; HFONT tmp, use = ov_pick(dc, f, s, &tmp);
+    SelectObject(dc, use); SetTextColor(dc, c == OV_SHADOW ? c : ov_solid(c)); SetBkMode(dc, TRANSPARENT);
+    DrawTextW(dc, s, -1, &r, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_NOCLIP);   /* no clip: slanted letters lean past their width */
+    if (tmp) { SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(tmp); }
 }
 /* text over a see-through background: a 1 px dark shadow first */
 static void ov_text_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, COLORREF c, UINT align) {
@@ -325,50 +413,126 @@ static void ov_text_sh(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, i
     for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, OV_SHADOW, align);
     ov_text(dc, f, s, x, y, w, h, c, align);
 }
-/* text in the launcher title's crimson-metal VI (ui/style.css .title-vi: a top-to-bottom gradient), over the dark outline:
- * GDI has no gradient text, so each pixel row of the letters is drawn in its own colour (clipped to that row) */
-static void ov_text_vi(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, UINT align) {
-    static const int stop[5][4] = { { 0, 236, 154, 132 }, { 40, 216, 70, 58 }, { 62, 168, 26, 30 }, { 80, 200, 52, 44 }, { 100, 140, 16, 22 } };
+/* text in a top-to-bottom gradient (c at pct of the letters' height) over an outline: GDI has no gradient text, so each
+ * pixel row of the letters is drawn in its own colour (clipped to that row) */
+static void ov_text_grad(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, UINT align, const COLORREF *c, const int *pct, int n, COLORREF outline) {
     static const int d[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 1, 2 } };
-    for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, OV_SHADOW, align);
-    TEXTMETRICW tm; SelectObject(dc, f); GetTextMetricsW(dc, &tm);
+    for (int i = 0; i < 5; i++) ov_text(dc, f, s, x + d[i][0], y + d[i][1], w, h, outline, align);
+    HFONT tmp, use = ov_pick(dc, f, s, &tmp);
+    TEXTMETRICW tm; SelectObject(dc, use); GetTextMetricsW(dc, &tm);
     int top = y + (h - tm.tmHeight) / 2 + tm.tmInternalLeading, bot = y + (h - tm.tmHeight) / 2 + tm.tmAscent;   /* cap tops to the baseline */
     if (bot <= top) bot = top + 1;
     for (int row = y; row < y + h; row++) {
-        int pct = row <= top ? 0 : row >= bot ? 100 : (row - top) * 100 / (bot - top), k = 0;
-        while (k < 3 && pct > stop[k + 1][0]) k++;
-        int span = stop[k + 1][0] - stop[k][0], t = span ? (pct - stop[k][0]) * 256 / span : 0;
-        COLORREF c = RGB(stop[k][1] + (stop[k + 1][1] - stop[k][1]) * t / 256, stop[k][2] + (stop[k + 1][2] - stop[k][2]) * t / 256, stop[k][3] + (stop[k + 1][3] - stop[k][3]) * t / 256);
-        int sv = SaveDC(dc); IntersectClipRect(dc, x, row, x + w, row + 1);
-        ov_text(dc, f, s, x, y, w, h, c, align);
+        int at = row <= top ? 0 : row >= bot ? 100 : (row - top) * 100 / (bot - top), k = 0;
+        while (k < n - 2 && at > pct[k + 1]) k++;
+        COLORREF a = c[k], b = c[n > 1 ? k + 1 : k];
+        int span = n > 1 ? pct[k + 1] - pct[k] : 0, t = span ? (at - pct[k]) * 256 / span : 0;
+        #define MIX(ch) (ch(a) + (ch(b) - ch(a)) * t / 256)
+        COLORREF col = RGB(MIX(GetRValue), MIX(GetGValue), MIX(GetBValue));
+        #undef MIX
+        int sv = SaveDC(dc); IntersectClipRect(dc, x - h / 4, row, x + w + h / 4, row + 1);
+        ov_text(dc, f, s, x, y, w, h, col, align);
         RestoreDC(dc, sv);
     }
+    if (tmp) { SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(tmp); }
 }
-/* the text face: the game's own title serif (FOT-Fontaine, as in "REPLAY" and the fighter names), which the launcher
- * copies from the player's game files into its art folder; Segoe UI when it is not there yet. Loaded privately (only
- * this process sees it) and checked by asking GDI which face it really got. */
-static wchar_t g_ov_face[32] = L"Segoe UI";
-static int g_ov_game_font;
+/* a player's name: in the pack's colours; else plain (tag: gold over the shadow) or, in the score bar, in the launcher
+ * title's crimson-metal VI (ui/style.css .title-vi) */
+static void ov_text_name(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, UINT align, int vi) {
+    static const COLORREF V[5] = { RGB(236, 154, 132), RGB(216, 70, 58), RGB(168, 26, 30), RGB(200, 52, 44), RGB(140, 16, 22) };
+    static const int P[5] = { 0, 40, 62, 80, 100 };
+    if (g_ov_nfills) {
+        int p[5]; for (int i = 0; i < g_ov_nfills; i++) p[i] = g_ov_nfills > 1 ? i * 100 / (g_ov_nfills - 1) : 0;
+        ov_text_grad(dc, f, s, x, y, w, h, align, g_ov_nfill, p, g_ov_nfills, g_ov_nout);
+    } else if (vi) ov_text_grad(dc, f, s, x, y, w, h, align, V, P, 5, OV_SHADOW);
+    else ov_text_sh(dc, f, s, x, y, w, h, OV_GOLD, align);
+}
+/* loads a font file for this process only and checks that GDI really gives that face */
+static int ov_add_font(const wchar_t *path, const wchar_t *face) {
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES || AddFontResourceExW(path, FR_PRIVATE, 0) <= 0) return 0;
+    HFONT f = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, face);
+    HDC dc = CreateCompatibleDC(NULL); wchar_t got[32] = L"";
+    HGDIOBJ o = SelectObject(dc, f); GetTextFaceW(dc, 32, got); SelectObject(dc, o); DeleteDC(dc); DeleteObject(f);
+    return !_wcsicmp(got, face);
+}
 static void ov_load_font(void) {
     wchar_t p[MAX_PATH];
     if (!ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\SC6Netplay\\art\\overlay-font.otf", p, MAX_PATH)) return;
-    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES || AddFontResourceExW(p, FR_PRIVATE, 0) <= 0) { hlog("overlay: game font not found - Segoe UI"); return; }
-    HFONT f = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"FOTFontaine");
-    HDC dc = CreateCompatibleDC(NULL); wchar_t got[32] = L"";
-    HGDIOBJ o = SelectObject(dc, f); GetTextFaceW(dc, 32, got); SelectObject(dc, o); DeleteDC(dc); DeleteObject(f);
-    if (!wcscmp(got, L"FOTFontaine")) { wcscpy(g_ov_face, got); g_ov_game_font = 1; hlog("overlay: game font loaded"); }
-    else hlog("overlay: game font file did not load as FOTFontaine - Segoe UI");
+    if (ov_add_font(p, L"FOTFontaine")) { wcscpy(g_ov_face, L"FOTFontaine"); g_ov_game_font = 1; hlog("overlay: game font loaded"); }
+    else hlog("overlay: game font not found - Segoe UI");
 }
-static HFONT ov_font(int px, int bold) {                  /* the game serif has one weight: no synthetic bold */
-    return CreateFontW(-px, 0, 0, 0, g_ov_game_font ? FW_NORMAL : bold ? FW_BOLD : FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, g_ov_face);
+/* "rrggbbaa" -> colour and alpha; 0 when it is not one */
+static int ov_hex(Js *j, COLORREF *c, int *a) {
+    wchar_t t[16]; unsigned v[4];
+    if (!js_str(j, t, 16)) { js_skip(j); return 0; }
+    if (wcslen(t) != 8 || swscanf(t, L"%2x%2x%2x%2x", &v[0], &v[1], &v[2], &v[3]) != 4) return 0;
+    *c = RGB(v[0], v[1], v[2]); if (a) *a = (int)v[3];
+    return 1;
 }
+/* the chosen health bar pack's look (bridge/src/overlaystyle.js overlayStyle), read once when the game starts; fonts are
+ * named relative to the file's folder. No file, or a value that cannot be read: the overlay's own look stays. */
+static void ov_parse_style(const char *s, int n, const wchar_t *dir) {
+    static const struct { const wchar_t *k; int c; } C[] = { { L"panel", OC_PANEL }, { L"button", OC_BOX }, { L"border", OC_LINE }, { L"plate", OC_PLATE }, { L"plateBorder", OC_PLINE },
+        { L"title", OC_GOLD }, { L"selected", OC_SEL }, { L"selectedText", OC_SELTEXT }, { L"text", OC_TEXT }, { L"dim", OC_DIMTEXT }, { L"hot", OC_HOT }, { L"hint", OC_HINT } };
+    static const wchar_t *const SH[] = { L"square", L"rounded", L"cut", L"scoop", L"notch" };
+    Js j = { s, s + n }; wchar_t key[16], t[32], font[2][128] = { L"", L"" }, face[2][32] = { L"", L"" };
+    int plate = 0, pline = 0;
+    js_ws(&j); if (j.p >= j.e || *j.p != '{') return;
+    while (js_next_key(&j, key, 16)) {
+        int i = 0, nc = (int)(sizeof(C) / sizeof(C[0]));
+        while (i < nc && wcscmp(key, C[i].k)) i++;
+        if (i < nc) { COLORREF c; int a; if (ov_hex(&j, &c, &a)) { g_oc[C[i].c] = c; if (C[i].c < OC_SEE) g_oa[C[i].c] = a; plate |= C[i].c == OC_PLATE; pline |= C[i].c == OC_PLINE; } }
+        else if (!wcscmp(key, L"shape")) { if (js_str(&j, t, 32)) { for (int k = 0; k < 5; k++) if (!wcscmp(t, SH[k])) g_ov_shape = k; } else js_skip(&j); }
+        else if (!wcscmp(key, L"corner")) g_ov_corner = ov_clamp(js_int(&j), 0, 64);
+        else if (!wcscmp(key, L"marks")) g_ov_marks = js_int(&j) != 0;
+        else if (!wcscmp(key, L"line")) g_ov_linew = ov_clamp(js_int(&j), 0, 5);
+        else if (!wcscmp(key, L"font") || !wcscmp(key, L"nameFont")) { if (!js_str(&j, font[key[0] == L'n'], 128)) js_skip(&j); }
+        else if (!wcscmp(key, L"face") || !wcscmp(key, L"nameFace")) { if (!js_str(&j, face[key[0] == L'n'], 32)) js_skip(&j); }
+        else if (!wcscmp(key, L"nameOutline")) ov_hex(&j, &g_ov_nout, NULL);
+        else if (!wcscmp(key, L"nameFill")) { js_ws(&j); while (js_next_elem(&j)) { COLORREF c; if (ov_hex(&j, &c, NULL) && g_ov_nfills < 5) g_ov_nfill[g_ov_nfills++] = c; } }
+        else js_skip(&j);
+    }
+    if (!plate) { g_oc[OC_PLATE] = g_oc[OC_PANEL]; g_oa[OC_PLATE] = g_oa[OC_PANEL]; }
+    if (!pline) { g_oc[OC_PLINE] = g_oc[OC_LINE]; g_oa[OC_PLINE] = g_oa[OC_LINE]; }
+    /* every see-through part needs a colour of its own (ov_px_alpha) */
+    for (int i = 0; i < OC_SEE; i++) {
+        int r = GetRValue(g_oc[i]), g = GetGValue(g_oc[i]), b = GetBValue(g_oc[i]), up = b < 128 ? 1 : -1;
+        if (!g) g = 1;
+        for (int k = 0; k < i; k++) if (g_oc[k] == RGB(r, g, b) && g_oa[k] != g_oa[i]) { b += up; k = -1; }
+        g_oc[i] = RGB(r, g, b);
+    }
+    for (int i = OC_SEE; i < OC_N; i++) g_oc[i] = ov_solid(g_oc[i]);
+    for (int i = 0; i < 2; i++) {
+        wchar_t p[MAX_PATH + 130];
+        if (!font[i][0] || !face[i][0] || wcsstr(font[i], L"..") || wcslen(dir) > MAX_PATH - 2) continue;
+        swprintf(p, MAX_PATH + 130, L"%ls\\%ls", dir, font[i]);
+        if ((i && !wcscmp(font[1], font[0]) && g_ov_pface[0]) || ov_add_font(p, face[i])) wcscpy(i ? g_ov_nface : g_ov_pface, face[i]);
+        else hlog("overlay: the health bar pack's font did not load");
+    }
+}
+static void ov_load_style(const wchar_t *dir) {
+    wchar_t p[MAX_PATH]; static char b[4096];
+    if (wcslen(dir) > MAX_PATH - 16) return;
+    swprintf(p, MAX_PATH, L"%ls\\overlay.json", dir);
+    FILE *f = _wfopen(p, L"rb"); if (!f) return;
+    int n = (int)fread(b, 1, sizeof(b) - 1, f); fclose(f); b[n] = 0;
+    ov_parse_style(b, n, dir);
+    hlog("overlay: health bar pack look loaded (fonts: overlay %s, names %s)", g_ov_pface[0] ? "yes" : "no", g_ov_nface[0] ? "yes" : "no");
+}
+static HFONT ov_font_in(const wchar_t *face, int one, int px, int bold) {   /* one: a face with one weight, no synthetic bold */
+    return CreateFontW(-px, 0, 0, 0, one ? FW_NORMAL : bold ? FW_BOLD : FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
+}
+static HFONT ov_font(int px, int bold) { return g_ov_pface[0] ? ov_font_in(g_ov_pface, 1, px, bold) : ov_font_in(g_ov_face, g_ov_game_font, px, bold); }
+static HFONT ov_name_font(int px) { return g_ov_nface[0] ? ov_font_in(g_ov_nface, 1, px, 1) : ov_font(px, 1); }
 static HFONT ov_icon_font(int px) {                       /* Windows 10/11 icon font: Ethernet U+E839, Wi-Fi U+E701 */
     return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                        CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
 }
 static int ov_text_w(HDC dc, HFONT f, const wchar_t *s) {
-    SIZE z = { 0, 0 }; SelectObject(dc, f); GetTextExtentPoint32W(dc, s, (int)wcslen(s), &z); return z.cx;
+    SIZE z = { 0, 0 }; HFONT tmp; SelectObject(dc, ov_pick(dc, f, s, &tmp)); GetTextExtentPoint32W(dc, s, (int)wcslen(s), &z);
+    if (tmp) { SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(tmp); }
+    return z.cx;
 }
 /* the HUD's connection type as an icon: Ethernet / Wi-Fi glyph, or "?" text when unknown */
 static const wchar_t *ov_ct_icon(const wchar_t *ct) {
@@ -401,9 +565,7 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     int ph = pad + headh + barrow + (int)(8 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
     int py = H - ph - (int)(H * 0.05);
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
-    ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame2(dc, px, py, pw, ph, bt);
-    ov_corners(dc, px, py, pw, ph, s);
+    ov_panel(dc, px, py, pw, ph, s, 1);
     int x0 = px + pad, iw = pw - 2 * pad, y = py + pad;
     ov_text_sh(dc, big, v->title, x0, y, iw / 2, headh, OV_GOLD, DT_LEFT);
     if (v->score[0]) ov_text_sh(dc, smallf, v->score, x0 + iw / 2, y, iw / 2, headh, OV_TEXT, DT_RIGHT);
@@ -419,8 +581,10 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     for (int i = 0; i < v->nitems; i++) {
         const OvItem *it = &v->items[i];
         if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt > 1 ? bt : 1, OV_LINE); y += seph; }
-        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_GOLD : OV_BOX);
-        int lx = x0 + pad, lw = iw * 11 / 20 - pad, hx = x0 + iw * 11 / 20, hw = iw - (hx - x0) - pad;
+        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_SEL : OV_BOX);
+        int lx = x0 + pad, lw = iw * 11 / 20 - pad, lt = ov_text_w(dc, mid, it->label) + (int)(8 * s);
+        if (lt < lw) lw = lt;                                   /* a wide font: the hint gets the room the label leaves */
+        int hx = lx + lw + pad / 2, hw = iw - (hx - x0) - pad;
         COLORREF tc = it->dim ? OV_DIMTEXT : OV_TEXT;
         if (it->sel) {
             ov_text(dc, mid, it->label, lx, y, lw, rowh, OV_SELTEXT, DT_LEFT);
@@ -453,9 +617,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
     int ph = pad + headh + tabh + (int)(8 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
     int py = (H - ph) / 2 + (int)(H * 0.03);
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
-    ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame2(dc, px, py, pw, ph, bt);
-    ov_corners(dc, px, py, pw, ph, s);
+    ov_panel(dc, px, py, pw, ph, s, 1);
     int x0 = px + pad, iw = pw - 2 * pad, y = py + pad, arw = ov_text_w(dc, ar, L"\x25C0") + (int)(10 * s);
     ov_text_sh(dc, big, v->title, x0, y, iw, headh, OV_GOLD, DT_CENTER);
     y += headh;
@@ -472,7 +634,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
     for (int i = 0; i < v->nitems; i++) {
         const OvItem *it = &v->items[i];
         if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt, OV_LINE); y += seph; }
-        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_GOLD : OV_BOX);
+        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_SEL : OV_BOX);
         int lx = x0 + pad, lw = iw / 2 - pad, hx = x0 + iw / 2, hw = iw / 2 - pad;
         COLORREF tc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_TEXT, hc = tc;
         #define PT(f, t, x, w, c, al) do { if (it->sel) ov_text(dc, f, t, x, y, w, rowh, c, al); else ov_text_sh(dc, f, t, x, y, w, rowh, c, al); } while (0)
@@ -523,9 +685,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
     int ph = pad + (int)(56 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
     int py = v->list ? (H - ph) / 2 : H - ph - (int)(H * 0.06);
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
-    ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame2(dc, px, py, pw, ph, bt);
-    ov_corners(dc, px, py, pw, ph, s);
+    ov_panel(dc, px, py, pw, ph, s, 1);
     int y = py + pad;
     ov_text_sh(dc, big, v->title, px + pad, y, pw / 2, (int)(56 * s), OV_GOLD, DT_LEFT);
     wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer);
@@ -535,7 +695,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
         for (int i = 0; i < v->nitems; i++) {
             const OvItem *it = &v->items[i];
             int bx = px + pad, bw = pw - 2 * pad;
-            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_GOLD : OV_BOX);
+            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_SEL : OV_BOX);
             int lx = bx + pad;
             if (it->mark) {                               /* the current stage: a Segoe UI arrow (the game serif has none) */
                 HFONT ar = CreateFontW(-(int)(24 * s), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
@@ -553,7 +713,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
         for (int i = 0; i < v->nitems; i++) {
             const OvItem *it = &v->items[i];
             int bx = px + pad + i * (bw + gap);
-            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_GOLD : OV_BOX);
+            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_SEL : OV_BOX);
             if (it->sel) ov_text(dc, mid, it->label, bx, y, bw, rowh, OV_SELTEXT, DT_CENTER);
             else ov_text_sh(dc, mid, it->label, bx, y, bw, rowh, it->dim ? OV_DIMTEXT : OV_TEXT, DT_CENTER);
         }
@@ -584,10 +744,9 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     int pw = pad + barsw + gap + wping + gap + wme + sg + wsl + sg + wopp + gap + wrb + pad;
     int ph = (int)(30 * s), px = (W - pw) / 2, py = H - ph - (int)(12 * s);
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
-    ov_fill(dc, px, py, pw, ph, OV_PANEL);
-    ov_frame2(dc, px, py, pw, ph, bt);
+    ov_panel(dc, px, py, pw, ph, s, 0);
     int x = px + pad, base = py + ph - (int)(7 * s);
-    COLORREF on = g_ov_hud_bars >= 3 ? RGB(96, 200, 96) : g_ov_hud_bars == 2 ? RGB(230, 190, 60) : OV_HOT;
+    COLORREF on = g_ov_hud_bars >= 3 ? RGB(96, 200, 96) : g_ov_hud_bars == 2 ? RGB(230, 190, 60) : OV_SIGNAL_RED;
     for (int i = 0; i < 4; i++) {
         int bh = (int)((5 + 4 * i) * s);
         ov_fill(dc, x + i * (bw + bg), base - bh, bw, bh, i < g_ov_hud_bars ? on : OV_BOX);
@@ -602,14 +761,15 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     ov_text_sh(dc, f, rb, x, py, wrb + 2, ph, OV_TEXT, DT_LEFT);
     /* name tags: the left / right player's Conventus name at the top, above the game's health bars (which start at about
      * 4 % / end at 96 % of the width, 5 % down); slanted panels like the bars, left one "/", right one "\" */
+    HFONT nf = ov_name_font((int)(19 * s));
     int sl = (int)(10 * s), th = (int)(30 * s), ty = (int)(8 * s);
     for (int i = 0; i < 2; i++) {
         if (!g_ov_name[i][0]) continue;
-        int tw = ov_text_w(dc, f, g_ov_name[i]) + 2 * pad + 2 * sl, tx = i ? (int)(W * 0.883) - tw : (int)(W * 0.117);
+        int tw = ov_text_w(dc, nf, g_ov_name[i]) + 2 * pad + 2 * sl, tx = i ? (int)(W * 0.883) - tw : (int)(W * 0.117);
         ov_slant_panel(dc, tx, ty, tw, th, sl, i ? -1 : 1, bt);
-        ov_text_sh(dc, f, g_ov_name[i], tx + pad + sl, ty, tw - 2 * pad - 2 * sl + 2, th, OV_GOLD, i ? DT_RIGHT : DT_LEFT);
+        ov_text_name(dc, nf, g_ov_name[i], tx + pad + sl, ty, tw - 2 * pad - 2 * sl + 2, th, i ? DT_RIGHT : DT_LEFT, 0);
     }
-    DeleteObject(f); DeleteObject(ic);
+    DeleteObject(f); DeleteObject(ic); DeleteObject(nf);
 }
 
 /* wrapped text in at most two rows: cut at a word with an ellipsis when longer; returns the rows' height */
@@ -747,25 +907,25 @@ static void ov_prompt(HDC dc, const RECT *r, int icon, const wchar_t *key, int c
     if (icon >= 0) ov_pad_icon(dc, r->left, r->top, h, icon);
     else ov_keycap(dc, r->left, r->top, cw, h, key, kf);
     int tx = r->left + cw + (int)(8 * s);
-    ov_text_sh(dc, lf, label, tx, r->top, r->right - tx, h, lc, DT_LEFT);
+    ov_text_sh(dc, lf, label, tx, r->top, r->right - tx + (int)(6 * s), h, lc, DT_LEFT);   /* rounding must not cost the last letters */
 }
 /* the watch view in fullscreen: the names/score bar at the bottom centre (the overlay's standard panel; the game's round
  * timer owns the top centre) and the button prompts bottom-right */
 static void ov_draw_watch(HDC dc, int W, int H, const OvWatch *w) {
     double s = H / 1080.0;
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
-    HFONT nf = ov_font((int)(22 * s), 1), sf = ov_font((int)(30 * s), 1), hf = ov_font((int)(16 * s), 0);
+    HFONT nf = ov_name_font((int)(22 * s)), sf = ov_font((int)(30 * s), 1), hf = ov_font((int)(16 * s), 0);
     HFONT lf = ov_font((int)(24 * s), 1), kf = ov_font((int)(18 * s), 1);
     if (w->bar && !w->noscore) {
         int bw = (int)(720 * s), bh = (int)(64 * s), bx = (W - bw) / 2, by = H - bh - (int)(24 * s), pad = (int)(16 * s);
         int sw = (int)(140 * s), side = (bw - sw) / 2 - pad;
         wchar_t sc[16], ft[24];
         swprintf(sc, 16, L"%d \x2013 %d", w->sl, w->sr); swprintf(ft, 24, L"First to %d", w->ft);
-        ov_fill(dc, bx, by, bw, bh, OV_PANEL); ov_frame2(dc, bx, by, bw, bh, bt);
-        ov_text_vi(dc, nf, w->left, bx + pad, by, side, bh, DT_RIGHT);
+        ov_panel(dc, bx, by, bw, bh, s, 0);
+        ov_text_name(dc, nf, w->left, bx + pad, by, side, bh, DT_RIGHT, 1);
         ov_text_sh(dc, sf, sc, bx + (bw - sw) / 2, by + (int)(2 * s), sw, (int)(bh * 0.6), OV_GOLD, DT_CENTER);
         ov_text_sh(dc, hf, ft, bx + (bw - sw) / 2, by + (int)(bh * 0.6), sw, (int)(bh * 0.36), OV_TEXT, DT_CENTER);
-        ov_text_vi(dc, nf, w->right, bx + bw - pad - side, by, side, bh, DT_LEFT);
+        ov_text_name(dc, nf, w->right, bx + bw - pad - side, by, side, bh, DT_LEFT, 1);
     }
     OvPrompts P; ov_prompts(W, H, w, &P);
     wchar_t buf[32];
@@ -791,7 +951,8 @@ static uint32_t ov_px_alpha(uint32_t c) {
     uint32_t r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, a;
     if (c == OV_PX(OV_KEY)) return 0;
     if (g == 0 && r > 0 && (r > b ? r - b : b - r) <= 1) return (255 - r) << 24;
-    a = c == OV_PX(OV_PANEL) ? OV_A_PANEL : c == OV_PX(OV_BOX) ? OV_A_BOX : c == OV_PX(OV_LINE) ? OV_A_LINE : 255;
+    a = 255;
+    for (int i = 0; i < OC_SEE; i++) if (c == OV_PX(g_oc[i])) { a = (uint32_t)g_oa[i]; break; }
     if (a == 255) return c | 0xFF000000u;
     return (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
 }
@@ -1023,6 +1184,8 @@ static int ov_hud_update(void) {
 static DWORD WINAPI ov_thread(LPVOID arg) {
     (void)arg;
     ov_load_font();
+    wchar_t packs[MAX_PATH];
+    if (ExpandEnvironmentStringsW(OV_PACKS_DIR, packs, MAX_PATH)) ov_load_style(packs);
     WNDCLASSW wc; memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = ov_wndproc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"SC6NetplayOverlay";
     RegisterClassW(&wc);
@@ -1134,7 +1297,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             prev = b;
         } else { prev = 0; capturing = 0; }
         if (ov_hud_update()) dirty = 1;
-        if (now - place_at >= 100) {                          /* follow the game window; show only over a visible, focused game */
+        if (now - place_at >= 100) {                          /* follow the game window; show over a visible game, also while another window has the focus */
             place_at = now;
             HWND g = ov_find_game();
             if (g && g != g_ov_game_sub) {                    /* keyboard: see ov_game_proc */
@@ -1143,15 +1306,23 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 hlog("overlay: game window %p subclassed (old proc %p, err %lu)", (void *)g, (void *)g_ov_game_old, GetLastError());
             }
             RECT cr = { 0 }; POINT o = { 0, 0 };
-            int want = g && IsWindowVisible(g) && !IsIconic(g) && (ov_game_focused(g) || g_ov_watch.view == 2) && (g_ov_view.shown || g_ov_hud_on || g_ov_watch.view == 2);
+            int want = g && IsWindowVisible(g) && !IsIconic(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_watch.view == 2);
             if (want && GetClientRect(g, &cr) && ClientToScreen(g, &o) && cr.right > 0) {
                 RECT r = { o.x, o.y, o.x + cr.right, o.y + cr.bottom };
                 /* the game window is topmost too in the watch view (dock.inc.c): when the game gets raised (a click, a
                    re-place) it covers the overlay, so the overlay goes back on top */
-                int covered = 0;
+                int covered = 0, top = ov_game_focused(g) || g_ov_watch.view == 2 || (GetWindowLongPtrW(g, GWL_EXSTYLE) & WS_EX_TOPMOST);
                 for (HWND z = GetWindow(g_ov_wnd, GW_HWNDPREV); z && shown; z = GetWindow(z, GW_HWNDPREV)) if (z == g) { covered = 1; break; }
-                if (!shown || covered || memcmp(&r, &placed, sizeof(r))) {
-                    SetWindowPos(g_ov_wnd, HWND_TOPMOST, r.left, r.top, cr.right, cr.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                /* the player is in another window: right above the game, so that a window over the game covers the overlay too */
+                HWND after = HWND_TOPMOST;
+                if (!top) {
+                    HWND z = g; after = NULL;
+                    do z = GetWindow(z, GW_HWNDPREV); while (z && z != g_ov_wnd && !IsWindowVisible(z));
+                    if (z != g_ov_wnd || (GetWindowLongPtrW(g_ov_wnd, GWL_EXSTYLE) & WS_EX_TOPMOST))
+                        after = z && z != g_ov_wnd && !(GetWindowLongPtrW(z, GWL_EXSTYLE) & WS_EX_TOPMOST) ? z : HWND_NOTOPMOST;
+                } else if (!(GetWindowLongPtrW(g_ov_wnd, GWL_EXSTYLE) & WS_EX_TOPMOST)) covered = 1;       /* back in the game */
+                if (!shown || covered || (!top && after) || memcmp(&r, &placed, sizeof(r))) {
+                    SetWindowPos(g_ov_wnd, after, r.left, r.top, cr.right, cr.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW | (after ? 0 : SWP_NOZORDER));
                     placed = r; shown = 1; dirty = 1;
                 }
             } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; }

@@ -4,7 +4,7 @@ import { BUILTIN, TOKENS, fullValues, themeVars, colorHex, fromHex, parseColor, 
 import { motionOk } from './embers.js';
 
 const KEY = 'sc6.look', CACHE = 'sc6.lookCache', SCENE = 'sc6.scene';
-const FONTS = ['game', 'Georgia', 'Palatino Linotype', 'Times New Roman', 'Segoe UI', 'Trebuchet MS', 'Verdana', 'Cinzel', 'Consolas', 'Impact'];
+const FONTS = ['game', 'Cinzel Decorative', 'Georgia', 'Palatino Linotype', 'Times New Roman', 'Segoe UI', 'Trebuchet MS', 'Verdana', 'Cinzel', 'Consolas', 'Impact'];
 const FILE_ACCEPT = { image: '.png,.jpg,.jpeg,.webp', music: '.ogg,.mp3,.wav', sound: '.ogg,.mp3,.wav', font: '.ttf,.otf,.woff,.woff2', video: '.mp4,.webm' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,7 +218,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   function setValue(key, value) { if (key === 'scene') sceneSet = true; draft.values = { ...draft.values, [key]: value }; preview(); }
   /** theme: an installed theme to change, or null for a new one (it starts from the look on screen now). */
   function openEditor(theme) {
-    const base = theme ?? { ...BUILTIN.default, values: { scene: fullValues(current ?? BUILTIN.default).scene } };
+    const base = theme ?? { ...BUILTIN.default, values: { ...((current?.builtin && current.look === 'game' ? current : BUILTIN.default).values), scene: fullValues(current ?? BUILTIN.default).scene } };
     draft = { id: base.builtin ? undefined : base.id, look: 'game', name: base.builtin ? 'My theme' : base.name, author: base.author && !base.builtin ? base.author : '',
       editedBy: base.builtin ? '' : base.editedBy ?? '', isNew: !!base.builtin, values: { ...base.values } };
     picked = {}; for (const u of Object.values(blobs)) URL.revokeObjectURL(u); blobs = {}; saved = sceneSet = false; tab = 'colours';

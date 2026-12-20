@@ -268,7 +268,7 @@ function steamLibraryFiles() {
   return roots.map(r => path.join(r, 'steamapps', 'libraryfolders.vdf'));
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const THEME_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
@@ -396,6 +396,7 @@ export class Agent {
     await this.checkVersionGuard(null);                   // game closed: old mod files are replaced before it loads them
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
     this.hdrPrepare();                                     // HDR output: Engine.ini read at the start (hdr-agent.js)
+    await this.barsFirstUse();                             // the launcher's own health bars until the player chooses
     this.barsPrepare();                                    // health bar pak in line with the game files (healthbars-agent.js)
     await this.launch(this.log);
     return true;
