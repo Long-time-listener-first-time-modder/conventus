@@ -2203,3 +2203,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Design and pack format: docs/superpowers/specs/2026-12-20-health-bar-packs-design.md. pak.js now also reads unencrypted paks.
 - Tested on Linux: bridge/test/healthbars.test.js (21) with synthetic game files. Not run: the real game files (which
   textures are the bars), the game loading the ~mods pak, the launcher page in a browser.
+
+## 2026-12-20 - Health bar packs in the real game (0.3.11-alpha)
+- The fight HUD pictures are in Content/HUD/Cockpit/Images (38), not under Content/UI: the first version listed eight Libra of
+  Soul map gauges instead. isBarPath takes those 38; packs may name any texture under UI/ or HUD/ (HUD/Announce/Texture holds
+  the announcer lettering). CockpitBase is also a layout file's name: the picture wins.
+- Real game: a pack with a pink frame, green and white striped life bars and a blue timer shield showed in Practice, exactly as
+  painted. All 38 pictures rewritten without an error; unpainted ones stay within 28 of 255 per channel (DXT1).
+- Going back to the game's own bars failed ("The game has its health bar file open"): Windows keeps the pak locked for a moment
+  after the game closed. The swap now retries for up to 20 s. Real game again: pak removed, game started without it.
+- Page: the picture list can be reached and scrolled with keys and pad, Apply is off when there is nothing to change, packs
+  dropped into the folder show when the tab is opened, the message after Apply stays.
+- Not run: a pack in an online match, a game update with a pack applied.

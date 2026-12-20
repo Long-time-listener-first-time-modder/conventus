@@ -308,7 +308,7 @@ function go(name) {
   if (name === 'leaderboard') send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
-  if (name === 'options') renderOptions();
+  if (name === 'options') { renderOptions(); if (CONFIG?.launcher) healthBars.render(); }   // once per visit: a redraw would drop its message
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
@@ -1727,7 +1727,6 @@ function renderOptions() {
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
   $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher;
   $('#screen-options .tab[data-tab="bars"]').hidden = !CONFIG?.launcher;
-  if (CONFIG?.launcher) healthBars.render();
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   look.render();
@@ -1935,7 +1934,7 @@ $('#update-dismiss').onclick = () => {
 // d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc highlights the
 // screen's Menu / return button, and on that button it leaves the screen.
 function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}`)) {   // HDR tuning: only the column beside the game
-  const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
+  const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href], .bars-card';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
   const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel)];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);

@@ -113,7 +113,7 @@ export const hdrMethods = {
   async hdrRestart(closed) {
     this.hdrRestarting = (async () => {
       if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
-      closed?.();
+      await closed?.();                               // (health bars: the pak swap, which may wait for Windows to let go of the file)
       this.hdrPrepare();
       this.lastRelaunch = 0;
     })();

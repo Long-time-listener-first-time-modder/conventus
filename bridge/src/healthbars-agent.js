@@ -15,6 +15,7 @@ import { createBarsStore, exportGamePictures, buildBarsPak, readApplied, writeAp
 import { artStamp } from './gameart/extract.js';
 
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
+const LOCKED = ['EBUSY', 'EPERM', 'EACCES'];
 const GAME_PICS = '.game';                              // inside the packs folder: the game's own pictures (a cache)
 
 export const barsMethods = {
@@ -58,18 +59,24 @@ export const barsMethods = {
         fs.writeFileSync(tmp, r.pak);
       }
       let err = null;
-      const place = () => {
-        try {
-          if (id) fs.renameSync(tmp, out); else fs.rmSync(out, { force: true });
-          writeApplied(store.dir, id ? { id, stamp: this.barsStamp() } : null);
-        } catch (e) { err = e; try { fs.rmSync(tmp, { force: true }); } catch {} }
+      const place = async () => {
+        for (let n = this.barsRetries ?? 80; ; n--) {       // the game is gone, but Windows may hold its pak for a moment longer
+          try {
+            if (id) fs.renameSync(tmp, out); else fs.rmSync(out, { force: true });
+            return writeApplied(store.dir, id ? { id, stamp: this.barsStamp() } : null);
+          } catch (e) {
+            if (LOCKED.includes(e.code) && n > 0) { await new Promise(r => setTimeout(r, this.barsRetryMs ?? 250)); continue; }
+            err = e; try { fs.rmSync(tmp, { force: true }); } catch {}
+            return;
+          }
+        }
       };
       const running = this.gameState?.() !== 'missing';
       let restarted = false;
       if (running && this.closeGameFn) { await this.hdrRestart(place); restarted = true; }
-      else place();
+      else await place();
       if (err) {
-        const locked = ['EBUSY', 'EPERM', 'EACCES'].includes(err.code);
+        const locked = LOCKED.includes(err.code);
         return { ok: false, report, message: locked ? 'The game has its health bar file open: close the game, then press Apply again.' : 'Could not write the health bar file: ' + err.message };
       }
       this.log?.(`bridge: health bars ${id ? `"${id}" applied` : 'back to the game\'s own'}${restarted ? ' (game restarted)' : ''}`);

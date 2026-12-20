@@ -217,13 +217,12 @@ test('validatePack keeps only known keys and pictures the pack holds', () => {
   assert.equal(validatePack({ name: 'x', pictures: { T: '../a.png' } }, { files: { '../a.png': 1 } }).ok, false);
 });
 
-test('isBarPath: health, gauge and HP pictures under UI only', () => {
-  assert.ok(isBarPath('SoulcaliburVI/Content/UI/Battle/Cockpit/T_LifeGauge_Fill.uexp'));
-  assert.ok(isBarPath('SoulcaliburVI/Content/UI/Battle/HP/T_Frame.uexp'));
-  assert.ok(isBarPath('SoulcaliburVI/Content/UI/Battle/T_Vital_Base.uexp'));
-  assert.ok(!isBarPath('SoulcaliburVI/Content/UI/Menu/T_Chapter.uexp'));
-  assert.ok(!isBarPath('SoulcaliburVI/Content/Chara/T_Life.uexp'));
-  assert.ok(!isBarPath('SoulcaliburVI/Content/UI/Battle/T_LifeGauge.uasset'));
+test('isBarPath: the fight HUD pictures (HUD/Cockpit/Images), not Libra of Soul map gauges or other HUD parts', () => {
+  for (const n of ['VitalGauge', 'CockpitBase', 'SoulGaugeMask', 'TimeBase', 'WinMarkerLight']) assert.ok(isBarPath(`SoulcaliburVI/Content/HUD/Cockpit/Images/${n}.uexp`), n);
+  assert.ok(!isBarPath('SoulcaliburVI/Content/HUD/Cockpit/CockpitBase.uexp'));       // the layout of the same name
+  assert.ok(!isBarPath('SoulcaliburVI/Content/HUD/Announce/Texture/UI_BA_Bg.uexp'));
+  assert.ok(!isBarPath('SoulcaliburVI/Content/UI/GameFlow/GameScenes/ShinEdgeMaster/WorldMenu/texture/UI_EM_Gauge_Bar.uexp'));
+  assert.ok(!isBarPath('SoulcaliburVI/Content/HUD/Cockpit/Images/VitalGauge.uasset'));
 });
 
 const zipPack = (json, files) => writeZip([{ name: 'bars.json', data: Buffer.from(JSON.stringify(json)) }, ...Object.entries(files).map(([name, data]) => ({ name, data }))]);
@@ -251,7 +250,7 @@ test('packs on this PC: install, list, files, export, dropped files, delete', ()
 
 // ---------- the player's game (synthetic) ----------
 
-const LIFE = 'SoulcaliburVI/Content/UI/Battle/Gauge/T_LifeGauge_Fill', FRAME = 'SoulcaliburVI/Content/UI/Battle/Gauge/T_LifeGauge_Frame', MENU = 'SoulcaliburVI/Content/UI/Menu/T_Logo';
+const LIFE = 'SoulcaliburVI/Content/HUD/Cockpit/Images/T_LifeGauge_Fill', FRAME = 'SoulcaliburVI/Content/HUD/Cockpit/Images/T_LifeGauge_Frame', MENU = 'SoulcaliburVI/Content/UI/Menu/T_Logo', LAYOUT = 'SoulcaliburVI/Content/HUD/Cockpit/T_LifeGauge_Fill';
 function fakeGame() {
   const gameDir = tmp();
   fs.mkdirSync(path.join(gameDir, 'Binaries', 'Win64'), { recursive: true }); fs.mkdirSync(path.join(gameDir, 'Content', 'Paks', '~mods'), { recursive: true });
@@ -260,6 +259,7 @@ function fakeGame() {
   makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), {
     [LIFE + '.uasset']: Buffer.from('life asset'), [LIFE + '.uexp']: tex('PF_B8G8R8A8', 16, 4),
     [FRAME + '.uasset']: Buffer.from('frame asset'), [FRAME + '.uexp']: { data: tex('PF_DXT5', 16, 8), zlib: true },
+    [LAYOUT + '.uasset']: Buffer.from('layout'), [LAYOUT + '.uexp']: Buffer.alloc(64, 1),
     [MENU + '.uasset']: Buffer.from('menu'), [MENU + '.uexp']: tex('PF_DXT1', 8, 8),
   }, KEY);
   return gameDir;
@@ -286,6 +286,7 @@ test('buildBarsPak: the pack\'s pictures in the game\'s formats, at the game\'s 
   const pack = { name: 'Neon', pictures: { t_lifegauge_fill: 'fill.png', T_LifeGauge_Frame: 'frame.png', T_Nothing: 'fill.png', T_Logo: 'broken.png' } };
   const r = buildBarsPak({ gameDir, pack, packDir });
   const by = Object.fromEntries(r.report.map(x => [x.name, x]));
+  assert.equal(r.report.length, 4);                     // a layout file of the same name as a picture is left alone
   assert.ok(by.t_lifegauge_fill.ok && !by.t_lifegauge_fill.resized);
   assert.ok(by.T_LifeGauge_Frame.ok && by.T_LifeGauge_Frame.resized); assert.equal(by.T_LifeGauge_Frame.from, '32x16');
   assert.match(by.T_Nothing.error, /no UI picture/); assert.match(by.T_Logo.error, /not a PNG/);
@@ -329,12 +330,25 @@ test('barsApply: never during a match; a running game is restarted around the sw
   assert.match((await busy.barsApply('neon')).message, /Finish the match/);
   assert.equal(fs.existsSync(pakAt(busy)), false);
   let sawPak = null;
-  const a = fakeAgent({ gameState: () => 'ready', closeGameFn: async () => {}, hdrRestart: async closed => { sawPak = fs.existsSync(pakAt(a)); closed(); } });
+  const a = fakeAgent({ gameState: () => 'ready', closeGameFn: async () => {}, hdrRestart: async closed => { sawPak = fs.existsSync(pakAt(a)); await closed(); } });
   const r = await a.barsApply('neon');
   assert.ok(r.ok); assert.equal(r.restarted, true); assert.equal(sawPak, false);    // put in place only once the game was closed
   assert.ok(fs.existsSync(pakAt(a)));
   const later = fakeAgent({ gameState: () => 'ready' });                           // no way to close it: from its next start
   assert.match((await later.barsApply('neon')).message, /next time the game starts/);
+});
+
+test('barsApply: waits while Windows still has the old pak locked after the game closed', async () => {
+  const a = fakeAgent({ barsRetryMs: 1 });
+  await a.barsApply('neon');
+  let locked = 3; const rm = fs.rmSync;
+  fs.rmSync = (f, o) => { if (f === pakAt(a) && locked-- > 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rm(f, o); };
+  try { assert.deepEqual((({ ok, applied }) => ({ ok, applied }))(await a.barsApply(null)), { ok: true, applied: null }); } finally { fs.rmSync = rm; }
+  assert.equal(fs.existsSync(pakAt(a)), false); assert.equal(readApplied(a.barsStore().dir), null);
+  const b = fakeAgent({ barsRetryMs: 1, barsRetries: 3 }); await b.barsApply('neon');          // never let go: says so, and nothing is half changed
+  fs.rmSync = (f, o) => { if (f === pakAt(b)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rm(f, o); };
+  try { assert.match((await b.barsApply(null)).message, /file open/); } finally { fs.rmSync = rm; }
+  assert.equal(readApplied(b.barsStore().dir).id, 'neon');
 });
 
 test('barsPrepare rebuilds after a game update and drops a pak whose pack is gone', async () => {

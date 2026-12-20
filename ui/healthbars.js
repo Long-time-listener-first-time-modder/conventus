@@ -40,7 +40,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 /** { toast(text) } -> { render() } */
 export function createHealthBars({ toast = () => {} } = {}) {
-  let index = null, pick = null, pack = null, polling = null, rev = Date.now();
+  let index = null, pick = null, pack = null, polling = null, busy = false, shown = null, rev = Date.now();
   const status = t => { $('#bars-status').textContent = t; };
   async function post(path, body, type) {
     const r = await fetch(path, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} });
@@ -67,7 +67,8 @@ export function createHealthBars({ toast = () => {} } = {}) {
     sel.innerHTML = barsOptions(index).map(o => `<option value="${esc(o.value)}"${o.value === pick ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
     const own = pick === GAME_OWN, inUse = (index.applied ?? GAME_OWN) === pick;
     $('#bars-export').hidden = own; $('#bars-delete').hidden = own;
-    $('#bars-apply').textContent = inUse ? 'Apply again (restarts the game)' : 'Apply (restarts the game)';
+    $('#bars-apply').textContent = inUse && !own ? 'Apply again' : 'Apply';
+    $('#bars-apply').disabled = busy || (own && inUse);           // already the game's own: nothing to restart for
     const g = index.game ?? {};
     const gameLine = g.state === 'preparing' ? 'Reading the health bar pictures from your game files…'
       : g.state === 'failed' ? `Your game's pictures could not be read: ${g.error}`
@@ -76,9 +77,11 @@ export function createHealthBars({ toast = () => {} } = {}) {
     if (!$('#bars-status').dataset.after) status(gameLine || `Packs folder: ${index.dir}`);
     const cards = barsCards(index, pick, own ? null : pack), q = `?r=${rev}`;
     const preview = !own && pack?.preview ? `<img class="bars-shot" alt="Preview of ${esc(pack.name)}" src="/healthbars/${encodeURIComponent(pick)}/${encodeURIComponent(pack.preview)}${q}">` : '';
-    $('#bars-preview').innerHTML = preview + (cards.length ? `<div class="bars-grid">${cards.map(c => `<figure class="bars-card">
+    const html = preview + (cards.length ? `<div class="bars-grid">${cards.map(c => `<figure class="bars-card" tabindex="0">
       <div class="bars-pair">${c.game ? `<div class="bars-pic"><img alt="" src="${c.game}"><small>Game</small></div>` : ''}${c.pack ? `<div class="bars-pic"><img alt="" src="${c.pack}${q}" data-w="${c.w ?? ''}" data-h="${c.h ?? ''}"><small>Pack</small></div>` : ''}</div>
       <figcaption>${esc(c.name)}${c.size ? ` <small>${esc(c.size)}</small>` : ''}${c.note ? `<small class="bars-note">${esc(c.note)}</small>` : ''}</figcaption></figure>`).join('')}</div>` : '');
+    if (html === shown) return;                        // unchanged: keep the scroll position and the highlight
+    $('#bars-preview').innerHTML = shown = html;
     for (const img of $('#bars-preview').querySelectorAll('img[data-w]')) img.onload = () => {   // a picture not at the game's size is stretched
       const w = Number(img.dataset.w), h = Number(img.dataset.h);
       if (w && (img.naturalWidth !== w || img.naturalHeight !== h)) img.closest('figure').querySelector('figcaption').insertAdjacentHTML('beforeend', `<small class="bars-note">Your picture is ${img.naturalWidth}x${img.naturalHeight}: it is stretched to ${w}x${h}.</small>`);
@@ -87,13 +90,13 @@ export function createHealthBars({ toast = () => {} } = {}) {
   const after = t => { $('#bars-status').dataset.after = '1'; status(t); };
   $('#bars-pick').onchange = e => { pick = e.target.value; delete $('#bars-status').dataset.after; load(); };
   $('#bars-apply').onclick = async () => {
-    const btn = $('#bars-apply'); btn.disabled = true; after(pick ? 'Building the health bars from your game files…' : 'Putting the game\'s own health bars back…');
+    busy = true; $('#bars-apply').disabled = true; after(pick ? 'Building the health bars from your game files…' : 'Putting the game\'s own health bars back…');
     try {
       const r = await post('/healthbars/apply', JSON.stringify({ id: pick || null }), 'application/json');
       after(applyText(r)); if (r.ok) toast(pick ? 'Health bars applied.' : 'The game\'s own health bars are back.');
       await refresh();
     } catch (e) { after('Not applied: ' + e.message); }
-    finally { btn.disabled = false; }
+    finally { busy = false; draw(); }
   };
   $('#bars-install').onclick = () => $('#bars-file').click();
   $('#bars-file').onchange = async e => {
@@ -124,5 +127,6 @@ export function createHealthBars({ toast = () => {} } = {}) {
     try { await post(`/healthbars/${encodeURIComponent(pick)}/delete`); pick = null; await refresh(); toast('Health bar pack deleted.'); }
     catch (e) { toast(`Not deleted: ${e.message}.`); }
   };
-  return { render: () => { delete $('#bars-status').dataset.after; refresh(); } };
+  $('#screen-options .tab[data-tab="bars"]').addEventListener('click', () => { if (!busy) refresh(); });   // packs dropped into the folder meanwhile
+  return { render: () => { if (!busy) { delete $('#bars-status').dataset.after; pick = null; } refresh(); } };
 }
