@@ -188,17 +188,21 @@ function setWeaponStyles(setting, players) {
   }
 }
 
-/** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
-export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
-  const o = JSON.parse(template);
-  if (typeof start.stage === 'string' && /^STG\d{3}(_[A-Z])*$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
-  // each side's costume colour and weapon variation (CharaColor, WeaponSetting.variation EWV_0n)
-  for (const p of start.players ?? []) {
+/** Each side's costume colour and weapon variation in a battle setting (CharaColor, WeaponSetting.variation EWV_0n). */
+function setLooks(o, players) {
+  for (const p of players) {
     const slot = (p.side === 1 ? o.PlayerLeft : p.side === 2 ? o.PlayerRight : null)?.[0];
     if (!slot) continue;
     if (Number.isInteger(p.color) && p.color >= 0 && p.color <= 9) slot.CharaColor = p.color;
     if (Number.isInteger(p.weapon) && p.weapon >= 0 && p.weapon <= 9 && slot.WeaponSetting) slot.WeaponSetting.variation = `EWV_0${p.weapon}`;
   }
+}
+
+/** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
+export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
+  const o = JSON.parse(template);
+  if (typeof start.stage === 'string' && /^STG\d{3}(_[A-Z])*$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
+  setLooks(o, start.players ?? []);
   setWeaponStyles(o, start.players ?? []);
   return JSON.stringify(o, null, 1);
 }
@@ -262,7 +266,7 @@ function steamLibraryFiles() {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+  '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const THEME_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
@@ -916,6 +920,7 @@ export class Agent {
     const jsonPath = path.join(this.modDir, 'direct_training.json');
     const setting = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
     setting.StageSetting = { ...setting.StageSetting, StageCode: code };
+    setLooks(setting, players.map(p => ({ ...p, color: p.color ?? 0, weapon: p.weapon ?? 0 })));   // the file keeps the last Practice's
     setWeaponStyles(setting, players);
     this.end('training');
     writeAtomic(jsonPath, JSON.stringify(setting, null, 1));

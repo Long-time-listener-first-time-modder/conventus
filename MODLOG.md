@@ -2114,3 +2114,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   created fighters have tests or the same code only, not looked at in the game. README pictures 22, 33 and 37 still show the old icons.
 - Later the same day: icons also right in Practice (Sophitia, Nightmare), the watch view and an online fight (Mitsurugi, Azwel); README pictures
   22, 31, 32, 33, 37, 41, 42 and 43 retaken. 39 (Adjust HDR) still shows the old icons, very small.
+
+## Pictures of every color and weapon on the select screen (2026-12-20)
+- ui/look-pics: 110 outfits and 194 weapons of 29 fighters, shown above the Color / Weapon menu. Screenshots of the running game,
+  allowed by the owner (game files themselves still never ship). Azwel has no weapon pictures: his only appear in an attack.
+- How they were taken (HDR off, Practice on STG001, temporary Lua in the mod, removed again): all stage actors hidden, a spawned
+  CameraActor as view target, LuxBattleManager:SetActorTickEnabled(false) freezes the fight (SetGamePaused and time dilation do
+  not), WeaponMesh0 alone by SetHiddenInGame on the other meshes, "shot" (no HUD) once on black and once on green height fog;
+  the difference is the transparency.
+- Fixed: Practice did not write the chosen color and weapon into direct_training.json (online matches did), so the first ones
+  could show. Seen right in the real game for every fighter after the fix.
+- Fixed: Raphael has 7 weapons, not 8; the eighth had no mesh and he fought empty-handed.
+- Checked in the launcher: Practice, fighter and dummy, color / weapon / confirm and back. Not checked: an online select screen.

@@ -5,7 +5,7 @@
 const DEFAULT = { colors: 4, weapons: 7 };
 const OVERRIDES = {
   geralt: { colors: 2 }, '2b': { colors: 2 }, inferno: { colors: 2, weapons: 1 },
-  taki: { weapons: 8 }, xianghua: { weapons: 8 }, raphael: { weapons: 8 }, cassandra: { weapons: 8 }, setsuka: { weapons: 8 },
+  taki: { weapons: 8 }, xianghua: { weapons: 8 }, cassandra: { weapons: 8 }, setsuka: { weapons: 8 },
 };
 
 /** { colors, weapons } of a fighter id (Random / unknown: none to choose). */
@@ -13,6 +13,10 @@ export function looksOf(id) {
   if (!id || id === 'random' || id === 'creation') return { colors: 0, weapons: 0 };   // a created fighter keeps its own
   return { ...DEFAULT, ...OVERRIDES[id] };
 }
+
+/** The pictures of a look (ui/look-pics, screenshots of the running game): the fighter in that colour, the weapon alone. */
+export const colorPic = (id, color) => `look-pics/${id}-c${color + 1}.webp`;
+export const weaponPic = (id, weapon) => `look-pics/${id}-w${weapon + 1}.webp`;
 
 const pickIn = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : undefined);
 

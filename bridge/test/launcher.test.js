@@ -1202,6 +1202,21 @@ test('one launcher window: the newest window wins, an older one (left over from 
   } finally { await s.done(); }
 });
 
+test('Practice writes the chosen color and weapon of both sides into the battle setting; none chosen = the first ones', async () => {
+  const s = await setup();
+  try {
+    const side = () => [{ CharaCode: '001', CharaColor: 3, WeaponSetting: { style: 'EFS_KILIK', variation: 'EWV_05' } }];
+    fs.writeFileSync(path.join(s.dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' }, PlayerLeft: side(), PlayerRight: side() }));
+    s.scene('MainMenuScene_C_0');
+    await s.ui.until(m => m.t === 'game' && m.state === 'ready');
+    s.ui.send({ t: 'training', left: 'voldo', right: 'ivy', stage: 'STG003', leftColor: 2, leftWeapon: 6 });
+    await s.ui.until(() => s.file('sc6probe_practice.txt') !== null);
+    const o = JSON.parse(s.file('direct_training.json')), look = p => [p[0].CharaColor, p[0].WeaponSetting.variation];
+    assert.deepEqual(look(o.PlayerLeft), [2, 'EWV_06']);
+    assert.deepEqual(look(o.PlayerRight), [0, 'EWV_00'], 'not the look of the last Practice');
+  } finally { await s.done(); }
+});
+
 // ---------- the Practice menu (practice-agent.js) ----------
 async function inPractice() {
   const s = await setup();
