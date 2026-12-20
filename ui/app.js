@@ -14,6 +14,7 @@ import { createVsFire } from './vs-fire.js';
 import { drawChar, burnName } from './vs-char.js';
 import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
+import { createHealthBars } from './healthbars.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
@@ -1170,6 +1171,8 @@ const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
 const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
+// health bar packs (healthbars.js): Options > Health bars, launcher only
+const healthBars = createHealthBars({ toast: t => toast(t) });
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
 // the on-screen keyboard (osk.js): A on a text field opens it
 const osk = createOsk({ onSound: k => sfx.play(k) });
@@ -1723,6 +1726,8 @@ function renderOptions() {
   $('#gfx-blur').checked = bgBlur();
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
   $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher;
+  $('#screen-options .tab[data-tab="bars"]').hidden = !CONFIG?.launcher;
+  if (CONFIG?.launcher) healthBars.render();
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   look.render();

@@ -1,5 +1,6 @@
 // Reader for SOULCALIBUR VI's UE4 pak files (version 4): AES-256-ECB encrypted index, entries stored or zlib-compressed
-// (block offsets absolute in the file), entry data encrypted. Only what the launcher's art cache needs.
+// (block offsets absolute in the file), entry data encrypted. Only what the launcher's art cache needs. An unencrypted
+// pak (the health bar pak, pakwrite.js) reads without a key.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -13,11 +14,12 @@ function decrypt(key, buf) {
 
 function footer(fd) {
   const size = fs.fstatSync(fd).size;
-  const f = Buffer.alloc(44); fs.readSync(fd, f, 0, 44, size - 44);
-  if (f.readUInt32LE(0) !== MAGIC) throw new Error('not a pak file');
-  const version = f.readInt32LE(4);
+  if (size < 45) throw new Error('not a pak file');
+  const f = Buffer.alloc(45); fs.readSync(fd, f, 0, 45, size - 45);       // bEncryptedIndex, then the 44-byte FPakInfo
+  if (f.readUInt32LE(1) !== MAGIC) throw new Error('not a pak file');
+  const version = f.readInt32LE(5);
   if (version !== 4) throw new Error(`unsupported pak version ${version}`);
-  return { off: Number(f.readBigUInt64LE(8)), size: Number(f.readBigUInt64LE(16)) };
+  return { off: Number(f.readBigUInt64LE(9)), size: Number(f.readBigUInt64LE(17)), encrypted: f[0] !== 0 };
 }
 
 /** The first 32 bytes of the encrypted index: enough to check a candidate key (see validKey). */
@@ -38,10 +40,10 @@ export function validKey(key, head) {
 export function openPak(pakPath, key) {
   const fd = fs.openSync(pakPath, 'r');
   try {
-    const { off, size } = footer(fd);
+    const { off, size, encrypted } = footer(fd);
     const raw = Buffer.alloc(size); fs.readSync(fd, raw, 0, size, off);
-    if (!validKey(key, raw)) throw new Error('bad key for ' + pakPath);
-    const ix = decrypt(key, raw); let p = 0;
+    if (encrypted && !validKey(key, raw)) throw new Error('bad key for ' + pakPath);
+    const ix = encrypted ? decrypt(key, raw) : raw; let p = 0;
     const i32 = () => { const v = ix.readInt32LE(p); p += 4; return v; };
     const i64 = () => { const v = Number(ix.readBigInt64LE(p)); p += 8; return v; };
     const str = () => {

@@ -35,6 +35,7 @@ import { readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, STYLES, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
+import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile } from './binds.js';
@@ -287,7 +288,7 @@ export class Agent {
                 gamePollMs = 1000, windowControl = false, spawnPractice = null, relaunchDebounceMs = 60000,
                 startTimeoutMs = 120000, onQuit = null, onBootCover = null, linkLostMs = 6000, restartGame = null, ctype = undefined, pbConfirmMs = 30000, leaveWaitMs = 10000, winAnimMs = WIN_ANIM_MS, pbGuardMs = GUARD_MS,
                 artDir = DEFAULT_ART_DIR, legacyPortraitsDir = LEGACY_PORTRAITS_DIR, gameDir = null, extractArt = realExtractArt,
-                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder, obsPort = null,
+                artStamp = realArtStamp, artTableWaitMs = 20000, firstRunCheck = false, saveGamesDir = DEFAULT_SAVEGAMES_DIR, music = false, musicDir = DEFAULT_MUSIC_DIR, themesDir = DEFAULT_THEMES_DIR, barsDir = DEFAULT_BARS_DIR, streamDir = DEFAULT_STREAM_DIR, openFolder, obsPort = null,
                 extractMusic = realExtractMusic, musicStamp = realMusicStamp, font = false, extractFont = realExtractFont, openUrl = null, updateCheck = null, netsim = null, versionGuard = null } = {}) {
     // netsim: harness-only fake network conditions {delayMs, jitterMs, lossPct} on what we send to the peer (netsim.js)
     this.netsim = netsim ? createNetSim(netsim) : null;
@@ -315,6 +316,7 @@ export class Agent {
     // the in-game overlay's font, copied from the game files into the art folder when the launcher starts (font: launcher)
     Object.assign(this, { fontOn: font, extractFontFn: extractFont });
     this.themes = createThemeStore(themesDir);
+    this.barsDir = barsDir;                           // health bar packs (healthbars-agent.js)
     // updateCheck: {check(), dismiss(version)} (updatecheck.js), launcher only; this.update is the release on offer
     Object.assign(this, { updateChecker: updateCheck, update: null });
     this.streamDir = streamDir;
@@ -394,6 +396,7 @@ export class Agent {
     await this.checkVersionGuard(null);                   // game closed: old mod files are replaced before it loads them
     try { writeAtomic(path.join(this.modDir, 'sc6probe_park.txt'), 'park\n'); } catch {}
     this.hdrPrepare();                                     // HDR output: Engine.ini read at the start (hdr-agent.js)
+    this.barsPrepare();                                    // health bar pak in line with the game files (healthbars-agent.js)
     await this.launch(this.log);
     return true;
   }
@@ -589,6 +592,7 @@ export class Agent {
     }
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
+    if (url.pathname.startsWith('/healthbars/')) return this.serveBars(req, res, url);
     if (url.pathname === '/fonts.json' || url.pathname === '/fonts/file') return void serveFonts(res, url);   // this PC's fonts, for the theme editor
     if (url.pathname === '/obs/state.json') {            // the OBS overlay page (obs.html) polls this
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.obs ?? { live: false }));
@@ -2092,7 +2096,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods, practiceMethods, commentaryMethods);
+Object.assign(Agent.prototype, hdrMethods, barsMethods, practiceMethods, commentaryMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
