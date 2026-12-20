@@ -548,8 +548,8 @@ is enough. It needs no Node.js, no database and nothing else installed.
 
 **Ready-made downloads** for Windows (`conventus-server-<version>-windows-x64.zip`) and Linux
 (`conventus-server-<version>-linux-x64.tar.gz`) are under **Assets** on the [Releases](../../releases) page. A release
-without them has no server changes: use the newest one that does (currently `v0.3.6-alpha`). Unpack it and run it; the
-`HOSTING.md` inside has the settings. You can also build it yourself, as below.
+without them has no server changes: use the newest one that has them. Unpack it and run it; the `HOSTING.md` inside has the
+settings. You can also build it yourself, as below.
 
 - **On a Linux server (VPS)**, so it stays online for everyone: follow the steps just below.
 - **On your Windows PC**, for testing or a LAN: install [Rust](https://rustup.rs), then double-click
@@ -560,7 +560,7 @@ Either way, players connect to it on **TCP 7460** (logins, lobbies, matchmaking)
 between two PCs, and spectating), and point their launcher at it as in [step 9](#9-point-your-launcher-at-it).
 
 The server has its own version number, separate from the launcher's; it prints it when it starts
-(for example `conventus-server 0.3.6-alpha`). A launcher and a server work together when their netcode build stamp matches, not their
+(for example `conventus-server 0.3.8-alpha`). A launcher and a server work together when their netcode build stamp matches, not their
 version numbers. When it doesn't, the launcher shows **Update required** or **Server update needed**.
 
 ### Set up your own server, step by step
