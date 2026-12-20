@@ -342,7 +342,7 @@ function paintCrimsonSky(canvas) {
 // domain-warped fractal noise, tileable across x, is painted once at low resolution and drawn twice side by side on a
 // canvas twice the screen width, so the CSS drift loops without a seam.
 const SHADOW_GREYS = [[62, 76, 112], [98, 68, 100], [100, 84, 72]];   // cloud shadow hues: slate, plum, ash
-function paintCrimsonClouds(canvas) {
+function paintCrimsonClouds(canvas, litCanvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
   canvas.width = W * 2; canvas.height = H;
   const ctx = canvas.getContext('2d'), r = rng(2024);
@@ -391,6 +391,12 @@ function paintCrimsonClouds(canvas) {
   const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
   ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(tile, 0, 0, W, H); ctx.drawImage(tile, W, 0, W, H);
+  if (litCanvas) {                   // the same clouds, moonlit silver: style.css shows them only around the moon, drifting
+    litCanvas.width = w * 2; litCanvas.height = h;   // with the clouds, so a cloud brightens as it crosses the moon
+    const lc = litCanvas.getContext('2d');
+    lc.drawImage(tile, 0, 0); lc.drawImage(tile, w, 0);
+    lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = 'rgb(238,241,250)'; lc.fillRect(0, 0, w * 2, h);
+  }
 }
 // embers: blown up from a fire off screen on gusty air (ui/sky.js plans each one's winding path, speed, flicker and
 // cooling core), each a round spark. Web Animations on transform / opacity only: the graphics card moves them, nothing is repainted. None when the launcher draws in software or motion
@@ -428,7 +434,7 @@ function clearCanvas(id) { const c = document.getElementById(id); c.getContext('
 // ---------- background scenes (a launcher theme's "scene" value, ui/themes.js; app.js sets body[data-scene]) ----------
 // Each theme paints the three layers (back / mid / front) and says whether the fire embers belong to it.
 export const THEMES = {
-  crimson: { name: 'Crimson moon', paint() { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'));
+  crimson: { name: 'Crimson moon', paint() { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'), document.getElementById('bg-cloudlit'));
     clearCanvas('bg-mid'); clearCanvas('bg-front'); placeCrimsonEmbers(); }, embers: false },
   campfire: { name: 'Moonlit campfire', paint() { paintBack(document.getElementById('bg-back')); paintMid(document.getElementById('bg-mid'));
     paintFront(document.getElementById('bg-front')); placeEmbers(); }, embers: true },
