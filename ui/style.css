@@ -783,6 +783,14 @@ body[data-look="game"] :is(.tile:hover:not(.pad-nav *), .tile.mine) { border-col
 body[data-look="game"] .tile .lbl { text-shadow: none; }
 body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
 body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
+body[data-look="game"] .cs-look-title { color: var(--t-text); -webkit-text-stroke-color: var(--t-title); }
+body[data-look="game"] .cs-look-lbl { color: var(--t-title); }
+body[data-look="game"] .look-opt { background: var(--t-button); border: 1px solid var(--t-border); border-radius: 0; color: var(--t-text);
+  -webkit-text-stroke: 1px var(--t-outline); }
+body[data-look="game"] :is(.look-opt:hover:not(.pad-nav *), .look-opt:focus-visible, .pad-nav .look-opt:focus) { background: var(--t-buttonHover);
+  border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
+body[data-look="game"] .look-opt.is-on { background: var(--t-selected); border-color: var(--t-selected); color: var(--t-selectedText);
+  -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 0 0 3px var(--t-glow), 0 0 14px var(--t-glow); }
 
 /* a theme's shapes (ui/themes.js themeVars): the corner's size and what is done with it, for panels and for buttons */
 body[data-look="game"] .frame { border-width: var(--t-borderW); outline-width: var(--t-borderW); outline-offset: calc(-2 * var(--t-borderW) - 3px);
