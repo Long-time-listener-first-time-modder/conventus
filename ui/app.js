@@ -6,7 +6,7 @@ import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlo
 import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
-import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
+import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain, searchFromStatus } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
 import { createBurn } from './burn.js';
@@ -82,6 +82,7 @@ function connect() {
     if (S.ws !== ws) return;
     uiLog('lobby connection closed - reconnecting');
     const was = S.online; S.online = false; renderTitle();
+    if (S.search) { S.search.lost = true; if (S.offer) H['mm.offer_end']({ offerId: S.offer.offerId }); }   // the server forgets the search: queued again on welcome
     if (S.screen === 'login') $('#login-err').textContent = CONFIG?.launcher ? `Server unreachable (${url}). Change it with Server…, or Play offline.` : `Server unreachable (${url}). Check the address below or in Options.`;
     else if (was !== false) toast('Lost connection to the server. Reconnecting…');
     setTimeout(connect, 2000);
@@ -107,8 +108,13 @@ const H = {
     renderTitle();
     // reconnected while a Rematch pick waits for the server: ask again (the server answers with match.rematched)
     if (S.series?.picked && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch', matchId: S.start.matchId, ...S.series.picked });
+    const again = searchAgain(S.search), why = again && gameProblem();
+    if (why && !(again.mode === 'ranked' && S.game === 'training')) { S.search = null; renderSearch(); toast(why); }
+    else if (again?.mode === 'ranked') rankedSearch(again.ladder);
+    else if (again) send({ t: 'mm.queue', mode: again.mode });
   },
   error(m) {
+    if (S.search?.lost) { S.search = null; renderSearch(); }   // the search could not go on (cooldown, busy, signed out)
     if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
       const msg = m.url && /^https?:\/\//i.test(m.url) ?`${esc(m.message)} <a href="${esc(m.url)}" target="_blank" rel="noopener">Download it here.</a>` : esc(m.message);
       if ($('#login-err')) $('#login-err').innerHTML = msg;
@@ -117,7 +123,7 @@ const H = {
     }
     if (m.code === 'update_required' || m.code === 'server_outdated') { S.guard.server = { code: m.code, message: m.message }; renderGuard(); toast(m.message); return; }
     if (m.code === 'cooldown') { const t = new Date(m.until); toast(`Ranked search is locked until ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} after repeated disconnects.`); return; }
-    if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; return; }
+    if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; S.search = null; renderSearch(); return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
     if (S.series?.picked && S.start && S.series.done === S.start.matchId && (m.code === 'no_match' || m.code === 'bad_phase')) {
       S.bridge?.send?.({ t: 'leave-series' });               // the server will not record this rematch: stop it
@@ -126,7 +132,7 @@ const H = {
     }
     toast(m.message);
   },
-  kicked(m) { sessionStorage.removeItem('sc6.token'); S.token = null; S.me = null; $('.topbar').hidden = true; go('login'); toast(m.reason); },
+  kicked(m) { sessionStorage.removeItem('sc6.token'); S.token = null; S.me = null; S.search = null; renderSearch(); $('.topbar').hidden = true; go('login'); toast(m.reason); },
   stats(m) {
     S.stats = m;
     $('#presence').textContent = `${m.online} online · ${m.lobbies} lobbies · ${m.inMatch} matches in progress`;
@@ -151,7 +157,7 @@ const H = {
   },
   'lobby.declined'(m) { toast(`${m.by.username} declined.`); },
   'mm.status'(m) {
-    S.search = m.searching ? { mode: m.mode, ladder: m.ladder, since: Date.now() } : null;
+    S.search = searchFromStatus(S.search, m, Date.now());
     if (!m.searching) { S.offer = null; renderOffer(); }
     if (m.reason === 'timeout') toast('Search stopped: the match offer timed out.');
     renderSearch();
@@ -617,10 +623,16 @@ function renderSearch() {
 }
 setInterval(() => {
   if (!S.search) return;
+  if (S.search.lost) { $('#search-time').textContent = 'Reconnecting…'; return; }
   const s = Math.floor((Date.now() - S.search.since) / 1000);
   $('#search-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${S.stats?.queued?.[S.search.ladder ?? S.search.mode] ?? S.stats?.queued?.[S.search.mode] ?? 1} searching`;
 }, 500);
-$('#cancel-search').onclick = () => send({ t: 'mm.cancel' });
+/** Stops the search; without a connection there is nothing to tell the server, it has forgotten the search already. */
+function cancelSearch() {
+  if (S.search?.lost) { S.search = null; renderSearch(); }
+  send({ t: 'mm.cancel' });
+}
+$('#cancel-search').onclick = cancelSearch;
 
 
 // ---------- Send report (pre-alpha): the bridge collects the mod's logs; nothing leaves without the Send click ----------
@@ -1935,7 +1947,7 @@ document.addEventListener('keydown', e => {
     if (up) { e.preventDefault(); up.focus(); return; }
     // searching: B / Esc stops the search (or declines a match offer) before it goes Back
     const sa = searchBackAction(S.search, S.offer);
-    if (sa) { e.preventDefault(); if (sa === 'cancel') send({ t: 'mm.cancel' }); else if (sa === 'decline') answerOffer(false); return; }
+    if (sa) { e.preventDefault(); if (sa === 'cancel') cancelSearch(); else if (sa === 'decline') answerOffer(false); return; }
     if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
     const back = $(`#screen-${S.screen} .back`);
     if (back) { e.preventDefault(); back.click(); }
