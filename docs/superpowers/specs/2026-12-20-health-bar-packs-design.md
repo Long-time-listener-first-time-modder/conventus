@@ -32,11 +32,10 @@ Defaults chosen (not asked):
   pack was deleted. The uninstaller deletes the pak.
 
 ## Which pictures
-The game's picture names are not known from here (no game files in the repo). `isBarPath` takes every UI texture whose
-path below `UI/` names life, vital, health, gauge or HP. Those are the launcher's Game column and the starter pack. A pack
-may name any UI texture by its name, so the list can be corrected without a launcher change. **To check on a real install:**
-which of the listed pictures are the health bars, and whether the gauges are drawn from textures at all (a flat-colour
-material would not change).
+Read from a real install: the fight HUD's pictures are all in `SoulcaliburVI/Content/HUD/Cockpit/Images` (`CockpitBase` the
+frame, `VitalGauge` the life bar, `GuardGauge00`, `TimeBase` / `TimeCount` the timer, `SG*` / `SoulGauge*` the soul gauge,
+`WinMarker*`). `isBarPath` takes those; they are the launcher's Game column and the starter pack. A pack may name any
+texture under `UI/` or `HUD/` by its name. `CockpitBase` is also the name of a layout file: the picture wins.
 
 ## Pack format
 A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zipped as `<name>.sc6bars`:

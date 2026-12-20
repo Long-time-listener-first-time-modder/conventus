@@ -23,12 +23,9 @@ export const BARS_PAK = 'zzz_ConventusHealthBars_P.pak';
 export const MODS_DIR = path.join('Content', 'Paks', '~mods');
 export const PACK_FILE = 'bars.json';
 export const BARS_LIMITS = { pictures: 64, file: 8 << 20, total: 96 << 20 };
-/** Game pictures that are part of the health bars or the gauges beside them: a texture under a UI folder whose path
- *  (below UI) names a gauge, life, vital, health or HP bar. The starter pack and the launcher's Game column are these. */
-export function isBarPath(entry) {
-  const m = /(?:^|\/)ui\/(.+)\.uexp$/i.exec(entry); if (!m) return false;
-  return /life|vital|health|gauge|hp_?bar|hp_?gauge|(?:^|[/_])hp(?:[_/.]|\d|$)/i.test(m[1]);
-}
+/** Game pictures of the fight HUD (frame, life bar, guard gauge, timer, soul gauge, win markers): all of them sit in
+ *  HUD/Cockpit/Images (seen in the real game files). The starter pack and the launcher's Game column are these. */
+export const isBarPath = entry => /(?:^|\/)hud\/cockpit\/images\/[^/]+\.uexp$/i.test(entry);
 const STARTER_MAX = 80;
 const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
@@ -78,10 +75,10 @@ export function openGame(gameDir) {
   try { for (const p of paks) { try { opened.push(openPak(p, key)); } catch {} } }
   finally { if (!opened.length) key.fill(0); }
   if (!opened.length) throw new Error('none of the game pak files could be read');
-  // every UI texture candidate by its lower-case name; a later (patch) pak wins
+  // every UI and HUD texture candidate by its lower-case name; a later (patch) pak wins
   const byName = new Map();
   for (const pk of [...opened].reverse()) for (const n of pk.entries.keys()) {
-    if (!/\.uexp$/i.test(n) || !/(^|\/)ui\//i.test(n)) continue;
+    if (!/\.uexp$/i.test(n) || !/(^|\/)(ui|hud)\//i.test(n)) continue;
     const base = n.slice(n.lastIndexOf('/') + 1, -5).toLowerCase();
     const list = byName.get(base) ?? []; if (list.some(x => x.entry.toLowerCase() === n.toLowerCase())) continue;
     list.push({ pak: pk, entry: n }); byName.set(base, list);
@@ -152,7 +149,8 @@ export function buildBarsPak({ gameDir, pack, packDir, openGameFn = openGame }) 
   const game = openGameFn(gameDir), files = [], report = [];
   try {
     for (const [name, file] of Object.entries(pack.pictures)) {
-      const hits = game.byName.get(name.toLowerCase()) ?? [];
+      const all = game.byName.get(name.toLowerCase()) ?? [], bars = all.filter(e => isBarPath(e.entry));
+      const hits = bars.length ? bars : all;            // CockpitBase is also the name of a layout file: the picture wins
       if (!hits.length) { report.push({ name, ok: false, error: 'the game has no UI picture of that name' }); continue; }
       let pic;
       try { pic = decodePng(fs.readFileSync(path.join(packDir, file))); }
