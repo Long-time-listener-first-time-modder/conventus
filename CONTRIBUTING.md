@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. SC6 Netplay is pre-alpha, so bug and desync reports are the most useful thing right now.
+Thanks for helping. Conventus (SC6 Netplay) is in alpha, so bug and desync reports are the most useful thing right now.
 
 ## Reporting a problem
 - Use the launcher's **Send report** button right after the problem; it sends the mod's logs (with your Windows user

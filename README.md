@@ -1,16 +1,21 @@
 # SC6 Netplay (Conventus)
 
 An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
-casual and ranked matchmaking, lobbies, friends, Steam profile pictures and peer-to-peer **GGPO rollback** netcode. It never
-touches Bandai Namco's official online.
+casual and ranked matchmaking, lobbies, live spectating, friends, HDR and graphics settings, its own Practice menu, themes
+and peer-to-peer **GGPO rollback** netcode. It never touches Bandai Namco's official online.
 
 ![Title screen](docs/images/00-title.jpg)
 
-> **Status: alpha (v0.3.5-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+| | |
+|---|---|
+| ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
+| ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![The after-battle menu](docs/images/34-after-battle.jpg) |
+
+> **Status: alpha (v0.3.8-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
-[Casual](#casual-quick-match-lobbies-practice) · [Character select](#character-select) ·
+[Casual](#casual-quick-match-lobbies) · [Practice](#practice) · [Character select](#character-select) ·
 [In the fight](#in-the-fight) · [Spectating](#spectating) · [After the fight](#after-the-fight) · [Ranked](#ranked) · [Friends](#friends) ·
 [Character creator](#character-creator) · [Options](#options) ·
 [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Hosting a server](#hosting-a-server) ·
@@ -25,7 +30,7 @@ touches Bandai Namco's official online.
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.5-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.8-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -80,8 +85,10 @@ Under the login form are three more buttons, for when the server can't be reache
   to the address the launcher came with.
 - **Exit** closes the launcher and the game.
 
-Run the game in **windowed or borderless** mode. Exclusive fullscreen does not hide cleanly. You can change this in
-[Options → Game](#options).
+![The offline menu](docs/images/40-offline.jpg)
+
+The launcher starts the game **borderless**, because exclusive fullscreen does not hide cleanly. Resolution, display mode
+and the monitor or TV are in [Options → Screen](#screen).
 
 ## The main menu
 
@@ -98,9 +105,10 @@ The card on the right is your profile:
 - each ranked mode with its **rank emblem**, rank, rating and record;
 - your badges, once you have earned some.
 
-Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select and the VS screen. Players without a picture get a gold letter crest.
+Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select and the VS screen.
+Players without a picture get a gold letter crest, as in the screenshots here.
 
-**Log out** is at the bottom of the card.
+**Log out** is at the bottom of the card, and **Send report** is just under it.
 
 | Entry | What it is |
 |---|---|
@@ -109,19 +117,15 @@ Pictures show next to names everywhere in the launcher: lobbies, chat, friends, 
 | **Friends** | Your friends list, requests and blocks |
 | **Tournament** | In development: shown greyed out, opens in a later version |
 | **Character creator** | The game's own Character Creation |
-| **Options** | Game graphics and sound, launcher theme and music, help, account and advanced settings |
+| **Options** | Game graphics and sound, screen and HDR, lighting, launcher theme and music, help, account and advanced settings |
 
-## Casual: quick match, lobbies, practice
+## Casual: quick match, lobbies
 
 ![Casual menu](docs/images/03-casual.jpg)
 
 - **Quick match** finds anyone else who is searching. **B / Esc** stops the search.
 - **Lobby browser** lists open rooms (below).
-- **Practice** opens the game's own Training mode with the launcher's menu in place of the game's pause menu. **Start**,
-  **Tab** or **Back + X** opens it: move lists, the dummy's settings, recording, gauges, positions, another fighter or
-  stage, and Exit to launcher. **Back + A** puts both fighters back to their starting positions.
-
-![Practice menu](docs/images/22-practice-menu.jpg)
+- **Practice** opens the game's own Training mode with the launcher's menu. See [Practice](#practice).
 
 ### Lobby browser
 
@@ -131,7 +135,10 @@ Each row shows the lobby's name, host, region, how many fighters are in it, and 
 
 - **Search lobbies** filters the list by name.
 - **Refresh** reloads the list.
-- **Create lobby** makes your own: name, size (2-50 fighters; spectators don't count, and a full lobby shows **Watch** instead of Join), region, and an optional password.
+- **Create lobby** makes your own: a name, its size (2 to 50 fighters), the set length (**First to 1** and up), a region and
+  an optional password. Spectators don't count towards the size, and a full lobby shows **Watch** instead of **Join**.
+
+![Create lobby](docs/images/23-create-lobby.jpg)
 
 ### In a lobby
 
@@ -142,19 +149,65 @@ On the left is the lobby chat. On the right are the fighters: **Looking to fight
 
 - **Join the list**: puts you under **Looking to fight**, so others can challenge you. **Leave the list** takes you off.
 - **Challenge**: asks a fighter who is looking to fight for a match. They can accept or decline.
-- The host can remove a fighter with **✕**. When the host leaves, the next fighter becomes host.
+- The host can change the set length and remove a fighter with **✕**. When the host leaves, the next fighter becomes host.
 - Everyone else in the lobby watches the match's character select live.
 - Fights running in the lobby show under **Not searching** with a **Watch** button. See [Spectating](#spectating).
+
+When a challenge is accepted or a match is found, the launcher announces it and burns away to character select:
+
+![A new challenger approaches](docs/images/25-challenger.jpg)
+
+## Practice
+
+Practice runs the game's own Training mode, but the launcher does the setup and replaces the game's pause menu. It is under
+**Casual**, and on the main menu when you play offline.
+
+1. Pick your fighter, with its color and weapon, then the training dummy the same way.
+
+   ![Choosing the training dummy](docs/images/29-practice-select.jpg)
+
+2. Pick the stage. The last tile is **Random stage**.
+
+   ![Stage select](docs/images/30-stage-select.jpg)
+
+3. The launcher shows this card while the game loads, and the fight comes forward when it is ready.
+
+   ![Practice is loading](docs/images/44-practice-loading.jpg)
+
+### The Practice menu
+
+![Practice menu: Training](docs/images/22-practice-menu.jpg)
+
+**Start**, **Tab** or **Back + X** opens it over the fight. **LB / RB** change pages, and **B** resumes. **Back + A** puts
+both fighters back to their starting positions at any time.
+
+| Page | What is on it |
+|---|---|
+| **Training** | Move lists for you and the dummy, combat lessons, instant replay, reset positions, controls, another fighter, dummy or stage, reset all settings, **Exit to launcher** |
+| **Dummy** | What drives the dummy, its settings slot and actions, counter hits, ukemi, Reversal Edge and aerial control |
+| **Gauges** | Health, soul gauge, Soul Charge and guard gauge for both fighters |
+| **Position** | Where a reset puts the fighters, which way they face, your side, and Soul Charge on reset |
+| **Display** | Which of the game's Training read-outs show: gauges, mode and state, damage, attack attributes, command inputs, and a simulated network delay |
+
+| | |
+|---|---|
+| ![Dummy page](docs/images/31-practice-dummy.jpg) | ![Gauges page](docs/images/41-practice-gauges.jpg) |
+| ![Position page](docs/images/42-practice-position.jpg) | ![Display page](docs/images/43-practice-display.jpg) |
+
+**Exit to launcher** goes back to the menu you opened Practice from.
 
 ## Character select
 
 ![Character select](docs/images/06-character-select.jpg)
 
-The launcher has its own character select, so the game only appears once both fighters are locked in. You are always
-the **left** panel and your opponent the right; spectators see the game's sides. The timer at the top counts down.
+The launcher has its own character select, so the game only appears once both fighters are locked in. Your pick stays
+hidden from your opponent: you only see that they are **Choosing** or **Ready**. The timer at the top counts down.
 
 1. Move with the arrows or d-pad and press **Enter / A** on a fighter.
 2. Pick a **Color** (usually 1-4), then a **Weapon** (usually 1-7), then **Confirm**. **B / Esc** goes back one step.
+
+   ![Color and weapon](docs/images/24-color-weapon.jpg)
+
 3. If both players pick the same fighter in the same color, player 2 gets the next color.
 
 More options on this screen:
@@ -167,11 +220,15 @@ More options on this screen:
 When both fighters are locked in, the VS screen shows both fighters (created fighters too) in framed portraits over
 the stage, with your names, then the game window comes forward for the fight.
 
+![VS screen](docs/images/38-vs.jpg)
+
 > The launcher can show fighter portraits and the game's font, music and menu sounds. It reads them from **your own
-> copy of the game** on your PC. None of the game's art, sound or fonts are included in this project; the screenshots
-> here were taken on a PC where the launcher had already read them from the game.
+> copy of the game** on your PC. This project does not include them. The pictures on this page are screenshots, taken on
+> a PC where the launcher had already read them from the game.
 
 ## In the fight
+
+![An online fight, with name tags and the connection bar](docs/images/37-online-fight.jpg)
 
 The fight runs in the real game with **GGPO rollback** netcode:
 
@@ -216,15 +273,19 @@ players. Most fighting games give you a replay afterwards, or nothing at all.
 
 Watching looks like a stream page:
 
+![Watching side by side with the lobby chat](docs/images/32-watch.jpg)
+
 - **Side by side:** the game takes the left of the screen at its largest 16:9 size, and the lobby chat runs down
   the right. A bar above the game shows both names and the set score, and the strip below lists the other fights
   under **Also fighting**, each with its own **Watch** button.
-- **Chat:** type into **Say something to the lobby**, with an emoji picker and a quick **GG**. Everyone in the lobby
-  sees it, players included.
+- **Chat:** type into **Say something to the lobby**, with an emoji picker. Everyone in the lobby sees it,
+  players included.
 - **Fullscreen:** press **Fullscreen** or **Tab** and the game fills the screen. The mod draws the names and score
   bar and a small chat box over the game; the chat box shows how many new lines came in. **Tab** or a click on the
   chat box goes back to side by side, **H** hides or shows the score bar, and the pad works too.
 - Everyone in the lobby also sees the fighters' character select live, before the fight starts.
+
+![Watching fullscreen](docs/images/33-watch-full.jpg)
 
 ### Why watching never slows the players down
 
@@ -252,6 +313,8 @@ full stream-night treatment:
 When the match ends, an overlay appears over the game. It replaces the game's own result menu, and both players see
 the same choices:
 
+![The after-battle menu](docs/images/34-after-battle.jpg)
+
 | Choice | What happens |
 |---|---|
 | **Rematch** | The same fighters and stage restart at once, without reloading, once both players pick it |
@@ -262,13 +325,18 @@ the same choices:
 The overlay works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. When one player
 changes a fighter or the stage, the other presses Ready to fight on the new setup.
 
+| Change character | Change stage |
+|---|---|
+| ![Changing the fighter over the game](docs/images/36-change-character.jpg) | ![Changing the stage over the game](docs/images/35-stage-list.jpg) |
+
 In **Ranked**, the matchmade match and the first two rematches are rated. Later rematches are friendly: they are
 recorded but do not change ratings.
 
 After the set, the launcher returns to the menu you came from:
 
 - Ranked → Ranked;
-- Casual or Practice → Casual;
+- Casual → Casual;
+- Practice → Casual, or the offline menu if you opened it there;
 - a lobby → that lobby.
 
 ## Ranked
@@ -292,6 +360,8 @@ You only meet players whose filters you pass too. When a match is found, a count
 **B** declines.
 
 **Leaderboard** shows the top fighters of each ranked mode (switch with LB / RB).
+
+![Leaderboard](docs/images/27-leaderboard.jpg)
 
 ## Friends
 
@@ -349,8 +419,11 @@ Everything but Quality applies at once.
   launcher always starts the game borderless: if exclusive fullscreen was picked in the game's own Options, it switches
   back at the next start.
 - **HDR output** turns on the game's own HDR for that screen, if the screen supports it and HDR is on in Windows.
-  **Adjust in Practice** shows the sliders beside the running game, so you see every change. Each screen keeps its own
-  settings.
+  Pick the curve that matches your screen, 1000 nits for most monitors or 2000 nits for bright TVs, then set saturation,
+  contrast, mid-tones, brightness, highlights, shadows and the HUD. Each screen keeps its own settings.
+- **Adjust in Practice** shows the sliders beside the running game, so you see every change as you make it.
+
+![Adjusting HDR beside the game](docs/images/39-hdr-adjust.jpg)
 
 ### Lighting
 
@@ -394,6 +467,7 @@ by one.
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
   lobby.
+- **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC.
 
 ### Help
 
@@ -402,9 +476,14 @@ by one.
 - **Send report** sends the mod's own logs, and Windows' crash records for the game if there are any, to the
   developers when something went wrong. You see the list of files first. Your Windows user name and IP addresses are
   removed.
+
+  ![Send report](docs/images/28-send-report.jpg)
+
 - **Test match vs scripted opponent** checks the netplay path on your PC: a GGPO match against a scripted opponent.
 
 ### Account and Advanced
+
+![Options: Account](docs/images/26-options-account.jpg)
 
 - **Account**: **Log out**.
 - **Advanced**: **Show the game window while it loads** (for troubleshooting), the game and mod folder, and the
@@ -421,8 +500,10 @@ Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad
 | Move | Arrow keys | D-pad / left stick |
 | Select / confirm | Enter | A |
 | Back / cancel | Esc | B |
-| Switch tabs | — | LB / RB |
-| Minimize in-game chat (spectating) | Tab | Back / View |
+| Switch tabs | Page Up / Page Down, or Q / E | LB / RB |
+| Open the Practice menu | Tab | Start, or Back + X |
+| Reset positions in Practice | — | Back + A |
+| Fullscreen or side by side (spectating) | Tab | Back / View |
 
 The prompts in the bottom-right corner show what each button does on the current screen.
 
@@ -431,7 +512,7 @@ The prompts in the bottom-right corner show what each button does on the current
 - **The game never gets ready**: start SOULCALIBUR VI once on its own, through to its main menu, then try again.
   Options → Advanced → *Show the game window while it loads* shows what it is doing.
 - **The game window doesn't hide or come forward**: the game was probably switched to exclusive fullscreen in its own
-  Options. Restart it (Options → Game → **Apply**): the launcher starts it borderless again.
+  Options. Restart it (Options → Screen → **Apply**): the launcher starts it borderless again.
 - **A match dropped or desynced**: use Options → Help → **Send report**, and say when it happened.
 - **Opponent can't connect**: both players must use the same lobby server (Options → Advanced). Strict routers can
   block peer-to-peer play; a wired connection helps.
@@ -440,8 +521,12 @@ The prompts in the bottom-right corner show what each button does on the current
 
 The lobby server is a single program, `conventus-server`, for Windows and Linux. It handles logins, chat, lobbies,
 matchmaking and the introduction between two players' PCs; the fights themselves go PC to PC, so the smallest server
-is enough. It needs no Node.js, no database and nothing else installed. There are no ready-made server downloads yet,
-so you build it from this repository.
+is enough. It needs no Node.js, no database and nothing else installed.
+
+**Ready-made downloads** for Windows (`conventus-server-<version>-windows-x64.zip`) and Linux
+(`conventus-server-<version>-linux-x64.tar.gz`) are under **Assets** on the [Releases](../../releases) page. A release
+without them has no server changes: use the newest one that does (currently `v0.3.6-alpha`). Unpack it and run it; the
+`HOSTING.md` inside has the settings. You can also build it yourself, as below.
 
 - **On a Linux server (VPS)**, so it stays online for everyone: follow the steps just below.
 - **On your Windows PC**, for testing or a LAN: install [Rust](https://rustup.rs), then double-click
@@ -452,7 +537,7 @@ Either way, players connect to it on **TCP 7460** (logins, lobbies, matchmaking)
 between two PCs, and spectating), and point their launcher at it as in [step 9](#9-point-your-launcher-at-it).
 
 The server has its own version number, separate from the launcher's; it prints it when it starts
-(`conventus-server 0.1.0`). A launcher and a server work together when their netcode build stamp matches, not their
+(for example `conventus-server 0.3.6-alpha`). A launcher and a server work together when their netcode build stamp matches, not their
 version numbers. When it doesn't, the launcher shows **Update required** or **Server update needed**.
 
 ### Set up your own server, step by step
@@ -646,5 +731,6 @@ SC6 Netplay is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps i
 ([hook/ggpo/LICENSE](hook/ggpo/LICENSE)). Uses UE4SS (MIT) and ws (MIT).
 
 SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
-endorsed by Bandai Namco. No game files or assets are included; you need your own copy of the game. The screenshots
-show the launcher only, without any art taken from the game.
+endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or
+fonts. The pictures on this page are screenshots of the launcher and the game running; the characters and art in them belong to
+Bandai Namco Entertainment.
