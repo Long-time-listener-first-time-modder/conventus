@@ -6,6 +6,8 @@ param([switch]$SkipLinux)
 $ErrorActionPreference = 'Stop'
 $env:PATH = "$HOME/.cargo/bin" + [IO.Path]::PathSeparator + $env:PATH
 $here = $PSScriptRoot
+# keep this PC's user folder and paths out of the shipped binaries
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$HOME=/home", "--remap-path-prefix=$(Split-Path $here)=/src") -join [char]0x1f
 $root = Split-Path $here
 $ver = (Select-String -Path (Join-Path $here 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $dist = Join-Path $root 'dist'
