@@ -22,7 +22,7 @@ import { themeId, sameName, nextVersion } from '../../ui/themes.js';
 export const BARS_PAK = 'zzz_ConventusHealthBars_P.pak';
 export const MODS_DIR = path.join('Content', 'Paks', '~mods');
 export const PACK_FILE = 'bars.json';
-export const BARS_LIMITS = { pictures: 256, file: 8 << 20, total: 96 << 20 };
+export const BARS_LIMITS = { pictures: 4096, file: 32 << 20, total: 512 << 20 };   // the game has 3949 UI and HUD pictures to replace
 /** Game pictures of the fight HUD (frame, life bar, guard gauge, timer, soul gauge, win markers): all of them sit in
  *  HUD/Cockpit/Images (seen in the real game files). The starter pack and the launcher's Game column are these. */
 export const isBarPath = entry => /(?:^|\/)hud\/cockpit\/images\/[^/]+\.uexp$/i.test(entry);
@@ -45,14 +45,14 @@ export function validatePack(json, { files = {} } = {}) {
   if (typeof json.author === 'string' && json.author.trim()) pack.author = json.author.trim().slice(0, 40);
   const has = f => typeof f === 'string' && FILE_NAME.test(f) && !f.includes('..') && Object.hasOwn(files, f);
   const pics = json.pictures && typeof json.pictures === 'object' && !Array.isArray(json.pictures) ? json.pictures : {};
-  let total = 0;
+  let total = 0; const seen = new Set();
   for (const [k, f] of Object.entries(pics)) {
-    if (Object.keys(pack.pictures).length >= BARS_LIMITS.pictures) { errors.push(`more than ${BARS_LIMITS.pictures} pictures: the rest were left out`); break; }
+    if (seen.size >= BARS_LIMITS.pictures) { errors.push(`more than ${BARS_LIMITS.pictures} pictures: the rest were left out`); break; }
     if (!PIC_NAME.test(k)) { errors.push(`"${String(k).slice(0, 40)}" is not a game picture name`); continue; }
     if (!has(f)) { errors.push(`${k}: the pack has no PNG named ${String(f).slice(0, 64)}`); continue; }
     if (files[f] > BARS_LIMITS.file) { errors.push(`${f} is bigger than ${BARS_LIMITS.file >> 20} MB`); continue; }
-    if (Object.keys(pack.pictures).some(x => x.toLowerCase() === k.toLowerCase())) { errors.push(`${k} is listed twice`); continue; }
-    pack.pictures[k] = f; total += files[f];
+    if (seen.has(k.toLowerCase())) { errors.push(`${k} is listed twice`); continue; }
+    seen.add(k.toLowerCase()); pack.pictures[k] = f; total += files[f];
   }
   if (total > BARS_LIMITS.total) return { ok: false, errors: [`the pack's pictures add up to more than ${BARS_LIMITS.total >> 20} MB`] };
   if (json.preview !== undefined) { if (has(json.preview) && files[json.preview] <= BARS_LIMITS.file) pack.preview = json.preview; else errors.push('the preview picture is missing and was left out'); }
@@ -145,10 +145,18 @@ export function exportGamePictures({ gameDir, outDir, openGameFn = openGame, sta
  * The pak for a pack: every picture it names, rebuilt from its PNG. packDir holds the PNGs.
  * -> { pak: Buffer|null, report: [{ name, ok, error?, resized?, w?, h?, from? }] } (pak null when no picture worked)
  */
-export function buildBarsPak({ gameDir, pack, packDir, openGameFn = openGame }) {
+export function buildBarsPak(args) { const g = buildSteps(args); let s; do s = g.next(); while (!s.done); return s.value; }
+/** The same, letting the launcher breathe between pictures (a big pack takes a while). */
+export async function buildBarsPakAsync(args) {
+  const g = buildSteps(args); let s;
+  while (!(s = g.next()).done) await new Promise(r => setImmediate(r));
+  return s.value;
+}
+function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
   const game = openGameFn(gameDir), files = [], report = [];
   try {
     for (const [name, file] of Object.entries(pack.pictures)) {
+      yield;
       const all = game.byName.get(name.toLowerCase()) ?? [], bars = all.filter(e => isBarPath(e.entry));
       const hits = bars.length ? bars : all;            // CockpitBase is also the name of a layout file: the picture wins
       if (!hits.length) { report.push({ name, ok: false, error: 'the game has no UI picture of that name' }); continue; }
@@ -240,8 +248,9 @@ export function createBarsStore(dir) {
     folder: id => (safeId(id) ? folder(id) : null),
     /** a file of the pack (a picture it uses), as a path, or null */
     file(id, name) {
-      const p = readPack(id); if (!p || typeof name !== 'string') return null;
-      if (!Object.values(p.pictures).includes(name) && p.preview !== name) return null;
+      if (!safeId(id) || typeof name !== 'string' || !FILE_NAME.test(name) || name.includes('..')) return null;
+      let j; try { j = JSON.parse(fs.readFileSync(path.join(folder(id), PACK_FILE), 'utf8')); } catch { return null; }   // asked once per picture: no full check
+      if (!Object.values(j?.pictures ?? {}).includes(name) && j?.preview !== name) return null;
       const f = path.join(folder(id), name); return fs.existsSync(f) ? f : null;
     },
     install: (buf, how) => install(buf, how),
