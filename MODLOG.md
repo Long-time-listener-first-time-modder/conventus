@@ -2158,3 +2158,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   real bridge and a voice came out of its source (obs-plugin/test/interop.mjs). Windows build steps in obs-plugin/README.md, untested.
 - Tests: server/test/tournament.commentary.test.js, rust-server/core/tests/commentary.rs, bridge/test/commentary*.test.js, a viewer
   test in spectate.test.js. Not run: OBS on Windows, two PCs, a real microphone, WebRTC through real routers, the pages in a browser.
+
+## 2026-12-20 - Button bindings and Button check (built, not run in the real game)
+- Options > Controls: X Y A B LT LB RT RB each press one of A, B, K, G, A+B, B+K, A+K, A+B+K, G+A, G+K, B+G or nothing;
+  "Left stick moves your fighter" switch; defaults are the game's own Xbox layout. Saved on this PC, sent to the bridge,
+  which writes `sc6hook_binds.txt` (one line) for the DLL.
+- DLL (hook/binds.inc.c): in lockstep and GGPO the local word's button bits (0xF) come from the bindings and the pads the
+  game was given that frame; directions and the remote word stay as they were, so no netcode change. Stick off zeroes
+  the left stick in the XInput reads during a battle only. No file or on=0: the game's own buttons.
+- Lobby: Button check, a fightstick in the theme's colours lit by the Gamepad API through the same bindings, the lever,
+  and lamps A B K G. Design: docs/superpowers/specs/2026-12-20-button-binds-design.md.
+- Tested on Linux: hook/test_binds.c (gcc and clang), bridge/test/binds.test.js. Not run: the DLL built with MSVC, the game,
+  a real controller or stick, the launcher page in a browser. To check in the game: that the game's own shortcut buttons
+  send the same bits (A+B = 0x3), so the default layout feels exactly like the game's.

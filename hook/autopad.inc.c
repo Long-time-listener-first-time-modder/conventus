@@ -38,6 +38,9 @@ static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     /* while watching, only the autopilot's virtual pads (indexes 0-1 while it runs) reach the game */
     if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || ((g_ov_watching || g_tune_idle || g_pm_hidden) && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
     else if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_mask(st->Gamepad.wButtons, g_pm_flags);
+    /* the launcher's bindings (sc6hook.c, binds.inc.c): what this slot gave the game, and the left stick switched off */
+    if (idx < 4) InterlockedExchange(&g_bind_seen[idx], r == ERROR_SUCCESS && st ? (LONG)binds_pad(st->Gamepad.wButtons, st->Gamepad.bLeftTrigger, st->Gamepad.bRightTrigger) : 0);
+    if (r == ERROR_SUCCESS && idx < 4 && st) { Binds b = binds_now(); if (binds_stick_off(&b, g_inputlog != 0)) st->Gamepad.sThumbLX = st->Gamepad.sThumbLY = 0; }
     return r;
 }
 /* pad state before the overlay's capture: the virtual pad while the autopilot runs, else the real XInputGetState */

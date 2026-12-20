@@ -1255,3 +1255,41 @@ select, body[data-look] select { appearance: none; -webkit-appearance: none; pad
   background-repeat: no-repeat; background-position: left 13px center, right 13px center; background-size: 10px 16px; }
 select.editing, body[data-look] select.editing { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M8 1 L2 8 L8 15' fill='none' stroke='%23fff4d0' stroke-width='2'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M2 1 L8 8 L2 15' fill='none' stroke='%23fff4d0' stroke-width='2'/%3E%3C/svg%3E"); }
 select:disabled { cursor: not-allowed; }
+
+/* ---------- Options > Controls: the eight buttons in a fightstick's order (ui/binds.js STICK_ROWS: X Y RB LB / A B RT LT) ---------- */
+.options .bind-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
+.options .bind-row { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s2); }
+.options .bind-row select { width: 100%; }
+.options .bind-key { display: inline-grid; place-items: center; width: 34px; }
+
+/* ---------- Button check (lobby, ui/btncheck.js): a fightstick in the theme's colours; held buttons light up ---------- */
+dialog.btncheck { max-width: 780px; }
+.bc-board { display: flex; align-items: center; justify-content: center; gap: var(--s6); padding: var(--s5) var(--s5) var(--s6);
+  background: linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,.48)); border: 1px solid var(--bronze); border-radius: 18px; }
+.bc-lever { position: relative; flex: none; width: 128px; height: 128px; display: grid; place-items: center; }
+.bc-gate { position: absolute; inset: 12px; background: rgba(0,0,0,.4); border: 2px solid var(--bronze);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.bc-ball { position: relative; width: 48px; height: 48px; border-radius: 50%; transition: transform 40ms linear, box-shadow 60ms;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(255,255,255,0) 45%), var(--t-highlight);
+  box-shadow: 0 4px 10px rgba(0,0,0,.6); transform: translate(calc(var(--dx, 0) * 30px), calc(var(--dy, 0) * 30px)); }
+.bc-lever:not([data-dir="5"]) .bc-ball { box-shadow: 0 0 16px var(--gilt), 0 4px 10px rgba(0,0,0,.6); }
+.bc-src { position: absolute; bottom: -26px; font-size: 12px; color: var(--vellum-dim); white-space: nowrap; }
+.bc-buttons { display: grid; gap: var(--s3); }
+.bc-row { display: flex; gap: var(--s3); }
+.bc-row1 { margin-left: -18px; }                       /* the bottom row sits a little to the left, as on a stick */
+.bc-btn { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 3px;
+  background: radial-gradient(circle at 50% 32%, rgba(255,255,255,.14), rgba(0,0,0,.35)), var(--t-button); border: 3px solid var(--bronze);
+  transition: background 60ms, box-shadow 60ms, transform 60ms; }
+.bc-act { font-family: var(--display); font-size: 19px; line-height: 1; color: var(--vellum); white-space: nowrap; }
+.bc-btn.bc-none .bc-act { color: var(--vellum-dim); }
+.bc-key { display: inline-flex; }
+.bc-key .pbi { width: 20px; height: 20px; background: var(--vellum-dim); }
+.bc-btn.on { background: var(--t-selected); border-color: var(--gilt); box-shadow: 0 0 18px var(--gilt); transform: scale(.94); }
+.bc-btn.on .bc-act { color: var(--t-selectedText); text-shadow: none; }
+.bc-btn.on .bc-key .pbi { background: var(--t-selectedText); }
+.bc-game { display: flex; justify-content: center; gap: var(--s4); margin-top: var(--s5); }
+.bc-lamp { width: 50px; height: 50px; display: grid; place-items: center; font: 700 21px/1 var(--display); color: var(--vellum-dim);
+  background: rgba(0,0,0,.3); border: 2px solid var(--bronze); border-radius: 8px; transition: background 60ms, box-shadow 60ms; }
+.bc-lamp.on { background: var(--t-highlight); color: #fff; border-color: var(--gilt); box-shadow: 0 0 16px var(--t-highlight); }
+.btncheck .bc-hint { min-height: 2.8em; margin-top: var(--s3); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .bc-ball, .bc-btn, .bc-lamp { transition: none; } }
