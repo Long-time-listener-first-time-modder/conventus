@@ -131,3 +131,15 @@ test('login title: SOUL CALIBUR over VI, centred, colour per line', () => {
   assert.match(css, /\.login-hero \.title \{[^}]*background-size: 260% 100%, 100% 50%; background-repeat: no-repeat, repeat-y;/);
   assert.match(css, /\.login-ring \{[^}]*left: 50%;[^}]*translate: -50% -50%;/);
 });
+
+test('moon: a full-moon photo, a 1024 px see-through WebP that scene.js draws at the radius it was cut to', () => {
+  const buf = fs.readFileSync(path.join(UI, 'moon.webp'));
+  assert.equal(buf.toString('ascii', 0, 4), 'RIFF'); assert.equal(buf.toString('ascii', 8, 16), 'WEBPVP8X');
+  assert.ok(buf[20] & 0x10, 'has alpha');
+  assert.equal(buf.readUIntLE(24, 3) + 1, 1024); assert.equal(buf.readUIntLE(27, 3) + 1, 1024);
+  assert.ok(buf.length < 400 << 10, `small (${buf.length} bytes)`);
+  const scene = fs.readFileSync(path.join(UI, 'scene.js'), 'utf8');
+  assert.match(scene, /MOON\.src = 'moon\.webp'/);
+  assert.match(scene, /MOON_R = 504 \/ 1024/);
+  assert.match(scene, /moonReady\.then\(\(\) => \{ window\.__sceneMs = paintScene\(\); \}\)/, 'the first paint waits for the picture');
+});

@@ -799,3 +799,5 @@ endorsed by Bandai Namco. You need your own copy of the game: this project does 
 fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and the
 game running; the characters and art in them belong to
 Bandai Namco Entertainment.
+
+The full moon on the Crimson moon background (ui/moon.webp) is cut from a photo courtesy of NASA.

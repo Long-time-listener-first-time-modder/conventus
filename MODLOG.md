@@ -2242,3 +2242,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Real game, two simulated matches (Sophitia, HDR off): PASS. Names, ping bar and bars in Gilt's look. Focus taken away for 7 s by a test window, and later
   for longer by the browser: names and ping stayed. Menus checked in test_overlay --look pictures for all 19 packs, not in the real game.
 - One of about 780 screenshots, 2 s after the focus came back, shows the game's HUD half drawn (its own text too): taken for a capture tear, not seen again.
+
+## 2026-12-20 - Crimson moon: the moon is a real full-moon photo (built, not run in the launcher)
+- ui/moon.webp (1024 px, grey, sky see-through, 213 KB) is cut from a NASA full-moon photo (credited in the README) by
+  tools/make_moon.py; scene.js draws it in place of the hand-painted face (seas, craters, rays, grain, blur and limb are
+  gone), same place and size, over the same glow, now a neutral white. The first paint waits for the picture so the moon never pops in.
+- Tested on Linux: bridge/test/sky.test.js 10/10; the scene painted in node (@napi-rs/canvas) at 1920 x 1080. Not run:
+  the launcher page in a browser (the red glow and the menus over it).
