@@ -9,8 +9,9 @@ launcher web UI is built in, and accounts are kept in one JSON file.
 
 ## Quick start (any PC)
 
-> Ready-made server archives are not published yet. Until they are, build it yourself (see
-> [Building it yourself](#building-it-yourself)); the README has
+> Ready-made archives are under **Assets** on the [Releases](https://github.com/Long-time-listener-first-time-modder/conventus/releases)
+> page. A release without them has no server changes: use the newest one that has them. To build it yourself, see
+> [Building it yourself](#building-it-yourself) or the README's
 > [step-by-step instructions for an Ubuntu VPS](../README.md#set-up-your-own-server-step-by-step).
 
 1. Download `conventus-server-<version>-windows-x64.zip` or `...-linux-x64.tar.gz` and unpack it anywhere.
