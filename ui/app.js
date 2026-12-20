@@ -15,7 +15,7 @@ import { drawChar, burnName } from './vs-char.js';
 import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
 import { installLockdown } from './lockdown.js';
-import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
+import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
@@ -313,7 +313,7 @@ function go(name) {
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
   const back = openedBy[name]; delete openedBy[name];           // coming back to a menu: the item that was opened from it
   setTimeout(() => (back?.offsetParent && !back.disabled ? back
-    : $(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start, #screen-${name} [data-autofocus]`))?.focus({ preventScroll: true }), 0);
+    : $$(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`).find(x => x.offsetParent) ?? ($(`#screen-${name} .back`) ? firstOption(focusables()) : $(`#screen-${name} [data-autofocus]`)))?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
   if (S.match) S.watchStop?.();                           // a match of my own: the watch view (tournament.js) ends
   renderHints();
@@ -1598,9 +1598,9 @@ function renderBinds() {
     + `<select id="bind-${k}" data-bind="${k}" aria-label="${k} button">${ACTIONS.map(([m, t]) => `<option value="${m}">${t}</option>`).join('')}</select></label>`).join('');
   for (const [k, m] of Object.entries(b.map)) $('#bind-' + k).value = String(m);
 }
-$('#bind-grid').addEventListener('change', e => { const k = e.target.dataset?.bind; if (k) saveBinds({ ...gameBinds(), map: { ...gameBinds().map, [k]: Number(e.target.value) } }); });
+$('#bind-grid').addEventListener('change', e => { const k = e.target.dataset?.bind; if (k) saveBinds({ ...gameBinds(), on: true, map: { ...gameBinds().map, [k]: Number(e.target.value) } }); });
 $('#bind-on').onchange = e => saveBinds({ ...gameBinds(), on: e.target.checked });
-$('#bind-stick').onchange = e => saveBinds({ ...gameBinds(), stick: e.target.checked });
+$('#bind-stick').onchange = e => saveBinds({ ...gameBinds(), on: true, stick: e.target.checked });
 $('#bind-reset').onclick = () => saveBinds(defaultBinds());
 renderBinds();
 // Lobby: Button check (ui/btncheck.js). While it is open the controller lights the board and moves nothing in the
@@ -1829,7 +1829,7 @@ function showTab(btn) {
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
 $$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
 /** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
-/** Lobby: LB / RB (Q / E) jump between the chat, the Looking to fight list and the Not searching list; the first
+/** Lobby: LT / RT (Page Up / Page Down, Q / E) jump between the chat, the Looking to fight list and the Not searching list; the first
  *  control there gets focus (the chat's text box, a Challenge / Watch button, else the list itself). */
 function lobbyZone(dir) {
   const zones = [...$$('#screen-lobby [data-zone]')];
@@ -1854,7 +1854,7 @@ function switchTab(dir) {
 }
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
-const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), LBRB: padIcon('LB') + padIcon('RB'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>', LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
+const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), VIEW: padIcon('VIEW'), LBRB: padIcon('LB') + padIcon('RB'), LTRT: padIcon('LT') + padIcon('RT'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>', LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
 function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
@@ -1864,6 +1864,7 @@ function renderHints() {
     const wh = watchHintHtml(document.body.classList.contains('pad-nav'), isTextField(document.activeElement));
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
+  else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
     if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
@@ -1875,7 +1876,7 @@ function renderHints() {
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
-    if (S.screen === 'lobby') h.push([HINT.LBRB, 'Chat / players']);
+    if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);
     h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
@@ -1926,8 +1927,8 @@ $('#update-dismiss').onclick = () => {
 };
 
 // ---------- keyboard / gamepad navigation ----------
-// d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc steps back one
-// level (a region's data-back-to control), and only at the top level of a screen does it leave the screen.
+// d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc highlights the
+// screen's Menu / return button, and on that button it leaves the screen.
 function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}`)) {   // HDR tuning: only the column beside the game
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href]';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
@@ -1938,7 +1939,7 @@ function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}
 function moveFocus(list, dir) {
   if (!list.length) return false;
   const el = document.activeElement, cur = list.indexOf(el);
-  if (cur < 0) { list[0].focus(); return true; }
+  if (cur < 0) { firstOption(list).focus(); return true; }
   const i = nearestInDirection(el.getBoundingClientRect(), list.map((x, k) => (k === cur ? null : x.getBoundingClientRect())), dir);
   if (i < 0) return false;
   list[i].focus();
@@ -1974,9 +1975,10 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ') && !inUpdateBanner(del)) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
+  if (['ZonePrev', 'ZoneNext'].includes(e.key)) { if (S.screen === 'lobby') { e.preventDefault(); lobbyZone(e.key === 'ZonePrev' ? -1 : 1); } return; }
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
     const dir = e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1;
-    if (S.screen === 'lobby' && lobbyZone(dir)) { e.preventDefault(); return; }
+    if (S.screen === 'lobby') { if (!e.key.startsWith('Tab') && lobbyZone(dir)) e.preventDefault(); return; }
     if (switchTab(dir)) { e.preventDefault(); return; }
   }
   if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
@@ -1985,15 +1987,16 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape' && !e.defaultPrevented && S.hdrTuning) { e.preventDefault(); $('#hdr-tune-done').click(); return; }   // B: Done
   if (e.key === 'Escape' && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
-    // one level up first: e.g. typing in the lobby chat, B goes back to the lobby's Join the queue
-    const up = backTarget(el);
+    const back = $(`#screen-${S.screen} .back`);
+    // a screen without a return button goes one level up first (the login form)
+    const up = back ? null : backTarget(el);
     if (up) { e.preventDefault(); up.focus(); return; }
     // searching: B / Esc stops the search (or declines a match offer) before it goes Back
     const sa = searchBackAction(S.search, S.offer);
     if (sa) { e.preventDefault(); if (sa === 'cancel') cancelSearch(); else if (sa === 'decline') answerOffer(false); return; }
     if (S.screen === 'match' && $('#m-leave')) { e.preventDefault(); $('#m-leave').click(); return; }
-    const back = $(`#screen-${S.screen} .back`);
-    if (back) { e.preventDefault(); back.click(); }
+    // the first press highlights Menu / return, the next one (or A / Enter) goes there
+    if (back) { e.preventDefault(); if (backStep(el, back) === 'leave') back.click(); else back.focus(); }
     else if (S.screen === 'login') { e.preventDefault(); go('title'); }
   }
 });
@@ -2019,8 +2022,8 @@ function stepControl(el, dir) {
 // B / Esc that went back or cancelled something: the cancel sound (a Back button's click already made it)
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.defaultPrevented || $('dialog[open]'))) sfx.play('cancel'); });
 // Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, X / Y / Start (the on-screen
-// keyboard's delete / space / done; Start is Enter elsewhere), LB / RB = tabs.
-const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext', 10: 'PadL3' };
+// keyboard's delete / space / done; Start is Enter elsewhere), LB / RB = tabs, LT / RT = the lobby's windows.
+const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext', 6: 'ZonePrev', 7: 'ZoneNext', 10: 'PadL3' };
 const padPrev = {};
 function padKey(key) {
   if (osk.isOpen()) { osk.padKey(key); return; }

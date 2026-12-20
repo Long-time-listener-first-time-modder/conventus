@@ -5,9 +5,10 @@
  * Each value is the mask of game buttons that controller button presses: A 0x1, B 0x2, K 0x4, G 0x8 (the low bits of the
  * game's input word, MODLOG 2026-11-23). on=0 or no file: the game's own button settings, untouched.
  *
- * In a launcher fight (lockstep netplay and GGPO, which Practice also runs) the local player's word gets its button bits
+ * In a launcher fight (lockstep netplay and GGPO) and in Practice (the game's own Training mode, mode=off) the local player's word gets its button bits
  * from these bindings instead of from the game: word = (game word & ~0xF) | bindings. Directions stay the game's. That
  * word is what goes to the peer, so both PCs simulate the same inputs whatever each player has bound.
+ * Keyboard presses never pass through XInput: they are kept as the game read them (binds_local_word).
  * stick=0: the left stick does not move the fighter (only the d-pad), by zeroing it in the XInput reads during a battle.
  *
  * Pure functions (no Windows calls) so test_binds.c runs anywhere. */
@@ -75,6 +76,25 @@ static uint32_t binds_buttons(const Binds *b, uint32_t pad) {
 static uint32_t binds_word(const Binds *b, uint32_t word, uint32_t pad) {
     if (!b->on) return word;
     return (word & ~0xFu) | binds_buttons(b, pad);
+}
+
+/* The same for the PC's player, who may fight on the keyboard: its presses are in the game's word only. So the game's
+ * buttons stay while no bound controller button is held and none was for BIND_PAD_IDLE_MS. The wait keeps a button that
+ * was let go a frame ago (bound to Nothing, say) from coming through with the game's own meaning. */
+#define BIND_PAD_IDLE_MS 250
+static int binds_held(uint32_t pad) {
+    for (int i = 0; i < BIND_KEYS; i++) if (pad & BIND_PHYS[i].bit) return 1;
+    return 0;
+}
+static uint32_t binds_local_word(const Binds *b, uint32_t word, uint32_t pad, uint32_t idle_ms) {
+    if (!binds_held(pad) && idle_ms >= BIND_PAD_IDLE_MS) return word;
+    return binds_word(b, word, pad);
+}
+
+/* Practice (the game's own Training mode, no netplay): a second controller may be moving the dummy ("Controller"). A press
+ * the game did not give to this word is then not this player's, so it must not reach the fighter through the bindings. */
+static int binds_not_ours(uint32_t word, uint32_t pad, int pads) {
+    return pads > 1 && binds_held(pad) && !(word & 0xF);
 }
 
 /* the left stick stays away from the fighter: bindings on, stick off and a battle running */

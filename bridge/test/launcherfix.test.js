@@ -9,7 +9,7 @@ import http from 'node:http';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
 import { blockedKey, navButton } from '../../ui/lockdown.js';
-import { nearestInDirection, backTarget } from '../../ui/spatial-nav.js';
+import { nearestInDirection, backTarget, firstOption, backStep } from '../../ui/spatial-nav.js';
 import { oskApply, isTextField, OSK_PAGES } from '../../ui/osk.js';
 import { appArgs } from '../src/appwindow.js';
 import { Agent } from '../src/agent.js';
@@ -502,4 +502,16 @@ test('Dropdowns show left and right chevrons and step with a click on a chevron'
   assert.match(rule, /background-position: left [^,]+, right /);
   assert.match(rule, /select\.editing[^{]*\{[^}]*background-image/, 'the chevrons brighten while changing');
   assert.match(app, /addEventListener\('mousedown', e => \{[^\n]*chevronSide\(/, 'mouse steps on a chevron');
+});
+
+test('a screen starts on its first option, never on Menu / return; B highlights that button, then leaves', () => {
+  const el = (...cls) => ({ matches: sel => cls.some(c => sel.split(', ').includes(c)) });
+  const back = el('.back'), a = el(), tab = el('.tab.is-on'), marked = el('[data-autofocus]');
+  assert.equal(firstOption([back, a, el()]), a);
+  assert.equal(firstOption([back, a, tab]), tab);
+  assert.equal(firstOption([back, a, marked]), marked);
+  assert.equal(firstOption([back]), back);
+  assert.equal(firstOption([]), null);
+  assert.equal(backStep(a, back), 'focus');
+  assert.equal(backStep(back, back), 'leave');
 });

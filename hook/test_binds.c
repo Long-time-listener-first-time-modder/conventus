@@ -28,6 +28,16 @@ int main(void) {
     CHECK(binds_word(&b, DOWN | 0x10000 | GA, 0) == (DOWN | 0x10000));
     CHECK(binds_word(&b, 0, binds_pad(XA | RB, 0, 0)) == (GB | GG));
 
+    /* the keyboard: its presses are only in the game's word; kept once no bound controller button was held for a while */
+    CHECK(binds_local_word(&b, RIGHT | GA, 0, BIND_PAD_IDLE_MS) == (RIGHT | GA));
+    CHECK(binds_local_word(&b, RIGHT | GA, binds_pad(XA, 0, 0), BIND_PAD_IDLE_MS) == (RIGHT | GG));   /* a button held: the bindings */
+    CHECK(binds_local_word(&b, GB | GG, 0, 16) == 0);                            /* just let go: the game's own meaning never slips in */
+    CHECK(binds_local_word(&b, GK, binds_pad(UP, 0, 0), BIND_PAD_IDLE_MS) == GK);  /* the d-pad alone is not a bound button */
+
+    /* Practice with two controllers: a press the game gave to the dummy stays there; with one, a button the game has nothing on works */
+    CHECK(binds_not_ours(RIGHT, binds_pad(RB, 0, 0), 2) == 1 && binds_not_ours(GB | GG, binds_pad(RB, 0, 0), 2) == 0);
+    CHECK(binds_not_ours(RIGHT, binds_pad(RB, 0, 0), 1) == 0 && binds_not_ours(0, 0, 2) == 0);
+
     /* a fightstick player's own layout: A on X, B on Y, K on A, G on B, A+B+K on RB, nothing on LT */
     CHECK(binds_parse("on=1 stick=0 x=1 y=2 a=4 b=8 lt=0 lb=12 rt=5 rb=7", &b) == 1 && b.stick == 0);
     CHECK(binds_word(&b, 0, binds_pad(XA, 0, 0)) == GK && binds_word(&b, 0, binds_pad(XB, 0, 0)) == GG);
