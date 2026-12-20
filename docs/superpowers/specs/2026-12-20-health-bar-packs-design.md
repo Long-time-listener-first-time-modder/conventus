@@ -53,7 +53,7 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
 }
 ```
 
-- `pictures`: game picture name (the texture's file name without `.uexp`, any case) -> a PNG in the pack. At most 64.
+- `pictures`: game picture name (the texture's file name without `.uexp`, any case) -> a PNG in the pack. At most 256.
 - PNG only (any colour type, 8 or 16 bit, not interlaced), up to 4096x4096 and 8 MB each, 96 MB a pack.
 - `preview` (optional): a screenshot shown above the pictures.
 - Anything else in bars.json is dropped; files bars.json does not use are not kept. No code, no paths.

@@ -22,7 +22,7 @@ import { themeId, sameName, nextVersion } from '../../ui/themes.js';
 export const BARS_PAK = 'zzz_ConventusHealthBars_P.pak';
 export const MODS_DIR = path.join('Content', 'Paks', '~mods');
 export const PACK_FILE = 'bars.json';
-export const BARS_LIMITS = { pictures: 64, file: 8 << 20, total: 96 << 20 };
+export const BARS_LIMITS = { pictures: 256, file: 8 << 20, total: 96 << 20 };
 /** Game pictures of the fight HUD (frame, life bar, guard gauge, timer, soul gauge, win markers): all of them sit in
  *  HUD/Cockpit/Images (seen in the real game files). The starter pack and the launcher's Game column are these. */
 export const isBarPath = entry => /(?:^|\/)hud\/cockpit\/images\/[^/]+\.uexp$/i.test(entry);
