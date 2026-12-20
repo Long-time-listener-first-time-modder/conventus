@@ -2125,4 +2125,5 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Fixed: Practice did not write the chosen color and weapon into direct_training.json (online matches did), so the first ones
   could show. Seen right in the real game for every fighter after the fix.
 - Fixed: Raphael has 7 weapons, not 8; the eighth had no mesh and he fought empty-handed.
-- Checked in the launcher: Practice, fighter and dummy, color / weapon / confirm and back. Not checked: an online select screen.
+- Checked in the launcher: Practice, fighter and dummy, color / weapon / confirm and back. Also in an online casual match against a test
+  bot, from the packaged 0.3.10-alpha build. Not checked: a controller.
