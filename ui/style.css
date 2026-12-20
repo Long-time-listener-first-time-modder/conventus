@@ -439,6 +439,14 @@ body.fadein::after { content: ''; position: fixed; inset: 0; background: #000; z
 .crimson-clouds, .crimson-glow, .crimson-embers { display: none; }
 body[data-theme="crimson"] .fog { display: none; }
 body[data-theme="crimson"] .crimson-clouds { display: block; position: absolute; left: 0; top: 0; width: 200%; height: 100%; opacity: .9; }
+/* the clouds, moonlit (scene.js paintCrimsonClouds): drift with them and show only over the moon and its halo, so a
+   cloud brightens as it crosses the moon (the same place and size as the shooting stars' mask) */
+.crimson-cloudlit { display: none; }
+body[data-theme="crimson"] .crimson-cloudlit { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  --mr: calc(min(var(--vw), var(--vh)) * 17);
+  -webkit-mask-image: radial-gradient(circle at 68% 30%, rgba(0,0,0,.75) 0, rgba(0,0,0,.6) var(--mr), transparent calc(var(--mr) * 2.4));
+          mask-image: radial-gradient(circle at 68% 30%, rgba(0,0,0,.75) 0, rgba(0,0,0,.6) var(--mr), transparent calc(var(--mr) * 2.4)); }
+.crimson-cloudlit canvas { position: absolute; left: 0; top: 0; width: 200%; height: 100%; }
 body[data-theme="crimson"] .crimson-glow { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 55%;
   /* the fire's glow, broken up: patches of amber, orange-red, magenta and plum over a dimmer red band, each layer a
      different width so they drift past one another at their own pace (redshift); it thins out from the bottom up */
@@ -457,7 +465,7 @@ body[data-theme="crimson"] .crimson-embers { display: block; position: absolute;
   box-shadow: 0 0 4px 1px rgba(255,110,30,.6); opacity: 0; will-change: transform, opacity; }
 /* the ember's hot core: its own fade (scene.js), so the ember dims as well as thins out */
 .crimson-embers i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 3px 1px rgba(255,200,120,.8); }
-body:not(.lowfx)[data-theme="crimson"] .crimson-clouds { animation: clouddrift 240s linear infinite; }
+body:not(.lowfx)[data-theme="crimson"] .crimson-clouds, body:not(.lowfx)[data-theme="crimson"] .crimson-cloudlit canvas { animation: clouddrift 240s linear infinite; }
 body:not(.lowfx)[data-theme="crimson"] .crimson-glow { animation: redshift 18s ease-in-out infinite alternate; }
 @keyframes clouddrift { to { transform: translateX(-50%); } }
 @keyframes redshift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
@@ -472,7 +480,7 @@ body[data-theme="crimson"] .crimson-meteor { display: block; position: absolute;
   border-radius: 1px; background: linear-gradient(90deg, rgba(255,240,225,0), rgba(255,240,225,.55) 80%, #fff); opacity: 0; will-change: transform, opacity; }
 .crimson-meteor i::after { content: ''; position: absolute; right: -1px; top: -0.4px; width: 2.2px; height: 2.2px; border-radius: 50%; background: #fff;
   box-shadow: 0 0 3px 1px rgba(255,245,230,.7); }
-@media (prefers-reduced-motion: reduce) { body .crimson-clouds, body .crimson-glow, body .crimson-embers i { animation: none !important; } body .crimson-meteor { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { body .crimson-clouds, body .crimson-cloudlit canvas, body .crimson-glow, body .crimson-embers i { animation: none !important; } body .crimson-meteor { display: none !important; } }
 body.lowfx .crimson-meteor { display: none !important; }
 
 /* ---------- lettering: white with a gold outline, keeping the outer glow ---------- */

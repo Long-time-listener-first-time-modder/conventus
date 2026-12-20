@@ -143,3 +143,14 @@ test('moon: a full-moon photo, a 1024 px see-through WebP that scene.js draws at
   assert.match(scene, /MOON_R = 504 \/ 1024/);
   assert.match(scene, /moonReady\.then\(\(\) => \{ window\.__sceneMs = paintScene\(\); \}\)/, 'the first paint waits for the picture');
 });
+
+test('clouds: a moonlit copy that drifts with them and shows only around the moon', () => {
+  const at = s => html.indexOf(s);
+  assert.ok(at('id="bg-clouds"') < at('id="bg-cloudlit"') && at('id="bg-cloudlit"') < at('class="crimson-glow"'), 'over the clouds, under the fire glow');
+  assert.match(html, /<div class="crimson-cloudlit"><canvas id="bg-cloudlit"><\/canvas><\/div>/);
+  assert.match(css, /\.crimson-cloudlit \{[^}]*[^-]mask-image: radial-gradient\(circle at 68% 30%/);
+  assert.match(css, /body:not\(\.lowfx\)\[data-theme="crimson"\] \.crimson-clouds, body:not\(\.lowfx\)\[data-theme="crimson"\] \.crimson-cloudlit canvas \{ animation: clouddrift 240s/);
+  assert.match(css, /prefers-reduced-motion: reduce\)[^\n]*body \.crimson-cloudlit canvas/);
+  const scene = fs.readFileSync(path.join(UI, 'scene.js'), 'utf8');
+  assert.match(scene, /paintCrimsonClouds\(document\.getElementById\('bg-clouds'\), document\.getElementById\('bg-cloudlit'\)\)/);
+});
