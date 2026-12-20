@@ -1,0 +1,284 @@
+// Health bar packs (Options > Health bars): pictures that take the place of the game's own health bar pictures.
+// A pack is a folder in %LOCALAPPDATA%\SC6Netplay\healthbars\<id> (or a .sc6bars zip of the same files): bars.json plus
+// PNGs. Applying one rebuilds those game pictures (Texture2D) from the pack's PNGs - same size and format, read from the
+// player's own game files - and writes them into one plain pak, Content\Paks\~mods\zzz_ConventusHealthBars_P.pak, which
+// the game loads at its next start, over its own pictures. Only this PC's game shows them: nothing goes to the opponent.
+//
+// bars.json: { "format": 1, "name": "Neon", "author": "...", "preview": "preview.png" (optional),
+//              "pictures": { "<game picture name>": "<png in the pack>", ... } }
+// A game picture name is the texture's own name (the file name without .uexp, any case), as the starter pack lists them.
+import fs from 'node:fs';
+import path from 'node:path';
+import { openPak, pakIndexHead } from './gameart/pak.js';
+import { findKey, artStamp } from './gameart/extract.js';
+import { decodeTexture } from './gameart/texture.js';
+import { encodePng } from './gameart/png.js';
+import { decodePng, isPng, pngSize, PNG_MAX_SIDE } from './gameart/pngread.js';
+import { writeTexture, textureLayout } from './gameart/texwrite.js';
+import { buildPak } from './gameart/pakwrite.js';
+import { readZip, writeZip } from './themes.js';
+import { themeId, sameName, nextVersion } from '../../ui/themes.js';
+
+export const BARS_PAK = 'zzz_ConventusHealthBars_P.pak';
+export const MODS_DIR = path.join('Content', 'Paks', '~mods');
+export const PACK_FILE = 'bars.json';
+export const BARS_LIMITS = { pictures: 64, file: 8 << 20, total: 96 << 20 };
+/** Game pictures that are part of the health bars or the gauges beside them: a texture under a UI folder whose path
+ *  (below UI) names a gauge, life, vital, health or HP bar. The starter pack and the launcher's Game column are these. */
+export function isBarPath(entry) {
+  const m = /(?:^|\/)ui\/(.+)\.uexp$/i.exec(entry); if (!m) return false;
+  return /life|vital|health|gauge|hp_?bar|hp_?gauge|(?:^|[/_])hp(?:[_/.]|\d|$)/i.test(m[1]);
+}
+const STARTER_MAX = 80;
+const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
+const PAKS = path.join('Content', 'Paks');
+const PIC_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/;
+const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_. -]{0,63}\.png$/i;
+
+// ---------- the pack file ----------
+
+/** json + { file name: size } -> { ok, pack, errors }. Only known keys; every picture a PNG that the pack holds. */
+export function validatePack(json, { files = {} } = {}) {
+  const errors = [];
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return { ok: false, errors: ['bars.json is not an object'] };
+  if (json.format !== undefined && json.format !== 1) return { ok: false, errors: [`bars.json format ${json.format} is newer than this launcher`] };
+  const name = typeof json.name === 'string' ? json.name.trim().slice(0, 40) : '';
+  if (!name) return { ok: false, errors: ['the pack has no name'] };
+  const pack = { format: 1, name, pictures: {} };
+  if (typeof json.author === 'string' && json.author.trim()) pack.author = json.author.trim().slice(0, 40);
+  const has = f => typeof f === 'string' && FILE_NAME.test(f) && !f.includes('..') && Object.hasOwn(files, f);
+  const pics = json.pictures && typeof json.pictures === 'object' && !Array.isArray(json.pictures) ? json.pictures : {};
+  let total = 0;
+  for (const [k, f] of Object.entries(pics)) {
+    if (Object.keys(pack.pictures).length >= BARS_LIMITS.pictures) { errors.push(`more than ${BARS_LIMITS.pictures} pictures: the rest were left out`); break; }
+    if (!PIC_NAME.test(k)) { errors.push(`"${String(k).slice(0, 40)}" is not a game picture name`); continue; }
+    if (!has(f)) { errors.push(`${k}: the pack has no PNG named ${String(f).slice(0, 64)}`); continue; }
+    if (files[f] > BARS_LIMITS.file) { errors.push(`${f} is bigger than ${BARS_LIMITS.file >> 20} MB`); continue; }
+    if (Object.keys(pack.pictures).some(x => x.toLowerCase() === k.toLowerCase())) { errors.push(`${k} is listed twice`); continue; }
+    pack.pictures[k] = f; total += files[f];
+  }
+  if (total > BARS_LIMITS.total) return { ok: false, errors: [`the pack's pictures add up to more than ${BARS_LIMITS.total >> 20} MB`] };
+  if (json.preview !== undefined) { if (has(json.preview) && files[json.preview] <= BARS_LIMITS.file) pack.preview = json.preview; else errors.push('the preview picture is missing and was left out'); }
+  if (!Object.keys(pack.pictures).length) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
+  return { ok: true, pack, errors };
+}
+
+// ---------- the player's game files ----------
+
+/** Opens every top-level pak of the game (not ~mods: those are mods, ours included). close() when done. */
+export function openGame(gameDir) {
+  const dir = path.join(gameDir, PAKS);
+  const paks = fs.readdirSync(dir).filter(f => /\.pak$/i.test(f)).sort().map(f => path.join(dir, f));
+  if (!paks.length) throw new Error('no pak files in ' + dir);
+  let head = null;
+  for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
+  const key = head && findKey(fs.readFileSync(path.join(gameDir, EXE)), head);
+  if (!key) throw new Error('the pak key was not found in the game exe');
+  const opened = [];
+  try { for (const p of paks) { try { opened.push(openPak(p, key)); } catch {} } }
+  finally { if (!opened.length) key.fill(0); }
+  if (!opened.length) throw new Error('none of the game pak files could be read');
+  // every UI texture candidate by its lower-case name; a later (patch) pak wins
+  const byName = new Map();
+  for (const pk of [...opened].reverse()) for (const n of pk.entries.keys()) {
+    if (!/\.uexp$/i.test(n) || !/(^|\/)ui\//i.test(n)) continue;
+    const base = n.slice(n.lastIndexOf('/') + 1, -5).toLowerCase();
+    const list = byName.get(base) ?? []; if (list.some(x => x.entry.toLowerCase() === n.toLowerCase())) continue;
+    list.push({ pak: pk, entry: n }); byName.set(base, list);
+  }
+  const stem = e => e.entry.slice(0, -5);
+  return {
+    byName,
+    /** the texture's files: { uasset, uexp, ubulk } (ubulk null when it has none), from the pak that holds it */
+    files(e) {
+      const s = stem(e), get = ext => e.pak.read(s + ext);
+      return { uasset: get('.uasset'), uexp: e.pak.read(e.entry), ubulk: get('.ubulk') };
+    },
+    /** the path the game knows the file by, under ../../../ (the pak's mount point plus its entry name) */
+    gamePath(e, ext) { return (e.pak.mount.replace(/^(\.\.\/)+/, '') + stem(e) + ext).replace(/^\/+/, ''); },
+    close() { for (const pk of opened) pk.close(); key.fill(0); },
+  };
+}
+
+/** The health bar pictures of this game: [{ name, path, w, h, format }], decodable textures only, sorted by path. */
+export function barPictures(game, { max = STARTER_MAX } = {}) {
+  const out = [];
+  for (const [base, list] of game.byName) for (const e of list) {
+    if (!isBarPath(e.entry)) continue;
+    try {
+      const f = game.files(e); if (!f.uasset || !f.uexp) continue;
+      const L = textureLayout(f.uexp, f.uasset.length);
+      out.push({ name: e.entry.slice(e.entry.lastIndexOf('/') + 1, -5), key: base, path: e.entry.slice(0, -5), w: L.mips.find(m => m.where !== 'none').w, h: L.mips.find(m => m.where !== 'none').h, format: L.format, e });
+    } catch {}                                     // not a texture, or one stored a way this cannot rewrite
+  }
+  out.sort((a, b) => a.path.localeCompare(b.path));
+  return out.slice(0, max);
+}
+
+/** One game picture as RGBA (its top mip), or null. */
+export function gamePicture(game, e) {
+  try { const f = game.files(e); return decodeTexture(f.uexp); } catch { return null; }
+}
+
+/**
+ * The game's health bar pictures as PNGs in outDir (the launcher's "Game" column and the starter pack's source), with
+ * index.json { stamp, pictures: [{ name, path, w, h, format, png }] }. Kept while the game files are unchanged.
+ */
+export function exportGamePictures({ gameDir, outDir, openGameFn = openGame, stampFn = artStamp }) {
+  const stamp = stampFn(gameDir), idx = path.join(outDir, 'index.json');
+  try { const j = JSON.parse(fs.readFileSync(idx, 'utf8')); if (j.stamp === stamp) return j; } catch {}
+  const game = openGameFn(gameDir);
+  try {
+    fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
+    const pictures = [];
+    for (const p of barPictures(game)) {
+      const img = gamePicture(game, p.e); if (!img) continue;
+      const png = `${p.name}.png`;
+      if (pictures.some(x => x.png.toLowerCase() === png.toLowerCase())) continue;   // same name twice: the first (by path)
+      fs.writeFileSync(path.join(outDir, png), encodePng(img.w, img.h, img.rgba));
+      pictures.push({ name: p.name, path: p.path, w: p.w, h: p.h, format: p.format, png });
+    }
+    const j = { stamp, pictures };
+    fs.writeFileSync(idx, JSON.stringify(j, null, 1));
+    return j;
+  } finally { game.close(); }
+}
+
+/**
+ * The pak for a pack: every picture it names, rebuilt from its PNG. packDir holds the PNGs.
+ * -> { pak: Buffer|null, report: [{ name, ok, error?, resized?, w?, h?, from? }] } (pak null when no picture worked)
+ */
+export function buildBarsPak({ gameDir, pack, packDir, openGameFn = openGame }) {
+  const game = openGameFn(gameDir), files = [], report = [];
+  try {
+    for (const [name, file] of Object.entries(pack.pictures)) {
+      const hits = game.byName.get(name.toLowerCase()) ?? [];
+      if (!hits.length) { report.push({ name, ok: false, error: 'the game has no UI picture of that name' }); continue; }
+      let pic;
+      try { pic = decodePng(fs.readFileSync(path.join(packDir, file))); }
+      catch (e) { report.push({ name, ok: false, error: `${file}: ${e.message}` }); continue; }
+      for (const e of hits) {
+        try {
+          const f = game.files(e);
+          if (!f.uasset || !f.uexp) throw new Error('its files are incomplete in the game');
+          const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, pic);
+          files.push({ name: game.gamePath(e, '.uasset'), data: f.uasset }, { name: game.gamePath(e, '.uexp'), data: t.uexp });
+          if (t.ubulk) files.push({ name: game.gamePath(e, '.ubulk'), data: t.ubulk });
+          report.push({ name, ok: true, w: t.w, h: t.h, resized: t.resized, from: t.resized ? `${pic.w}x${pic.h}` : undefined });
+        } catch (err) { report.push({ name, ok: false, error: err.message }); }
+      }
+    }
+  } finally { game.close(); }
+  return { pak: files.length ? buildPak(files) : null, report };
+}
+
+// ---------- the packs on this PC ----------
+
+const SOURCE = '.source';
+const STARTER_README = `Your own health bars
+
+Each PNG here is one of the game's own health bar pictures, at the size the game uses.
+1. Paint over the ones you want to change (keep the size; a different size is stretched to fit).
+2. In the launcher: Options > Health bars, pick this pack, press Apply.
+Before you share the pack: delete the PNGs you did not change, and their lines in bars.json.
+A preview.png (a screenshot of your bars in a fight) shows in the launcher when bars.json has "preview": "preview.png".
+`;
+
+export function createBarsStore(dir) {
+  try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+  const folder = id => path.join(dir, id);
+  const safeId = id => typeof id === 'string' && /^[a-z0-9-]{1,44}$/.test(id);
+  const sizes = id => { const o = {}; try { for (const n of fs.readdirSync(folder(id))) { const st = fs.statSync(path.join(folder(id), n)); if (st.isFile()) o[n] = st.size; } } catch {} return o; };
+  const readPack = id => {
+    if (!safeId(id)) return null;
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(folder(id), PACK_FILE), 'utf8')); } catch { return null; }
+    const r = validatePack(j, { files: sizes(id) });
+    return r.ok ? { ...r.pack, warnings: r.errors } : null;
+  };
+  const installed = () => {
+    let ids = []; try { ids = fs.readdirSync(dir).filter(n => safeId(n) && fs.statSync(folder(n)).isDirectory()); } catch {}
+    return ids.map(id => { const p = readPack(id); return p && { id, name: p.name, author: p.author ?? '', count: Object.keys(p.pictures).length }; }).filter(Boolean);
+  };
+  function freeId(name) {
+    const base = themeId(name).replace(/^theme$/, 'bars'); let id = base;
+    for (let n = 2; fs.existsSync(folder(id)); n++) id = `${base.slice(0, 38)}-${n}`;
+    return id;
+  }
+  function write(id, json, files, source) {
+    const f = folder(id), tmp = f + '.new';
+    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+    for (const [n, d] of Object.entries(files)) fs.writeFileSync(path.join(tmp, n), d);
+    fs.writeFileSync(path.join(tmp, PACK_FILE), JSON.stringify(json, null, 2));
+    if (source) fs.writeFileSync(path.join(tmp, SOURCE), source);
+    fs.rmSync(f, { recursive: true, force: true }); fs.renameSync(tmp, f);
+  }
+  function install(buf, { source = null } = {}) {
+    const entries = readZip(buf, { maxTotal: BARS_LIMITS.total + (1 << 20) }), files = Object.fromEntries(entries.map(e => [e.name, e.data]));
+    if (!files[PACK_FILE]) throw new Error('not a health bar pack (no bars.json inside)');
+    let json; try { json = JSON.parse(files[PACK_FILE].toString('utf8')); } catch { throw new Error('bars.json is not valid JSON'); }
+    delete files[PACK_FILE];
+    const r = validatePack(json, { files: Object.fromEntries(Object.entries(files).map(([n, d]) => [n, d.length])) });
+    if (!r.ok) throw new Error(r.errors[0]);
+    const keep = new Set([...Object.values(r.pack.pictures), ...(r.pack.preview ? [r.pack.preview] : [])]);
+    for (const n of keep) if (!isPng(files[n])) throw new Error(`${n} is not a PNG picture`);
+    const list = installed();
+    if (sameName(r.pack.name, list)) r.pack.name = nextVersion(r.pack.name, list.map(p => p.name));
+    const id = freeId(r.pack.name);
+    write(id, r.pack, Object.fromEntries([...keep].map(n => [n, files[n]])), source);
+    return { id, pack: r.pack, warnings: r.errors };
+  }
+  function scanDropped() {
+    let names = []; try { names = fs.readdirSync(dir); } catch { return; }
+    const known = new Set(names.filter(safeId).map(id => { try { return fs.readFileSync(path.join(folder(id), SOURCE), 'utf8'); } catch { return null; } }));
+    for (const n of names) {
+      if (!/\.sc6bars$/i.test(n) || known.has(n)) continue;
+      try { install(fs.readFileSync(path.join(dir, n)), { source: n }); } catch {}
+    }
+  }
+  return {
+    dir,
+    list() { scanDropped(); return installed().sort((a, b) => a.name.localeCompare(b.name)); },
+    get: readPack,
+    folder: id => (safeId(id) ? folder(id) : null),
+    /** a file of the pack (a picture it uses), as a path, or null */
+    file(id, name) {
+      const p = readPack(id); if (!p || typeof name !== 'string') return null;
+      if (!Object.values(p.pictures).includes(name) && p.preview !== name) return null;
+      const f = path.join(folder(id), name); return fs.existsSync(f) ? f : null;
+    },
+    install: (buf, how) => install(buf, how),
+    exportZip(id) {
+      const p = readPack(id); if (!p) throw new Error('no such pack');
+      const { warnings, ...json } = p, names = new Set([...Object.values(p.pictures), ...(p.preview ? [p.preview] : [])]);
+      return writeZip([{ name: PACK_FILE, data: Buffer.from(JSON.stringify(json, null, 2)) }, ...[...names].map(n => ({ name: n, data: fs.readFileSync(path.join(folder(id), n)) }))]);
+    },
+    remove(id) {
+      if (!safeId(id) || !fs.existsSync(folder(id))) throw new Error('no such pack');
+      let source = null; try { source = fs.readFileSync(path.join(folder(id), SOURCE), 'utf8'); } catch {}
+      fs.rmSync(folder(id), { recursive: true, force: true });
+      if (source && /^[^\\/]+\.sc6bars$/i.test(source)) fs.rmSync(path.join(dir, source), { force: true });
+    },
+    /** A new pack folder holding the game's own pictures (from exportGamePictures' outDir), ready to paint over. */
+    starter(gameIndex, picsDir, name = 'My health bars') {
+      if (!gameIndex?.pictures?.length) throw new Error('no health bar pictures were found in the game files');
+      const list = installed(); if (sameName(name, list)) name = nextVersion(name, list.map(p => p.name));
+      const id = freeId(name), files = {}, pictures = {};
+      for (const p of gameIndex.pictures) { files[p.png] = fs.readFileSync(path.join(picsDir, p.png)); pictures[p.name] = p.png; }
+      files['README.txt'] = Buffer.from(STARTER_README.replace(/\n/g, '\r\n'));
+      write(id, { format: 1, name, pictures }, files);
+      return { id, name };
+    },
+  };
+}
+
+// ---------- what is applied ----------
+
+/** applied.json in the packs folder: { id, stamp } (stamp: the game files the pak was built from), or null */
+export function readApplied(dir) { try { const j = JSON.parse(fs.readFileSync(path.join(dir, 'applied.json'), 'utf8')); return j && typeof j.id === 'string' ? j : null; } catch { return null; } }
+export function writeApplied(dir, v) {
+  const f = path.join(dir, 'applied.json');
+  if (!v) return fs.rmSync(f, { force: true });
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f);
+}
+
+export { pngSize, PNG_MAX_SIDE };

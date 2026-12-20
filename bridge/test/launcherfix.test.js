@@ -466,7 +466,7 @@ test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Gam
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs.slice(0, 5), ['game', 'screen', 'lighting', 'controls', 'launcher']);   // Controls: button bindings
+  assert.deepEqual(tabs.slice(0, 6), ['game', 'screen', 'lighting', 'controls', 'bars', 'launcher']);   // Controls: button bindings
   const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
   for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'gfx-apply-screen']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on the Screen tab');
   for (const id of ['gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-vol', 'gfx-apply']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');

@@ -189,6 +189,7 @@
         <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
         <button type="button" role="tab" class="tab" data-tab="lighting" aria-selected="false">Lighting</button>
         <button type="button" role="tab" class="tab" data-tab="controls" aria-selected="false">Controls</button>
+        <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
@@ -244,6 +245,23 @@
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
         <div class="row"><button class="btn" type="button" id="bind-reset">Reset to the game's layout</button></div>
         <p class="hint">Applies at once, also in a fight. Your opponent sees the moves you make, whatever either of you bound. Try them with Button check in any lobby.</p>
+      </div>
+      <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
+           bridge/src/healthbars-agent.js). Only this PC's game shows them. -->
+      <div class="tab-panel" data-panel="bars" data-back-to="#screen-options .tab.is-on" hidden>
+        <label class="opt-row">Health bars<select id="bars-pick"></select></label>
+        <div class="row bars-btns">
+          <button class="btn btn-gilt" type="button" id="bars-apply">Apply (restarts the game)</button>
+          <button class="btn" type="button" id="bars-install">Install pack</button>
+          <button class="btn" type="button" id="bars-starter">Make your own</button>
+          <button class="btn" type="button" id="bars-export" hidden>Export</button>
+          <button class="btn" type="button" id="bars-delete" hidden>Delete</button>
+          <button class="btn" type="button" id="bars-folder">Open folder</button>
+        </div>
+        <input type="file" id="bars-file" accept=".sc6bars" hidden>
+        <p class="hint" id="bars-status"></p>
+        <div class="bars-preview" id="bars-preview"></div>
+        <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so Apply restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up in this list.</p>
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
@@ -597,6 +615,7 @@
     <p class="hint" id="te-hint">Changes show behind this window. Pictures, videos, sounds and font files must be your own or free to share.</p>
     <div class="row end"><button class="btn" type="button" id="te-cancel">Cancel</button><button class="btn" type="button" id="te-test">Test theme</button><button class="btn" type="button" id="te-export">Save and export</button><button class="btn btn-gilt" type="button" id="te-save">Save</button></div>
   </dialog>
+  <dialog class="frame" id="bars-delete-dialog"><p id="bars-delete-text"></p><div class="row end"><button class="btn" id="bars-delete-no">Cancel</button><button class="btn btn-gilt" id="bars-delete-yes">Delete</button></div></dialog>
   <dialog class="frame" id="theme-delete-dialog"><p id="theme-delete-text"></p><div class="row end"><button class="btn" id="theme-delete-no">Cancel</button><button class="btn btn-gilt" id="theme-delete-yes">Delete</button></div></dialog>
   <dialog class="frame cc" id="cc-dialog" aria-labelledby="cc-title"><h3 id="cc-title">Created fighters</h3><div class="cc-grid" id="cc-grid" role="group" aria-label="Your created fighters"></div><div class="row end"><button class="btn" id="cc-cancel">Back</button></div></dialog>
   <dialog class="frame" id="dlc-dialog"><h3 id="dlc-title"></h3><p id="dlc-text"></p><div class="row end"><button class="btn" id="dlc-no">Not now</button><button class="btn btn-gilt" id="dlc-buy">Open in Steam</button></div></dialog>

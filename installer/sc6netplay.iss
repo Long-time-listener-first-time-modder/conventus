@@ -362,6 +362,7 @@ begin
     if ok then begin
       DelTree(dir + '\ue4ss\Mods\SC6NetplayProbe', True, True, True);
       DeleteFile(dir + '\ue4ss\UE4SS.log');
+      DeleteFile(dir + '\..\..\Content\Paks\~mods\zzz_ConventusHealthBars_P.pak');   { the launcher's health bar pack (bridge/src/healthbars.js) }
       if FileExists(bk + '\dwmapi.dll') then ok := FileCopy(bk + '\dwmapi.dll', dir + '\dwmapi.dll', False);
       if ok and DirExists(bk + '\ue4ss') then
         ok := Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + bk + '\ue4ss" "' + dir + '\ue4ss" /E /NFL /NDL /NJH /NJS /NP', '', SW_HIDE, ewWaitUntilTerminated, rc) and (rc < 8);

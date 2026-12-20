@@ -17,5 +17,8 @@ test('the installer names its own wizard artwork, every file exists with the siz
 test('the wizard is themed in code (launcher colours) and no game-derived art is referenced', () => {
   assert.match(iss, /procedure ThemeWizard/);
   assert.match(iss, /ThemeWizard\(\);/);
-  assert.ok(!/branding|\.uasset|\.pak/i.test(iss));
+  // the one pak the uninstaller names is the launcher's own health bar pak, which it deletes (healthbars.js); nothing is shipped
+  const own = /^\s*DeleteFile\(dir \+ '\\\.\.\\\.\.\\Content\\Paks\\~mods\\zzz_ConventusHealthBars_P\.pak'\);.*$/m;
+  assert.match(iss, own);
+  assert.ok(!/branding|\.uasset|\.pak/i.test(iss.replace(own, '')));
 });

@@ -85,6 +85,13 @@ The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/
   `r.HDR.Display.OutputDevice` from Engine.ini does not take at start: the mod sets 3, then the wanted value.
 - ReShade's SDR effects distort the HDR picture; the launcher shows a hint when `dxgi.dll` is ReShade.
 
+### Health bar packs (Options > Health bars)
+Design and pack format: `docs/superpowers/specs/2026-12-20-health-bar-packs-design.md`.
+- Packs: `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>` (bars.json + PNGs; `.sc6bars` = the same zipped); `applied.json` there
+  names the one in use; `.game\` caches the game's own health bar pictures as PNGs.
+- Apply writes `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak` (bridge/src/healthbars.js, gameart/texwrite.js,
+  gameart/pakwrite.js) while the game is closed (hdrRestart), then the watchdog starts the game.
+
 ## Run the server
 The lobby server is written in Rust (`rust-server/`, needs [Rust](https://rustup.rs)); `server/` holds its JS test
 suite and an `npm start` wrapper.

@@ -2193,3 +2193,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Launcher navigation: every screen starts on its first option (the main menu had none after login: the first item in the page
   was hidden); B / Esc highlights Menu / return, again or A / Enter goes back. Lobby: starts in the chat, LT / RT switch between
   chat, Looking to fight and Not searching (was LB / RB).
+
+## 2026-12-20 - Health bar packs (built, not run in the real game)
+- Options > Health bars: pick a pack, see each picture as Game | Pack, Apply (restarts the game, never in a match), Install,
+  Export (.sc6bars), Delete, Make your own (a pack of the game's own health bar pictures to paint over), Open folder.
+- The swap: the pack's PNGs are encoded into the game's own textures (same size and format, every mip rewritten in place,
+  .uasset copied as is) and written into one plain v4 pak, Content\Paks\~mods\zzz_ConventusHealthBars_P.pak. Only this PC
+  shows them. Rebuilt before a game start when the game files change; deleted by the uninstaller.
+- Design and pack format: docs/superpowers/specs/2026-12-20-health-bar-packs-design.md. pak.js now also reads unencrypted paks.
+- Tested on Linux: bridge/test/healthbars.test.js (21) with synthetic game files. Not run: the real game files (which
+  textures are the bars), the game loading the ~mods pak, the launcher page in a browser.

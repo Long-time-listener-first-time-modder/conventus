@@ -426,7 +426,7 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has eight tabs: Game, Screen, Lighting, Controls, Launcher, Help, Account and Advanced. **LB / RB** switch between them
+Options has nine tabs: Game, Screen, Lighting, Controls, Health bars, Launcher, Help, Account and Advanced. **LB / RB** switch between them
 on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
 arrows.
 
@@ -475,6 +475,23 @@ by one.
   Options count.
 - **Left stick moves your fighter**: turn it off to move with the d-pad only, so a drifting stick can't move you.
 - Changes apply at once, in Practice and in online matches. The keyboard keeps its own keys. Your opponent needs nothing.
+
+### Health bars tab
+
+Swap the game's health bars for your own pictures.
+
+- Pick a pack and press **Apply**. The game loads health bars when it starts, so Apply restarts it (never during a
+  match). **The game's own** puts the original bars back.
+- Each picture shows as **Game | Pack**, so you see what changes before you apply it.
+- **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
+  its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
+  press Apply. **Export** saves a pack as a `.sc6bars` file to share; **Install pack**, or dropping a `.sc6bars` into the
+  packs folder, adds one. Before sharing, delete the pictures you did not change.
+- Only your game shows your bars: your opponent and anyone watching see their own. Nothing about them goes online.
+
+How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
+`Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
+Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-20-health-bar-packs-design.md](docs/superpowers/specs/2026-12-20-health-bar-packs-design.md).
 
 ### Launcher
 
