@@ -34,6 +34,9 @@ Tests: `python hook/run_lockstep_test.py` (two stand-in PCs over a simulated net
 `bridge/test` (relay between two agents), and the in-game checks in MODLOG.md.
 
 ## Not done yet
+- **No rollback during long animations** (planned for a future patch): hold rollback while a Critical Edge or another long
+  cinematic plays. Both games confirm the same inputs as it starts, then play it without rewinding. Today only the time
+  after a KO is held this way.
 - **Two-PC match on real hardware** (everything is verified on one PC so far).
 - **Rollback** (hide the delay by predicting and re-simulating): research in progress. The game has its own battle
   state serializer (`exe+0x3841E0` / `exe+0x384540`, used by training save/load and the end-of-match replay) and its sim
