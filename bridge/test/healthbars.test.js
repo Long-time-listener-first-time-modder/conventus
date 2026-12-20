@@ -15,8 +15,9 @@ import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
 import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
-import { validatePack, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
-import { barsMethods } from '../src/healthbars-agent.js';
+import { validatePack, recolorPicture, barAsDrawn, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
+import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
+import { barsMethods, DEFAULT_PACK } from '../src/healthbars-agent.js';
 import { writeZip } from '../src/themes.js';
 import { barsOptions, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
 
@@ -311,6 +312,75 @@ test('buildBarsPak: the pack\'s pictures in the game\'s formats, at the game\'s 
   assert.equal(buildBarsPak({ gameDir, pack: { name: 'x', pictures: { T_Nothing: 'fill.png' } }, packDir }).pak, null);
 });
 
+test('validatePack: recolour rules and bar colours, bad ones left out with a note', () => {
+  const files = { 'a.png': 10 }, base = { name: 'X', pictures: { VitalGauge: 'a.png' } };
+  const good = { ...base, recolor: [{ pictures: ['SG*', 'SoulFrame'], ramp: ['#000000', '#C49C48', '#ffffff'] }], barColors: { full: '#d9a441', high: '#d9a441', low: '#c8323c', danger: '#ff0000' } };
+  const r = validatePack(good, { files });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.pack.recolor, [{ pictures: ['SG*', 'SoulFrame'], ramp: ['#000000', '#c49c48', '#ffffff'] }]);
+  assert.deepEqual(r.pack.barColors, good.barColors);
+  const b = validatePack({ ...base, recolor: [{ pictures: ['../x'], ramp: ['#000000', '#ffffff'] }, { pictures: ['SG*'], ramp: ['red'] }, 5], barColors: { full: 'gold', nope: '#000000' } }, { files });
+  assert.ok(b.ok); assert.equal(b.errors.length, 5); assert.equal(b.pack.recolor, undefined); assert.equal(b.pack.barColors, undefined);
+  assert.ok(validatePack({ name: 'Only colours', recolor: good.recolor }, { files: {} }).ok);
+});
+
+test('recolorPicture: brightness picks the colour from the ramp, alpha stays', () => {
+  const pic = { w: 4, h: 1, rgba: Buffer.from([0, 0, 0, 10, 128, 128, 128, 20, 255, 255, 255, 30, 52, 248, 255, 40]) };
+  const out = recolorPicture(pic, ['#000000', '#896d32', '#caa65a', '#f0e6d1']);
+  assert.deepEqual([...out.rgba.subarray(0, 4)], [0, 0, 0, 10]);
+  assert.deepEqual([...out.rgba.subarray(8, 12)], [0xf0, 0xe6, 0xd1, 30]);
+  assert.ok(maxErr(out.rgba.subarray(12, 16), Buffer.from([211, 181, 119, 40])) <= 2);         // as the pack's preview shows it
+  assert.equal(pic.rgba[12], 52);
+  assert.deepEqual([...recolorPicture({ w: 1, h: 1, rgba: Buffer.from([0, 0, 0, 255]) }, ['#402000', '#ffffff']).rgba], [0, 0, 0, 255]);   // glows sit on black: it must stay black
+});
+
+test('barAsDrawn: a coloured life bar is darkened by what the game brightens it (measured in a fight)', () => {
+  const lin = v => (v /= 255, v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), srgb = l => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+  const game = v => srgb(lin(v) ** 0.52);
+  assert.ok(Math.abs(game(217) - 235) < 2 && Math.abs(game(164) - 203) < 2 && Math.abs(game(65) - 128) < 2);   // art -> seen on screen, 2026-12-20
+  const out = barAsDrawn(flat(1, 1, [217, 164, 65, 77])).rgba;
+  for (const [i, v] of [217, 164, 65].entries()) assert.ok(Math.abs(game(out[i]) - v) <= 3, `${out[i]} shows as ${game(out[i])}, not ${v}`);
+  assert.equal(out[3], 77);
+});
+
+const tintBytes = t => { const b = Buffer.alloc(16); t.forEach((v, i) => b.writeFloatLE(v, i * 4)); b.writeFloatLE(1, 12); return b; };
+const lifeMaterial = () => Buffer.concat([Buffer.alloc(7, 9), ...['full', 'high', 'full', 'high', 'low', 'low', 'danger', 'danger', 'danger', 'low', 'full', 'high'].flatMap(k => [tintBytes(GAME_TINTS[k]), Buffer.alloc(5, 7)])]);
+
+test('tintMaterial: the four bar colours are rewritten everywhere, nothing else, same size', () => {
+  const m = lifeMaterial(), out = tintMaterial(m, { full: '#ffffff', high: '#ffffff', danger: '#ff0000' });
+  assert.equal(out.length, m.length);
+  const at = (b, t) => { let n = 0, i = -1; const x = tintBytes(t); while ((i = b.indexOf(x, i + 1)) >= 0) n++; return n; };
+  assert.equal(at(out, [1, 1, 1]), 6); assert.equal(at(out, [1, 0, 0]), 3); assert.equal(at(out, GAME_TINTS.low), 3);
+  assert.equal(at(out, GAME_TINTS.full), 0);
+  assert.deepEqual([...out.subarray(0, 7)], [...m.subarray(0, 7)]);
+  assert.throws(() => tintMaterial(Buffer.alloc(200), { full: '#ffffff' }), /bar colours/);
+});
+
+test('buildBarsPak: recolours by rule (painted pictures and masks stay) and frees a coloured bar from the game\'s tint', () => {
+  const gameDir = fakeGame(), packDir = tmp(), I = 'SoulcaliburVI/Content/HUD/Cockpit/Images/', MAT = 'SoulcaliburVI/Content/HUD/Cockpit/Material/M_LifeGauge', FAR = 'SoulcaliburVI/Content/UI/Libra/SGFar';
+  const grey = (w, h) => makeUexp('PF_B8G8R8A8', w, h, Buffer.alloc(w * h * 4, 255)), files = {};
+  for (const n of [I + 'SGTame01', I + 'SGMax01', I + 'SGMask', I + 'VitalGauge', FAR]) { files[n + '.uasset'] = Buffer.from(n); files[n + '.uexp'] = grey(4, 4); }
+  files[MAT + '.uasset'] = Buffer.from('mat'); files[MAT + '.uexp'] = lifeMaterial();
+  files[I + 'SGGlow_Mat.uasset'] = Buffer.from('m'); files[I + 'SGGlow_Mat.uexp'] = Buffer.alloc(300, 1);   // a material next to the pictures: passed over
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk1-WindowsNoEditor.pak'), files, KEY);
+  fs.writeFileSync(path.join(packDir, 'p.png'), encodePng(4, 4, flat(4, 4, [0, 0, 255, 255]).rgba));
+  fs.writeFileSync(path.join(packDir, 'gold.png'), encodePng(4, 4, flat(4, 4, [217, 164, 65, 255]).rgba));
+  fs.writeFileSync(path.join(packDir, 'grey.png'), encodePng(4, 4, flat(4, 4, [90, 90, 90, 255]).rgba));
+  const build = pack => { const r = buildBarsPak({ gameDir, pack, packDir }), p = path.join(tmp(), 'o.pak'); fs.writeFileSync(p, r.pak); const pk = openPak(p, null); const get = n => (pk.entries.has(n) ? pk.read(n) : null); const o = { r, tame: get(I + 'SGTame01.uexp'), max: get(I + 'SGMax01.uexp'), mask: get(I + 'SGMask.uexp'), far: get(FAR + '.uexp'), bar: get(I + 'VitalGauge.uexp'), mat: get(MAT + '.uexp') }; pk.close(); return o; };
+  const recolor = [{ pictures: ['sgtame*'], ramp: ['#000000', '#102030'] }, { pictures: ['SG*'], ramp: ['#000000', '#ff0000'] }];
+  const a = build({ name: 'A', pictures: { SGMax01: 'p.png', VitalGauge: 'gold.png' }, recolor });
+  assert.deepEqual([...decodeTexture(a.tame).rgba.subarray(0, 4)], [0x10, 0x20, 0x30, 255]);    // the first rule that names it
+  assert.deepEqual([...decodeTexture(a.max).rgba.subarray(0, 4)], [0, 0, 255, 255]);            // painted: kept as painted
+  assert.deepEqual([...decodeTexture(a.bar).rgba], [...barAsDrawn(flat(4, 4, [217, 164, 65, 255])).rgba]);
+  assert.equal(a.mask, null); assert.equal(a.far, null);
+  assert.ok(a.mat.equals(tintMaterial(lifeMaterial(), { full: '#ffffff', high: '#ffffff' })));
+  assert.ok(a.r.report.every(x => x.ok), JSON.stringify(a.r.report));
+  const b = build({ name: 'B', pictures: { VitalGauge: 'grey.png' } });
+  assert.equal(b.mat, null); assert.equal(decodeTexture(b.bar).rgba[0], 90);                     // a grey bar is used like the game's own
+  const c = build({ name: 'C', pictures: { VitalGauge: 'grey.png' }, barColors: { low: '#ff0000' } });
+  assert.ok(c.mat.equals(tintMaterial(lifeMaterial(), { low: '#ff0000' })));
+});
+
 // ---------- the bridge: apply and prepare ----------
 
 function fakeAgent(over = {}) {
@@ -371,6 +441,103 @@ test('barsPrepare rebuilds after a game update and drops a pak whose pack is gon
   fs.rmSync(path.join(a.barsStore().dir, 'neon'), { recursive: true });
   a.barsPrepare(); assert.equal(fs.existsSync(pakAt(a)), false); assert.equal(readApplied(a.barsStore().dir), null);
   writeApplied(a.barsStore().dir, null); a.barsPrepare();                          // nothing applied: nothing happens
+});
+
+// ---------- the in-game overlay's look from a pack ----------
+
+/** the smallest font file fontFamily reads: a name table with one Windows family name */
+function fakeFont(family) {
+  const str = Buffer.from(family, 'utf16le').swap16(), name = Buffer.alloc(18 + str.length), head = Buffer.alloc(12 + 16);
+  name.writeUInt16BE(1, 2); name.writeUInt16BE(18, 4);
+  [3, 1, 0x409, 1, str.length, 0].forEach((v, i) => name.writeUInt16BE(v, 6 + i * 2)); str.copy(name, 18);
+  head.writeUInt32BE(0x00010000, 0); head.writeUInt16BE(1, 4); head.write('name', 12, 'latin1'); head.writeUInt32BE(28, 20); head.writeUInt32BE(name.length, 24);
+  return Buffer.concat([head, name]);
+}
+const LOOK = {
+  playerName: { font: 'name.ttf', fill: ['#FFF4D6', '#c49c48'], outline: '#4e3e1d', plate: '#100e0d', border: '#c49c48' },
+  theme: { panel: 'rgba(15,14,12,0.72)', title: '#c49c48', text: 'rgba(255,250,237,1)', muted: 'rgba(255,250,237,0.5)', selected: '#e8c35a', fontFile: 'name.ttf', panelShape: 'cut', panelCorner: 10, cornerMarks: 'off', borderWidth: 2 },
+};
+
+test('validatePack: player name and overlay theme, bad values left out with a note', () => {
+  const files = { 'a.png': 10, 'name.ttf': 900, 'big.ttf': 5 << 20 }, base = { name: 'X', pictures: { T: 'a.png' } };
+  const r = validatePack({ ...base, ...LOOK }, { files });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.pack.playerName, { ...LOOK.playerName, fill: ['#fff4d6', '#c49c48'] });
+  assert.equal(r.pack.theme.title, 'rgba(196,156,72,1)'); assert.equal(r.pack.theme.fontFile, 'name.ttf'); assert.equal(r.pack.theme.panelShape, 'cut');
+  const b = validatePack({ ...base, playerName: { font: 'big.ttf', fill: ['red'], plate: 5, nope: 1 }, theme: { panel: 'x', panelShape: 'star', fontFile: '../x.ttf', music: 'a.mp3' } }, { files });
+  assert.ok(b.ok); assert.equal(b.errors.length, 8, b.errors.join('\n')); assert.equal(b.pack.playerName, undefined); assert.equal(b.pack.theme, undefined);
+  for (const bad of [5, [], 'x', null]) assert.ok(validatePack({ ...base, playerName: bad, theme: bad }, { files }).ok);
+});
+
+test('fontFamily reads the Windows family name, and nothing from a damaged file', () => {
+  const f = fakeFont('Cinzel Deco'); assert.equal(fontFamily(f), 'Cinzel Deco');
+  for (let n = 0; n < f.length; n++) assert.doesNotThrow(() => fontFamily(f.subarray(0, n)));
+  assert.equal(fontFamily(Buffer.from('not a font at all')), null); assert.equal(fontFamily(fakeFont('A'.repeat(32))), null);   // Windows: 31 letters at most
+});
+
+test('a pack keeps its fonts and their licence when installed and shared; a broken font is dropped with a note', () => {
+  const png = encodePng(2, 2, Buffer.alloc(16, 200)), store = createBarsStore(tmp()), json = { name: 'Gilt', pictures: { T: 'a.png' }, ...LOOK };
+  const r = store.install(zipPack(json, { 'a.png': png, 'name.ttf': fakeFont('Gilt Face'), 'name-font-license.txt': Buffer.from('OFL'), 'other.txt': Buffer.from('x') }));
+  assert.deepEqual(fs.readdirSync(store.folder(r.id)).sort(), ['a.png', 'bars.json', 'name-font-license.txt', 'name.ttf']);
+  const other = createBarsStore(tmp()), back = other.install(store.exportZip(r.id));
+  assert.deepEqual(back.pack.playerName, r.pack.playerName); assert.ok(fs.existsSync(path.join(other.folder(back.id), 'name-font-license.txt')));
+  const bad = store.install(zipPack({ ...json, name: 'Bad' }, { 'a.png': png, 'name.ttf': Buffer.from('junk junk junk') }));
+  assert.equal(bad.pack.playerName.font, undefined); assert.equal(bad.pack.theme.fontFile, undefined); assert.match(bad.warnings.join(), /name\.ttf.*font/);
+  assert.equal(fs.existsSync(path.join(store.folder(bad.id), 'name.ttf')), false);
+});
+
+test('overlayStyle: plain values for the game overlay; nothing for a pack without a look', () => {
+  const fonts = { 'name.ttf': 'Gilt Face' }, pack = validatePack({ name: 'X', pictures: { T: 'a.png' }, ...LOOK }, { files: { 'a.png': 1, 'name.ttf': 1 } }).pack;
+  assert.equal(overlayStyle({ name: 'X', pictures: {} }, 'x', fonts), null);
+  const s = overlayStyle(pack, 'gilt', fonts);
+  assert.equal(s.panel, '0f0e0cb8'); assert.equal(s.title, 'c49c48ff'); assert.equal(s.selected, 'e8c35aff');
+  assert.equal(s.hint, '87847dff');                                                  // quiet text: half way between the text and the panel
+  assert.equal(s.plate, '100e0db8'); assert.deepEqual(s.nameFill, ['fff4d6ff', 'c49c48ff']); assert.equal(s.nameOutline, '4e3e1dff');
+  assert.equal(s.font, 'gilt\\name.ttf'); assert.equal(s.face, 'Gilt Face'); assert.equal(s.nameFace, 'Gilt Face');
+  assert.deepEqual([s.shape, s.corner, s.marks, s.line], ['cut', 10, 0, 2]);
+  const t = overlayStyle({ theme: { title: 'rgba(1,2,3,1)' } }, 'x', {});
+  assert.equal(t.face, undefined); assert.equal(t.nameFill, undefined); assert.equal(t.marks, 1);
+});
+
+test('barsApply writes the overlay look next to the packs, barsPrepare keeps it right, the game\'s own removes it', async () => {
+  const a = fakeAgent(), dir = a.barsStore().dir, at = path.join(dir, OVERLAY_STYLE), d = path.join(dir, 'neon');
+  await a.barsApply('neon'); assert.equal(fs.existsSync(at), false);                 // a pack without a look
+  fs.writeFileSync(path.join(d, 'name.ttf'), fakeFont('Gilt Face'));
+  fs.writeFileSync(path.join(d, 'bars.json'), JSON.stringify({ name: 'Neon', pictures: { T_LifeGauge_Fill: 'fill.png' }, ...LOOK }));
+  a.barsPrepare(); assert.equal(JSON.parse(fs.readFileSync(at, 'utf8')).face, 'Gilt Face');
+  await a.barsApply(null); assert.equal(fs.existsSync(at), false);
+  await a.barsApply('neon'); assert.equal(JSON.parse(fs.readFileSync(at, 'utf8')).nameFont, 'neon\\name.ttf');
+  fs.rmSync(d, { recursive: true }); a.barsPrepare(); assert.equal(fs.existsSync(at), false);
+  fs.writeFileSync(at, '{}'); a.barsPrepare(); assert.equal(fs.existsSync(at), false);   // nothing applied: a left-over look goes
+});
+
+// ---------- the pack the launcher ships with, on until the player chooses ----------
+
+const defaultPack = () => { const f = path.join(tmp(), 'gilt.sc6bars'); fs.writeFileSync(f, zipPack({ name: 'Gilt', pictures: { T_LifeGauge_Fill: 'a.png' } }, { 'a.png': encodePng(16, 4, Buffer.alloc(256, 200)) })); return f; };
+
+test('barsFirstUse: the shipped pack is put on once; the player\'s own choice and a deleted pack stay', async () => {
+  const a = fakeAgent({ barsDefault: defaultPack() }), dir = a.barsStore().dir, id = () => readApplied(dir)?.id ?? null;
+  await a.barsFirstUse(); assert.equal(id(), 'gilt'); assert.ok(fs.existsSync(pakAt(a)));
+  await a.barsApply(null); await a.barsFirstUse(); assert.equal(id(), null);                    // the game's own, chosen in Options
+  a.barsStore().remove('gilt'); await a.barsFirstUse(); assert.equal(a.barsStore().get('gilt'), null);
+  const b = fakeAgent({ barsDefault: defaultPack() });                                          // a pack chosen before the launcher had one of its own
+  fs.writeFileSync(path.join(b.barsStore().dir, 'applied.json'), '{"id":"neon","stamp":"x"}');
+  await b.barsFirstUse(); assert.equal(readApplied(b.barsStore().dir).id, 'neon'); assert.equal(b.barsStore().get('gilt'), null);
+  const c = fakeAgent(); await c.barsFirstUse(); assert.equal(readApplied(c.barsStore().dir), null);   // no shipped pack (tests, the stand-in opponent)
+});
+
+test('barsFirstUse: game files not ready or a broken pack never stop the game start; tried again next time, installed once', async () => {
+  const a = fakeAgent({ barsDefault: defaultPack(), barsBuildFn: () => { throw new Error('no game files'); } }), dir = a.barsStore().dir;
+  await a.barsFirstUse(); assert.equal(readApplied(dir), null); assert.match(a.logs.join('\n'), /no game files/);
+  a.barsBuildFn = undefined; await a.barsFirstUse(); assert.equal(readApplied(dir).id, 'gilt');
+  assert.deepEqual(a.barsStore().list().map(p => p.id).sort(), ['gilt', 'neon']);
+  const b = fakeAgent({ barsDefault: path.join(dir, 'missing.sc6bars') }); await b.barsFirstUse(); assert.equal(readApplied(b.barsStore().dir), null);
+});
+
+test('the shipped pack (Conventus Gilt) is whole: no warnings, its look, font and font licence', () => {
+  const s = createBarsStore(tmp()), r = s.install(fs.readFileSync(DEFAULT_PACK));
+  assert.equal(r.pack.name, 'Conventus Gilt'); assert.deepEqual(r.warnings, []); assert.ok(r.pack.theme && r.pack.playerName?.font);
+  assert.ok(fs.readdirSync(s.folder(r.id)).some(n => /licen[sc]e/i.test(n)));
 });
 
 // ---------- the Options page ----------

@@ -2215,3 +2215,30 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Page: the picture list can be reached and scrolled with keys and pad, Apply is off when there is nothing to change, packs
   dropped into the folder show when the tab is opened, the message after Apply stays.
 - Not run: a pack in an online match, a game update with a pack applied.
+
+## 2026-12-20: the 19 health bar packs, Conventus Gilt in the real game
+- All 19 packs install (76 pictures each, every size right, no game art reused) and every picture converts.
+- Conventus Gilt played in a full simulated online match: frame, timer, round markers, soul count and the lettering
+  (BATTLE, PERFECT) show. The match ran and reported normally.
+- The health fill is tinted by the game: `M_LifeGauge` multiplies `VitalGauge` by a colour per health range (100 %: blue,
+  30-100 %: light blue, 5-30 %: yellow, 0-5 %: orange). The game's own picture is grey, so a coloured fill comes out wrong.
+- The packs recolour the soul gauge and effects through `recolor` rules in `bars.json`. This build does not know them and
+  drops them, so the soul gauge keeps the game's look.
+- Not run: the other 18 packs in a fight, the same match with HDR off (these captures exaggerate brightness).
+- Same day, after adding `recolor` and `barColors` (M_LifeGauge's four colours, three copies each, rewritten in place) and
+  with Duet's v2 packs: Conventus Gilt again, 3 simulated online matches (1 with HDR on, 2 off), all reported normally. Soul gauge and
+  announcer effects take the pack's colours; the gauge still fills in order. The game also brightens `VitalGauge` (linear
+  light ^0.52); with the correction the bar drawn as 217,164,65 shows as 216,163,51. Below 30 % it turns orange.
+- Seen: the overlay's name plates and ping bar disappeared about a second into the last match and stayed away. The overlay hides
+  while the game does not have the focus. The hook log shows typed keys (Shift, I, Space) reaching the game at 11:41:33 and mouse
+  input at 11:41:34.3; the plates were gone by 11:41:35.4, so the PC's user had clicked another window. Focus changes themselves
+  are not logged. Not changed.
+
+## 2026-12-20 - The in-game overlay wears the health bar pack's look (Health Bars v3, Conventus Gilt)
+- bars.json "playerName" and "theme" are read now (bridge/src/overlaystyle.js). Applying a pack writes healthbars\overlay.json; the DLL reads it when
+  the game starts: colours, panel shape, corner marks, line width, fonts. No file = the overlay's own look, as before.
+- Player names, ping bar, after-battle menu, Practice menu, spectator score bar and button legend all follow it. A letter the pack's font lacks is drawn in the usual font.
+- Overlay no longer hides when the game loses the focus: it sits right above the game window (not above everything), and is topmost again once back in the game.
+- Real game, two simulated matches (Sophitia, HDR off): PASS. Names, ping bar and bars in Gilt's look. Focus taken away for 7 s by a test window, and later
+  for longer by the browser: names and ping stayed. Menus checked in test_overlay --look pictures for all 19 packs, not in the real game.
+- One of about 780 screenshots, 2 s after the focus came back, shows the game's HUD half drawn (its own text too): taken for a capture tear, not seen again.

@@ -487,6 +487,8 @@ Swap the game's health bars for your own pictures.
   its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
   press Apply. **Export** saves a pack as a `.sc6bars` file to share; **Install pack**, or dropping a `.sc6bars` into the
   packs folder, adds one. Before sharing, delete the pictures you did not change.
+- A pack can also recolour the game's other fight pictures (the soul gauge, hit and K.O. effects) without drawing them, and
+  choose the life bar's colours for full, normal, low and almost empty health.
 - Only your game shows your bars: your opponent and anyone watching see their own. Nothing about them goes online.
 
 How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into

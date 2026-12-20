@@ -147,7 +147,7 @@ int main(void) {
     CHECK(ov_px_alpha(0x00800080u) == 0x7F000000u, "black/key blend: half see-through black");
     CHECK(ov_px_alpha(0x00FE00FEu) == 0x01000000u, "nearly key: nearly transparent black");
     CHECK(ov_px_alpha(0x00FFFFFFu) == 0xFFFFFFFFu, "white text: solid");
-    CHECK((ov_px_alpha(OV_PX(OV_PANEL)) >> 24) == OV_A_PANEL, "panel: its alpha");
+    CHECK((ov_px_alpha(OV_PX(OV_PANEL)) >> 24) == (uint32_t)g_oa[OC_PANEL], "panel: its alpha");
     {   /* the controller icons (ui/icons/pad, compiled by tools/gen_pad_icons.py): solid in the corner-less middle, empty corners */
         CHECK(OV_PI_COUNT == 10 && OV_PI_SIZE == 64, "ten icons, 64 px");
         CHECK((g_padicon[OV_PI_A][0] >> 4) == 0 && (g_padicon[OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");

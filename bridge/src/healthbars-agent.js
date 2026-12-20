@@ -11,10 +11,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR, BARS_LIMITS } from './healthbars.js';
+import { writeOverlayStyle } from './overlaystyle.js';
 import { artStamp } from './gameart/extract.js';
 
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
+/** the pack the launcher ships with: on from the first game start, until the player chooses in Options (launcher.js sets barsDefault) */
+export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-gilt.sc6bars', import.meta.url));
+const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once
 const LOCKED = ['EBUSY', 'EPERM', 'EACCES'];
 const GAME_PICS = '.game';                              // inside the packs folder: the game's own pictures (a cache)
 
@@ -64,7 +69,9 @@ export const barsMethods = {
         for (let n = this.barsRetries ?? 80; ; n--) {       // the game is gone, but Windows may hold its pak for a moment longer
           try {
             if (id) fs.renameSync(tmp, out); else fs.rmSync(out, { force: true });
-            return writeApplied(store.dir, id ? { id, stamp: this.barsStamp() } : null);
+            writeOverlayStyle(store.dir, id, id && store.get(id));
+            writeApplied(store.dir, id ? { id, stamp: this.barsStamp() } : null);
+            return fs.writeFileSync(path.join(store.dir, CHOSEN), '');
           } catch (e) {
             if (LOCKED.includes(e.code) && n > 0) { await new Promise(r => setTimeout(r, this.barsRetryMs ?? 250)); continue; }
             err = e; try { fs.rmSync(tmp, { force: true }); } catch {}
@@ -88,12 +95,25 @@ export const barsMethods = {
     finally { this._barsBusy = false; }
   },
 
+  /** before a game start, until a choice was made: the shipped pack is installed and put on. Never stops the start. */
+  async barsFirstUse() {
+    try {
+      const store = this.barsStore(), chosen = path.join(store.dir, CHOSEN);
+      if (!this.barsDefault || fs.existsSync(chosen)) return;
+      if (readApplied(store.dir)) return fs.writeFileSync(chosen, '');
+      const buf = fs.readFileSync(this.barsDefault), name = path.parse(this.barsDefault).name;
+      const r = await this.barsApply(store.get(name) ? name : store.install(buf).id);      // a start that failed before left it installed
+      if (!r.ok) this.log?.('bridge: health bars: the launcher\'s own pack was not put on - ' + r.message);
+    } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
+  },
+
   /** before a game start: the applied pack's pak is there and built from these game files */
   barsPrepare() {
     try {
       const store = this.barsStore(), a = readApplied(store.dir), out = this.barsPakPath();
+      const pack = a && store.get(a.id);
+      writeOverlayStyle(store.dir, a?.id, pack);            // the in-game overlay's look goes with the pack
       if (!a) return;
-      const pack = store.get(a.id);
       if (!pack) { fs.rmSync(out, { force: true }); writeApplied(store.dir, null); this.log?.('bridge: health bars: the applied pack is gone - the game\'s own are back'); return; }
       const stamp = this.barsStamp();
       if (a.stamp === stamp && fs.existsSync(out)) return;

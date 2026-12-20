@@ -91,9 +91,15 @@ export function layoutCss(l) {
 
 const BY_KEY = Object.fromEntries(TOKENS.map(t => [t.key, t]));
 
+/** The default look: Conventus Gilt, as in the shipped health bar pack (its "theme"); bridge/test/themes.test.js keeps the two the same. */
+const GILT = { panel: 'rgba(15,14,12,0.72)', border: 'rgba(196,156,72,0.6)', title: 'rgba(196,156,72,1)', text: 'rgba(255,250,237,1)', muted: 'rgba(255,250,237,0.68)',
+  outline: 'rgba(6,5,5,0.9)', button: 'rgba(78,62,29,0.5)', buttonHover: 'rgba(127,101,47,0.62)', selected: 'rgba(232,195,90,1)', selectedText: 'rgba(8,7,6,1)',
+  highlight: 'rgba(216,70,58,1)', glow: 'rgba(255,210,122,0.25)', font: 'Cinzel Decorative', panelShape: 'square', panelCorner: 16, cornerMarks: 'on', borderWidth: 1,
+  buttonShape: 'slanted', buttonCorner: 8 };
 /** look: 'game' = the token-driven style (style.css body[data-look="game"]); 'dark' = the launcher's original style */
 export const BUILTIN = {
-  default: { id: 'default', builtin: true, look: 'game', format: 1, name: 'Default', author: 'Conventus', values: {} },
+  default: { id: 'default', builtin: true, look: 'game', format: 1, name: 'Default', author: 'Conventus', values: GILT },
+  'conventus-classic': { id: 'conventus-classic', builtin: true, look: 'game', format: 1, name: 'Classic', author: 'Conventus', values: {} },   // the default before Gilt
   dark: { id: 'dark', builtin: true, look: 'dark', format: 1, name: 'Dark', author: 'Conventus', values: { scene: 'crimson' } },
 };
 
@@ -128,6 +134,9 @@ export function fontStack(name, packed = false) {
   if (name === 'game' || typeof name !== 'string' || !FONT_NAME.test(name)) return GAME_FONT;
   return `'${name}', ${GAME_FONT}`;
 }
+
+/** Capitals only, made for titles: small text (chat, hints, tables, fields) is set in the game's serif beside them. */
+const TITLE_FONTS = ['Cinzel Decorative'];
 
 const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_. -]{0,63}$/;
 export function fileOk(name, group, size) {
@@ -211,6 +220,8 @@ export function themeVars(theme) {
   const v = fullValues(theme), out = {};
   for (const t of TOKENS) if (t.kind === 'color') out['--t-' + t.key] = v[t.key];
   out['--t-font'] = fontStack(v.font, !!v.fontFile);
+  out['--t-bodyFont'] = TITLE_FONTS.includes(v.font) ? GAME_FONT : out['--t-font'];
+  out['--t-kerning'] = TITLE_FONTS.includes(v.font) ? 'none' : 'auto';   // its pairs (OO, LL) are drawn into each other: hard to read in small text
   out['--t-dim'] = String(v.dim);
   // shapes: a corner size (border-radius) and what is done with the corner (corner-shape); the slant is a clip
   const K = { cut: 'bevel', scoop: 'scoop', notch: 'notch', pointed: 'bevel' }, slant = n => `polygon(${n}px 0, 100% 0, calc(100% - ${n}px) 100%, 0 100%)`;
