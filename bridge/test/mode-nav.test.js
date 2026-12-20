@@ -58,4 +58,7 @@ test('the search bar, its astrolabe and its place on the screen are styled', () 
   assert.match(css, /^\.searching \.spin \{[^}]*width: 40px/m);
   const html = fs.readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8');
   assert.match(html, /class="searching frame" id="searching"/);
+  // the short messages lost their style in the same change
+  assert.match(css, /^\.toast \{[^}]*position: fixed/m);
+  assert.match(html, /class="toast frame" id="toast"/);
 });

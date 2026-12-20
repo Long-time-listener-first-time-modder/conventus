@@ -2134,3 +2134,4 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - The lobby server forgets a search when the connection drops, the launcher did not know. Now it says "Reconnecting..." and queues again
   with the same choice. Checked with local server restarts: casual, No Holds Barred ranked, Esc while disconnected, and a match found
   afterwards. The match offer inside the bar was only looked at with made-up text.
+- The short messages (toast) had lost their style in the same change: a framed panel at the top centre again, above the top bar.
