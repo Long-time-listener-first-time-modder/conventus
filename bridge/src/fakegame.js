@@ -17,6 +17,12 @@ export function spawnTestPeer(args) {
   return { exited, kill() { try { p.kill(); } catch {} } };
 }
 
+// what a fresh SOULCALIBUR VI install writes (CRLF, as the game does): 1920x1080 borderless, epic quality
+export const FAKE_GAME_SETTINGS = ['[/Script/Engine.GameUserSettings]', 'bUseVSync=False', 'ResolutionSizeX=1920', 'ResolutionSizeY=1080',
+  'FullscreenMode=1', 'LastConfirmedFullscreenMode=1', 'PreferredFullscreenMode=1', 'FrameRateLimit=60.000000', '', '[ScalabilityGroups]',
+  'sg.ViewDistanceQuality=3', 'sg.AntiAliasingQuality=3', 'sg.ShadowQuality=3', 'sg.PostProcessQuality=3', 'sg.TextureQuality=3',
+  'sg.EffectsQuality=3', 'sg.FoliageQuality=3', ''].join('\r\n');
+
 export class FakeGame {
   constructor({ modDir, spawnPeer = spawnTestPeer, resultFrom = null, pollMs = 250, setupMs = 3000, battleMs = 8000,
                 peerSeconds = 900, log = console.log } = {}) {
@@ -25,6 +31,18 @@ export class FakeGame {
   }
 
   file(n) { return path.join(this.modDir, n); }
+
+  /** The game's settings files for this stand-in PC (Engine.ini, GameUserSettings.ini) and the launcher's hdr.json,
+   *  kept in a 'settings' folder of its own mod folder, so a fake-game launcher never writes the real PC's files.
+   *  Made on the first call: an empty Engine.ini and a small GameUserSettings.ini, so Options and HDR have a file. */
+  settingsFiles() {
+    const dir = path.join(this.modDir, 'settings');
+    const files = { hdrFile: path.join(dir, 'hdr.json'), engineIniFile: path.join(dir, 'Engine.ini'), gameSettingsFile: path.join(dir, 'GameUserSettings.ini') };
+    fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(files.engineIniFile)) fs.writeFileSync(files.engineIniFile, '');
+    if (!fs.existsSync(files.gameSettingsFile)) fs.writeFileSync(files.gameSettingsFile, FAKE_GAME_SETTINGS);
+    return files;
+  }
   scene(name) { fs.writeFileSync(this.file('sc6probe_scene.txt.tmp'), name); fs.renameSync(this.file('sc6probe_scene.txt.tmp'), this.file('sc6probe_scene.txt')); }
   async process() { return this.startMs ? { pid: process.pid, startMs: this.startMs } : null; }
 

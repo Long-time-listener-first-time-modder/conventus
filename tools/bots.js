@@ -3,6 +3,7 @@
 //
 //   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet] [--keep-cups]
 //   node tools/bots.js --clean     removes everything they made (stop them first with Ctrl+C)
+//   node tools/bots.js --help      the options
 //   node tools/bots.js --lobby-host 159.89.53.1 [--count 12]   live test on a real lobby (see "Live" below)
 //
 // Test only, and self-contained: nothing here ships (the installer copies none of tools/ but netrelay.js), the launcher
@@ -41,6 +42,41 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// --help, and a stop for an option it does not know (before: any argument, even a typo, started the bots)
+const HELP = `Lobby bots for testing a launcher against a lobby server (test only, nothing here ships).
+
+Usage:
+  node tools/bots.js [--count N] [--lobby-port P] [--quiet] [--keep-cups]
+  node tools/bots.js --lobby-host HOST [--count N] [--quiet]
+  node tools/bots.js --clean
+  node tools/bots.js --help
+
+Options:
+  --count N          how many bots (default 3; at most 7 local, 24 with --lobby-host)
+  --lobby-port P     local lobby server port (default 7460; rendezvous is P+1). A server is started if none runs.
+  --lobby-host HOST  live test on a real lobby through an SSH tunnel (plink, key in Pageant); no local server
+  --quiet            less console output (everything still goes to the logs)
+  --keep-cups        keep the local server's saved tournaments instead of moving them aside
+  --clean            remove everything the bots made (_lab/bots); stop the bots with Ctrl+C first
+  -h, --help         show this help and exit
+
+Your launcher reaches local bots only when started with SC6_LOBBY=ws://127.0.0.1:7460/ws.
+Logs: _lab/bots/server.log, _lab/bots/bot1.log ... Ctrl+C stops everything.
+`;
+{
+  const args = process.argv.slice(2), withValue = ['--count', '--lobby-port', '--lobby-host'];
+  const known = [...withValue, '--quiet', '--keep-cups', '--clean', '--help', '-h'];
+  if (args.includes('--help') || args.includes('-h')) { process.stdout.write(HELP); process.exit(0); }
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!known.includes(a)) { console.error(`bots: unknown option ${a}\n\n${HELP}`); process.exit(1); }
+    if (withValue.includes(a)) {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--')) { console.error(`bots: ${a} needs a value\n\n${HELP}`); process.exit(1); }
+      if (a !== '--lobby-host' && !/^\d+$/.test(v)) { console.error(`bots: ${a} needs a number, not "${v}"\n\n${HELP}`); process.exit(1); }
+    }
+  }
+}
 const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws');
 const { VERSION, NETCODE } = await import('file:///' + path.join(ROOT, 'bridge', 'src', 'config.js').replace(/\\/g, '/'));
 const OUT = path.join(ROOT, '_lab', 'bots');
