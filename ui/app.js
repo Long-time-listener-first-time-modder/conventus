@@ -18,6 +18,8 @@ import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
+import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
+import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
 import { valueKey, isValueControl, chevronSide } from './value-edit.js';
 import { hdrView, screenOptions } from './hdr-ui.js';
@@ -1467,6 +1469,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
+    S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
     renderGame();
   };
   ws.onmessage = ev => onBridge(JSON.parse(ev.data));
@@ -1584,6 +1587,42 @@ $('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S
 const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
 for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
+// Options > Controls: which game button each controller button presses in launcher fights (ui/binds.js). One set per PC,
+// for every controller on it (the DLL reads them all, one player per PC); sent to the DLL at once, also mid-fight.
+function gameBinds() { let v; try { v = JSON.parse(localStorage.getItem('sc6.binds') ?? 'null'); } catch {} return normalizeBinds(v); }
+function saveBinds(b) { b = normalizeBinds(b); localStorage.setItem('sc6.binds', JSON.stringify(b)); S.bridge?.send?.({ t: 'binds', binds: b }); renderBinds(); }
+function renderBinds() {
+  const b = gameBinds(), grid = $('#bind-grid');
+  $('#bind-on').checked = b.on; $('#bind-stick').checked = b.stick;
+  if (!grid.childElementCount) grid.innerHTML = STICK_ROWS.flat().map(k => `<label class="opt-row bind-row"><span class="bind-key">${padIcon(k)}</span>`
+    + `<select id="bind-${k}" data-bind="${k}" aria-label="${k} button">${ACTIONS.map(([m, t]) => `<option value="${m}">${t}</option>`).join('')}</select></label>`).join('');
+  for (const [k, m] of Object.entries(b.map)) $('#bind-' + k).value = String(m);
+}
+$('#bind-grid').addEventListener('change', e => { const k = e.target.dataset?.bind; if (k) saveBinds({ ...gameBinds(), map: { ...gameBinds().map, [k]: Number(e.target.value) } }); });
+$('#bind-on').onchange = e => saveBinds({ ...gameBinds(), on: e.target.checked });
+$('#bind-stick').onchange = e => saveBinds({ ...gameBinds(), stick: e.target.checked });
+$('#bind-reset').onclick = () => saveBinds(defaultBinds());
+renderBinds();
+// Lobby: Button check (ui/btncheck.js). While it is open the controller lights the board and moves nothing in the
+// launcher (pollPads); View, Esc or Close shuts it, and so does leaving the lobby (a match starting).
+const btnCheck = $('#btncheck-dialog');
+let bcRaf = 0;
+function openButtonCheck() {
+  const b = gameBinds();
+  $('#bc-body').innerHTML = stickHtml(b);
+  if (!btnCheck.open) btnCheck.showModal();
+  cancelAnimationFrame(bcRaf);
+  const frame = () => {
+    bcRaf = 0;
+    if (!btnCheck.open) return;
+    if (S.screen !== 'lobby') { btnCheck.close(); return; }
+    paintBoard(btnCheck, boardView([...(navigator.getGamepads?.() ?? [])], b));
+    bcRaf = requestAnimationFrame(frame);
+  };
+  frame();
+}
+$('#btn-check').onclick = openButtonCheck;
+$('#bc-close').onclick = () => btnCheck.close();
 // render scale belongs to the screen's profile (hdr.json), so the TV and the monitor keep their own
 $('#gfx-scale').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#gfx-apply-screen').onclick = () => $('#gfx-apply').click();
@@ -2015,6 +2054,11 @@ function pollPads() {
     // Only when the launcher has lost the focus too: while the game boots the bridge marks it shown, but the launcher
     // covers it and has the focus (the title screen's A must work then; 0.2.0-alpha retest)
     if (gameInFront()) continue;
+    if (btnCheck?.open) {                          // Button check: the pad lights its board; View closes it
+      down.PadView = !!gp.buttons[8]?.pressed;
+      if (down.PadView && !prev.PadView) btnCheck.close();
+      continue;
+    }
     if (osk.isOpen()) osk.setHeld((gp.buttons[6]?.value ?? 0) > 0.5 || !!gp.buttons[6]?.pressed);   // LT held: Shift
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
     const fresh = Object.keys(down).filter(key => !prev[key]);

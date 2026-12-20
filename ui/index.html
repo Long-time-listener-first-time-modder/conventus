@@ -188,6 +188,7 @@
         <button type="button" role="tab" class="tab is-on" data-tab="game" aria-selected="true">Game</button>
         <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
         <button type="button" role="tab" class="tab" data-tab="lighting" aria-selected="false">Lighting</button>
+        <button type="button" role="tab" class="tab" data-tab="controls" aria-selected="false">Controls</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
@@ -234,6 +235,15 @@
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
           <p class="hint">Every switch is off in the original game. They apply at once; if the frame rate drops, turn them off one by one.</p>
         </div>
+      </div>
+      <!-- Controls: which game button each controller button presses in launcher fights (ui/binds.js, hook/binds.inc.c).
+           The rows sit as on an Xbox-layout fightstick: top X Y RB LB, bottom A B RT LT (app.js renderBinds). -->
+      <div class="tab-panel" data-panel="controls" data-back-to="#screen-options .tab.is-on" hidden>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-on"><span>Use these buttons in fights<small>Off: the buttons you set in the game's own Options.</small></span></label>
+        <div class="bind-grid" id="bind-grid"></div>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
+        <div class="row"><button class="btn" type="button" id="bind-reset">Reset to the game's layout</button></div>
+        <p class="hint">Applies at once, also in a fight. Your opponent sees the moves you make, whatever either of you bound. Try them with Button check in any lobby.</p>
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
@@ -445,7 +455,7 @@
     <div class="screen-head">
       <button class="back" id="leave-lobby">‹ Leave lobby</button>
       <h2 id="lobby-name"></h2>
-      <div class="head-tools"><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
+      <div class="head-tools"><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
          LB / RB (Q / E) jump between the three (app.js lobbyZone). -->
@@ -538,6 +548,13 @@
   </div>
   <div class="toast frame" id="toast" role="status" hidden></div>
   <div class="pad-hints" id="pad-hints" aria-hidden="true"></div>
+  <!-- Button check (lobby): ui/btncheck.js draws a fightstick that lights up while buttons are held -->
+  <dialog class="frame btncheck" id="btncheck-dialog" aria-labelledby="btncheck-title">
+    <h3 id="btncheck-title">Button check</h3>
+    <div class="bc-body" id="bc-body"></div>
+    <p class="hint bc-hint" aria-live="polite"></p>
+    <div class="row end"><button class="btn btn-gilt" type="button" id="bc-close">Close</button></div>
+  </dialog>
   <dialog class="frame" id="report-dialog">
     <h3>Send report</h3>
     <p class="hint">Only these files are sent: the mod's own logs and, if the game crashed, Windows' crash records for it. Your Windows user name and IP addresses are removed. Nothing else on your PC is read.</p>

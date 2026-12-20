@@ -245,6 +245,38 @@ trace:
 
 #include "rblab.inc.c"
 #include "practice.inc.c"
+/* the launcher's button bindings (binds.inc.c): written by the worker loop from sc6hook_binds.txt, read on the game's
+ * thread. g_bind_seen: each controller slot as the game was last given it (after the overlay's capture and the Practice
+ * menu's mask), so a button the game may not see presses nothing through the bindings either. */
+#include "binds.inc.c"
+static volatile LONG g_bind_acts, g_bind_flags = 2;   /* flags: bit0 bindings on, bit1 the left stick moves */
+static volatile LONG g_bind_seen[4];
+static Binds binds_now(void) {
+    Binds b; LONG f = g_bind_flags;
+    b.on = f & 1; b.stick = (f >> 1) & 1; b.acts = (uint32_t)g_bind_acts;
+    return b;
+}
+/* the local pad's word for a launcher fight (lockstep / GGPO): every connected controller, one player per PC */
+static uint32_t binds_local(uint32_t word) {
+    Binds b = binds_now();
+    if (!b.on) return word;
+    uint32_t pad = 0;
+    for (int i = 0; i < 4; i++) pad |= (uint32_t)g_bind_seen[i];
+    return binds_word(&b, word, pad);
+}
+static void binds_poll(void) {
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_binds.txt", g_dir);
+    char s[256] = ""; FILE *f = _wfopen(p, L"r"); Binds b;
+    if (f) { if (!fgets(s, sizeof(s), f)) s[0] = 0; fclose(f); }
+    for (char *e = s + strlen(s); e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
+    binds_parse(s, &b);
+    LONG flags = (b.on ? 1 : 0) | (b.stick ? 2 : 0);
+    if (flags == g_bind_flags && (LONG)b.acts == g_bind_acts) return;
+    InterlockedExchange(&g_bind_acts, (LONG)b.acts);
+    InterlockedExchange(&g_bind_flags, flags);
+    if (b.on) hlog("binds: launcher bindings (%s)", s);
+    else hlog("binds: the game's own button settings");
+}
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
 #include "replay.inc.c"
@@ -301,7 +333,7 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
                 g_kround = kr; g_kgt = kgt;
                 /* Use *out whatever the return value: the game's caller ignores AL and always reads the output word
                  * (MOV EDX,[RSP+0x40] right after the call). Gating on r dropped the local pad (in-game test 08:03). */
-                netplay_frame(*out, kr, kgt);
+                netplay_frame(binds_local(*out), kr, kgt);
             }
             InterlockedExchange(&g_frame_ok, 1);
             *out = g_out[0];
@@ -315,7 +347,7 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
             if (!read_key(&kr, &kgt)) { InterlockedExchange(&g_frame_ok, 0); return r; }
             if (kr != g_kround || kgt != g_kgt) {
                 g_kround = kr; g_kgt = kgt;
-                ggpo_frame(*out, kr, kgt);       /* *out = the local pad (slot 0), as in lockstep netplay */
+                ggpo_frame(binds_local(*out), kr, kgt);   /* *out = the local pad (slot 0), as in lockstep netplay; buttons as bound */
             }
             InterlockedExchange(&g_frame_ok, 1);
             *out = g_out[0];
@@ -914,6 +946,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     ULONGLONG last_report = GetTickCount64();
     while (g_installed) {
         read_ctl();
+        binds_poll();
         window_poll();
         dc_poll();
         dlc_poll();
