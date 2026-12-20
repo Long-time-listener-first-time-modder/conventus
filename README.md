@@ -2,7 +2,10 @@
 
 An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
 casual and ranked matchmaking, lobbies, live spectating, friends, HDR and graphics settings, its own Practice menu, themes
-and peer-to-peer **GGPO rollback** netcode. It never touches Bandai Namco's official online.
+and peer-to-peer rollback. It never touches Bandai Namco's official online.
+
+**The netcode is an updated hybrid of GGPO**, with modern improvements and designed with 3D fighting games in mind. It
+blends rollback with a small input delay that adapts to your connection. See [The netcode](#the-netcode).
 
 ![Title screen](docs/images/00-title.jpg)
 
@@ -230,17 +233,6 @@ the stage, with your names, then the game window comes forward for the fight.
 
 ![An online fight, with name tags and the connection bar](docs/images/37-online-fight.jpg)
 
-The fight runs in the real game with **GGPO rollback** netcode:
-
-- Both PCs send only their inputs.
-- When a late input changes what happened, the game rewinds a few frames and replays them, without stopping the fight.
-- If a connection is very bad, the match falls back to delay-based play.
-- A small **input delay** of 1 to 4 frames, picked from the ping, keeps rollbacks short (about 3 frames at most).
-  At the start of every round it follows the ping measured in the fight, so it adapts when a connection gets better
-  or worse.
-- Both games compare a **checksum** of the fight once a second. If they ever differ, the launcher notes it in its
-  log, so **Send report** carries it.
-
 On screen during an online fight:
 
 - **Name tags** above the health bars show both players' account names.
@@ -249,7 +241,38 @@ On screen during an online fight:
 - **Pause is off** in online matches. Start does not open the pause menu, and unplugging a controller does not pause
   the fight, because a paused PC would stall the other.
 
-Rounds stay in sync from one to the next, even when a rollback lands right on a KO.
+### The netcode
+
+Conventus uses an updated **hybrid GGPO** netcode with modern improvements, designed with 3D fighting games in mind. It
+starts from [GGPO](https://github.com/pond3r/ggpo), the rollback library made for 2D fighting games, and runs inside the
+real game. Both PCs send only their inputs. When a late input changes what happened, the game rewinds a few frames and
+replays them, without stopping the fight.
+
+**Hybrid: rollback and adaptive delay together**
+
+- An **input delay** of 1 to 4 frames, picked from the ping, absorbs most of the trip. Rollback hides the rest, so
+  rewinds stay short: about 3 frames at most on a steady connection.
+- At the start of every round the delay follows the ping measured in the fight. It changes only between rounds, so you
+  never feel it move while fighting.
+- If inputs arrive too late even for rollback, the game waits for them instead of guessing further ahead.
+
+**Made for a 3D fighter**
+
+- A 3D fight has more to rewind than a 2D one. Each saved frame covers both fighters' full state and poses, the game's
+  random numbers, and the wind and gusts that move hair and cloth.
+- Replayed frames run through the game's own fight logic, so moves, ring-outs and stage positions come out the same on
+  both PCs.
+- Sounds and effects are muted while frames are replayed, and round events such as a KO are not shown twice.
+- Rounds stay in sync from one to the next, even when a rollback lands right on a KO.
+
+**Other improvements**
+
+- Both games compare a **checksum** of the fight once a second. If they ever differ, the launcher notes it in its log, so
+  **Send report** carries it.
+- Both PCs start on the same first frame, and rematches restart without reloading the game.
+- Damaged or malformed network packets are thrown away before they reach the game.
+- Spectators never use the players' connection. See
+  [why watching never slows the players down](#why-watching-never-slows-the-players-down).
 
 ## Spectating
 
