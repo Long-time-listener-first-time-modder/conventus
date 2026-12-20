@@ -2112,3 +2112,5 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   value (since 2026-11-24). directSetting() and Practice (direct_training.json) now set each fighter's own EFS_ name.
 - two_launchers --overlay --mode ranked --netsim 40,8,1: Astaroth's axe and Voldo's claws shown after a stage change. Practice and
   created fighters have tests or the same code only, not looked at in the game. README pictures 22, 33 and 37 still show the old icons.
+- Later the same day: icons also right in Practice (Sophitia, Nightmare), the watch view and an online fight (Mitsurugi, Azwel); README pictures
+  22, 31, 32, 33, 37, 41, 42 and 43 retaken. 39 (Adjust HDR) still shows the old icons, very small.
