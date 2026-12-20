@@ -2171,3 +2171,25 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Tested on Linux: hook/test_binds.c (gcc and clang), bridge/test/binds.test.js. Not run: the DLL built with MSVC, the game,
   a real controller or stick, the launcher page in a browser. To check in the game: that the game's own shortcut buttons
   send the same bits (A+B = 0x3), so the default layout feels exactly like the game's.
+
+## 2026-12-20 - button bindings in the real game, launcher screens without scrolling (0.3.11-alpha)
+- RB set to Nothing still gave Reversal Edge in Practice: Practice is the game's own Training mode (hook mode off), and the
+  bindings were only applied in lockstep and GGPO. Now applied there too (binds_practice). With two controllers, a press the
+  game gave to the dummy stays the dummy's (binds_not_ours).
+- Also changed from the branch: keyboard attacks are kept (no bound pad button held for 250 ms = the game's own word); the
+  bindings start off and switch on at the first change, so a layout set in the game's own Options is not overridden.
+- Real game, trace build, Practice: RB=Nothing, 6 presses of 100 ms, 10 of 17 ms and RB+X: no B or G bit left; X = A,
+  LB = A+B. Keyboard keys unchanged. With the bindings off, this PC's game sends LB = B+K (0x6) and LT = A+K (0x5), not
+  the A+B and G+A the Controls tab starts from; not known whether that is the game's default or this PC's own setting.
+- Real game, online, two_launchers --overlay --netsim 40,8,1 with an odd layout: every button as bound, 5 rematches and a
+  character change, PASS. The opponent is the scripted peer, so "desync check: 0 equal, 0 different" proves nothing here.
+- Crash on closing the game out of a Practice fight: seen twice with the new DLL (one recorded, 07:31:58), not in the single
+  close with the old DLL, too few runs to compare. In the recorded one the game's script VM calls a null function (SoulcaliburVI.exe+f6a1af, UE4SS.dll on the stack, sc6hook.dll not). main.lua is the same as in
+  0.3.10. Cause not found, not fixed.
+- Launcher: no page scrolls. The main menu fits; Lobby browser, Friends, Leaderboard and Tournaments scroll inside their frame,
+  above the button legend; the lobby's panels end above it too. Checked with 40-row lists at 7 window sizes, 1024x768 to
+  3440x1440. Button check: the legend shows View = Close.
+- Commentary and the OBS plugin ship in the code, but Tournaments are still closed in the launcher, so nobody reaches them.
+- Launcher navigation: every screen starts on its first option (the main menu had none after login: the first item in the page
+  was hidden); B / Esc highlights Menu / return, again or A / Enter goes back. Lobby: starts in the chat, LT / RT switch between
+  chat, Looking to fight and Not searching (was LB / RB).

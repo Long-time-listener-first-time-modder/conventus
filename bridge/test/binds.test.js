@@ -27,9 +27,9 @@ test('the bindable buttons and actions are the ones asked for (plus Nothing and 
   assert.deepEqual(STICK_ROWS.flat().sort(), PHYS.map(p => p.key).sort());
 });
 
-test('defaults are the game\'s own Xbox layout with the left stick on', () => {
+test('defaults are the game\'s own Xbox layout, switched off: buttons set in the game itself stay until the player binds here', () => {
   const d = defaultBinds();
-  assert.equal(d.on, true); assert.equal(d.stick, true);
+  assert.equal(d.on, false); assert.equal(d.stick, true);
   assert.deepEqual(d.map, { X: 1, Y: 2, A: 8, B: 4, LT: 9, LB: 3, RT: 7, RB: 10 });
   assert.notEqual(d.map, DEFAULT_BINDS.map);                         // a copy: changing it can't change the defaults
 });
@@ -44,7 +44,7 @@ test('normalizeBinds: bad values take the game\'s layout, unknown keys are dropp
 });
 
 test('bindsLine: the DLL\'s line, keys in the order hook/binds.inc.c packs them', () => {
-  assert.equal(bindsLine(defaultBinds()), 'on=1 stick=1 x=1 y=2 a=8 b=4 lt=9 lb=3 rt=7 rb=10');
+  assert.equal(bindsLine(defaultBinds()), 'on=0 stick=1 x=1 y=2 a=8 b=4 lt=9 lb=3 rt=7 rb=10');
   assert.equal(bindsLine({ on: false, stick: false, map: { X: 4, RB: 7 } }), 'on=0 stick=0 x=4 y=2 a=8 b=4 lt=9 lb=3 rt=7 rb=7');
   // the C side lists the same keys in the same order with the same XInput bits
   const c = fs.readFileSync(path.join(ROOT, 'hook', 'binds.inc.c'), 'utf8');
@@ -115,14 +115,14 @@ test('Button check: a stick with eight buttons labelled with their game buttons,
 });
 
 test('Button check: what lights up for a moment of input, and the hint', () => {
-  const d = defaultBinds();
+  const d = normalizeBinds({ on: true });
   let v = boardView([pad([LB, RIGHT])], d);
   assert.deepEqual(v.lit, ['LB']); assert.deepEqual(v.game, ['A', 'B']); assert.equal(v.dir, '6'); assert.deepEqual(v.lever, [1, 0]);
   assert.match(v.hint, /View or Esc closes/);
   v = boardView([], d);
   assert.equal(v.connected, 0); assert.match(v.hint, /No controller/);
   assert.match(boardView([pad()], normalizeBinds({ on: false })).hint, /bindings are off/);
-  v = boardView([pad([], [0, 0.9])], normalizeBinds({ stick: false }));
+  v = boardView([pad([], [0, 0.9])], normalizeBinds({ on: true, stick: false }));
   assert.equal(v.dir, '5'); assert.match(v.hint, /Left stick ignored/);
 });
 
@@ -133,6 +133,7 @@ test('launcher wiring: Controls tab, lobby button, dialog, and the bridge messag
   for (const id of ['bind-on', 'bind-stick', 'bind-grid', 'bind-reset', 'btn-check', 'btncheck-dialog', 'bc-body', 'bc-close']) assert.match(html, new RegExp(`id="${id}"`), id);
   const app = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
   assert.match(app, /t: 'binds', binds: gameBinds\(\)/);           // sent when the launcher reaches the bridge
+  assert.equal((app.match(/on: true, (map|stick)/g) ?? []).length, 2);   // a changed binding switches them on
   assert.match(app, /btnCheck\?\.open/);                            // the pad moves nothing while Button check is open
   const agent = fs.readFileSync(path.join(ROOT, 'bridge', 'src', 'agent.js'), 'latin1');
   assert.match(agent, /msg\.t === 'binds'\) return this\.setBinds\(msg\.binds\)/);

@@ -294,7 +294,7 @@
       <div class="head-tools">
         <input id="lobby-filter" placeholder="Search lobbies" aria-label="Search lobbies">
         <button class="btn" id="refresh-lobbies">Refresh</button>
-        <button class="btn btn-gilt" id="open-create">Create lobby</button>
+        <button class="btn btn-gilt" id="open-create" data-autofocus>Create lobby</button>
       </div>
     </div>
     <div class="frame table-wrap" data-back-to="#open-create">
@@ -458,12 +458,12 @@
       <div class="head-tools"><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
-         LB / RB (Q / E) jump between the three (app.js lobbyZone). -->
+         LT / RT (Page Up / Page Down) jump between the three (app.js lobbyZone). -->
     <div class="lobby-grid">
       <div class="frame chat" data-back-to="#toggle-queue" id="lz-chat" data-zone="chat" tabindex="-1">
         <h3 class="lz-title">Chat</h3>
         <div class="chat-log" id="chat-log" aria-live="polite"></div>
-        <form class="chat-input" id="chat-form"><input id="chat-text" maxlength="240" placeholder="Say something to the lobby" autocomplete="off"><button class="btn">Send</button></form>
+        <form class="chat-input" id="chat-form"><input id="chat-text" data-autofocus maxlength="240" placeholder="Say something to the lobby" autocomplete="off"><button class="btn">Send</button></form>
       </div>
       <div class="lobby-side">
         <div class="frame members" id="lz-looking" data-zone="looking" tabindex="-1">

@@ -29,7 +29,7 @@ export const STICK_ROWS = [['X', 'Y', 'RB', 'LB'], ['A', 'B', 'RT', 'LT']];
 /** The game's own layout on an Xbox controller (horizontal X, vertical Y, kick B, guard A; LB Break Attack A+B,
  *  RB Reversal Edge B+G, LT throw A+G, RT Critical Edge A+B+K), with the left stick moving the fighter. */
 export const DEFAULT_BINDS = Object.freeze({
-  on: true, stick: true,
+  on: false, stick: true,
   map: Object.freeze({ X: 1, Y: 2, B: 4, A: 8, LB: 3, RB: 10, LT: 9, RT: 7 }),
 });
 

@@ -250,7 +250,7 @@ trace:
  * menu's mask), so a button the game may not see presses nothing through the bindings either. */
 #include "binds.inc.c"
 static volatile LONG g_bind_acts, g_bind_flags = 2;   /* flags: bit0 bindings on, bit1 the left stick moves */
-static volatile LONG g_bind_seen[4];
+static volatile LONG g_bind_seen[4], g_bind_conn[4];
 static Binds binds_now(void) {
     Binds b; LONG f = g_bind_flags;
     b.on = f & 1; b.stick = (f >> 1) & 1; b.acts = (uint32_t)g_bind_acts;
@@ -262,7 +262,16 @@ static uint32_t binds_local(uint32_t word) {
     if (!b.on) return word;
     uint32_t pad = 0;
     for (int i = 0; i < 4; i++) pad |= (uint32_t)g_bind_seen[i];
-    return binds_word(&b, word, pad);
+    static ULONGLONG held_at;                /* when a bound button was last down (the game's thread only) */
+    ULONGLONG now = GetTickCount64();
+    if (binds_held(pad)) held_at = now;
+    ULONGLONG idle = now - held_at;
+    return binds_local_word(&b, word, pad, idle > 60000 ? 60000 : (uint32_t)idle);
+}
+static uint32_t binds_practice(uint32_t word) {
+    uint32_t pad = 0; int pads = 0;
+    for (int i = 0; i < 4; i++) { pad |= (uint32_t)g_bind_seen[i]; pads += g_bind_conn[i] != 0; }
+    return binds_not_ours(word, pad, pads) ? word : binds_local(word);
 }
 static void binds_poll(void) {
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_binds.txt", g_dir);
@@ -320,6 +329,8 @@ static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
     uint8_t r = ((FetchFn)g_tramp)(src, idx, out);
     if (idx == 0 || idx == 1) InterlockedIncrement64(&g_calls[idx]);
     if (!out) return r;
+    /* Practice is the game's own Training mode: no netplay frame below, so the bindings go on the game's word right here */
+    if (g_mode == MODE_OFF && idx == 0 && (g_pm_flags & PM_ON) && g_inputlog) { *out = binds_practice(*out); return r; }
     if (g_mode == MODE_TEST && idx == g_player) {
         *out = pattern_now();
         InterlockedIncrement64(&g_injected);

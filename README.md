@@ -14,7 +14,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
 | ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![The after-battle menu](docs/images/34-after-battle.jpg) |
 
-> **Status: alpha (v0.3.10-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.11-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
@@ -33,7 +33,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.10-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.11-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -125,7 +125,7 @@ Players without a picture get a gold letter crest, as in the screenshots here.
 | **Friends** | Your friends list, requests and blocks |
 | **Tournament** | In development: shown greyed out, opens in a later version |
 | **Character creator** | The game's own Character Creation |
-| **Options** | Game graphics and sound, screen and HDR, lighting, launcher theme and music, help, account and advanced settings |
+| **Options** | Game graphics and sound, screen and HDR, lighting, button bindings, launcher theme and music, help, account and advanced settings |
 
 ## Casual: quick match, lobbies
 
@@ -159,7 +159,11 @@ On the left is the lobby chat. On the right are the fighters: **Looking to fight
 - **Challenge**: asks a fighter who is looking to fight for a match. They can accept or decline.
 - The host can change the set length and remove a fighter with **✕**. When the host leaves, the next fighter becomes host.
 - Everyone else in the lobby watches the match's character select live.
+- **Button check**: a fightstick on screen that lights up while you hold a button, with the game button it presses. It uses
+  your [button bindings](#controls-tab). **View** or **Esc** closes it.
 - Fights running in the lobby show under **Not searching** with a **Watch** button. See [Spectating](#spectating).
+
+![Button check](docs/images/46-button-check.jpg)
 
 When a challenge is accepted or a match is found, the launcher announces it and burns away to character select:
 
@@ -422,7 +426,7 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has seven tabs: Game, Screen, Lighting, Launcher, Help, Account and Advanced. **LB / RB** switch between them
+Options has eight tabs: Game, Screen, Lighting, Controls, Launcher, Help, Account and Advanced. **LB / RB** switch between them
 on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
 arrows.
 
@@ -461,6 +465,16 @@ Everything but Quality applies at once.
 Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
 brighter bounce light. All are off in the original game. They apply at once; if the frame rate drops, turn them off one
 by one.
+
+### Controls tab
+
+![Options: Controls](docs/images/45-options-controls.jpg)
+
+- **X, Y, A, B, LB, RB, LT, RT** each press a game button (A, B, K, G), a combination such as A+B, or nothing.
+- **Use these buttons in fights** turns itself on when you change one. While it is off, the buttons you set in the game's own
+  Options count.
+- **Left stick moves your fighter**: turn it off to move with the d-pad only, so a drifting stick can't move you.
+- Changes apply at once, in Practice and in online matches. The keyboard keeps its own keys. Your opponent needs nothing.
 
 ### Launcher
 
@@ -528,8 +542,10 @@ Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad
 |---|---|---|
 | Move | Arrow keys | D-pad / left stick |
 | Select / confirm | Enter | A |
-| Back / cancel | Esc | B |
+| Highlight the Menu / return button; again: go back | Esc | B |
+| Cancel a window | Esc | B |
 | Switch tabs | Page Up / Page Down, or Q / E | LB / RB |
+| Lobby: next or previous window (chat, Looking to fight, Not searching) | Page Up / Page Down | LT / RT |
 | Open the Practice menu | Tab | Start, or Back + X |
 | Reset positions in Practice | — | Back + A |
 | Fullscreen or side by side (spectating) | Tab | Back / View |

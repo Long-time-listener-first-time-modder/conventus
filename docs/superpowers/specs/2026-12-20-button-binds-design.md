@@ -37,7 +37,8 @@ Fightstick and pad players set their buttons once in the launcher and get the sa
   when the lobby screen goes (a match starting).
 
 ## Decisions taken where the ask was open
-- Defaults = the game's own Xbox layout: X A, Y B, B K, A G, LB A+B, RB B+G, LT G+A, RT A+B+K, stick on, bindings on.
+- Defaults = the game's own Xbox layout: X A, Y B, B K, A G, LB A+B, RB B+G, LT G+A, RT A+B+K, stick on. Bindings start off and
+  switch on when the player changes one, so a layout set in the game's own Options keeps working.
   B+G is not in the ask but is the game's RB (Reversal Edge); without it the defaults would lose it.
 - One set per PC, applied to every connected controller (the DLL treats the PC as one player, like the overlay does).
 - Button check only in the lobby, as asked. It closes when a match starts; nothing of it shows in the fight.
