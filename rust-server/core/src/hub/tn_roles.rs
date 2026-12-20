@@ -90,7 +90,7 @@ pub fn tn_norm(tv: &mut Value) {
     if !tv["roles"].is_object() { tv["roles"] = json!({}); }
     for (_, key, _) in ROLES { if !tv["roles"][key].is_array() { tv["roles"][key] = json!([]); } }
     for k in ["private", "paused"] { if !tv[k].is_boolean() { tv[k] = json!(false); } }
-    for k in ["streamSet", "acting"] { if tv.get(k).is_none() { tv[k] = Value::Null; } }
+    for k in ["streamSet", "acting", "voiceHost"] { if tv.get(k).is_none() { tv[k] = Value::Null; } }
     if !tv["dq"].is_array() { tv["dq"] = json!([]); }
     if !tv["streamChat"].is_array() { tv["streamChat"] = json!([]); }   // Streams whose in-game chat is on (default off)
     if !tv["hub"].is_object() { tv["hub"] = json!({ "watchers": [], "chat": [], "calls": {}, "doneAt": 0 }); }
@@ -161,6 +161,7 @@ impl Hub {
         let list = tvm["roles"][key].as_array_mut().unwrap();
         if on { list.push(json!(target)); } else { list.retain(|x| x.as_str() != Some(&target)); }
         if !on && role == "stream" { tvm["streamChat"].as_array_mut().unwrap().retain(|x| x.as_str() != Some(&target)); }
+        if !on && role == "tech" { self.tn_voice_check(&tid); }
         let detail = json!({ "role": role, "on": on });
         self.tn_log(&tid, &pid, "role", json!(target), detail);
         self.tn_push(&tid);

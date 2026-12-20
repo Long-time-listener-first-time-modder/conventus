@@ -71,8 +71,10 @@ export function tagsOf(t, id) {
   return r.length ? r : ['spectator'];
 }
 
-/** The left-hand panels this viewer gets: Organizer and Stream crew only when the server sent their data. */
-export const panels = t => ['players', ...(t.staff ? ['organizer'] : []), ...(t.crew ? ['crew'] : [])];
+/** The left-hand panels this viewer gets: Organizer and Stream crew only when the server sent their data; Commentary
+ *  for a Stream Tech or a Commentator. */
+export const panels = t => ['players', ...(t.staff ? ['organizer'] : []), ...(t.crew ? ['crew'] : []),
+  ...((t.me?.roles ?? []).some(r => r === 'tech' || r === 'commentator') ? ['commentary'] : [])];   // commentary.js
 
 /** Roles the viewer may give or take on a person: [{role, on}] (empty: no menu). */
 export function roleMenu(t, me, id) {

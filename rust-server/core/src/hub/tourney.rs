@@ -454,6 +454,7 @@ impl Hub {
             if m["specSubs"].get(&pkey).map(Value::is_null).unwrap_or(true) { m["specSubs"][pkey.as_str()] = json!({ "sent": 0 }); }
             let sub = &mut m["specSubs"][pkey.as_str()];
             sub["ep"] = json!({ "address": endpoint["address"], "port": endpoint["port"] });
+            sub["au"] = json!(packet.get("au") == Some(&json!(true)));   // listens to the commentary (sp.au, tn_voice.rs)
             if is_integer(&packet["have"]) && packet["have"].as_f64().unwrap() >= 0.0 {
                 sub["sent"] = json!((packet["have"].as_f64().unwrap() as usize).min(log_len));
             }

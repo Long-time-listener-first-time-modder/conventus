@@ -4,6 +4,7 @@ import { installWatch } from './watch.js';
 import { watchBar, watchFor, fightQueue } from './watch-view.js';
 import { chatText } from './chatfilter.js';
 import { avatarHtml } from './avatar.js';
+import { installCommentary } from './commentary.js';
 
 export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous }) {
   S.tn = null; S.tnList = []; S.tnCall = null; S.tnWant = false; S.tnWatch = null; S.tnPanel = 'players';
@@ -11,6 +12,8 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   // the watch view: the chat column beside the spectated game, or fullscreen (watch.js)
   const watch = installWatch({ S, $, esc, toast });
   S.watch = watch;                                   // the lobby's Watch uses the same column (app.js)
+  // commentary: the Commentary tab (commentators, Stream Techs) and the volume in the watch column (commentary.js)
+  const comm = S.commentary = installCommentary({ S, $, esc, toast, send, srvRendezvous });
   const tnFights = fightQueue();                     // the game on screen and the set's next ones that wait for it
   let tnBar = null;                                  // the score as it was when the game on screen began (no spoiler)
   const tnSrc = {
@@ -21,12 +24,12 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     stop: () => stopWatching(),
   };
   S.onSpecViewState = (v, reason) => watch.onState(v, reason);
-  S.watchStop = () => { if (!watch.view) return; if (watch.kind === 'tournament') { clearTimeout(specEndTimer); tnFights.clear(); tnBar = null; S.tnWatch = null; } watch.stop(); };   // the bridge ends the replay itself
+  S.watchStop = () => { if (!watch.view) return; if (watch.kind === 'tournament') { clearTimeout(specEndTimer); tnFights.clear(); tnBar = null; S.tnWatch = null; comm.watchStop(); } watch.stop(); };   // the bridge ends the replay itself
   const pushSpecChat = () => { if (watch.kind === 'tournament') watch.refresh(); };
   function stopWatching() {
     clearTimeout(specEndTimer); tnFights.clear(); tnBar = null;
     if (S.tnWatch && S.tn) send({ t: 'tn.watch', id: S.tn.id });   // still watching the tournament, not this set
-    S.tnWatch = null; watch.stop(); S.bridge?.send?.({ t: 'spectate-end' });
+    S.tnWatch = null; comm.watchStop(); watch.stop(); S.bridge?.send?.({ t: 'spectate-end' });
   }
   let callTimer = null, specEndTimer = null;
 
@@ -36,6 +39,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     tnSet = m.setId; tnBar = bar;
     S.bridge.send({ ...m, t: 'spectate', me: S.me.id, rendezvous: srvRendezvous() });
     watch.start(tnSrc);
+    comm.watchStart();                               // the commentary in this game: on at 70 % for viewers
   }
   /** The set's next game, which waited for the replay on screen, starts now (false = none waits). */
   S.watchNext = () => {
@@ -62,17 +66,20 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
       const f = followSet(S.tn);                      // a Stream / Commentator follows the set on stream in the game
       if (f && S.tnWatch !== f) S.tnWatch = f;
       pushSpecChat();                                 // the Stream Tech may have switched this Stream's chat
+      comm.onState(S.tn);                             // who receives the commentary, who is on air
       // the Stream Tech's launcher keeps its OBS overlay page current on every update, on any screen
       if ((S.tn.me?.roles ?? []).includes('tech') && S.bridge?.live) S.bridge.send({ t: 'obs', state: obsState(S.tn, S.tn.name) });
       if (S.tnWant) { S.tnWant = false; go('tournament'); }
       if (S.screen === 'tournament') render();
       if (S.tnCall && !S.tn.calls?.[S.tnCall.setId]) closeCall();   // the call was answered or timed out
     },
+    'tn.rtc'(m) { comm.onRtc(m); },                 // commentary voice signalling (commentary.js)
+    'tn.voiceKey'(m) { comm.onVoiceKey(m); },
     'tn.call'(m) { S.tnCall = { ...m, until: Date.now() + m.secondsLeft * 1000, sent: false }; openCall(); },
     'tn.left'(m) {
       if (m.reason === 'kicked') toast('An organizer removed you from the tournament.');
       if (m.reason === 'dropped') toast('You dropped out. Your sets go to your opponents.');
-      S.tn = null; if (S.screen === 'tournament') go('tournaments');
+      comm.stop(); S.tn = null; if (S.screen === 'tournament') go('tournaments');
     },
     // a chat line: just that line, not the whole tournament (tournament roles)
     'tn.line'(m) {
@@ -220,9 +227,10 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   function renderTabs(t) {
     const list = panels(t);
     if (!list.includes(S.tnPanel)) S.tnPanel = 'players';
-    const label = { players: 'Players', organizer: 'Organizer', crew: 'Stream crew' };
+    const label = { players: 'Players', organizer: 'Organizer', crew: 'Stream crew', commentary: 'Commentary' };
     $('#tn-tabs').innerHTML = list.length > 1 ? list.map(p => `<button class="btn" role="tab" data-tn-tab="${p}" aria-selected="${p === S.tnPanel}">${label[p]}</button>`).join('') : '';
-    for (const p of ['players', 'organizer', 'crew']) $(`#tn-panel-${p}`).hidden = p !== S.tnPanel;
+    for (const p of ['players', 'organizer', 'crew', 'commentary']) $(`#tn-panel-${p}`).hidden = p !== S.tnPanel;
+    if (S.tnPanel === 'commentary') { comm.render(); comm.listMics(); }
   }
   function renderPeople(t, me) {
     const staff = !!t.staff;

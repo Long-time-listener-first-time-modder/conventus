@@ -100,7 +100,7 @@ test('spectate: replay control, override with the match setup, and a subscriptio
     assert.match(fs.readFileSync(path.join(r.tmp, 'sc6hook_ctl.txt'), 'utf8'), /^mode=replay rbuf=120 rid=m9\b/);
     assert.equal(fs.readFileSync(path.join(r.tmp, 'override.txt'), 'utf8'), 'left=2\nright=4\nseed=77\n');
     const sub = r.got.find(m => m.t === 'sp.sub');
-    assert.deepEqual(sub, { t: 'sp.sub', matchId: 'm9', playerId: 'SC6-EEEE-EEEE', key: 'sk', have: 0 });
+    assert.deepEqual(sub, { t: 'sp.sub', matchId: 'm9', playerId: 'SC6-EEEE-EEEE', key: 'sk', have: 0, au: false });
   } finally { await r.done(); }
 });
 
@@ -397,5 +397,30 @@ test('spec-done: a fight that was over before its replay began still plays out',
     r.agent.spec.next = 100;
     await keep(r, 1800, 100, 99);
     assert.equal(told(r, 'spec-done').length, 1);
+  } finally { await r.done(); }
+});
+
+// ---------- commentary in the viewer's game (docs/superpowers/specs/2026-12-20-obs-commentary-design.md) ----------
+test('commentary: listening goes in sp.sub; each sp.au plays when the replay reaches its frame, late ones never', { timeout: 10000 }, async () => {
+  const r = await specRig();
+  try {
+    r.ui.send(JSON.stringify({ t: 'spec-au', on: true }));
+    await sleep(1100);
+    assert.equal(r.got.filter(m => m.t === 'sp.sub').at(-1).au, true, 'the server is told to send the commentary');
+    feed(r, 400);
+    r.dllSay(need(300, 100)); await sleep(60);
+    r.fromServer({ t: 'sp.au', matchId: 'm9', f: 150, a: ['QUJD'] });
+    r.fromServer({ t: 'sp.au', matchId: 'm9', f: 20, a: ['TGF0ZQ=='] });            // already played: dropped
+    r.fromServer({ t: 'sp.au', matchId: 'other', f: 150, a: ['T3RoZXI='] });        // another game: ignored
+    await sleep(150);
+    assert.equal(told(r, 'spec-au').length, 0, 'held: the replay is at frame 100');
+    assert.deepEqual(told(r, 'spec-frame').at(-1), { t: 'spec-frame', matchId: 'm9', played: 100 }, 'the replay frame for a commentator\'s launcher');
+    r.dllSay(need(300, 150)); await sleep(120);
+    assert.deepEqual(told(r, 'spec-au'), [{ t: 'spec-au', matchId: 'm9', f: 150, a: ['QUJD'] }]);
+    r.ui.send(JSON.stringify({ t: 'spec-au', on: false }));
+    r.fromServer({ t: 'sp.au', matchId: 'm9', f: 160, a: ['QUJD'] });
+    r.dllSay(need(300, 170)); await sleep(1100);
+    assert.equal(told(r, 'spec-au').length, 1, 'muted: nothing more');
+    assert.equal(r.got.filter(m => m.t === 'sp.sub').at(-1).au, false);
   } finally { await r.done(); }
 });

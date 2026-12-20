@@ -408,6 +408,28 @@
             <div class="row"><button class="btn" id="tn-obs-copy" type="button">Copy address</button><button class="btn" id="tn-obs-folder" type="button">Open assets folder</button></div>
           </div>
         </div>
+        <!-- commentary (ui/commentary.js): a Commentator's microphone, a Stream Tech's receiving launcher and OBS -->
+        <div class="tn-panel" id="tn-panel-commentary" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+          <div id="cm-commentator" hidden>
+            <p class="hint" id="cm-c-hint"></p>
+            <label class="cm-row">Microphone <select id="cm-mic"><option value="">Windows default</option></select></label>
+            <div class="cm-meter wide" aria-hidden="true"><i id="cm-level"></i></div>
+            <label class="cm-row">Talk <select id="cm-talk"><option value="open">Open mic</option><option value="key">Push to talk: hold a key</option><option value="pad">Push to talk: hold a pad button</option></select>
+              <button class="btn" id="cm-bind" type="button" hidden>Set</button></label>
+            <div class="row"><button class="btn" id="cm-air" type="button">Go on air</button><button class="btn" id="cm-mute" type="button" disabled>Mute</button></div>
+            <p class="hint" id="cm-c-state" aria-live="polite"></p>
+          </div>
+          <div id="cm-tech" hidden>
+            <p class="hint" id="cm-recv-hint"></p>
+            <div class="row"><button class="btn" id="cm-recv" type="button">Receive commentary here</button></div>
+            <h4>On air</h4><ul class="tn-list" id="cm-voices"></ul>
+            <h4>OBS</h4>
+            <p class="hint" id="cm-obs-state" aria-live="polite"></p>
+            <div class="row"><button class="btn" id="cm-pair" type="button">Pair the OBS plugin</button><button class="btn" id="cm-unpair" type="button">Forget OBS pairings</button></div>
+            <p class="hint">Without the plugin: one Browser source per commentator, with "Control audio via OBS" ticked.</p>
+            <ul class="tn-list cm-pages" id="cm-pages"></ul>
+          </div>
+        </div>
       </div>
       <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
       <div class="frame chat" data-back-to="#tn-action, #tn-start, #tn-back">
@@ -606,6 +628,7 @@
     <div class="watch-bar"><span id="w-left"></span><b id="w-score"></b><span id="w-right"></span><small id="w-ft"></small></div>
     <div class="chat-log" id="w-chat-log" aria-live="polite"></div>
     <form class="chat-input" id="w-chat-form"><input id="w-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn emoji-btn" type="button" aria-label="Emoji">&#x263A;</button><button class="btn">Send</button></form>
+    <div class="watch-comm" id="w-comm" hidden><button class="btn" id="w-comm-mute" type="button" aria-pressed="true">Commentary: on</button><input type="range" id="w-comm-vol" min="0" max="100" step="5" value="70" aria-label="Commentary volume"></div>
     <div class="watch-actions"><button class="btn" id="w-full" type="button" autofocus>Fullscreen</button><button class="btn" id="w-stop" type="button">Stop watching</button></div>
     <p class="pad-hints watch-hints" id="w-hint"></p>
   </dialog>

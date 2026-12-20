@@ -1364,7 +1364,10 @@ function onBridge(m) {
   if (m.t === 'music') { onMusic(m); return; }
   // watching is not a match of mine (no S.start): these come before the match-only messages below. They were after
   // them, so a view switched in the game (Back / Tab) never reached the column: it stayed hidden (2026-12-11).
-  if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }   // Tab / widget / Back in the game (watch.js)
+  if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }
+  if (m.t === 'spec-frame') { S.commentary?.onSpecFrame(m); return; }   // the replay's frame: a commentator reports it (commentary.js)
+  if (m.t === 'spec-au') { S.commentary?.onSpecAu(m); return; }         // the commentary, at the replay's frame
+  if (m.t === 'obs-status') { S.commentary?.onObsStatus(m); return; }   // the OBS plugin link (Stream Tech)   // Tab / widget / Back in the game (watch.js)
   if (m.t === 'spec-done') { if (S.watch?.kind === 'lobby') S.onLobbySpec('done', m); else S.onTnSpecDone?.(m); return; }   // the replay has played out
   if (m.t === 'spec-nodata') {      // the watched fight sent no game data (bot vs bot): the bridge already stopped the replay
     if (S.watch?.kind === 'lobby' ? playNextLobbyFight() : S.watchNext?.()) return;   // its rematch waits: on to that one
@@ -1457,7 +1460,8 @@ function openLauncherBridge() {
   if (S.replaced) return;
   const ws = new WebSocket(`${BRIDGE_URL}${BRIDGE_URL.includes('?') ? '&' : '?'}w=${Math.round(performance.timeOrigin)}`);   // when this window opened: the newest window keeps the launcher
   ws.onopen = () => {
-    S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
+    S.bridge = { live: true, persistent: true, send: m => ws.readyState === 1 && ws.send(JSON.stringify(m)),
+      raw: b => ws.readyState === 1 && ws.bufferedAmount < 1 << 20 && ws.send(b) };   // binary: a commentator's voice (commentary.js)
     S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
