@@ -40,6 +40,13 @@ test('colour and weapon: override lines, the setup JSON, range checks and the mi
   assert.equal(overrideText({ seed: 1, players: [{ side: 1, char: 'taki' }, { side: 2, char: 'voldo' }] }), 'left=2\nright=4\nseed=1\n');
 });
 
+test("the setup JSON carries each fighter's own weapon style (the HUD's weapon icon), not the template's Kilik / Groh", () => {
+  const styles = players => { const o = JSON.parse(directSetting({ players })); return [o.PlayerLeft[0].WeaponSetting.style, o.PlayerRight[0].WeaponSetting.style]; };
+  assert.deepEqual(styles([{ side: 1, char: 'taki' }, { side: 2, char: 'sophitia' }]), ['EFS_TAKI', 'EFS_SOPHITIA']);
+  assert.deepEqual(styles([{ side: 2, char: '2b' }, { side: 1, char: 'haohmaru' }]), ['EFS_RAKSHA', 'EFS_2B']);
+  assert.deepEqual(styles([]), ['EFS_KILIK', 'EFS_GROH'], 'the template stays when there is no fighter');
+});
+
 function client(url) {
   const ws = new WebSocket(url);
   const inbox = [];
