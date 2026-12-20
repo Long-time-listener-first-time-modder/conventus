@@ -2106,3 +2106,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Without Edge no window opened at all. Now: Edge, Chrome, Brave, Vivaldi, Chromium, else a tab in the default browser.
 - Checked live with a fake game: Edge, Chrome and Brave (own window, no account, Exit closes it), no browser found (tab in the default
   browser), watchdog closing a Chrome window. Title screen rendered in a Firefox engine (Zen), nothing more there. Not run: Vivaldi, Chromium.
+
+## 2026-12-19 - HUD weapon icons (real game)
+- Every direct start showed Kilik's and Groh's weapon icon: the HUD draws it from WeaponSetting.style, which kept the recorded template's
+  value (since 2026-11-24). directSetting() and Practice (direct_training.json) now set each fighter's own EFS_ name.
+- two_launchers --overlay --mode ranked --netsim 40,8,1: Astaroth's axe and Voldo's claws shown after a stage change. Practice and
+  created fighters have tests or the same code only, not looked at in the game. README pictures 22, 33 and 37 still show the old icons.
