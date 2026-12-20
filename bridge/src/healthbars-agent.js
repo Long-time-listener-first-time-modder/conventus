@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createBarsStore, exportGamePictures, buildBarsPak, readApplied, writeApplied, BARS_PAK, MODS_DIR, BARS_LIMITS } from './healthbars.js';
+import { createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR, BARS_LIMITS } from './healthbars.js';
 import { artStamp } from './gameart/extract.js';
 
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
@@ -52,7 +52,8 @@ export const barsMethods = {
       let report = [];
       if (id) {
         const pack = store.get(id); if (!pack) return { ok: false, message: 'That pack is not on this PC any more.' };
-        const r = this.barsBuild({ gameDir: this.gameDir, pack, packDir: store.folder(id) });
+        const r = await (this.barsBuildFn ?? buildBarsPakAsync)({ gameDir: this.gameDir, pack, packDir: store.folder(id) });
+        if (this.match) return { ok: false, message: 'Finish the match first.' };      // one began while the pack was built
         report = r.report;
         if (!r.pak) return { ok: false, report, message: 'None of the pack\'s pictures could be used, so nothing changed.' };
         fs.mkdirSync(path.dirname(out), { recursive: true });

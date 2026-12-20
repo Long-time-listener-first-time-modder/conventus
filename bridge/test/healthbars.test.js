@@ -15,7 +15,7 @@ import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
 import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
-import { validatePack, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
+import { validatePack, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { barsMethods } from '../src/healthbars-agent.js';
 import { writeZip } from '../src/themes.js';
 import { barsOptions, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
@@ -248,10 +248,10 @@ test('packs on this PC: install, list, files, export, dropped files, delete', ()
   assert.throws(() => store.remove('../x'), /no such pack/);
 });
 
-test('a pack holds the whole fight HUD (152 bar and lettering pictures) and stops at 256', () => {
+test('a pack can hold every UI picture the game has (3949), checked fast, and stops at 4096', () => {
   const pack = n => { const names = Array.from({ length: n }, (_, i) => `P${i}`); return validatePack({ name: 'Big', pictures: Object.fromEntries(names.map(x => [x, x + '.png'])) }, { files: Object.fromEntries(names.map(x => [x + '.png', 100])) }); };
-  const r = pack(152); assert.deepEqual(r.errors, []); assert.equal(Object.keys(r.pack.pictures).length, 152);
-  const over = pack(257); assert.equal(Object.keys(over.pack.pictures).length, 256); assert.match(over.errors[0], /more than 256/);
+  const t = Date.now(), r = pack(3949); assert.deepEqual(r.errors, []); assert.equal(Object.keys(r.pack.pictures).length, 3949); assert.ok(Date.now() - t < 1000);
+  const over = pack(4097); assert.equal(Object.keys(over.pack.pictures).length, 4096); assert.match(over.errors[0], /more than 4096/);
 });
 
 // ---------- the player's game (synthetic) ----------
@@ -284,7 +284,7 @@ test('exportGamePictures: the health bar pictures as PNGs, kept while the game f
   assert.ok(fs.existsSync(path.join(store.folder(s.id), 'README.txt')));
 });
 
-test('buildBarsPak: the pack\'s pictures in the game\'s formats, at the game\'s paths, other pictures untouched', () => {
+test('buildBarsPak: the pack\'s pictures in the game\'s formats, at the game\'s paths, other pictures untouched', async () => {
   const gameDir = fakeGame(), packDir = tmp(), fill = picture(16, 4);
   fs.writeFileSync(path.join(packDir, 'fill.png'), encodePng(16, 4, fill.rgba));
   fs.writeFileSync(path.join(packDir, 'frame.png'), encodePng(32, 16, flat(32, 16, [0, 200, 255, 255]).rgba));
@@ -305,6 +305,9 @@ test('buildBarsPak: the pack\'s pictures in the game\'s formats, at the game\'s 
     const fr = decodeTexture(pk.read(FRAME + '.uexp'));
     assert.equal(fr.format, 'PF_DXT5'); assert.ok(maxErr(fr.rgba, flat(16, 8, [0, 200, 255, 255]).rgba) <= 8);
   } finally { pk.close(); }
+  let turns = 0, run = true; const spin = () => { turns++; if (run) setImmediate(spin); }; setImmediate(spin);
+  const same = await buildBarsPakAsync({ gameDir, pack, packDir }); run = false;                 // the same pak, with the launcher alive meanwhile
+  assert.ok(same.pak.equals(r.pak)); assert.ok(turns >= 3, `${turns} turns`);
   assert.equal(buildBarsPak({ gameDir, pack: { name: 'x', pictures: { T_Nothing: 'fill.png' } }, packDir }).pak, null);
 });
 
