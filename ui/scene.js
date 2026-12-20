@@ -323,12 +323,17 @@ function paintCrimsonSky(canvas) {
     ctx.beginPath(); ctx.arc(x, y, (r() < 0.05 ? 1.8 : 0.9) * (W / 1920), 0, Math.PI * 2); ctx.fill();
   }
   // the moon: a full-moon photo (ui/moon.webp: grey with see-through sky, the disc's mean radius MOON_R of its width),
-  // over a soft glow. Before the picture has loaded, or if it cannot, a plain pale disc stands in.
+  // a little dimmed and gently blurred (seen through the night air), in a halo and over a soft glow. Before the
+  // picture has loaded, or if it cannot, a plain pale disc stands in.
+  const halo = ctx.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 2.4);
+  halo.addColorStop(0, 'rgba(225,230,242,0.26)'); halo.addColorStop(0.3, 'rgba(215,222,238,0.11)'); halo.addColorStop(1, 'rgba(205,214,235,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(mx, my, mr * 2.4, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.shadowColor = 'rgba(236,238,244,0.6)'; ctx.shadowBlur = mr * 0.6;
   ctx.fillStyle = '#8e8e90'; ctx.beginPath(); ctx.arc(mx, my, mr * 0.97, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   if (MOON.naturalWidth) {
     const s = mr / MOON_R;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.filter = `blur(${(mr * 0.006).toFixed(2)}px) brightness(0.9)`;
     ctx.drawImage(MOON, mx - s / 2, my - s / 2, s, s); ctx.restore();
   }
   noiseOverlay(g, 18);
@@ -341,17 +346,17 @@ function paintCrimsonClouds(canvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
   canvas.width = W * 2; canvas.height = H;
   const ctx = canvas.getContext('2d'), r = rng(2024);
-  const S = 4, w = Math.ceil(W / S), h = Math.ceil(H / S);          // noise resolution: a quarter, smoothed when scaled up
+  const S = Math.max(1, W / 1920) * 2, w = Math.ceil(W / S), h = Math.ceil(H / S);   // noise resolution: half (of up to 1920 wide), smoothed when scaled up
   const P = 256, lat = new Float32Array(P * P);                      // value-noise lattice, periodic in x and y
   for (let i = 0; i < lat.length; i++) lat[i] = r();
   const fade = t => t * t * (3 - 2 * t);
   const vnoise = (x, y, period) => {                                 // period: lattice cells across the tile (x wraps)
     const xi = Math.floor(x), yi = Math.floor(y), fx = fade(x - xi), fy = fade(y - yi);
     const X0 = ((xi % period) + period) % period, X1 = (X0 + 1) % period, Y0 = ((yi % P) + P) % P, Y1 = (Y0 + 1) % P;
-    const a = lat[Y0 * P + X0], b = lat[Y0 * P + X1], c = lat[Y1 * P + X0], d = lat[Y1 * P + X1];
+    const a = lat[Y0 * P + (X0 & (P - 1))], b = lat[Y0 * P + (X1 & (P - 1))], c = lat[Y1 * P + (X0 & (P - 1))], d = lat[Y1 * P + (X1 & (P - 1))];
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
   };
-  const fbm = (u, v, base) => { let s = 0, amp = 0.5, f = 1; for (let o = 0; o < 5; o++) { s += amp * vnoise(u * base * f, v * base * f, base * f); amp *= 0.5; f *= 2; } return s; };
+  const fbm = (u, v, base, oct = 5, gain = 0.5) => { let s = 0, amp = 0.5, f = 1; for (let o = 0; o < oct; o++) { s += amp * vnoise(u * base * f, v * base * f, base * f); amp *= gain; f *= 2; } return s; };
   // cloud banks: a few soft masses at different heights; gaps of open sky between them
   const banks = [];
   for (let i = 0; i < 4; i++) banks.push({ x: (i + r() * 0.6) / 4, y: 0.3 + r() * 0.45, rx: 0.2 + r() * 0.14, ry: 0.12 + r() * 0.1, k: 0.85 + r() * 0.3 });
@@ -364,7 +369,7 @@ function paintCrimsonClouds(canvas) {
     }
     if (mask < 0.02) return 0;
     const wu = u + 0.08 * (fbm(u, v * 2, 4) - 0.5), wv = v + 0.12 * (fbm(u + 0.37, v * 2 + 0.5, 4) - 0.5);   // swirl
-    return Math.max(0, Math.min(1, (fbm(wu, wv * 2.2, 8) * mask - 0.12) * 3.2));
+    return Math.max(0, Math.min(1, (fbm(wu, wv * 2.2, 8, 7, 0.56) * 0.94 * mask - 0.12) * 3.2));   // 7 octaves, the fine ones a little stronger: fine wisps beside the moon's detail
   };
   // depth: the moon lights the clouds from above (bright tops where there is less cloud just above), their undersides
   // and thick cores are in shadow, the fire's red glow reaches the low ones; thin parts are mostly see-through
