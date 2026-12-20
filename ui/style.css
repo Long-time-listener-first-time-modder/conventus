@@ -412,6 +412,11 @@ body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 .filters .menu-item.filter { padding-block: var(--s2); }
 .filters .menu-item.filter b { font-size: 20px; }
 .filters .menu-item.filter span { color: var(--gilt); }
+.searching { position: fixed; z-index: 8; right: var(--s5); bottom: var(--s5); display: flex; align-items: center; gap: var(--s4);
+  padding: var(--s3) var(--s4); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.searching b { display: block; font-family: var(--display); color: var(--gilt); }
+.searching span { font-size: 14px; color: var(--vellum-dim); }
+.searching .spin { width: 40px; height: 40px; color: var(--gilt); animation: turn 6s linear infinite; }
 .searching .offer { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s2) var(--s3); align-items: center;
   border-left: 1px solid var(--bronze); padding-left: var(--s4); }
 .searching .offer[hidden] { display: none; }
@@ -507,7 +512,8 @@ body.launcher .server-field { display: none; }
 .pbw + .pbw { margin-left: 2px; }
 .pb { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px; font-style: normal;
   font: 700 12px/1 var(--display); color: var(--lacquer); background: var(--vellum); box-shadow: 0 1px 3px #000; }
-body:has(.searching:not([hidden])) .pad-hints { bottom: 96px; }
+body:has(.searching:not([hidden])) .pad-hints { bottom: 116px; }
+body:has(.searching:not([hidden]) .offer:not([hidden])) .pad-hints { bottom: 156px; }
 /* Options: tabs, every tab fits without scrolling */
 .options .tabs { margin-bottom: var(--s4); }
 .options .tab-panel { display: grid; gap: var(--s3); }

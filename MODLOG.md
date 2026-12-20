@@ -2127,3 +2127,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Fixed: Raphael has 7 weapons, not 8; the eighth had no mesh and he fought empty-handed.
 - Checked in the launcher: Practice, fighter and dummy, color / weapon / confirm and back. Also in an online casual match against a test
   bot, from the packaged 0.3.10-alpha build. Not checked: a controller.
+
+## The match search bar (2026-12-20, launcher)
+- Its styles were lost with the select screen rewrite of 2026-12-04 (7fd84f8). It is a framed panel at the bottom right again, with the
+  button hints above it.
+- The lobby server forgets a search when the connection drops, the launcher did not know. Now it says "Reconnecting..." and queues again
+  with the same choice. Checked with local server restarts: casual, No Holds Barred ranked, Esc while disconnected, and a match found
+  afterwards. The match offer inside the bar was only looked at with made-up text.

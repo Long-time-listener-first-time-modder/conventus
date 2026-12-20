@@ -22,3 +22,15 @@ export function searchBackAction(search, offer) {
   if (offer) return offer.answered ? 'none' : 'decline';
   return search ? 'cancel' : null;
 }
+
+/** The running search after the server's mm.status (null: none). One queued again after a lost connection keeps its clock. */
+export function searchFromStatus(prev, m, now) {
+  if (!m.searching) return null;
+  const same = prev?.lost && prev.mode === m.mode && prev.ladder === m.ladder;
+  return { mode: m.mode, ladder: m.ladder, since: same ? prev.since : now };
+}
+
+/** What to queue for again once the lobby server knows us again: it forgets a search when the connection drops. */
+export function searchAgain(search) {
+  return search?.lost ? { mode: search.mode, ladder: search.ladder } : null;
+}
