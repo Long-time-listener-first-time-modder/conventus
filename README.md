@@ -170,7 +170,8 @@ When a challenge is accepted or a match is found, the launcher announces it and 
 Practice runs the game's own Training mode, but the launcher does the setup and replaces the game's pause menu. It is under
 **Casual**, and on the main menu when you play offline.
 
-1. Pick your fighter, with its color and weapon, then the training dummy the same way.
+1. Pick your fighter, with its color and weapon, then the training dummy the same way. The launcher shows each outfit and
+   weapon as you move along them.
 
    ![Choosing the training dummy](docs/images/29-practice-select.jpg)
 
@@ -760,5 +761,6 @@ SC6 Netplay is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps i
 
 SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
 endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or
-fonts. The pictures on this page are screenshots of the launcher and the game running; the characters and art in them belong to
+fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and the
+game running; the characters and art in them belong to
 Bandai Namco Entertainment.

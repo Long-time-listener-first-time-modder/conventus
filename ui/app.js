@@ -3,7 +3,7 @@
 import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot, stageTurn } from './select-layout.js';
-import { looksOf } from './looks.js';
+import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction } from './mode-nav.js';
@@ -878,11 +878,30 @@ function openLook(charId, done) {
   const n = looksOf(charId);
   if (!n.colors && !n.weapons) return done({});
   S.look = { charId, step: 0, color: 0, weapon: 0, done };
+  // every picture of this fighter is loaded now, so moving along the row never shows an empty frame
+  lookPics = [...Array.from({ length: n.colors }, (_, i) => colorPic(charId, i)), ...Array.from({ length: n.weapons }, (_, i) => weaponPic(charId, i))]
+    .map(src => Object.assign(new Image(), { src }));
   S.stepAt = Date.now();
   renderLook();
 }
+let lookPics = [];
+/** The chosen colour (and, from the weapon step on, the weapon) shown above the menu; no picture = the usual art stays. */
+function renderLookPics(L) {
+  const box = $('#cs-preview'), body = $('#cs-preview-body'), weapon = $('#cs-preview-weapon');
+  const pic = (img, src) => { if (img.getAttribute('src') !== src) img.src = src; };
+  if (!L) { box.hidden = true; $('#screen-select').classList.remove('has-preview'); return; }
+  body.onload = () => { if (S.look) { box.hidden = false; $('#screen-select').classList.add('has-preview'); } };
+  body.onerror = () => { box.hidden = true; $('#screen-select').classList.remove('has-preview'); };
+  weapon.onload = () => { weapon.parentElement.classList.remove('is-missing'); };
+  weapon.onerror = () => { weapon.parentElement.classList.add('is-missing'); };
+  pic(body, colorPic(L.charId, L.color)); pic(weapon, weaponPic(L.charId, L.weapon));
+  if (body.complete && body.naturalWidth) body.onload();
+  body.alt = `${nameOf(L.charId)}, color ${L.color + 1}`; weapon.alt = `Weapon ${L.weapon + 1}`;
+  box.classList.toggle('with-weapon', L.step > 0);
+}
 function renderLook() {
   const L = S.look;
+  renderLookPics(L);
   $('#screen-select').classList.toggle('looking', !!L);
   $('#cs-look').hidden = $('#cs-back').hidden = !L;
   if (!L) return;
