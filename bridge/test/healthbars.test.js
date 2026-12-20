@@ -248,6 +248,12 @@ test('packs on this PC: install, list, files, export, dropped files, delete', ()
   assert.throws(() => store.remove('../x'), /no such pack/);
 });
 
+test('a pack holds the whole fight HUD (152 bar and lettering pictures) and stops at 256', () => {
+  const pack = n => { const names = Array.from({ length: n }, (_, i) => `P${i}`); return validatePack({ name: 'Big', pictures: Object.fromEntries(names.map(x => [x, x + '.png'])) }, { files: Object.fromEntries(names.map(x => [x + '.png', 100])) }); };
+  const r = pack(152); assert.deepEqual(r.errors, []); assert.equal(Object.keys(r.pack.pictures).length, 152);
+  const over = pack(257); assert.equal(Object.keys(over.pack.pictures).length, 256); assert.match(over.errors[0], /more than 256/);
+});
+
 // ---------- the player's game (synthetic) ----------
 
 const LIFE = 'SoulcaliburVI/Content/HUD/Cockpit/Images/T_LifeGauge_Fill', FRAME = 'SoulcaliburVI/Content/HUD/Cockpit/Images/T_LifeGauge_Frame', MENU = 'SoulcaliburVI/Content/UI/Menu/T_Logo', LAYOUT = 'SoulcaliburVI/Content/HUD/Cockpit/T_LifeGauge_Fill';
