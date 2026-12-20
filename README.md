@@ -14,7 +14,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
 | ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![The after-battle menu](docs/images/34-after-battle.jpg) |
 
-> **Status: alpha (v0.3.8-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.9-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
@@ -33,13 +33,18 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.8-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.9-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
    - the game mod: UE4SS, a small Lua mod and `sc6hook.dll` (the input hook and netcode);
    - the launcher, with its own Node runtime, so nothing else needs to be installed.
 5. The launcher opens when the setup finishes.
+
+**You don't need a particular browser.** The launcher gets its own full-screen window from Edge, Chrome, Brave, Vivaldi or
+Chromium, whichever it finds first. With none of these, it opens as a tab in your default browser, such as Firefox; press
+**F11** for full screen. Its window is kept separate from your own browsing: it does not sign in to your browser account
+or use your saved passwords.
 
 To uninstall, use **Windows Settings → Apps**. This removes everything the setup installed and puts back any game file
 it replaced.

@@ -1,4 +1,4 @@
-// SC6 Netplay launcher: the bridge agent + the launcher UI in an Edge app window + the game preloaded in the background.
+// SC6 Netplay launcher: the bridge agent + the launcher UI in a browser app window + the game preloaded in the background.
 //   npm run launcher        (SC6_LOBBY=ws://host:7460/ws, SC6_MOD_DIR, SC6_BRIDGE_PORT as for the bridge)
 import { netsimFromEnv } from './netsim.js';
 import fs from 'node:fs';
@@ -12,16 +12,16 @@ import { FakeGame } from './fakegame.js';
 import { loadConfig, VERSION } from './config.js';
 import { createUpdateChecker } from './updatecheck.js';
 import { openSessionLog } from './logfile.js';
-import { edgeAppArgs } from './appwindow.js';
+import { appArgs, findBrowser, prepareProfile, windowProcesses } from './appwindow.js';
 import { fileURLToPath } from 'node:url';
 
-const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'];
 // SC6_PROFILE: the launcher window's browser profile (its login); a second launcher on one PC needs its own
 const PROFILE = process.env.SC6_PROFILE ?? path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'launcher');
-// SC6_NO_GAME=1: UI only (no game launch, no Edge window) - for working on the launcher screens
-// SC6_NO_EDGE=1: no Edge window (the UI is opened elsewhere, e.g. for automated tests)
+// SC6_NO_GAME=1: UI only (no game launch, no window) - for working on the launcher screens
+// SC6_NO_EDGE=1: no window (the UI is opened elsewhere, e.g. for automated tests)
 const noGame = process.env.SC6_NO_GAME === '1';
 const noEdge = noGame || process.env.SC6_NO_EDGE === '1';
+const browser = noEdge ? null : findBrowser();   // null without noEdge: the page opens in the default browser
 const port = Number(process.env.SC6_BRIDGE_PORT ?? 7462);
 // SC6_FAKE_GAME=1: a simulated opponent PC (tools/two_launchers.js): FakeGame in SC6_MOD_DIR instead of the real game,
 // scripted GGPO peer, result copied from SC6_FAKE_RESULT_FROM (the real game's result.txt)
@@ -30,11 +30,19 @@ const fake = process.env.SC6_FAKE_GAME === '1'
   : null;
 
 function openWindow(url) {
-  const edge = noEdge ? null : EDGE.find(p => fs.existsSync(p));
-  if (!edge) { console.log(noEdge ? `launcher: no window - open ${url} in a browser` : `launcher: Microsoft Edge not found - open ${url} in a browser`); return; }
-  fs.mkdirSync(PROFILE, { recursive: true });
+  if (noEdge) { console.log(`launcher: no window - open ${url} in a browser`); return; }
+  if (!browser) {
+    agent.log('launcher: no Edge, Chrome, Brave, Vivaldi or Chromium found - opening the launcher in the default browser');
+    execFile('rundll32', ['url.dll,FileProtocolHandler', url], () => {});
+    return;
+  }
+  try {
+    const profile = prepareProfile(PROFILE);
+    if (profile !== 'ready') agent.log(`launcher: browser account data in the launcher profile: ${profile}`);
+  } catch (e) { agent.log(`launcher: could not prepare the window's profile (${e.code ?? e.message})`); }
+  agent.log(`launcher: window in ${path.basename(browser)}`);
   // borderless full screen by default (Alt+F4 closes, and closes the game too); SC6_WINDOWED=1 for a normal 1280x760 window
-  spawn(edge, edgeAppArgs(url, PROFILE, { windowed: process.env.SC6_WINDOWED === '1' }), { detached: true, stdio: 'ignore' }).unref();
+  spawn(browser, appArgs(url, PROFILE, { windowed: process.env.SC6_WINDOWED === '1' }), { detached: true, stdio: 'ignore' }).unref();
 }
 
 /** A launcher already serving on this port (e.g. its window was closed but it kept running)? */
@@ -90,29 +98,29 @@ agent.placeLauncherFn = rect => placeWindow(rect);   // Options > Game > Screen:
 let topmostWanted = false;
 function launcherTopmost(on) {
   topmostWanted = on;
-  if (noEdge) return;
+  if (!browser) return;
   const ps = `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);'; ` +
-    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `${windowProcesses(browser, PROFILE)} | ` +
     `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.U]::SetWindowPos($h, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x13) | Out-Null } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
 
 /** Moves the launcher window to a screen rect (physical px: the DLL's screen list): Options > Game > Screen. */
 function placeWindow({ left, top, width, height }) {
-  if (noEdge) return;
+  if (!browser) return;
   const n = v => Math.round(Number(v));
   const ps = `Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);'; ` +
     `[W.P]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null; ` +
-    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `${windowProcesses(browser, PROFILE)} | ` +
     `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { [W.P]::SetWindowPos($h, [IntPtr]::Zero, ${n(left)}, ${n(top)}, ${n(width)}, ${n(height)}, 0x14) | Out-Null } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
 
 /** Brings the launcher window to the front (restored if minimised): a second start of the launcher calls this. */
 function focusWindow() {
-  if (noEdge) return;
+  if (!browser) return;
   const ps = `Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'; ` +
-    `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ` +
+    `${windowProcesses(browser, PROFILE)} | ` +
     `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { if ([W.F]::IsIconic($h)) { [W.F]::ShowWindow($h, 9) | Out-Null }; [W.F]::SetForegroundWindow($h) | Out-Null } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
@@ -152,8 +160,7 @@ async function quit() {
   if (!fake && (agent.startedGame || agent.lastRelaunch > 0)) {
     await closeGame();
   }
-  await run('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ` +
-    `Where-Object { $_.CommandLine -like '*${PROFILE.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
+  if (browser) await run('powershell', ['-NoProfile', '-Command', `${windowProcesses(browser, PROFILE)} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
   shutdown();
 }
 
@@ -161,7 +168,7 @@ try {
   await agent.listen();
 } catch (e) {
   if (e.code === 'EADDRINUSE' && await launcherRunning()) {
-    // its window is open: only bring it forward. Opening a second Edge window with the same profile reloaded the
+    // its window is open: only bring it forward. Opening a second window with the same profile reloaded the
     // running window, and the running launcher took that for the window closing and exited (2026-12-11).
     if (await askRunningToFocus()) console.log('launcher: already running - its window was brought forward');
     else { console.log('launcher: already running - opening its window'); openWindow(`http://127.0.0.1:${port}/`); }
@@ -178,7 +185,7 @@ const EXIT_MARKER = path.join(path.dirname(PROFILE), 'launcher-exit.marker');
 try { fs.rmSync(EXIT_MARKER, { force: true }); } catch {}
 if (!noGame && !fake) {
   spawn(process.execPath, [fileURLToPath(new URL('./watchdog.js', import.meta.url)), '--pid', String(process.pid), '--marker', EXIT_MARKER,
-    '--profile', PROFILE, '--log', sessionLog.path], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    '--profile', PROFILE, '--browser', browser ?? '', '--log', sessionLog.path], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 // preload: the mod parks the game on its main menu; the DLL keeps the window hidden until a battle starts

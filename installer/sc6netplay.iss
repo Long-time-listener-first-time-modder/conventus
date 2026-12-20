@@ -142,10 +142,26 @@ begin
   Result := ProcessRunning('SELECT ProcessId FROM Win32_Process WHERE Name = ''node.exe'' AND ExecutablePath LIKE ''%SC6Netplay%app%node%''');
 end;
 
+{ a Chromium browser shows the launcher in its own window: the same list as bridge/src/appwindow.js }
+function InBrowserFolders(exe: String): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{commonpf32}\') + exe) or FileExists(ExpandConstant('{localappdata}\') + exe) or
+    (IsWin64 and FileExists(ExpandConstant('{commonpf64}\') + exe));
+end;
+
+function AppWindowBrowser(): Boolean;
+begin
+  Result := InBrowserFolders('Microsoft\Edge\Application\msedge.exe') or InBrowserFolders('Google\Chrome\Application\chrome.exe') or
+    InBrowserFolders('BraveSoftware\Brave-Browser\Application\brave.exe') or InBrowserFolders('Vivaldi\Application\vivaldi.exe') or
+    InBrowserFolders('Chromium\Application\chrome.exe');
+end;
+
 procedure CheckSystem();
 var keys: TArrayOfString; i: Integer; desc: String; v: Cardinal;
 begin
   Warnings := '';
+  if not AppWindowBrowser() then
+    Warnings := Warnings + '- Edge, Chrome, Brave, Vivaldi or Chromium was not found. The launcher will open as a tab in your default browser (F11 for full screen). With one of them it gets its own full-screen window.' + #13#10;
   if RegGetSubkeyNames(HKLM, DISPLAY, keys) then
     for i := 0 to GetArrayLength(keys) - 1 do
       if RegQueryStringValue(HKLM, DISPLAY + '\' + keys[i], 'DriverDesc', desc) and (Pos('VIRTUAL', Uppercase(desc)) > 0) then
