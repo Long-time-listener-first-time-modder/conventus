@@ -8,7 +8,7 @@ export const VERSION = '0.3.11-alpha';
 // hub/mod.rs) whenever the netcode, input format, control files or the bridge protocol change. A test checks they agree.
 export const NETCODE = 1;
 // the public Conventus lobby (DigitalOcean droplet); set SC6_LOBBY=ws://localhost:7460/ws to use a local dev server
-export const DEFAULT_LOBBY = 'ws://159.89.53.1:7460/ws';
+export const DEFAULT_LOBBY = 'wss://conventus-sc6.duckdns.org/ws';
 
 /** @returns {{lobby: string, version: string}} */
 export function loadConfig(dir, env = process.env) {

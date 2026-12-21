@@ -57,7 +57,7 @@ profile in `%LOCALAPPDATA%\SC6Netplay\launcher`, so you log in once). Title scre
 SOULCALIBUR VI starts in the background and waits on its main menu, hidden. A matchup goes character select → VS screen
 → the game window comes forward at the battle intro (~15–20 s) → after the result the game hides and the launcher shows
 it. Run the game in windowed or borderless mode; exclusive fullscreen does not hide cleanly.
-Environment: `SC6_LOBBY` (default `ws://159.89.53.1:7460/ws`, the public Conventus lobby; set `ws://localhost:7460/ws` for a local server), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
+Environment: `SC6_LOBBY` (default `wss://conventus-sc6.duckdns.org/ws`, the public Conventus lobby; set `ws://localhost:7460/ws` for a local server), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
 `SC6_NO_GAME=1` (screens only), `SC6_NO_EDGE=1` (no window; open http://127.0.0.1:7462/ yourself).
 
 ### Two launchers on one PC (match test)

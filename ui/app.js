@@ -65,7 +65,7 @@ function serverUrl() {
   if (saved) return saved;
   if (CONFIG?.lobby) return CONFIG.lobby;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return location.host ? `${proto}://${location.host}/ws` : 'ws://159.89.53.1:7460/ws';
+  return location.host ? `${proto}://${location.host}/ws` : 'wss://conventus-sc6.duckdns.org/ws';
 }
 
 function connect() {
