@@ -14,7 +14,7 @@ export function avatarOf(id) { return known.get(id) ?? null; }
 export function avatarHtml(p, cls = 'sm') {
   const hash = p?.avatar !== undefined ? p.avatar : avatarOf(p?.id);
   const letter = esc((String(p?.username ?? p?.name ?? '?').trim()[0] ?? '?').toUpperCase());
-  const img = hash && p?.id ? `<img src="${esc(avatarUrl(p.id, hash))}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  const img = hash && p?.id ? `<img src="${esc(avatarUrl(p.id, hash))}" alt="" loading="lazy" data-gone-on-error>` : '';
   return `<span class="av av-${cls}" aria-hidden="true"><b>${letter}</b>${img}</span>`;
 }
 

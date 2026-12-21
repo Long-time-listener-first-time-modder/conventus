@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- no script but the launcher's own files: text a lobby server sends can never run as code here (security review 2026-12-21) -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOUL CALIBUR VI Conventus</title>
 <link rel="icon" href="icon.png">
@@ -11,11 +13,7 @@
 </head>
 <body>
 <!-- the chosen launcher theme before the first paint (ui/look.js keeps this cache): no flash of the other look -->
-<script>(function () { var b = document.body, c = null; try { c = JSON.parse(localStorage.getItem('sc6.lookCache')); } catch (e) {}
-  if (!c || (c.look !== 'game' && c.look !== 'dark')) c = { look: 'game', scene: 'crimson', vars: {} };
-  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson'; b.dataset.marks = c.marks || 'on';
-  if (c.layout) { var st = document.createElement('style'); st.id = 'theme-layout'; st.textContent = c.layout; document.head.appendChild(st); }
-  for (var k in c.vars || {}) if (/^--t-[A-Za-z]+$/.test(k)) b.style.setProperty(k, c.vars[k]); })();</script>
+<script src="boot.js"></script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <!-- Original ornament: a compass-rose astrolabe ring used behind the select grid and as the logo mark. -->
