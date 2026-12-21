@@ -73,6 +73,13 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   gauge arcs (`SGTame01`-`04`, `SGMax*`, `SGTimer*`) are 150x150 with the arc in the lower middle; a crop of just the
   arc comes out about twice as big in the fight. The first packs did that: `KNOWN_CROPS` puts their 69x89 arcs back at the arc's place
   (x 42, y 25) instead, so packs installed before the fix look right too.
+- The timer (measured 2026-12-21): `TimeCount` holds the digits 0-9 31 px apart (centres 15, 44.5, 77.5, 108.5, 139.5,
+  169.5, 201, 232.5, 263, 294; draw each inside 31 px), `TimeCountI` the infinity sign over most of its 50x30. The game
+  draws them centred about 20 px below the middle of `TimeBase` (at 92, 111 in its 186x182), so a plate is drawn around
+  that point, and kept above y 168, where the soul gauge counts begin.
+- The shipped pack is kept as this launcher ships it: `barsRefreshDefault` puts a newer copy over the installed one
+  (`.bundled` in its folder holds the copy's hash; one installed before has to carry the shipped pack's name) and the pak
+  is made again if it is in use.
 - `BARS_BUILD` in healthbars-agent.js is part of the applied pack's stamp: bump it when the pak a pack makes changes, and
   an applied pack is rebuilt at the next game start.
 - Anything else in bars.json is dropped; files bars.json does not use are not kept. No code, no paths.

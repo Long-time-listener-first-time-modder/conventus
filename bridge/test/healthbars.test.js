@@ -560,6 +560,24 @@ test('barsFirstUse: the shipped pack is put on once; the player\'s own choice an
   const c = fakeAgent(); await c.barsFirstUse(); assert.equal(readApplied(c.barsStore().dir), null);   // no shipped pack (tests, the stand-in opponent)
 });
 
+test('barsRefreshDefault: a launcher update brings its own pack\'s new pictures; a player\'s pack of another name stays', async () => {
+  const f = defaultPack(), a = fakeAgent({ barsDefault: f }), dir = a.barsStore().dir;
+  await a.barsFirstUse(); assert.equal(readApplied(dir).id, 'gilt');
+  fs.writeFileSync(f, zipPack({ name: 'Gilt', pictures: { T_LifeGauge_Fill: 'a.png' } }, { 'a.png': encodePng(16, 4, Buffer.alloc(256, 90)) }));   // the launcher was updated
+  let builds = 0; a.barsBuildFn = args => { builds++; return buildBarsPak(args); };
+  await a.barsFirstUse(); a.barsPrepare();
+  assert.equal(decodePng(fs.readFileSync(path.join(dir, 'gilt', 'a.png'))).rgba[0], 90); assert.equal(builds, 1);   // new pictures, the pak made again
+  assert.deepEqual(a.barsStore().list().map(p => p.id), ['gilt', 'neon']);
+  await a.barsFirstUse(); a.barsPrepare(); assert.equal(builds, 1);                                                  // once
+  const b = fakeAgent({ barsDefault: f }), d2 = b.barsStore().dir;                                                   // installed by a launcher before the check
+  b.barsStore().install(fs.readFileSync(defaultPack())); fs.writeFileSync(path.join(d2, '.chosen'), '');
+  await b.barsFirstUse(); assert.equal(decodePng(fs.readFileSync(path.join(d2, 'gilt', 'a.png'))).rgba[0], 90);
+  const c = fakeAgent({ barsDefault: f }), d3 = c.barsStore().dir;                                                   // the player's own pack in that folder
+  c.barsStore().install(zipPack({ name: 'Gilt Mine', pictures: { T_LifeGauge_Fill: 'a.png' } }, { 'a.png': encodePng(16, 4, Buffer.alloc(256, 7)) }));
+  fs.renameSync(path.join(d3, 'gilt-mine'), path.join(d3, 'gilt')); fs.writeFileSync(path.join(d3, '.chosen'), '');
+  await c.barsFirstUse(); assert.equal(decodePng(fs.readFileSync(path.join(d3, 'gilt', 'a.png'))).rgba[0], 7);
+});
+
 test('barsFirstUse: game files not ready or a broken pack never stop the game start; tried again next time, installed once', async () => {
   const a = fakeAgent({ barsDefault: defaultPack(), barsBuildFn: () => { throw new Error('no game files'); } }), dir = a.barsStore().dir;
   await a.barsFirstUse(); assert.equal(readApplied(dir), null); assert.match(a.logs.join('\n'), /no game files/);
