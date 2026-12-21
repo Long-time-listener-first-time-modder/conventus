@@ -19,6 +19,9 @@ import { artStamp } from './gameart/extract.js';
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
 /** the pack the launcher ships with: on from the first game start, until the player chooses in Options (launcher.js sets barsDefault) */
 export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-gilt.sc6bars', import.meta.url));
+/** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed): an applied pack is rebuilt
+ *  at the next game start. */
+export const BARS_BUILD = '|bars2';
 const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once
 const LOCKED = ['EBUSY', 'EPERM', 'EACCES'];
 const GAME_PICS = '.game';                              // inside the packs folder: the game's own pictures (a cache)
@@ -27,7 +30,7 @@ export const barsMethods = {
   barsStore() { return (this._bars ??= createBarsStore(this.barsDir ?? DEFAULT_BARS_DIR)); },
   barsPakPath() { return path.join(this.gameDir, MODS_DIR, BARS_PAK); },
   barsGameDir() { return path.join(this.barsStore().dir, GAME_PICS); },
-  barsStamp() { return (this.barsStampFn ?? artStamp)(this.gameDir); },
+  barsStamp() { return (this.barsStampFn ?? artStamp)(this.gameDir) + BARS_BUILD; },
   barsBuild(args) { return (this.barsBuildFn ?? buildBarsPak)(args); },
 
   /** the game's own health bar pictures, made once per game version; state preparing / ready / failed */

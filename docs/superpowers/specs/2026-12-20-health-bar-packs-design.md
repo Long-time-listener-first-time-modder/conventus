@@ -66,6 +66,15 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   the pack says otherwise; `low` and `danger` keep the game's warning colours.
   The game also brightens `VitalGauge` (linear light to the power 0.52); a coloured one is corrected for that when the
   pack is applied, so artists draw the colours they want to see. Grey ones are used as they are, like the game's own.
+  The game also slants `VitalGauge`: each row is drawn 0.7 of its pixels further right than the row above (measured
+  2026-12-21, the same at 1080p, 1440p and 4K). On Apply the pack's picture is leant back by that much about its middle
+  row (`barUnslant`), so artists draw the bar as they want to see it: upright marks stay upright, stripes keep their lean.
+- Draw every picture at the game's own size: one of another size is stretched over the whole game picture. The soul
+  gauge arcs (`SGTame01`-`04`, `SGMax*`, `SGTimer*`) are 150x150 with the arc in the lower middle; a crop of just the
+  arc comes out about twice as big in the fight. The first packs did that: `KNOWN_CROPS` puts their 69x89 arcs back at the arc's place
+  (x 42, y 25) instead, so packs installed before the fix look right too.
+- `BARS_BUILD` in healthbars-agent.js is part of the applied pack's stamp: bump it when the pak a pack makes changes, and
+  an applied pack is rebuilt at the next game start.
 - Anything else in bars.json is dropped; files bars.json does not use are not kept. No code, no paths.
 - Same name as a pack already here: installed as "Name v1", as themes do.
 
