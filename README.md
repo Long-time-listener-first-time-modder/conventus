@@ -340,6 +340,9 @@ full stream-night treatment:
   **Put on stream** for the one to feature.
 - **OBS overlay:** a Browser source at `http://127.0.0.1:7462/obs.html` (1920 × 1080) shows names, scores and
   player pictures.
+- **Commentary in OBS:** the Stream Tech's launcher receives each commentator's voice, and the Conventus OBS plugin
+  adds every commentator as their own audio source, with OBS's own faders and filters. See
+  [obs-plugin/README.md](obs-plugin/README.md).
 
 ## After the fight
 
@@ -480,7 +483,7 @@ by one.
 
 Swap the game's health bars for your own pictures.
 
-- Pick a pack and press **Apply**. The game loads health bars when it starts, so Apply restarts it (never during a
+- **Conventus Gilt** comes with the launcher. Pick a pack and press **Apply**. The game loads health bars when it starts, so Apply restarts it (never during a
   match). **The game's own** puts the original bars back.
 - Each picture shows as **Game | Pack**, so you see what changes before you apply it.
 - **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
@@ -499,7 +502,9 @@ Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-
 
 ![Options: Launcher](docs/images/15-options-launcher.jpg)
 
-- **Theme**: **Default** is the game's own see-through gold look, and **Dark** is the crimson-moon look.
+- **Theme**: **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
+  earlier see-through gold look, and **Dark** is the crimson-moon look: a softly glowing full moon whose light catches
+  the drifting clouds as they pass in front of it.
 - **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
 - **Theme editor** makes a new theme or opens one you have installed. Every change shows at once behind the editor;
   nothing is kept until you save. Its settings are on tabs (**LB / RB**, or **Page Up / Page Down**):
@@ -525,6 +530,15 @@ Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-
   it, keep both with a version number (v1, v2, ...), rename it, or go back.
 - A theme is a `.sc6theme` file: **Save and export** makes one to share. [docs/theme-template](docs/theme-template)
   lists every setting.
+- **Health bar themes** are made in [Options → Health bars](#health-bars-tab), not in the theme editor:
+  - **Make your own** makes a starter pack from your copy of the game, with every fight picture it can replace, and
+    opens its folder. Paint over the pictures you want to change and delete the rest.
+  - The pack's `bars.json` names the pack and its author, maps each game picture to your PNG, and can also recolour
+    the pictures you didn't draw (`recolor`), set the life bar's colours for full, normal, low and almost empty health
+    (`barColors`), and dress Conventus's own in-game overlay: the player name tags (`playerName`) and its colours and
+    font (`theme`, using the same names as a launcher theme).
+  - **Apply** to try it in a fight, then **Export** to share it as a `.sc6bars` file. **Conventus Gilt** is a full
+    example, and the launcher's Default look matches it.
 - **Background**: the theme's own, or another scene.
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
@@ -578,6 +592,9 @@ The prompts in the bottom-right corner show what each button does on the current
 - **The game window doesn't hide or come forward**: the game was probably switched to exclusive fullscreen in its own
   Options. Restart it (Options → Screen → **Apply**): the launcher starts it borderless again.
 - **A match dropped or desynced**: use Options → Help → **Send report**, and say when it happened.
+- **Frame rate drops on Far Away Meadows above 4K**: this stage is the heaviest at very high resolutions, even on a
+  fast PC (seen on an i7-12700K with an RTX 3080). Lower **Render scale** in Options → Game, or turn off the
+  [Lighting](#lighting) switches one by one.
 - **Opponent can't connect**: both players must use the same lobby server (Options → Advanced). Strict routers can
   block peer-to-peer play; a wired connection helps.
 
@@ -779,6 +796,7 @@ environment variable and test rig.
 | [`ui/`](ui) | Launcher interface (HTML/CSS/JS), served by the bridge |
 | [`hook/`](hook) | `sc6hook.dll` (C, MSVC): input hook, lockstep and GGPO netcode, in-game overlay; vendored [GGPO](hook/ggpo) |
 | [`game/ue4ss/SC6NetplayProbe/`](game/ue4ss/SC6NetplayProbe) | UE4SS Lua mod: applies characters, looks and seed, reports results, loads the DLL |
+| [`obs-plugin/`](obs-plugin) | OBS Studio plugin: each tournament commentator as their own audio source |
 | [`installer/`](installer) | Inno Setup script and build script for the setup .exe |
 | [`deploy/`](deploy) | Caddy and systemd files for a hosted lobby server |
 | [`tools/`](tools) | Test harnesses and reverse-engineering scripts (game automation, two-launcher match test, network simulator) |
