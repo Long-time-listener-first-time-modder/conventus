@@ -12,3 +12,4 @@ pub mod hub;
 pub mod reports;
 pub mod creation;
 pub mod avatars;
+pub mod profile_themes;
