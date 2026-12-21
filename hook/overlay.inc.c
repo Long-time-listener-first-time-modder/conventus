@@ -1119,6 +1119,22 @@ static BOOL CALLBACK ov_launcher_enum(HWND h, LPARAM lp) {
     return TRUE;
 }
 static HWND ov_find_launcher(void) { HWND h = NULL; EnumWindows(ov_launcher_enum, (LPARAM)&h); return h; }
+/* is this window the launcher's (as ov_launcher_enum, visible or not)? */
+static int ov_is_launcher(HWND h) {
+    wchar_t cls[32] = L"", t[64] = L"";
+    if (!h) return 0;
+    GetClassNameW(h, cls, 32); GetWindowTextW(h, t, 64);
+    return !wcscmp(cls, L"Chrome_WidgetWin_1") && !wcsncmp(t, L"SOUL CALIBUR VI Conventus", 25);
+}
+/* Practice: may the pad open the launcher's menu (Start, Back+X) or reset (Back+A)? Yes while the game window has the
+ * focus, and also while it is on screen and the player is in a window other than the launcher: the game reads the pad
+ * without the focus and the fighter still moves, so its menu must work too (2026-12-21: with the mouse on another screen,
+ * nothing opened). Not while the launcher has the focus: its page reads the pad then (HDR tuning's panel). */
+static int ov_pm_pad_ok(void) {
+    HWND g = g_ov_game_sub;
+    if (ov_game_focused(g)) return 1;
+    return g && IsWindowVisible(g) && !IsIconic(g) && !ov_is_launcher(GetForegroundWindow());
+}
 /* give a window the keyboard / pad focus (the pad reaches the launcher only while its window has the focus) */
 static void ov_focus(HWND h, const char *what) {
     HWND fg = GetForegroundWindow();
@@ -1247,7 +1263,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             WORD b = ov_read_pad(&st) == ERROR_SUCCESS ? st.Gamepad.wButtons : 0;
             int c = pm_code(b, pm_prev, (int)g_pm_flags);
             if (b & (WORD)~pm_prev) { DWORD t = GetTickCount(); g_ov_pad_at = t ? t : 1; }
-            if (c && ov_game_focused(g_ov_game_sub)) { uint8_t p[5] = { 'S', '6', 1, 3, (uint8_t)c }; ov_send(p, 5); }
+            if (c && ov_pm_pad_ok()) { uint8_t p[5] = { 'S', '6', 1, 3, (uint8_t)c }; ov_send(p, 5); }
             pm_prev = b;
         } else pm_prev = 0xFFFF;
         if (g_ov_capture && g_ov_view.nkeys) {                /* the prompts follow the device in use */
