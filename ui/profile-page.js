@@ -1,6 +1,7 @@
 // Player profile page: a full-page view of any player's profile in the theme they picked (profile-themes.js), opened
 // by clicking or right-clicking a player's name (friends list, lobby members, lobby chat, leaderboard), the Y button /
-// Menu key on a focused name, or "View my profile" on Home. Your own page has Edit profile, where you pick your theme;
+// Menu key on a focused name, or "View my profile" (Home, Options > Account). Your own page has Edit profile (also
+// in Options > Account), where you pick your theme;
 // the number goes to the lobby server (profile.set { profileTheme }) and is also kept on this PC, so a lobby server
 // that does not keep it yet still shows yours. Other players' pages use the number the server sends (plain if none or
 // unknown). During matchmaking the offer card shows the opponent's name on their plate.
@@ -52,15 +53,20 @@ export function installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badg
 
   // ---------- the page ----------
   S.pp = null;                                              // { id, player, online, pending, editing }
-  function open(id, name = '') {
+  function open(id, name = '', edit = false) {
     if (!id) return;
     closeMenu();
-    S.pp = { id, player: id === S.me?.id ? S.me : { id, username: name }, online: id === S.me?.id, pending: true, editing: undefined };
+    const mine = id === S.me?.id;
+    S.pp = { id, player: mine ? S.me : { id, username: name }, online: mine, pending: true, editing: mine && edit ? myN() : undefined };
     render();
     if (!dlg.open) dlg.showModal();
     send({ t: 'profile', playerId: id });
-    setTimeout(() => (dlg.querySelector('.pp-actions .btn') ?? dlg)?.focus?.({ preventScroll: true }), 0);
+    setTimeout(() => (dlg.querySelector('.pp-pick.is-on') ?? dlg.querySelector('.pp-actions .btn') ?? dlg)?.focus?.({ preventScroll: true }), 0);
   }
+  // Options > Account: your profile page, or straight into Edit profile
+  const mineOr = edit => () => { if (S.me) open(S.me.id, S.me.username, edit); else toast('Log in to see your profile.'); };
+  if ($('#opt-view-profile')) $('#opt-view-profile').onclick = mineOr(false);
+  if ($('#opt-edit-profile')) $('#opt-edit-profile').onclick = mineOr(true);
   function close() { closeMenu(); if (dlg.open) dlg.close(); }
   dlg.addEventListener('close', () => { S.pp = null; });
 

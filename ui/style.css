@@ -1415,7 +1415,7 @@ dialog.player-page .pp-actions .btn { min-width: 9em; }
 dialog.player-page .pp-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s3); }
 dialog.player-page .pp-pick { display: grid; gap: 4px; padding: 6px; background: transparent; border: 2px solid transparent; color: inherit; cursor: pointer; text-align: left; font: inherit; }
 dialog.player-page .pp-pick small { color: var(--pp-muted, var(--vellum-dim)); }
-dialog.player-page .pp-pick:hover, dialog.player-page .pp-pick:focus-visible { border-color: var(--pp-border, var(--bronze)); outline: none; }
+dialog.player-page .pp-pick:hover:not(.pad-nav *), dialog.player-page .pp-pick:focus-visible { border-color: var(--pp-border, var(--bronze)); outline: none; }
 dialog.player-page .pp-pick.is-on { border-color: var(--pp-accent, var(--gilt)); }
 dialog.player-page .pp-pick .pplate { width: 100%; height: auto; aspect-ratio: 300 / 40; font-size: 18px; }
 /* a name on its owner's plate (300x40 art; the name written over it, sized to fit) */
@@ -1428,7 +1428,7 @@ dialog.player-page .pp-pick .pplate { width: 100%; height: auto; aspect-ratio: 3
 /* names that open a player's page */
 .pname-link { all: unset; cursor: pointer; color: inherit; }
 button.pname-link:focus-visible, .pad-nav button.pname-link:focus { outline: 2px solid var(--gilt); outline-offset: 2px; }
-.pname-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pname-link:hover:not(.pad-nav *) { text-decoration: underline; text-underline-offset: 3px; }
 /* the small menu on a name (right-click, Menu key, Y) */
 dialog.player-menu { width: auto; min-width: 200px; max-width: 280px; gap: var(--s2); }
 dialog.player-menu.at { position: fixed; margin: 0; inset: auto; }
