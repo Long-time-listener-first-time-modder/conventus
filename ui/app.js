@@ -229,7 +229,7 @@ const H = {
     if (m.deltas) {
       const d = m.deltas[S.me.id];
       const lv = m.player.ladders?.[m.ladder] ?? m.player;
-      txt += ` ${m.ladder ? esc(LADDER_NAME[m.ladder]) + ': ' : ''}<span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${d}</span> → ${lv.rating} (${esc(lv.rank ?? m.player.tier)})`;
+      txt += ` ${m.ladder ? esc(LADDER_NAME[m.ladder]) + ': ' : ''}<span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${esc(d)}</span> → ${esc(lv.rating)} (${esc(lv.rank ?? m.player.tier)})`;
     }
     const rc = m.rankChange;
     if (rc?.promoted) txt += ` · <b>Promoted to ${esc(rc.to.name)}</b>`;
@@ -297,7 +297,7 @@ const H = {
   },
   leaderboard(m) {
     if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
-    $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${p.rank}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${p.rating}</td><td>${p.wins}–${p.losses}</td></tr>`).join('');
+    $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${esc(p.rank)}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
   },
   logged_out() {},
@@ -378,18 +378,18 @@ function logout(tell = true) {
 
 function renderMe() {
   const p = S.me; if (!p) return;
-  $('#me-plate').innerHTML = `${avatarHtml(p, 'sm')}<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${p.rating}</small>`;
+  $('#me-plate').innerHTML = `${avatarHtml(p, 'sm')}<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${esc(p.rating)}</small>`;
   const titles = p.titles ?? [], badges = p.badges ?? [];
   $('#profile-card').innerHTML = `
     <div class="pid-row">${avatarHtml(p, 'lg')}<div><div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
       <div class="pid" title="Your permanent player ID: share it so friends can find you">${esc(p.id)}</div></div></div>
     <dl class="prof-rows">
       ${(p.shownBadges ?? []).length ? `<dt>Badges</dt><dd>${badgeHtml(p.shownBadges)}</dd>` : ''}
-      <dt>Record</dt><dd>${p.wins} – ${p.losses}${p.casualGames ? ` <small>· ${p.casualGames} casual</small>` : ''}</dd>
-      <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games</small>' : `${p.reliability}%`}</dd>
+      <dt>Record</dt><dd>${esc(p.wins)} – ${esc(p.losses)}${p.casualGames ? ` <small>· ${esc(p.casualGames)} casual</small>` : ''}</dd>
+      <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games</small>' : `${esc(p.reliability)}%`}</dd>
       ${['purist', 'nhb'].map(k => { const l = p.ladders?.[k]; return l ? `
-      <dt class="lad">${esc(LADDER_NAME[k])}</dt><dd class="prank">${rankIcon(l.rank)}<span>${esc(l.rank)} <b>${l.rating}</b>${l.rankedGames < 20 && !l.placement ? ' <small>provisional</small>' : ''}
-        <small>${l.wins} – ${l.losses}${l.peakRankName && l.peakRankName !== l.rank && !l.placement ? ` · best ${esc(l.peakRankName)}` : ''}</small></span></dd>` : ''; }).join('')}
+      <dt class="lad">${esc(LADDER_NAME[k])}</dt><dd class="prank">${rankIcon(l.rank)}<span>${esc(l.rank)} <b>${esc(l.rating)}</b>${l.rankedGames < 20 && !l.placement ? ' <small>provisional</small>' : ''}
+        <small>${esc(l.wins)} – ${esc(l.losses)}${l.peakRankName && l.peakRankName !== l.rank && !l.placement ? ` · best ${esc(l.peakRankName)}` : ''}</small></span></dd>` : ''; }).join('')}
     </dl>
     ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
     <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
@@ -414,11 +414,11 @@ function renderLobbies() {
     <tr>
       <td>${esc(l.name)}${l.locked ? '<span class="lock" title="Password">◆ locked</span>' : ''}</td>
       <td>${esc(l.host.username ?? '')}</td><td>${esc(l.region)}</td>
-      <td>${l.players} / ${l.maxPlayers}${l.spectators ? ` · ${l.spectators} watching` : ''}</td>
+      <td>${esc(l.players)} / ${esc(l.maxPlayers)}${l.spectators ? ` · ${esc(l.spectators)} watching` : ''}</td>
       <td>${l.inMatch ? 'Match in progress' : 'Waiting'}</td>
       <td>${l.players >= l.maxPlayers
-        ? `<button class="btn" data-join="${esc(l.id)}" data-locked="${l.locked}" data-spectate="true" title="Fighter seats are full: join to watch">Watch</button>`
-        : `<button class="btn" data-join="${esc(l.id)}" data-locked="${l.locked}">Join</button>`}</td>
+        ? `<button class="btn" data-join="${esc(l.id)}" data-locked="${!!l.locked}" data-spectate="true" title="Fighter seats are full: join to watch">Watch</button>`
+        : `<button class="btn" data-join="${esc(l.id)}" data-locked="${!!l.locked}">Join</button>`}</td>
     </tr>`).join('');
   $('#lobby-empty').hidden = rows.length > 0;
 }
@@ -459,7 +459,7 @@ function renderLobby() {
   const canChallenge = m => m.id !== S.me.id && m.looking && !meBusy, canKick = m => iAmHost && m.id !== S.me.id;
   const row = m => `
     <li class="member">
-      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${m.rating}</small></span>
+      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${esc(m.rating)}</small></span>
         ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
       ${canChallenge(m) || canKick(m) ? `<div class="mrow"><span class="lstat"></span>
         ${canChallenge(m) ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
@@ -475,7 +475,7 @@ function renderLobby() {
   const ms = l.matches ?? [];
   $('#lobby-matches').innerHTML = ms.length ? ms.map(m => {
     const [a, b] = m.players, ft = m.set?.firstTo ?? 1, w = m.set?.wins ?? {};
-    const score = ft > 1 ? ` <small>${w[a] ?? 0}-${w[b] ?? 0} · First to ${ft}</small>` : '';
+    const score = ft > 1 ? ` <small>${esc(w[a] ?? 0)}-${esc(w[b] ?? 0)} · First to ${esc(ft)}</small>` : '';
     const mine = m.players.includes(S.me.id), on = watching && S.lobbyWatchMid === m.id;
     return `<li class="lmatch"><span class="nm">${esc(name(a))} <i>vs</i> ${esc(name(b))}${score}</span>${mine ? '<span class="hint">Your fight</span>' : `<button class="btn wide" type="button" data-watch="${esc(m.id)}">${on ? 'Stop watching' : 'Watch'}</button>`}</li>`;
   }).join('') : '';
@@ -740,10 +740,10 @@ function renderOffer() {
   $('#offer').hidden = !o;
   if (!o) return;
   const p = o.opponent ?? {};
-  const bars = '▮'.repeat(o.bars) + '▯'.repeat(4 - o.bars);
+  const nb = Math.max(0, Math.min(4, Math.trunc(Number(o.bars)) || 0)), bars = '▮'.repeat(nb) + '▯'.repeat(4 - nb);
   const ct = { wired: 'Wired', wifi: 'Wi-Fi' };
-  $('#offer-text').innerHTML = `${esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${p.reliability}%`}<br>`
-    + `${o.ping} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
+  $('#offer-text').innerHTML = `${esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${esc(p.reliability)}%`}<br>`
+    + `${esc(o.ping)} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
   $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
   if (!o.answered && !o.focused) { o.focused = true; setTimeout(() => $('#offer-yes').focus({ preventScroll: true }), 0); }   // A accepts
 }
@@ -839,9 +839,9 @@ const isBlocked = i => isLocked(i) && !buyable(gridItems()[i]);
 function tileHtml(c, i) {
   const lock = lockReason(c);
   const url = c.stage ? stageArt(S.art, c.id) : tileArt(S.art, c.id);
-  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.id === 'creation' ? ' creation' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${c.id}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
+  return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.id === 'creation' ? ' creation' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${esc(c.id)}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
       <span class="ini">${esc(initials(c.name))}</span>
-      ${url ? `<img src="${url}" alt="" onerror="this.remove()">` : ''}
+      ${url ? `<img src="${esc(url)}" alt="" data-gone-on-error>` : ''}
       <span class="lbl">${esc(c.name)}</span>
     </button>`;
 }
@@ -1002,7 +1002,7 @@ function openCreations(done) {
   const tiles = creationTiles(S.creations, S.roster, S.owned);
   if (!tiles.length) { toast('No created fighters yet. Make one in Character Creation, then return to the main menu.'); return; }
   $('#cc-grid').innerHTML = tiles.map((t, i) => `<button class="tile cc-tile${t.lock ? ' locked' : ''}${t.lock && buyable(S.roster.find(r => r.id === t.charId)) ? ' buy' : ''}" data-ci="${i}" aria-label="${esc(t.name)}, ${esc(t.sub)}${t.lock ? ' (locked)' : ''}"${t.lock ? ` title="${esc(t.lock)}"` : ''}>
-      <span class="ini">${esc(initials(t.name))}</span>${t.art ? `<img src="${t.art}" alt="" onerror="this.remove()">` : ''}
+      <span class="ini">${esc(initials(t.name))}</span>${t.art ? `<img src="${esc(t.art)}" alt="" data-gone-on-error>` : ''}
       <span class="lbl">${esc(t.name)}<small>${esc(t.sub)}</small></span></button>`).join('');
   S.ccPick = { tiles, done };
   S.stepAt = Date.now();
@@ -1080,7 +1080,7 @@ function renderSelect(m) {
     const slot = panelSlot(p, S.me?.id, m.spectating), k = 'p' + slot;   // you on the left whichever game side you are
     // your own side follows your cursor; the opponent's shows only once they confirm (spectators see both cursors)
     const charId = p.local || m.spectating || p.id === S.me?.id ? (p.pick ?? p.hover) : p.pick;
-    $(`#cs-${k}-who`).innerHTML = `${avatarHtml(p, 'md')}<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${p.rating ?? ''}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
+    $(`#cs-${k}-who`).innerHTML = `${avatarHtml(p, 'md')}<b>${esc(p.username)}</b>${p.tier ? ` · ${esc(p.tier)} ${esc(p.rating ?? '')}` : ''}${p.id === S.me?.id ? ' · you' : ''}`;
     // a created fighter: its name and base fighter, its picture (yours from the art cache, the opponent's relayed)
     const own = p.local || p.id === S.me?.id;
     const cp = charId === 'creation' ? creationPanel(p, S.roster, own ? { index: p.ownIndex ?? S.myCreation?.index } : null) : null;

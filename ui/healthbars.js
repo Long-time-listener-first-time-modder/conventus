@@ -78,7 +78,7 @@ export function createHealthBars({ toast = () => {} } = {}) {
     const cards = barsCards(index, pick, own ? null : pack), q = `?r=${rev}`;
     const preview = !own && pack?.preview ? `<img class="bars-shot" alt="Preview of ${esc(pack.name)}" src="/healthbars/${encodeURIComponent(pick)}/${encodeURIComponent(pack.preview)}${q}">` : '';
     const html = preview + (cards.length ? `<div class="bars-grid">${cards.map(c => `<figure class="bars-card" tabindex="0">
-      <div class="bars-pair">${c.game ? `<div class="bars-pic"><img alt="" loading="lazy" src="${c.game}"><small>Game</small></div>` : ''}${c.pack ? `<div class="bars-pic"><img alt="" loading="lazy" src="${c.pack}${q}" data-w="${c.w ?? ''}" data-h="${c.h ?? ''}"><small>Pack</small></div>` : ''}</div>
+      <div class="bars-pair">${c.game ? `<div class="bars-pic"><img alt="" loading="lazy" src="${esc(c.game)}"><small>Game</small></div>` : ''}${c.pack ? `<div class="bars-pic"><img alt="" loading="lazy" src="${esc(c.pack)}${q}" data-w="${esc(c.w ?? '')}" data-h="${esc(c.h ?? '')}"><small>Pack</small></div>` : ''}</div>
       <figcaption>${esc(c.name)}${c.size ? ` <small>${esc(c.size)}</small>` : ''}${c.note ? `<small class="bars-note">${esc(c.note)}</small>` : ''}</figcaption></figure>`).join('')}</div>` : '');
     if (html === shown) return;                        // unchanged: keep the scroll position and the highlight
     $('#bars-preview').innerHTML = shown = html;

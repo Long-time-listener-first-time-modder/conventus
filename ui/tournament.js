@@ -115,9 +115,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
 
   // ---------- list ----------
   function renderList() {
-    const rows = S.tnList.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.host)}</td><td>${t.count}/${t.size}</td>
+    const rows = S.tnList.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.host)}</td><td>${esc(t.count)}/${esc(t.size)}</td>
       <td>${t.state === 'open' ? 'Open' : t.state === 'running' ? 'Running' : 'Finished'}</td>
-      <td><button class="btn" data-tn-open="${esc(t.id)}" data-tn-state="${t.state}">${t.state === 'open' ? 'Join' : 'Watch'}</button></td></tr>`).join('');
+      <td><button class="btn" data-tn-open="${esc(t.id)}" data-tn-state="${esc(t.state)}">${t.state === 'open' ? 'Join' : 'Watch'}</button></td></tr>`).join('');
     $('#tn-rows').innerHTML = rows;
     $('#tn-empty').hidden = S.tnList.length > 0;
   }
@@ -236,7 +236,7 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const staff = !!t.staff;
     $('#tn-entrants').innerHTML = people(t).map(p => {
       const e = t.entrants.find(x => x.id === p.id);
-      const seed = t.seeds?.[p.id] ? `<b>${t.seeds[p.id]}</b> ` : '';
+      const seed = t.seeds?.[p.id] ? `<b>${esc(t.seeds[p.id])}</b> ` : '';
       const check = e && t.state === 'open' ? (e.checkedIn ? ' <span class="ok">✓</span>' : ' <span class="hint">not checked in</span>') : '';
       const dq = (t.dq ?? []).includes(p.id) ? ' <span class="hint">disqualified</span>' : '';
       const menu = (roleMenu(t, me, p.id).length || (staff && p.id !== me && p.id !== t.hostId)) ? ` <button class="btn" data-tn-person="${esc(p.id)}" aria-label="Roles and tools for ${esc(p.name)}">…</button>` : '';
@@ -249,11 +249,11 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     $('#tn-public').textContent = t.private ? 'Go public' : 'Make invite only';
     $('#tn-pause').hidden = t.state !== 'running';
     $('#tn-pause').textContent = t.paused ? 'Resume' : 'Pause';
-    $('#tn-invites').innerHTML = (t.staff.invites ?? []).map(i => `<li><code>${esc(i.code)}</code> <span class="hint">${i.used}/${i.uses} used</span>
+    $('#tn-invites').innerHTML = (t.staff.invites ?? []).map(i => `<li><code>${esc(i.code)}</code> <span class="hint">${esc(i.used)}/${esc(i.uses)} used</span>
       <button class="btn" data-tn-copy="${esc(i.code)}">Copy</button><button class="btn" data-tn-revoke="${esc(i.code)}">Revoke</button></li>`).join('') || '<li class="hint">No codes yet.</li>';
     const live = (t.sets ?? []).filter(s => s.a && s.b && s.a !== 'BYE' && s.b !== 'BYE' && (s.state === 'called' || s.state === 'playing' || (s.state === 'done' && s.side !== 'GF')));
     $('#tn-sets-h').hidden = $('#tn-sets').hidden = t.state !== 'running';
-    $('#tn-sets').innerHTML = live.map(s => `<li><button class="btn" data-tn-set="${esc(s.id)}">${esc(s.id)}</button> ${nm(t, s.a)} ${s.wins?.[s.a] ?? 0}–${s.wins?.[s.b] ?? 0} ${nm(t, s.b)} <span class="hint">${s.state === 'done' ? 'done' : s.state}</span></li>`).join('');
+    $('#tn-sets').innerHTML = live.map(s => `<li><button class="btn" data-tn-set="${esc(s.id)}">${esc(s.id)}</button> ${nm(t, s.a)} ${esc(s.wins?.[s.a] ?? 0)}–${esc(s.wins?.[s.b] ?? 0)} ${nm(t, s.b)} <span class="hint">${s.state === 'done' ? 'done' : esc(s.state)}</span></li>`).join('');
     const order = seedOrder(t);
     $('#tn-seeds-h').hidden = $('#tn-seeds').hidden = t.state !== 'open';
     $('#tn-seeds').innerHTML = order.map((id, i) => `<li><b>${i + 1}</b> ${nm(t, id)}${i ? ` <button class="btn" data-tn-seed-up="${i}" aria-label="Move ${nm(t, id)} up">↑</button>` : ''}</li>`).join('');
@@ -274,9 +274,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
     const chatOn = id => (t.streamChat ?? []).includes(id);
     $('#tn-crew').innerHTML = crew.map(([k, id]) => `<li>${tag(k)}${nm(t, id)}${k === 'stream' ? ` <button class="btn" data-tn-streamchat="${esc(id)}" data-on="${chatOn(id) ? 0 : 1}" title="The chat in this Stream's game window">Chat in game: ${chatOn(id) ? 'on' : 'off'}</button>` : ''}</li>`).join('') || '<li class="hint">No Streams or Commentators yet. Use … on the Players tab.</li>';
     // the multiview board: every running set's players, seeds, score, state; close (both at match point) and upset flags
-    const pl = p => `${p.seed ? `<span class="hint">#${p.seed}</span> ` : ''}${esc(p.name)} <b>${p.wins}</b>`;
+    const pl = p => `${p.seed ? `<span class="hint">#${esc(p.seed)}</span> ` : ''}${esc(p.name)} <b>${esc(p.wins)}</b>`;
     $('#tn-stream-sets').innerHTML = setCards(t).map(c => `<li class="tn-card${c.onStream ? ' on-stream' : ''}">
-      <div class="tn-card-h"><b>${esc(c.id)}</b> ${esc(c.round)} <span class="hint">${c.state}</span>${c.close ? ' <span class="tn-flag">Close</span>' : ''}${c.upset ? ' <span class="tn-flag">Upset</span>' : ''}</div>
+      <div class="tn-card-h"><b>${esc(c.id)}</b> ${esc(c.round)} <span class="hint">${esc(c.state)}</span>${c.close ? ' <span class="tn-flag">Close</span>' : ''}${c.upset ? ' <span class="tn-flag">Upset</span>' : ''}</div>
       <div>${pl(c.a)}</div><div>${pl(c.b)}</div>
       ${c.onStream ? '<span class="tn-tag stream">On stream</span>' : `<button class="btn" data-tn-stream="${esc(c.id)}">Put on stream</button>`}</li>`).join('') || '<li class="hint">No set is running.</li>';
     // OBS tools: the Stream Tech only (their launcher serves the overlay page and keeps it current)
@@ -373,9 +373,9 @@ export function installTournament({ S, H, $, send, esc, go, toast, gameProblem, 
   $('#tn-obs-folder').onclick = () => S.bridge?.live ? S.bridge.send({ t: 'obs-folder' }) : toast('Start the launcher with the game to open the assets folder.');
 
   function setHtml(s, me) {
-    const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${avatarHtml(p, 'sm')}${esc(p.name)}</span><b>${p.wins}</b></div>`;
+    const row = p => `<div class="tn-p${p.won ? ' won' : ''}${p.id === me ? ' me' : ''}"><span>${avatarHtml(p, 'sm')}${esc(p.name)}</span><b>${esc(p.wins)}</b></div>`;
     const tag = s.live ? `<button class="btn tn-live" data-tn-watch="${esc(s.id)}">LIVE · Watch</button>` : s.called ? '<span class="hint">called</span>' : '';
-    return `<div class="tn-set${s.live ? ' is-live' : ''}${S.tn?.streamSet === s.id ? ' on-stream' : ''}" title="${esc(s.id)} · best of ${s.bestOf}">${row(s.a)}${row(s.b)}${tag}</div>`;
+    return `<div class="tn-set${s.live ? ' is-live' : ''}${S.tn?.streamSet === s.id ? ' on-stream' : ''}" title="${esc(s.id)} · best of ${esc(s.bestOf)}">${row(s.a)}${row(s.b)}${tag}</div>`;
   }
   function renderBracket(t, me) {
     if (t.state === 'open') { $('#tn-bracket').innerHTML = '<p class="empty">The bracket appears when the host starts the tournament.</p>'; return; }
