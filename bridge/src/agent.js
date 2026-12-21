@@ -745,7 +745,14 @@ export class Agent {
         return;
       }
       if (buf.length < 4 || buf[0] !== 0x53 || buf[1] !== 0x36 || buf[2] !== 1) return;   // 'S6' v1
-      if (!this.dll || this.dll.port !== rinfo.port) this.log(`bridge: game DLL connected (127.0.0.1:${rinfo.port})`);
+      if (!this.dll || this.dll.port !== rinfo.port) {
+        this.log(`bridge: game DLL connected (127.0.0.1:${rinfo.port})`);
+        // a (re)started game takes the foreground as its window opens, even hidden: pad and keys then stop reaching the
+        // launcher until the player clicks it (2026-12-20). Give the launcher window the foreground back.
+        if (this.windowControl && !this.match && !this.trainingMode && !this.creationMode) {
+          for (const ms of [500, 3000]) setTimeout(() => { if (this.windowState === 'hide' && !this.match && !this.trainingMode && !this.creationMode) { try { this.focusWindowFn?.(); } catch {} } }, ms).unref?.();
+        }
+      }
       this.dll = { address: rinfo.address, port: rinfo.port };
       if (buf[3] === 3 && buf.length >= 5) return this.overlayPad(PAD_BTNS[buf[4]]);   // PAD (overlay controller)
       if (buf[3] === 6) return this.log('bridge: game DLL: ' + buf.subarray(4).toString('utf8'));   // WARN
