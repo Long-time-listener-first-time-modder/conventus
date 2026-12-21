@@ -374,7 +374,7 @@ export function createBarsStore(dir) {
     if (source) fs.writeFileSync(path.join(tmp, SOURCE), source);
     fs.rmSync(f, { recursive: true, force: true }); fs.renameSync(tmp, f);
   }
-  function install(buf, { source = null } = {}) {
+  function install(buf, { source = null, id: over = null } = {}) {
     const entries = readZip(buf, { maxTotal: BARS_LIMITS.total + (1 << 20) }), files = Object.fromEntries(entries.map(e => [e.name, e.data]));
     if (!files[PACK_FILE]) throw new Error('not a health bar pack (no bars.json inside)');
     let json; try { json = JSON.parse(files[PACK_FILE].toString('utf8')); } catch { throw new Error('bars.json is not valid JSON'); }
@@ -385,9 +385,9 @@ export function createBarsStore(dir) {
     for (const n of keep) if (!isPng(files[n])) throw new Error(`${n} is not a PNG picture`);
     dropBadFonts(r.pack, n => files[n], r.errors);
     for (const n of [...packFonts(r.pack), ...Object.keys(files).filter(n => packFonts(r.pack).length && isLicence(n, files[n].length))]) keep.add(n);
-    const list = installed();
+    const list = installed().filter(p => p.id !== over);
     if (sameName(r.pack.name, list)) r.pack.name = nextVersion(r.pack.name, list.map(p => p.name));
-    const id = freeId(r.pack.name);
+    const id = over && safeId(over) ? over : freeId(r.pack.name);   // over: a newer copy of a pack, in its own folder
     write(id, r.pack, Object.fromEntries([...keep].map(n => [n, files[n]])), source);
     return { id, pack: r.pack, warnings: r.errors };
   }
@@ -411,6 +411,7 @@ export function createBarsStore(dir) {
       if (!Object.values(j?.pictures ?? {}).includes(name) && j?.preview !== name) return null;
       const f = path.join(folder(id), name); return fs.existsSync(f) ? f : null;
     },
+    /** how: { source } (a .sc6bars dropped in the folder), { id } (a newer copy of that pack, over it) */
     install: (buf, how) => install(buf, how),
     exportZip(id) {
       const p = readPack(id); if (!p) throw new Error('no such pack');

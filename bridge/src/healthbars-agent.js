@@ -11,8 +11,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR, BARS_LIMITS } from './healthbars.js';
+import { createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR, BARS_LIMITS, PACK_FILE } from './healthbars.js';
+import { readZip } from './themes.js';
 import { writeOverlayStyle } from './overlaystyle.js';
 import { artStamp } from './gameart/extract.js';
 
@@ -22,6 +24,8 @@ export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-
 /** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed): an applied pack is rebuilt
  *  at the next game start. */
 export const BARS_BUILD = '|bars2';
+const BUNDLED = '.bundled';                             // in a pack folder: the hash of the shipped pack it holds
+const markBundled = (store, id, buf) => fs.writeFileSync(path.join(store.folder(id), BUNDLED), crypto.createHash('sha256').update(buf).digest('hex'));
 const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once
 const LOCKED = ['EBUSY', 'EPERM', 'EACCES'];
 const GAME_PICS = '.game';                              // inside the packs folder: the game's own pictures (a cache)
@@ -100,13 +104,39 @@ export const barsMethods = {
 
   /** before a game start, until a choice was made: the shipped pack is installed and put on. Never stops the start. */
   async barsFirstUse() {
+    this.barsRefreshDefault();
     try {
       const store = this.barsStore(), chosen = path.join(store.dir, CHOSEN);
       if (!this.barsDefault || fs.existsSync(chosen)) return;
       if (readApplied(store.dir)) return fs.writeFileSync(chosen, '');
       const buf = fs.readFileSync(this.barsDefault), name = path.parse(this.barsDefault).name;
-      const r = await this.barsApply(store.get(name) ? name : store.install(buf).id);      // a start that failed before left it installed
+      const id = store.get(name) ? name : store.install(buf).id;                          // a start that failed before left it installed
+      markBundled(store, id, buf);
+      const r = await this.barsApply(id);
       if (!r.ok) this.log?.('bridge: health bars: the launcher\'s own pack was not put on - ' + r.message);
+    } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
+  },
+
+  /** before a game start: the shipped pack, once installed, is kept as this launcher ships it (a launcher update can
+   *  fix its pictures). A copy from a launcher before this check counts when its name is the shipped pack's. Never stops
+   *  the start. */
+  barsRefreshDefault() {
+    try {
+      if (!this.barsDefault) return;
+      const store = this.barsStore(), id = path.parse(this.barsDefault).name, have = store.get(id);
+      if (!have) return;
+      const buf = fs.readFileSync(this.barsDefault), hash = crypto.createHash('sha256').update(buf).digest('hex');
+      let was = null; try { was = fs.readFileSync(path.join(store.folder(id), BUNDLED), 'utf8'); } catch {}
+      if (was === hash) return;
+      if (was === null) {                                   // installed before this check: ours only when the name is ours
+        const j = JSON.parse(readZip(buf).find(e => e.name === PACK_FILE)?.data.toString('utf8') ?? '{}');
+        if (j.name !== have.name) return;
+      }
+      store.install(buf, { id });
+      markBundled(store, id, buf);
+      const a = readApplied(store.dir);
+      if (a?.id === id) writeApplied(store.dir, { id, stamp: '' });                     // rebuilt at this start (barsPrepare)
+      this.log?.(`bridge: health bars: "${id}" updated to the launcher's own copy`);
     } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
   },
 
