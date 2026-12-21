@@ -1626,7 +1626,9 @@ export class Agent {
     if (this.spec !== sp || m.t !== 'sp.in' || m.matchId !== sp.id || !Array.isArray(m.inputs) || !Number.isInteger(m.from)) return;
     m.inputs.forEach((x, i) => { const f = m.from + i; if (f >= sp.next && !sp.pend.has(f)) sp.pend.set(f, x); });
     sp.gotAt = Date.now();
-    if (typeof m.sum === 'string') sp.sum = { at: m.from + m.inputs.length - 1, v: m.sum };
+    // a player's checksum for the chunk's last frame, relayed as sent: hex only (a non-hex one made BigInt throw in
+    // specPump, which ended every spectator's launcher; security review 2026-12-21)
+    if (typeof m.sum === 'string' && /^[0-9a-fA-F]{1,16}$/.test(m.sum)) sp.sum = { at: m.from + m.inputs.length - 1, v: m.sum };
     while (sp.pend.has(sp.next)) { sp.frames[sp.next] = sp.pend.get(sp.next); sp.pend.delete(sp.next); sp.next++; }
     this.specPump(sp, sp.sentTo);
   }
@@ -1684,7 +1686,7 @@ export class Agent {
     for (let f = Math.max(from, 0); f < end; f += 120) {
       const chunk = sp.frames.slice(f, Math.min(end, f + 120));
       const last = f + chunk.length - 1;
-      const sum = sp.sum?.at === last ? BigInt('0x' + sp.sum.v) : 0n;
+      let sum = 0n; try { if (sp.sum?.at === last) sum = BigInt('0x' + sp.sum.v); } catch {}
       try { this.dllSock.send(inputsPacket(8, f, chunk, sum), this.dll.port, this.dll.address); } catch {}
     }
     sp.sentTo = Math.max(sp.sentTo, end);
