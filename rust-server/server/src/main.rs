@@ -407,6 +407,26 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String, _slot: IpSlot) {
 mod tests {
     use super::*;
 
+    /// RUSTSEC-2026-0650: a WebSocket message or report body nesting the "$serde_json::private::RawValue" key (axum turns
+    /// on serde_json's raw_value) got past the depth limit and overflowed the stack, which aborts the whole server: any
+    /// logged-in player could stop it with one POST /report. serde_json >= 1.0.157 parses it without that; with 1.0.154
+    /// this test aborts the test binary.
+    #[test]
+    fn a_nested_raw_value_does_not_overflow_the_stack() {
+        fn payload(layers: usize) -> String {
+            let mut nested = "1".to_string();
+            for _ in 0..layers {
+                let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+                nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+            }
+            nested
+        }
+        let body = format!(r#"{{"files":[],"x":{}}}"#, payload(80));
+        // tokio's worker and blocking threads have 2 MiB stacks; reaching the end is the test
+        std::thread::Builder::new().stack_size(2 * 1024 * 1024)
+            .spawn(move || { let _ = serde_json::from_str::<Value>(&body); }).unwrap().join().unwrap();
+    }
+
     /// A client that stops reading (a stalled or hostile socket) must not make the server buffer without end:
     /// past OUT_QUEUE waiting messages it is dropped, which ends its connection.
     #[test]
