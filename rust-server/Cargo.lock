@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "conventus-server"
-version = "0.3.11-alpha"
+version = "0.3.12-alpha"
 dependencies = [
  "axum",
  "futures-util",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "sc6-core"
-version = "0.3.11-alpha"
+version = "0.3.12-alpha"
 dependencies = [
  "base64",
  "flate2",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "sc6-node"
-version = "0.3.11-alpha"
+version = "0.3.12-alpha"
 dependencies = [
  "napi",
  "napi-build",

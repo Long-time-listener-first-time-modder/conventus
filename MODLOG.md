@@ -2249,3 +2249,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   gone), same place and size, over the same glow, now a neutral white. The first paint waits for the picture so the moon never pops in.
 - Tested on Linux: bridge/test/sky.test.js 10/10; the scene painted in node (@napi-rs/canvas) at 1920 x 1080. Not run:
   the launcher page in a browser (the red glow and the menus over it).
+
+## 2026-12-21 - Version 0.3.12-alpha; life bar marker over the fill, no light marks (health bar packs)
+- 0.3.12-alpha holds the security review's fixes, the Practice reset and pad focus fixes and the health bar pack fixes
+  (soul gauge arcs, life bar slant, timer digits, track ends, Gilt's brackets). The hook changed, so both players need it.
+- Owner, after trying the packs: the thicker marker is in the right place, the lighter marks are not needed, and the marker
+  should show above the fill. All 19 packs: the thin divider line in the track at the bar's split is gone, Gilt's and
+  Frostglass's light stripes in the fill are gone, and each pack paints its own marker into `VitalGauge` where the game
+  draws `VitalGaugeScale` (x 483 on the middle row, 0.70 px per row), so it shows on the fill and, once that part is empty,
+  the game's own marker shows in the same place. P1's side is the same art mirrored by the game.
+- Checked: the 19 packs install with no warnings; bridge/test/healthbars.test.js passes. Not run in the real game.
