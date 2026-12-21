@@ -25,3 +25,16 @@ Changes for sc6-netplay (inside a game process an assertion must never end the p
   instead of SO_REUSEADDR (which let it share a port another socket held). `Udp::Init` returns whether the port was
   bound, and `ggpo_start_session` fails with GGPO_ERRORCODE_GENERAL_FAILURE when it was not (the session used to start
   deaf and time out 30-150 s later; `hook/test_ggpo_bind.c`).
+- Security review 2026-12-21 (opponent-triggered, reproduced under ASan with a Linux harness of the P2P backend):
+  - `network/udp_proto.cpp` `SendInput`: a peer that sends inputs but never acknowledges ours grew `_pending_output`
+    without end, and `SendPendingOutput` encoded all of it into one 4128-byte message (heap overflow after a few hundred
+    frames). Past `MAX_PENDING_OUTPUT` (60) unacknowledged frames the peer is disconnected; `SendPendingOutput` also
+    stops before the bit buffer would overflow (the rest goes next time), and its end check compares bits with bits.
+  - `ring_buffer.h` `push`: a full ring drops the new item instead of counting past its size.
+  - `backends/p2p.cpp` `DisconnectPlayerQueue` and `sync.cpp` `LoadFrame` / `AdjustSimulation`: a peer that left before
+    its first input (one packet, or silence for the disconnect timeout during the intro) made GGPO load a saved state
+    for frame -1 that does not exist, handing the hook a bad pointer (game crash). No rollback when nothing was received,
+    and `LoadFrame` never calls `load_game_state` without a saved state.
+  - `network/udp_proto.cpp` `OnInput` and `backends/p2p.cpp`: the first Input message must start at frame 0, and a peer
+    more than `MAX_REMOTE_AHEAD` (64) frames ahead of us is disconnected. A far start frame or one message with
+    thousands of frames ran the 128-frame input queue past its end (reads before the array).

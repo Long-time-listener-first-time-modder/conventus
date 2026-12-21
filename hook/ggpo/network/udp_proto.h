@@ -178,7 +178,7 @@ protected:
    /*
     * Packet loss...
     */
-   RingBuffer<GameInput, 64>  _pending_output;
+   RingBuffer<GameInput, 64>  _pending_output;   // sc6-netplay: at most MAX_PENDING_OUTPUT (SendInput)
    GameInput                  _last_received_input;
    GameInput                  _last_sent_input;
    GameInput                  _last_acked_input;

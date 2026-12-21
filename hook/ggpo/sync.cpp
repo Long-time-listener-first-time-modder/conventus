@@ -156,7 +156,11 @@ Sync::AdjustSimulation(int seek_to)
     * Flush our input queue and load the last frame.
     */
    LoadFrame(seek_to);
-   ASSERT(_framecount == seek_to);
+   if (_framecount != seek_to) {
+      // sc6-netplay: LoadFrame found no saved state; advancing from here would run the game ahead
+      _rollingback = false;
+      return;
+   }
 
    /*
     * Advance frame by frame (stuffing notifications back to 
@@ -183,7 +187,13 @@ Sync::LoadFrame(int frame)
    }
 
    // Move the head pointer back and load it up
-   _savedstate.head = FindSavedFrameIndex(frame);
+   int found = FindSavedFrameIndex(frame);
+   if (found >= ARRAY_SIZE(_savedstate.frames)) {
+      // sc6-netplay (review 2026-12-21): never hand the game a state that was not saved (frames[] has no such entry)
+      Log("No saved state for frame %d: not loading.\n", frame);
+      return;
+   }
+   _savedstate.head = found;
    SavedFrame *state = _savedstate.frames + _savedstate.head;
 
    Log("=== Loading frame info %d (size: %d  checksum: %08x).\n",

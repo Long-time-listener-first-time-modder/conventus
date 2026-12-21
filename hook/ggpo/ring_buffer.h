@@ -37,6 +37,9 @@ public:
 
    void push(const T &t) {
       ASSERT(_size != (N-1));
+      if (_size >= N - 1) {
+         return;   // sc6-netplay: full; dropping keeps size, head and tail in range (it used to keep counting)
+      }
       _elements[_head] = t;
       _head = (_head + 1) % N;
       _size++;
