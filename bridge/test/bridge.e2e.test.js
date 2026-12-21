@@ -226,8 +226,9 @@ test(`full flow (${netcode}): matchmaking -> override files -> UDP link -> mod r
     for (const d of dlls) d.close();
     for (const c of clients) c.close();
     for (const ag of agents) await ag.close();
-    srv.kill();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // wait for the lobby server to exit before removing its folder: it can still be writing there (ENOTEMPTY on CI)
+    if (srv.exitCode === null && srv.signalCode === null) await new Promise(r => { srv.once('exit', r); srv.kill(); });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
