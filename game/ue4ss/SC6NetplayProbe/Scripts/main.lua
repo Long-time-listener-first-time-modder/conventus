@@ -1572,7 +1572,7 @@ do
     end
   end
 
-  local function dll(fn) local f = package.loadlib(DLL, fn); if f then f() end end
+  local function dll(fn) local f = package.loadlib(DLL, fn); if f then f(); return true end return false end
   local function ui() return safe(function() return sc.RefPauseWindow end) end
   -- the game's pause menu: "menu" on screen, "list" one of its lists in front of it (or closed: the caller knows), nil none
   local function menuState()
@@ -1733,9 +1733,15 @@ do
         log("practice menu: reset ignored at the round's end (mode=" .. tostring(mode) .. ")")
         return
       end
-      if not resetLogged then resetLogged = true; log("practice menu: reset (mode=" .. tostring(mode) .. ")") end
-      local ok, err = pcall(function() bm:TrainingModePositionReset() end)
-      if not ok then log("practice menu: position reset failed: " .. tostring(err)) end
+      -- the game's own LB + RB reset, pressed by the DLL: instant, with control at once (2026-12-21).
+      -- TrainingModePositionReset left the fighters without control for a second or two; only a DLL without the press uses it
+      local pressed = dll("sc6hook_pad_reset")
+      if not resetLogged then resetLogged = true
+        log("practice menu: reset (mode=" .. tostring(mode) .. (pressed and ", LB + RB" or ", TrainingModePositionReset") .. ")") end
+      if not pressed then
+        local ok, err = pcall(function() bm:TrainingModePositionReset() end)
+        if not ok then log("practice menu: position reset failed: " .. tostring(err)) end
+      end
     elseif cmd == "set" then
       local where, key, json = rest:match("^(%S+)%s+(%S+)%s+(%S+)$")
       local n = tonumber(where)
