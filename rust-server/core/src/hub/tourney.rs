@@ -438,7 +438,8 @@ impl Hub {
             // a checksum is kept only for a frame near the log's end (not for any frame number a player names)
             let last = from + inputs.len() as i64 - 1;
             let near = last >= 0 && last < SP_LOG_MAX as i64 && last < (log.len() + SP_PEND_MAX) as i64;
-            if let Some(sum) = packet["sum"].as_str().filter(|s| near && s.len() <= 16) {
+            // hex only: launchers parse it as a number (a non-hex one ended spectators' launchers; review 2026-12-21)
+            if let Some(sum) = packet["sum"].as_str().filter(|s| near && !s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
                 if m.get("inputSums").map(Value::is_null).unwrap_or(true) { m["inputSums"] = json!({}); }
                 let k = (from + inputs.len() as i64 - 1).to_string();
                 m["inputSums"][k.as_str()] = json!(sum);

@@ -192,6 +192,25 @@ test('PA-9 the spectator takes sp.in only from the rendezvous server', async () 
   } finally { agent.endSpectate('test'); rv.close(); other.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a spectator ignores a checksum that is not hex (it used to end the launcher)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = new Agent({ modDir: dir, log: () => {} });
+  const rv = dgram.createSocket('udp4');
+  await new Promise(r => rv.bind(0, '127.0.0.1', r));
+  try {
+    await agent.spectate({ matchId: 'm8', key: 'sk', me: 'SC6-EEEE-EEEE', seed: 1, players: [{ id: 'a', side: 1, char: 'taki' }, { id: 'b', side: 2, char: 'voldo' }], rendezvous: { host: '127.0.0.1', port: rv.address().port } });
+    const sp = agent.spec;
+    agent.dll = { port: 9, address: '127.0.0.1' };      // the game is up, so frames go out (specPump)
+    for (const sum of ['zz', '', '12g4', 'x'.repeat(16)]) {
+      const b = Buffer.from(JSON.stringify({ t: 'sp.in', matchId: 'm8', from: sp.next, inputs: [[1, 0], [2, 0]], sum }));
+      assert.doesNotThrow(() => agent.onSpecUdp(sp, b), `sum ${JSON.stringify(sum)}`);
+    }
+    assert.equal(sp.next, 8);
+    sp.sum = { at: sp.next - 1, v: 'zz' };              // even one already held is never parsed into a throw
+    assert.doesNotThrow(() => agent.specPump(sp, 0));
+  } finally { agent.endSpectate('test'); rv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('PA-10 the ranked test link takes probe.peer only from the rendezvous, and answers pings only from the peer', async () => {
   const { runProbe } = await import('../src/probe.js');
   const rv = dgram.createSocket('udp4'), other = dgram.createSocket('udp4'), heard = [];
