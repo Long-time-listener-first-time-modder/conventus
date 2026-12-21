@@ -16,6 +16,7 @@ static const int SYNC_FIRST_RETRY_INTERVAL = 500;
 static const int RUNNING_RETRY_INTERVAL = 200;
 static const int KEEP_ALIVE_INTERVAL    = 200;
 static const int QUALITY_REPORT_INTERVAL = 1000;
+static const int MAX_PENDING_OUTPUT = 60;  /* sc6-netplay: unacknowledged input frames before the peer is dropped (ring holds 63) */
 static const int NETWORK_STATS_INTERVAL  = 1000;
 static const int UDP_SHUTDOWN_TIMER = 5000;
 static const int MAX_SEQ_DISTANCE = (1 << 15);
@@ -100,7 +101,20 @@ UdpProtocol::SendInput(GameInput &input)
           * manner.  When this happens, we can either resize the queue (ug) or disconnect them
           * (better, but still ug).  For the meantime, make this queue really big to decrease
           * the odds of this happening...
+          *
+          * sc6-netplay (review 2026-12-21): a peer that sends inputs but never acknowledges ours made this queue grow
+          * without end, and SendPendingOutput then encoded every pending frame into one fixed-size message (heap
+          * overflow). An honest peer acknowledges within a few frames, so a full queue means the peer is broken or
+          * hostile: disconnect it instead of queueing more.
           */
+         if (_pending_output.size() >= MAX_PENDING_OUTPUT) {
+            if (!_disconnect_event_sent) {
+               Log("Peer has not acknowledged %d frames of input.  Disconnecting.\n", _pending_output.size());
+               QueueEvent(Event(Event::Disconnected));
+               _disconnect_event_sent = true;
+            }
+            return;
+         }
          _pending_output.push(input);
       }
       SendPendingOutput();
@@ -125,6 +139,11 @@ UdpProtocol::SendPendingOutput()
       ASSERT(last.frame == -1 || last.frame + 1 == msg->u.input.start_frame);
       for (j = 0; j < _pending_output.size(); j++) {
          GameInput &current = _pending_output.item(j);
+         // sc6-netplay: never encode past the message's bit buffer (worst case for one frame: a "frame follows" bit,
+         // then on/off + button number for every bit of the input); the rest goes in a later message
+         if (offset + 1 + current.size * 8 * (2 + BITVECTOR_NIBBLE_SIZE) > MAX_COMPRESSED_BITS * 8) {
+            break;
+         }
          if (memcmp(current.bits, last.bits, current.size) != 0) {
             ASSERT((GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS * 8) < (1 << BITVECTOR_NIBBLE_SIZE));
             for (i = 0; i < current.size * 8; i++) {
@@ -153,7 +172,7 @@ UdpProtocol::SendPendingOutput()
       memset(msg->u.input.peer_connect_status, 0, sizeof(UdpMsg::connect_status) * UDP_MSG_MAX_PLAYERS);
    }
 
-   ASSERT(offset < MAX_COMPRESSED_BITS);
+   ASSERT(offset <= MAX_COMPRESSED_BITS * 8);   // sc6-netplay: offset counts bits, the buffer is MAX_COMPRESSED_BITS bytes
 
    SendMsg(msg);
 }
@@ -551,6 +570,14 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
 {
    if (!InputMsgValid(msg)) {
       Log("dropping malformed input packet.\n");
+      return false;
+   }
+   /*
+    * sc6-netplay (review 2026-12-21): both PCs start at frame 0, so the peer's first inputs start there. A first
+    * message starting further on made the input queue pad the gap past its 128 frames (reads before the array).
+    */
+   if (msg->u.input.num_bits && _last_received_input.frame < 0 && msg->u.input.start_frame != 0) {
+      Log("dropping first input packet starting at frame %d.\n", msg->u.input.start_frame);
       return false;
    }
    /*

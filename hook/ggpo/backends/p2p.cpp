@@ -10,6 +10,7 @@
 static const int RECOMMENDATION_INTERVAL           = 240;
 static const int DEFAULT_DISCONNECT_TIMEOUT        = 5000;
 static const int DEFAULT_DISCONNECT_NOTIFY_START   = 750;
+static const int MAX_REMOTE_AHEAD                  = 64;   // sc6-netplay: frames a peer may run ahead of us (input queue holds 128)
 
 Peer2PeerBackend::Peer2PeerBackend(GGPOSessionCallbacks *cb,
                                    const char *gamename,
@@ -387,6 +388,16 @@ Peer2PeerBackend::OnUdpProtocolPeerEvent(UdpProtocol::Event &evt, int queue)
             int current_remote_frame = _local_connect_status[queue].last_frame;
             int new_remote_frame = evt.u.input.input.frame;
             ASSERT(current_remote_frame == -1 || new_remote_frame == (current_remote_frame + 1));
+            /*
+             * sc6-netplay (review 2026-12-21): an honest peer cannot run more than its prediction window and frame
+             * delay ahead of us (it waits for our inputs). One message could carry thousands of frames, which ran the
+             * 128-frame input queue past its end (reads outside it). Treat such a peer as disconnected.
+             */
+            if (new_remote_frame > _sync.GetFrameCount() + MAX_REMOTE_AHEAD) {
+               Log("queue %d sent frame %d, far ahead of our frame %d: disconnecting.\n", queue, new_remote_frame, _sync.GetFrameCount());
+               DisconnectPlayer(QueueToPlayerHandle(queue));
+               break;
+            }
 
             _sync.AddRemoteInput(queue, evt.u.input.input);
             // Notify the other endpoints which frame we received from a peer
@@ -514,7 +525,9 @@ Peer2PeerBackend::DisconnectPlayerQueue(int queue, int syncto)
    _local_connect_status[queue].disconnected = 1;
    _local_connect_status[queue].last_frame = syncto;
 
-   if (syncto < framecount) {
+   // sc6-netplay (review 2026-12-21): syncto is -1 when the peer left before sending any input (in the intro); there is
+   // no saved state before frame 0, and loading one dereferenced a pointer that was never set (game crash)
+   if (syncto >= 0 && syncto < framecount) {
       Log("adjusting simulation to account for the fact that %d disconnected @ %d.\n", queue, syncto);
       _sync.AdjustSimulation(syncto);
       Log("finished adjusting simulation.\n");
