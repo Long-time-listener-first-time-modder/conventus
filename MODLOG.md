@@ -2262,3 +2262,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Same day, owner: the guard state's big red panel behind the life bar "reads well but is a huge distraction when playing".
   All 19 packs: `GuardGauge00` is now a soft glow with no border, from the bar's edge out about as far as the corner
   decorations, like the game's own guard break glow. Not run in the real game.
+- Same day, owner: a frame in the theme's colours around the weapon icon. The icon is `UI_Weapon_Icon_<id>` (48x48), with
+  its frame drawn in. New bars.json key `iconFrame`: the launcher repaints the outer 4 px of every weapon icon in that colour
+  when it builds the pack, from the player's own files. All 19 packs set it to their name plate's border colour.
+  bridge/test/healthbars.test.js covers it. Not run in the real game.

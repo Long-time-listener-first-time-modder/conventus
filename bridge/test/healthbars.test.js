@@ -15,7 +15,7 @@ import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
 import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
-import { validatePack, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, oldTimerStrip, oldPackFixes, arcGlow, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
+import { validatePack, frameIcon, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, oldTimerStrip, oldPackFixes, arcGlow, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
 import { barsMethods, DEFAULT_PACK, BARS_BUILD } from '../src/healthbars-agent.js';
 import { writeZip } from '../src/themes.js';
@@ -435,6 +435,26 @@ test('buildBarsPak: recolours by rule (painted pictures and masks stay) and free
   assert.notDeepEqual([...decodeTexture(d.bar).rgba], [...line.rgba]);
   const c = build({ name: 'C', pictures: { VitalGauge: 'grey.png' }, barColors: { low: '#ff0000' } });
   assert.ok(c.mat.equals(tintMaterial(lifeMaterial(), { low: '#ff0000' })));
+});
+
+test('iconFrame: the weapon icons\' frame in the pack\'s colour, the weapon kept, only the weapon icons', () => {
+  assert.equal(validatePack({ name: 'F', iconFrame: '#C49C48' }, { files: {} }).pack.iconFrame, '#c49c48');
+  const bad = validatePack({ name: 'F', iconFrame: 'gold', barColors: { low: '#ff0000' } }, { files: {} });
+  assert.equal(bad.pack.iconFrame, undefined); assert.match(bad.errors[0], /weapon icon frame/);
+  assert.equal(validatePack({ name: 'F', iconFrame: 'gold' }, { files: {} }).ok, false);
+  const pic = flat(48, 48, [145, 133, 106, 255]), f = frameIcon(pic, '#c49c48');
+  const at = (p, x, y) => [...p.rgba.subarray((y * 48 + x) * 4, (y * 48 + x) * 4 + 4)];
+  assert.deepEqual(at(f, 1, 20), [196, 156, 72, 255]); assert.deepEqual(at(f, 44, 44), [196, 156, 72, 255]);
+  assert.deepEqual(at(f, 4, 20), [145, 133, 106, 255]); assert.deepEqual(at(f, 24, 24), [145, 133, 106, 255]);
+  const gameDir = fakeGame(), packDir = tmp(), W = 'SoulcaliburVI/Content/UI/Resource/WeaponIcon/UI_Weapon_Icon_011', O = 'SoulcaliburVI/Content/UI/Menu/UI_Weapon_Icon_Big';
+  const files = {};
+  for (const n of [W, O]) { files[n + '.uasset'] = Buffer.from(n); files[n + '.uexp'] = makeUexp('PF_B8G8R8A8', 48, 48, Buffer.alloc(48 * 48 * 4, 200)); }
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk1-WindowsNoEditor.pak'), files, KEY);
+  const r = buildBarsPak({ gameDir, pack: { name: 'F', pictures: {}, iconFrame: '#ff0000' }, packDir }), p = path.join(tmp(), 'o.pak'); fs.writeFileSync(p, r.pak);
+  const pk = openPak(p, null), icon = decodeTexture(pk.read(W + '.uexp'));
+  assert.equal(pk.entries.has(O + '.uexp'), false); pk.close();
+  assert.deepEqual(at(icon, 2, 2), [255, 0, 0, 200]); assert.deepEqual(at(icon, 24, 24), [200, 200, 200, 200]);
+  assert.ok(r.report.every(x => x.ok), JSON.stringify(r.report));
 });
 
 // ---------- the bridge: apply and prepare ----------

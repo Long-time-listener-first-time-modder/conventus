@@ -86,6 +86,12 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   near a guard break). Its hole sits on the bar's outer border. The Conventus packs draw it as a soft glow with no
   border (2026-12-21, owner: "a huge distraction when playing"): light, half the pack's colour and half white, 85 %
   at the hole's edge, fading out over 9 px, about as far as the corner decorations.
+- The weapon icon beside each fighter's name is `UI_Weapon_Icon_<id>` (UI/Resource/WeaponIcon, 48x48 DXT5, one per weapon
+  type, 001 to 066 and `unknown`), with its square frame drawn into the picture: two lines, 1 px and 3 px in from the edge,
+  in 145,133,106 (the grey one 139,139,139). bars.json `"iconFrame": "#rrggbb"` repaints the picture's outer 4 px in that
+  colour at build time, from the player's own files, so a pack holds none of the game's weapon art (2026-12-21, owner:
+  "a border around the weapon icon ... that matches the theme colors"). The same icons are used in menus too.
+  The Conventus packs use their name plate's border colour.
 - At full gauge the game shows `SGMax01`/`02` (and the glow `SGMaxEff01`/`02`) in place of the gauge: a pack with
   round-ended arcs draws these too, or the game's flat-ended ones stand out of its slots. `SGMaxEff031p`/`032p` are the
   swooshes beside the timer at full gauge (they cross a timer plate; the packs leave them clear).
