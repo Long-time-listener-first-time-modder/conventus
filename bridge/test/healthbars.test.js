@@ -15,9 +15,9 @@ import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
 import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
-import { validatePack, recolorPicture, barAsDrawn, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
+import { validatePack, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
-import { barsMethods, DEFAULT_PACK } from '../src/healthbars-agent.js';
+import { barsMethods, DEFAULT_PACK, BARS_BUILD } from '../src/healthbars-agent.js';
 import { writeZip } from '../src/themes.js';
 import { barsOptions, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
 
@@ -343,6 +343,33 @@ test('barAsDrawn: a coloured life bar is darkened by what the game brightens it 
   assert.equal(out[3], 77);
 });
 
+test('barUnslant: rows move against the game\'s slant about the middle row, so the bar shows as drawn', () => {
+  const w = 20, h = 5, rgba = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rgba.set(x === 10 ? [255, 255, 255, 255] : [0, 0, 0, 255], (y * w + x) * 4);   // an upright line
+  const out = barUnslant({ w, h, rgba }, 1).rgba, at = (x, y) => out[(y * w + x) * 4];
+  assert.equal(at(10, 2), 255);                                  // the middle row stays
+  assert.equal(at(8, 4), 255); assert.equal(at(12, 0), 255);     // lower rows to the left, upper to the right: the game's slant puts them back upright
+  assert.equal(at(10, 4), 0);
+  const flatBar = flat(30, 6, [217, 164, 65, 200]);
+  assert.deepEqual([...barUnslant(flatBar).rgba], [...flatBar.rgba]);   // even colour stays as it was, ends included
+  assert.equal(LIFE_SLANT, 0.7);
+});
+
+test('known crops: the first packs\' 69x89 soul gauge arcs go back at their place in the game\'s 150x150 picture', () => {
+  const crop = flat(69, 89, [10, 200, 30, 255]), out = placeCrop(crop, [150, 150], [42, 25]), at = (x, y) => [...out.rgba.subarray((y * 150 + x) * 4, (y * 150 + x) * 4 + 4)];
+  assert.equal(out.w, 150); assert.deepEqual(at(42, 25), [10, 200, 30, 255]); assert.deepEqual(at(110, 113), [10, 200, 30, 255]);
+  assert.deepEqual(at(41, 25), [0, 0, 0, 0]); assert.deepEqual(at(111, 113), [0, 0, 0, 0]); assert.deepEqual(at(42, 114), [0, 0, 0, 0]);
+  assert.deepEqual(KNOWN_CROPS.sgtame04, { from: [69, 89], to: [150, 150], at: [42, 25] });
+  const gameDir = fakeGame(), packDir = tmp(), I = 'SoulcaliburVI/Content/HUD/Cockpit/Images/SGTame01';
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk1-WindowsNoEditor.pak'), { [I + '.uasset']: Buffer.from('t'), [I + '.uexp']: makeUexp('PF_B8G8R8A8', 150, 150, Buffer.alloc(150 * 150 * 4, 7)) }, KEY);
+  fs.writeFileSync(path.join(packDir, 'arc.png'), encodePng(69, 89, crop.rgba)); fs.writeFileSync(path.join(packDir, 'big.png'), encodePng(75, 75, flat(75, 75, [1, 2, 3, 255]).rgba));
+  const r = buildBarsPak({ gameDir, pack: { name: 'A', pictures: { SGTame01: 'arc.png' } }, packDir }), p = path.join(tmp(), 'o.pak'); fs.writeFileSync(p, r.pak);
+  const pk = openPak(p, null); const tex = decodeTexture(pk.read(I + '.uexp')); pk.close();
+  assert.deepEqual([...tex.rgba], [...out.rgba]); assert.equal(r.report[0].resized, false);
+  const r2 = buildBarsPak({ gameDir, pack: { name: 'B', pictures: { SGTame01: 'big.png' } }, packDir });
+  assert.equal(r2.report[0].resized, true); assert.equal(r2.report[0].from, '75x75');                 // any other size: stretched, as before
+});
+
 const tintBytes = t => { const b = Buffer.alloc(16); t.forEach((v, i) => b.writeFloatLE(v, i * 4)); b.writeFloatLE(1, 12); return b; };
 const lifeMaterial = () => Buffer.concat([Buffer.alloc(7, 9), ...['full', 'high', 'full', 'high', 'low', 'low', 'danger', 'danger', 'danger', 'low', 'full', 'high'].flatMap(k => [tintBytes(GAME_TINTS[k]), Buffer.alloc(5, 7)])]);
 
@@ -377,6 +404,11 @@ test('buildBarsPak: recolours by rule (painted pictures and masks stay) and free
   assert.ok(a.r.report.every(x => x.ok), JSON.stringify(a.r.report));
   const b = build({ name: 'B', pictures: { VitalGauge: 'grey.png' } });
   assert.equal(b.mat, null); assert.equal(decodeTexture(b.bar).rgba[0], 90);                     // a grey bar is used like the game's own
+  const line = flat(4, 4, [90, 90, 90, 255]); for (let y = 0; y < 4; y++) line.rgba.set([200, 200, 200, 255], (y * 4 + 1) * 4);
+  fs.writeFileSync(path.join(packDir, 'line.png'), encodePng(4, 4, line.rgba));
+  const d = build({ name: 'D', pictures: { VitalGauge: 'line.png' } });
+  assert.deepEqual([...decodeTexture(d.bar).rgba], [...barUnslant(line).rgba]);                 // leant back against the game's slant
+  assert.notDeepEqual([...decodeTexture(d.bar).rgba], [...line.rgba]);
   const c = build({ name: 'C', pictures: { VitalGauge: 'grey.png' }, barColors: { low: '#ff0000' } });
   assert.ok(c.mat.equals(tintMaterial(lifeMaterial(), { low: '#ff0000' })));
 });
@@ -436,8 +468,10 @@ test('barsPrepare rebuilds after a game update and drops a pak whose pack is gon
   await a.barsApply('neon');
   let builds = 0; a.barsBuildFn = args => { builds++; return buildBarsPak(args); };
   a.barsPrepare(); assert.equal(builds, 0);                                       // same game files: nothing to do
-  stamp = 'v2'; a.barsPrepare(); assert.equal(builds, 1); assert.equal(readApplied(a.barsStore().dir).stamp, 'v2');
-  fs.rmSync(pakAt(a)); a.barsPrepare(); assert.equal(builds, 2); assert.ok(fs.existsSync(pakAt(a)));
+  stamp = 'v2'; a.barsPrepare(); assert.equal(builds, 1); assert.equal(readApplied(a.barsStore().dir).stamp, 'v2' + BARS_BUILD);
+  writeApplied(a.barsStore().dir, { id: 'neon', stamp: 'v2' }); a.barsPrepare(); assert.equal(builds, 2);   // made by an older launcher: made again
+  a.barsPrepare(); assert.equal(builds, 2);
+  fs.rmSync(pakAt(a)); a.barsPrepare(); assert.equal(builds, 3); assert.ok(fs.existsSync(pakAt(a)));
   fs.rmSync(path.join(a.barsStore().dir, 'neon'), { recursive: true });
   a.barsPrepare(); assert.equal(fs.existsSync(pakAt(a)), false); assert.equal(readApplied(a.barsStore().dir), null);
   writeApplied(a.barsStore().dir, null); a.barsPrepare();                          // nothing applied: nothing happens

@@ -22,6 +22,7 @@ import { decodeTexture } from './gameart/texture.js';
 import { encodePng } from './gameart/png.js';
 import { decodePng, isPng, pngSize, PNG_MAX_SIDE } from './gameart/pngread.js';
 import { writeTexture, textureLayout } from './gameart/texwrite.js';
+import { resize } from './gameart/texencode.js';
 import { buildPak } from './gameart/pakwrite.js';
 import { readZip, writeZip } from './themes.js';
 import { cleanLook, packFonts, dropBadFonts, isLicence } from './overlaystyle.js';
@@ -206,6 +207,39 @@ export function barAsDrawn({ w, h, rgba }) {
   return { w, h, rgba: out };
 }
 
+/** How far the game slants the life bar: each row of VitalGauge is drawn this many of its own pixels further right than
+ *  the row above (its ends lean that way). Measured in a fight on 2026-12-21: stripes drawn 5 px per 7 rows showed at
+ *  1.43 px per row, the bar's square left end at 0.70, at 1080p, 1440p and 4K alike. */
+export const LIFE_SLANT = 0.7;
+/** A life bar picture moved the other way, row by row about its middle row, so that the game's slant shows it as drawn
+ *  (upright stays upright; stripes keep the lean they were drawn with). Edge columns repeat past the ends. */
+export function barUnslant({ w, h, rgba }, slant = LIFE_SLANT) {
+  const out = Buffer.alloc(rgba.length), mid = (h - 1) / 2;
+  for (let y = 0; y < h; y++) {
+    const shift = slant * (y - mid);
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(w - 1, Math.max(0, x + shift)), x0 = Math.floor(sx), x1 = Math.min(w - 1, x0 + 1), f = sx - x0;
+      const a = (y * w + x0) * 4, b = (y * w + x1) * 4, o = (y * w + x) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = Math.round(rgba[a + c] * (1 - f) + rgba[b + c] * f);
+    }
+  }
+  return { w, h, rgba: out };
+}
+
+/** Pictures the first packs (Conventus's own, 2026-12-20) gave as a crop of the game picture, not at its size:
+ *  name -> { from: [w, h], to: [w, h], at: [x, y] }. Such a crop goes back at its own place instead of being stretched
+ *  over the whole picture (the soul gauge arcs came out about twice as big). */
+export const KNOWN_CROPS = Object.fromEntries(['sgtame01', 'sgtame02', 'sgtame03', 'sgtame04'].map(n => [n, { from: [69, 89], to: [150, 150], at: [42, 25] }]));
+/** a crop placed into a clear picture of the game's size */
+export function placeCrop({ w, h, rgba }, to, at) {
+  const out = Buffer.alloc(to[0] * to[1] * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x + at[0], Y = y + at[1]; if (X < 0 || Y < 0 || X >= to[0] || Y >= to[1]) continue;
+    rgba.copy(out, (Y * to[0] + X) * 4, (y * w + x) * 4, (y * w + x) * 4 + 4);
+  }
+  return { w: to[0], h: to[1], rgba: out };
+}
+
 /** M_LifeGauge's .uexp with other bar colours ({ full, high, low, danger }: hex, any of them). Same size. */
 export function tintMaterial(uexp, colors) {
   const out = Buffer.from(uexp), f32 = o => uexp.readFloatLE(o);
@@ -262,9 +296,16 @@ function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
         try {
           const f = game.files(e);
           if (!f.uasset || !f.uexp) throw new Error('its files are incomplete in the game');
-          const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, pic);
+          let use = pic;
+          const top0 = textureLayout(f.uexp, f.uasset.length).mips.find(m => m.where !== 'none'), crop = KNOWN_CROPS[name.toLowerCase()];
+          if (crop && pic.w === crop.from[0] && pic.h === crop.from[1] && top0.w === crop.to[0] && top0.h === crop.to[1]) use = placeCrop(pic, crop.to, crop.at);
+          if (/^vitalgauge$/i.test(name)) {                  // the game slants the bar: lean the picture back, at the game's size
+            const top = textureLayout(f.uexp, f.uasset.length).mips.find(m => m.where !== 'none');
+            use = barUnslant({ w: top.w, h: top.h, rgba: resize(pic.rgba, pic.w, pic.h, top.w, top.h) });
+          }
+          const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, use);
           add(e, f, t);
-          report.push({ name, ok: true, w: t.w, h: t.h, resized: t.resized, from: t.resized ? `${pic.w}x${pic.h}` : undefined });
+          report.push({ name, ok: true, w: t.w, h: t.h, resized: use.w !== t.w || use.h !== t.h, from: use.w !== t.w || use.h !== t.h ? `${pic.w}x${pic.h}` : undefined });
         } catch (err) { report.push({ name, ok: false, error: err.message }); }
       }
     }
