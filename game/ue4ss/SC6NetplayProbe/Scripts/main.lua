@@ -1723,6 +1723,15 @@ do
     elseif cmd == "play" then recorder("ReadyToPlayback")
     elseif cmd == "reset" then
       local bm = live("LuxBattleManager")
+      -- a reset during the round's end (the YOU WIN screen after a ring out) left both fighters without input until
+      -- Practice was restarted (2026-12-20): ignore it until the next round has started
+      local decided = safe(function() return bm:IsMatchDecided() end) == true
+      local rw = safe(function() return bm.BattleResult.Round.WinnerIndex end)
+      if decided or (tonumber(rw) or -1) >= 0 then
+        log(string.format("practice menu: reset ignored at the round's end (mode=%s decided=%s roundWinner=%s)",
+          tostring(safe(function() return bm.BattleMode end)), tostring(decided), tostring(rw)))
+        return
+      end
       local ok, err = pcall(function() bm:TrainingModePositionReset() end)
       if not ok then log("practice menu: position reset failed: " .. tostring(err)) end
     elseif cmd == "set" then
