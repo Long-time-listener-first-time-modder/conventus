@@ -85,6 +85,9 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
 - Packs Conventus made before these fixes (author "Conventus", timer digits 32 px apart) are brought in line when
   applied (`oldPackFixes`: the timer, the bar's split, the full soul gauge), so a copy installed from an older zip needs
   no reinstall. `BARS_BUILD` 3 rebuilds an applied one at the next game start.
+- The game's life bar starts about 18 px in from the ends of the packs' first `CockpitBase` tracks (x 25 / 1745): a track
+  drawn further out shows as a dark strip at full health. The soul gauge arcs sit on a ring about (139, 24) of their
+  150x150 picture, radius 75-97; a slot drawn round that ring holds them centred.
 - The shipped pack is kept as this launcher ships it: `barsRefreshDefault` puts a newer copy over the installed one
   (`.bundled` in its folder holds the copy's hash; one installed before has to carry the shipped pack's name) and the pak
   is made again if it is in use.
