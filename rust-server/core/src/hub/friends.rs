@@ -56,6 +56,20 @@ impl Hub {
         json!({ "t": "friend.list", "friends": friends, "incoming": refs("friendIn"), "outgoing": refs("friendOut"), "blocked": refs("blocked"), "max": FRIENDS_MAX })
     }
 
+    /// What a player's friend lists hold (to tell whether a request changed anything for them).
+    fn flinks(&self, pid: &str) -> [Vec<String>; 4] { ["friends", "friendIn", "friendOut", "blocked"].map(|k| self.frec(pid, k)) }
+
+    /// After a decline / cancel / remove / block: save and tell each side only when their lists changed. These name any
+    /// player and used to push the target's list every time, even with no link between them: a flood filled the
+    /// target's send queue until the server dropped them, a forfeit in a running ranked or tournament game (security
+    /// review 2026-12-21). The sender always gets their own list.
+    fn friend_changed(&mut self, me: &str, other: &str, before: ([Vec<String>; 4], [Vec<String>; 4])) {
+        let (mine, theirs) = (self.flinks(me) != before.0, self.flinks(other) != before.1);
+        if mine || theirs { self.accounts.save_soon(); }
+        self.push_friend_list(me);
+        if theirs { self.push_friend_list(other); }
+    }
+
     fn push_friend_list(&mut self, pid: &str) {
         if !self.online.contains_key(pid) { return; }
         let m = self.friend_list_msg(pid);
@@ -150,32 +164,29 @@ impl Hub {
     pub(crate) fn on_friend_decline(&mut self, cid: u64, m: &Value) -> HR {
         let me = self.me(cid);
         let from = self.friend_target(m)?;
+        let before = (self.flinks(&me), self.flinks(&from));
         self.fedit(&me, |p| fdel(p, "friendIn", &from));
         self.fedit(&from, |p| fdel(p, "friendOut", &me));
-        self.accounts.save_soon();
-        self.push_friend_list(&me);
-        self.push_friend_list(&from);
+        self.friend_changed(&me, &from, before);
         Ok(())
     }
 
     pub(crate) fn on_friend_cancel(&mut self, cid: u64, m: &Value) -> HR {
         let me = self.me(cid);
         let to = self.friend_target(m)?;
+        let before = (self.flinks(&me), self.flinks(&to));
         self.fedit(&me, |p| fdel(p, "friendOut", &to));
         self.fedit(&to, |p| fdel(p, "friendIn", &me));
-        self.accounts.save_soon();
-        self.push_friend_list(&me);
-        self.push_friend_list(&to);
+        self.friend_changed(&me, &to, before);
         Ok(())
     }
 
     pub(crate) fn on_friend_remove(&mut self, cid: u64, m: &Value) -> HR {
         let me = self.me(cid);
         let id = self.friend_target(m)?;
+        let before = (self.flinks(&me), self.flinks(&id));
         self.drop_links(&me, &id);
-        self.accounts.save_soon();
-        self.push_friend_list(&me);
-        self.push_friend_list(&id);
+        self.friend_changed(&me, &id, before);
         Ok(())
     }
 
@@ -184,20 +195,19 @@ impl Hub {
         let id = self.friend_target(m)?;
         if id == me { return Err(herr("bad_target", "That is you.")); }
         if !self.frec(&me, "blocked").contains(&id) && self.frec(&me, "blocked").len() >= BLOCKED_MAX { return Err(herr("blocked_full", "Your block list is full.")); }
+        let before = (self.flinks(&me), self.flinks(&id));
         self.drop_links(&me, &id);
         self.fedit(&me, |p| fadd(p, "blocked", &id));
-        self.accounts.save_soon();
-        self.push_friend_list(&me);
-        self.push_friend_list(&id);
+        self.friend_changed(&me, &id, before);
         Ok(())
     }
 
     pub(crate) fn on_friend_unblock(&mut self, cid: u64, m: &Value) -> HR {
         let me = self.me(cid);
         let id = self.friend_target(m)?;
+        let before = (self.flinks(&me), self.flinks(&id));
         self.fedit(&me, |p| fdel(p, "blocked", &id));
-        self.accounts.save_soon();
-        self.push_friend_list(&me);
+        self.friend_changed(&me, &id, before);
         Ok(())
     }
 }

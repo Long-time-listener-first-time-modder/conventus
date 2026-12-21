@@ -290,6 +290,9 @@ impl Hub {
         let s = s.unwrap();
         let sid = js_string(&s["id"]);
         let tv = self.tournaments.get_mut(&tid).unwrap();
+        // a repeat changes nothing: it used to send the whole tournament to every entrant, staff member and watcher each
+        // time, a flood that could drop players in other sets (a forfeit; security review 2026-12-21)
+        if t(&tv["hub"]["calls"][sid.as_str()]["ready"][pid.as_str()]) { return Ok(()); }
         tv["hub"]["calls"][sid.as_str()]["ready"][pid.as_str()] = json!(true);
         let call = &tv["hub"]["calls"][sid.as_str()]["ready"];
         let (a, b) = (js_string(&s["a"]), js_string(&s["b"]));
