@@ -3,6 +3,7 @@
 import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
 import { installProfilePage } from './profile-page.js';
+import { installAccountDelete } from './account-delete.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
@@ -2226,4 +2227,5 @@ window.addEventListener('focus', () => {
 
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
 installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
+installAccountDelete({ S, H, $, send, toast, logout, clearToken, serverUrl });
 pp = installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badgeHtml, badgeName, rankIcon, LADDER_NAME });
