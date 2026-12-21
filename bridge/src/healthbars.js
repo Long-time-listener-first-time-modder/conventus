@@ -7,11 +7,13 @@
 // bars.json: { "format": 1, "name": "Neon", "author": "...", "preview": "preview.png" (optional),
 //              "pictures": { "<game picture name>": "<png in the pack>", ... },
 //              "recolor": [{ "pictures": ["SG*", ...], "ramp": ["#000000", ..., "#ffffff"] }, ...] (optional),
-//              "barColors": { "full": "#...", "high": "#...", "low": "#...", "danger": "#..." } (optional) }
+//              "barColors": { "full": "#...", "high": "#...", "low": "#...", "danger": "#..." } (optional),
+//              "iconFrame": "#..." (optional) }
 // recolor repaints the game's own fight pictures that the pack does not draw: each pixel's brightness picks a colour from
 // the ramp (dark to bright); the first rule that names a picture counts. Masks are never recoloured.
 // barColors: the game multiplies the life bar picture by a colour for 100 % / 30-100 % / 5-30 % / 0-5 % health. A pack
 // with a coloured bar and no "full" / "high" gets white there, so that the bar looks as drawn.
+// iconFrame repaints the square frame of the game's weapon icons (beside each fighter's name, also in menus) in one colour.
 // "playerName" and "theme" (optional) dress Conventus's own in-game overlay: overlaystyle.js.
 // A game picture name is the texture's own name (the file name without .uexp, any case), as the starter pack lists them.
 import fs from 'node:fs';
@@ -41,6 +43,8 @@ const STARTER_MAX = 80;
 const canRecolor = entry => /(?:^|\/)hud\/(?:cockpit\/images|announce\/texture)\/[^/]+\.uexp$/i.test(entry) && !/mask[^/]*$/i.test(entry);
 const RECOLOR_MAX = 64;
 const GLOB = /^[A-Za-z0-9_*][A-Za-z0-9_.*-]{0,95}$/, HEX = /^#[0-9a-f]{6}$/i;
+/** the weapon icon beside each fighter's name (one 48x48 picture per weapon type, with its square frame drawn in) */
+const WEAPON_ICON = /(?:^|\/)ui\/resource\/weaponicon\/ui_weapon_icon_[^/]+\.uexp$/i;
 const LIFE_MATERIAL = /(?:^|\/)hud\/cockpit\/material\/m_lifegauge\.uexp$/i;
 /** the colours in the game's M_LifeGauge (linear), by health: 100 %, 30-100 %, 5-30 %, 0-5 % */
 export const GAME_TINTS = { full: [0.305689, 0.517401, 0.994792], high: [0.472493, 0.770865, 1.05], low: [1.05, 0.868, 0.3675], danger: [1.05, 0.5976, 0.472493] };
@@ -92,8 +96,12 @@ export function validatePack(json, { files = {} } = {}) {
     }
     if (Object.keys(c).length) pack.barColors = c;
   }
+  if (json.iconFrame !== undefined) {
+    if (typeof json.iconFrame === 'string' && HEX.test(json.iconFrame)) pack.iconFrame = json.iconFrame.toLowerCase();
+    else errors.push('the weapon icon frame colour cannot be read and was left out');
+  }
   Object.assign(pack, cleanLook(json, files, errors));
-  if (!Object.keys(pack.pictures).length && !pack.recolor && !pack.barColors) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
+  if (!Object.keys(pack.pictures).length && !pack.recolor && !pack.barColors && !pack.iconFrame) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
   return { ok: true, pack, errors };
 }
 
@@ -181,6 +189,17 @@ export function exportGamePictures({ gameDir, outDir, openGameFn = openGame, sta
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 /** A picture in the ramp's colours: brightness 0..255 runs over the evenly spaced stops; alpha stays. */
+/** The weapon icon's square frame (two lines in its outer 4 px of 48) in one colour; the weapon and the alpha stay. */
+export function frameIcon({ w, h, rgba }, hex) {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), band = Math.max(1, Math.round(4 * Math.min(w, h) / 48));
+  const out = Buffer.from(rgba);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (Math.min(x, y, w - 1 - x, h - 1 - y) >= band) continue;
+    const i = (y * w + x) * 4; out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2];
+  }
+  return { w, h, rgba: out };
+}
+
 export function recolorPicture({ w, h, rgba }, ramp) {
   const stops = ramp.map(rgb), lut = Buffer.alloc(256 * 3), out = Buffer.from(rgba);
   for (let v = 0; v < 256; v++) {
@@ -407,6 +426,19 @@ function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
           const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, recolorPicture(decodeTexture(f.uexp), rule.ramp));
           add(e, f, t); report.push({ name, ok: true, recolored: true, w: t.w, h: t.h });
         } catch (err) { if (err.message !== 'no texture data') report.push({ name, ok: false, error: err.message }); }   // a material or layout next to the pictures
+      }
+    }
+    if (pack.iconFrame) for (const [base, list] of game.byName) {
+      if (done.has(base) || !base.startsWith('ui_weapon_icon_')) continue;
+      for (const e of list) {
+        if (!WEAPON_ICON.test(e.entry)) continue;
+        yield;
+        const name = e.entry.slice(e.entry.lastIndexOf('/') + 1, -5);
+        try {
+          const f = game.files(e);
+          const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, frameIcon(decodeTexture(f.uexp), pack.iconFrame));
+          add(e, f, t); report.push({ name, ok: true, recolored: true, w: t.w, h: t.h });
+        } catch (err) { report.push({ name, ok: false, error: err.message }); }
       }
     }
     if (Object.keys(tint).length) {
