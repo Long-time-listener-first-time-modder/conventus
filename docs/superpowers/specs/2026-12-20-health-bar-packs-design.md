@@ -77,6 +77,11 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   169.5, 201, 232.5, 263, 294; draw each inside 31 px), `TimeCountI` the infinity sign over most of its 50x30. The game
   draws them centred about 20 px below the middle of `TimeBase` (at 92, 111 in its 186x182), so a plate is drawn around
   that point, and kept above y 168, where the soul gauge counts begin.
+- The life bar's marker (`VitalGaugeScale`) sits at x 482 of `VitalGauge` (its middle row, measured 2026-12-21): a split
+  or stripe meant to meet it goes there.
+- At full gauge the game shows `SGMax01`/`02` (and the glow `SGMaxEff01`/`02`) in place of the gauge: a pack with
+  round-ended arcs draws these too, or the game's flat-ended ones stand out of its slots. `SGMaxEff031p`/`032p` are the
+  swooshes beside the timer at full gauge (they cross a timer plate; the packs leave them clear).
 - The shipped pack is kept as this launcher ships it: `barsRefreshDefault` puts a newer copy over the installed one
   (`.bundled` in its folder holds the copy's hash; one installed before has to carry the shipped pack's name) and the pak
   is made again if it is in use.
