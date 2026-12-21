@@ -510,6 +510,8 @@ test('art: built in the background from the code table once the game is on its m
     assert.equal((await get(`${base}/art/fighters/kilik.png`)).status, 200);
     assert.equal((await get(`${base}/art/fighters/..%2F..%2Fconfig.json`)).status, 404);
     assert.equal((await get(`${base}/art/tiles/nobody.png`)).status, 404);
+    fs.mkdirSync(path.join(s.art, 'shapes'), { recursive: true }); fs.writeFileSync(path.join(s.art, 'shapes', 'STG003.png'), 'png');
+    assert.equal((await get(`${base}/art/shapes/STG003.png`)).status, 200);   // the arena shapes
     assert.equal(fs.existsSync(path.join(s.legacy, 'kilik_icon.png')), false, 'old screenshot portraits removed');
   } finally { await s.done2(); }
 });

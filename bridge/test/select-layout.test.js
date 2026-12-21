@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor } from '../../ui/select-layout.js';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCursor } from '../../ui/select-layout.js';
 
 const MAN = { stamp: 's', fighters: { kilik: { full: 'fighters/kilik.png', tile: 'tiles/kilik.png' } },
   stages: { STG003: 'stages/STG003.png' }, random: 'random.png', missing: [] };
@@ -34,6 +34,13 @@ test('sideArt / tileArt / stageArt: urls from the manifest, null when there is n
   assert.equal(stageArt(MAN, 'STG015'), '/stages/STG015.png');
   assert.equal(stageArt({ stages: { STG015: 'stages/STG015.png' } }, 'STG015'), '/art/stages/STG015.png');
   assert.ok(existsSync(new URL('../../ui/stages/STG015.png', import.meta.url)));
+});
+
+test('stageShape: the arena shape from the manifest, null without one (an older art cache has none)', () => {
+  assert.equal(stageShape({ shapes: { STG003: 'shapes/STG003.png' } }, 'STG003'), '/art/shapes/STG003.png');
+  assert.equal(stageShape({ shapes: {} }, 'STG015'), null);
+  assert.equal(stageShape(MAN, 'STG003'), null);
+  assert.equal(stageShape(null, 'STG003'), null);
 });
 
 test('moveCursor: left/right wrap, up/down keep the column across uneven rows, locked tiles are skipped', () => {
