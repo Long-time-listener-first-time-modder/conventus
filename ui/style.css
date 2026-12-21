@@ -1385,3 +1385,53 @@ body[data-look="game"] { font-kerning: var(--t-kerning, auto); }                
 .options > .tab-panel { min-height: 0; overflow-y: auto; margin: -5px; padding: 5px; }   /* room for the focus ring */
 #create-dialog { max-width: 520px; }
 #create-form .row > label:has([name="firstTo"]) { flex: 1.4; }                    /* "First to 1" between its arrows */
+
+/* ---------- player profile page (profile-page.js): a player's profile in the theme they picked ---------- */
+/* the theme's colours come in as --pp-* (profile.json, checked); the plain look keeps the launcher theme's own */
+dialog.player-page { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: var(--lacquer); color: var(--pp-text, var(--vellum)); overflow: auto; }
+dialog.player-page::backdrop { background: rgba(4,5,12,.85); }
+dialog.player-page .pp-bg { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 20%, rgba(255,255,255,.05), transparent 60%) center / cover no-repeat;
+  background-size: cover; background-position: center; pointer-events: none; }
+dialog.player-page .pp-col { position: relative; width: min(920px, calc(var(--vw) * 94)); margin: calc(var(--vh) * 6) auto var(--s6);
+  display: flex; flex-direction: column; gap: var(--s4); }
+dialog.player-page .pp-banner { position: relative; aspect-ratio: 1200 / 160; width: 100%; }
+dialog.player-page .pp-banner img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+dialog.player-page .pp-banner.plain { border: var(--rule); background: var(--t-panel, rgba(16,15,14,.7)); }
+dialog.player-page .pp-name { position: absolute; left: 6%; width: 88%; top: 0; bottom: 0; margin: 0; display: flex; align-items: center;
+  white-space: nowrap; overflow: hidden; font-family: var(--t-font, var(--display)); font-size: 40px; line-height: 1;
+  color: var(--pp-name, var(--gilt)); text-shadow: 2px 0 0 var(--pp-name-outline, #000), -2px 0 0 var(--pp-name-outline, #000), 0 2px 0 var(--pp-name-outline, #000), 0 -2px 0 var(--pp-name-outline, #000), 0 3px 8px rgba(0,0,0,.6); }
+dialog.player-page .pp-panel { background: var(--pp-panel, var(--t-panel, rgba(16,15,14,.72))); border: 1px solid var(--pp-border, var(--bronze));
+  padding: var(--s5); display: grid; gap: var(--s4); }
+dialog.player-page .pp-panel .prof-rows dt { color: var(--pp-muted, var(--vellum-dim)); }
+dialog.player-page .pp-panel .prof-rows .prank, dialog.player-page .pp-panel b { color: var(--pp-accent, var(--gilt)); }
+dialog.player-page .pid { color: var(--pp-muted, var(--vellum-dim)); }
+dialog.player-page .pp-status { display: flex; align-items: center; gap: 6px; color: var(--pp-muted, var(--vellum-dim)); }
+dialog.player-page .pp-status.on { color: var(--pp-accent, var(--gilt)); }
+dialog.player-page .pp-status.on .fr-dot { background: var(--pp-accent, var(--gilt)); box-shadow: 0 0 6px var(--pp-accent, var(--gilt)); }
+dialog.player-page .pp-status.on .fr-dot { background: var(--pp-accent, var(--gilt)); box-shadow: 0 0 6px var(--pp-accent, var(--gilt)); }
+dialog.player-page .pp-actions .btn { min-width: 9em; }
+/* Edit profile: the themes as plates with your name, Plain first */
+dialog.player-page .pp-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s3); }
+dialog.player-page .pp-pick { display: grid; gap: 4px; padding: 6px; background: transparent; border: 2px solid transparent; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+dialog.player-page .pp-pick small { color: var(--pp-muted, var(--vellum-dim)); }
+dialog.player-page .pp-pick:hover, dialog.player-page .pp-pick:focus-visible { border-color: var(--pp-border, var(--bronze)); outline: none; }
+dialog.player-page .pp-pick.is-on { border-color: var(--pp-accent, var(--gilt)); }
+dialog.player-page .pp-pick .pplate { width: 100%; height: auto; aspect-ratio: 300 / 40; font-size: 18px; }
+/* a name on its owner's plate (300x40 art; the name written over it, sized to fit) */
+.pplate { position: relative; display: inline-block; vertical-align: middle; height: 1.9em; aspect-ratio: 300 / 40; background: center / 100% 100% no-repeat; }
+.pplate b { position: absolute; left: 6%; width: 88%; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap; overflow: hidden;
+  font-family: var(--t-font, var(--display)); font-weight: normal; line-height: 1; color: var(--pp-name, var(--gilt));
+  text-shadow: 1px 0 0 var(--pp-name-outline, #000), -1px 0 0 var(--pp-name-outline, #000), 0 1px 0 var(--pp-name-outline, #000), 0 -1px 0 var(--pp-name-outline, #000); }
+.pplate.plain { aspect-ratio: auto; height: auto; }
+.pplate.plain b { position: static; display: inline; color: inherit; text-shadow: none; font-family: inherit; font-weight: bold; }
+/* names that open a player's page */
+.pname-link { all: unset; cursor: pointer; color: inherit; }
+button.pname-link:focus-visible, .pad-nav button.pname-link:focus { outline: 2px solid var(--gilt); outline-offset: 2px; }
+.pname-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* the small menu on a name (right-click, Menu key, Y) */
+dialog.player-menu { width: auto; min-width: 200px; max-width: 280px; gap: var(--s2); }
+dialog.player-menu.at { position: fixed; margin: 0; inset: auto; }
+dialog.player-menu[open] { display: grid; }
+dialog.player-menu h3 { font-size: 16px; margin: 0 0 var(--s2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.player-menu::backdrop { background: transparent; }

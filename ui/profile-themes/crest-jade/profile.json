@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "kind": "profile-theme",
+  "number": 6,
+  "id": "crest-jade",
+  "name": "Crest: Jade",
+  "author": "Conventus",
+  "banner": "banner.png",
+  "plate": "plate.png",
+  "background": "background.jpg",
+  "nameArea": {
+    "x": 0.25,
+    "w": 0.7
+  },
+  "colors": {
+    "name": "rgba(242,255,242,1)",
+    "nameOutline": "rgba(12,10,10,0.9)",
+    "accent": "rgba(114,229,140,1)",
+    "text": "rgba(240,236,226,1)",
+    "muted": "rgba(240,236,226,0.68)",
+    "panel": "rgba(1,9,4,0.78)",
+    "border": "rgba(114,229,140,0.55)"
+  }
+}

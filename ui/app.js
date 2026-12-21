@@ -2,6 +2,7 @@
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
+import { installProfilePage } from './profile-page.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
@@ -52,6 +53,8 @@ function fitScreen() {
 addEventListener('resize', fitScreen);
 fitScreen();
 
+let pp = null;                     // the player profile page (profile-page.js), installed at the end
+const playerLink = (id, name) => pp?.nameLink(id, name) ?? esc(name);
 const S = {
   guard: { server: null, local: null },   // version guard: lobby server / bridge warnings (renderGuard)
   ws: null, me: null, token: null, roster: [], lobby: null, lobbies: [],   // token: the one saved for the server we connect to (connect)
@@ -297,7 +300,7 @@ const H = {
   },
   leaderboard(m) {
     if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
-    $('#lb-rows').innerHTML = m.top.map(p => `<tr><td>${esc(p.rank)}</td><td>${esc(p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
+    $('#lb-rows').innerHTML = m.top.map(p => `<tr data-player="${esc(p.id)}" data-name="${esc(p.username)}"><td>${esc(p.rank)}</td><td>${playerLink(p.id, p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
   },
   logged_out() {},
@@ -322,6 +325,7 @@ function go(name) {
     S.match = null; S.start = null;
   }
   if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
+  if (name !== S.screen) pp?.close();                          // a player's profile page is over the screen it was opened on
   if (TOURNAMENTS_OFF && (name === 'tournaments' || name === 'tournament')) { toast('Tournaments are in development. They come in a later version.'); return; }
   S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
@@ -394,8 +398,9 @@ function renderMe() {
     ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
     <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
       : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
-    <button class="btn" id="logout">Log out</button>`;
+    <div class="row"><button class="btn btn-gilt" id="view-my-profile" type="button">View my profile</button><button class="btn" id="logout">Log out</button></div>`;
   $('#logout').onclick = () => logout();
+  $('#view-my-profile').onclick = () => pp?.open(p.id, p.username);
   const pt = $('#pick-title');
   if (pt) pt.onchange = () => send({ t: 'profile.set', shownTitle: pt.value || null });
   for (const cb of document.querySelectorAll('.pick-badges input')) cb.onchange = () => {
@@ -458,8 +463,8 @@ function renderLobby() {
   // right side, top: who is looking to fight (challenge them); bottom: who is not searching (the fights, then chatters)
   const canChallenge = m => m.id !== S.me.id && m.looking && !meBusy, canKick = m => iAmHost && m.id !== S.me.id;
   const row = m => `
-    <li class="member">
-      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${esc(m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${esc(m.rating)}</small></span>
+    <li class="member" data-player="${esc(m.id)}" data-name="${esc(m.username)}">
+      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${playerLink(m.id, m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${esc(m.rating)}</small></span>
         ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
       ${canChallenge(m) || canKick(m) ? `<div class="mrow"><span class="lstat"></span>
         ${canChallenge(m) ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
@@ -625,7 +630,7 @@ function chatLine(m) {
   if (m.system) { p.className = 'chat-line sys'; p.textContent = m.text; }
   else {
     p.className = 'chat-line' + (m.from === S.me?.id ? ' me' : '');
-    p.innerHTML = `${avatarHtml({ id: m.from, name: m.name }, 'sm')}<b>${esc(m.name)}</b>${esc(chatText(m.text))}<time>${time}</time>`;
+    p.innerHTML = `${avatarHtml({ id: m.from, name: m.name }, 'sm')}<b>${pp?.nameSpan(m.from, m.name) ?? esc(m.name)}</b>${esc(chatText(m.text))}<time>${time}</time>`;
   }
   return p;
 }
@@ -742,9 +747,10 @@ function renderOffer() {
   const p = o.opponent ?? {};
   const nb = Math.max(0, Math.min(4, Math.trunc(Number(o.bars)) || 0)), bars = '▮'.repeat(nb) + '▯'.repeat(4 - nb);
   const ct = { wired: 'Wired', wifi: 'Wi-Fi' };
-  $('#offer-text').innerHTML = `${esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${esc(p.reliability)}%`}<br>`
+  $('#offer-text').innerHTML = `${pp?.plateHtml(p) ?? esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${esc(p.reliability)}%`}<br>`
     + `${esc(o.ping)} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
   $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
+  pp?.fitPlates($('#offer-text'));
   if (!o.answered && !o.focused) { o.focused = true; setTimeout(() => $('#offer-yes').focus({ preventScroll: true }), 0); }   // A accepts
 }
 function answerOffer(accept, fromGame = false) {
@@ -1902,6 +1908,7 @@ function renderHints() {
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);
+    if (el?.closest?.('[data-player]')) h.push([HINT.Y, 'Player']);
     h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
@@ -2052,6 +2059,7 @@ const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRi
 const padPrev = {};
 function padKey(key) {
   if (osk.isOpen()) { osk.padKey(key); return; }
+  if (key === 'PadY' && pp?.padMenu(document.activeElement)) return;   // Y on a player's name: their menu
   if (key === 'PadX' || key === 'PadY' || key === 'PadL3') return;
   const el = document.activeElement;
   // Start on a text field sends its form (the chat's Send, Log in), like Enter on a keyboard
@@ -2217,4 +2225,5 @@ window.addEventListener('focus', () => {
 })();
 
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
-installFriends({ S, H, $, send, esc, go, toast, onScreen });
+installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
+pp = installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badgeHtml, badgeName, rankIcon, LADDER_NAME });

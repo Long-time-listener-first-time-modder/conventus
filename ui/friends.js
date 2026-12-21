@@ -4,7 +4,7 @@
 // challenge only works between players in the same lobby.
 import { friendRowsHtml, requestRowsHtml, countLabel } from './friends-view.js';
 
-export function installFriends({ S, H, $, send, esc, go, toast, onScreen }) {
+export function installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink }) {
   S.friends = { friends: [], incoming: [], outgoing: [], blocked: [] };
   let poll = null;
 
@@ -15,7 +15,7 @@ export function installFriends({ S, H, $, send, esc, go, toast, onScreen }) {
 
   function render() {
     const f = S.friends;
-    $('#fr-rows').innerHTML = friendRowsHtml(f.friends, esc);
+    $('#fr-rows').innerHTML = friendRowsHtml(f.friends, esc, playerLink);
     $('#fr-count').textContent = countLabel(f.friends);
     $('#fr-empty').hidden = f.friends.length > 0;
     section('in', 'incoming', f.incoming);
