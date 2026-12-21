@@ -549,6 +549,17 @@ export class Agent {
   serveUi(req, res) {
     // a DNS-rebound page names its own host: answer only ours (findings PA-8)
     if (!this.ownOrigins().includes('http://' + req.headers.host)) { res.writeHead(403); return res.end(); }
+    // Security review 2026-12-21: a website could open the launcher page in a popup or frame; that copy took the bridge
+    // from the real launcher window (newest window wins), sent its own default settings and, once closed, made the
+    // launcher quit and close the game. Its pictures and GET side effects (installing dropped packs) were reachable too.
+    // Only the launcher window itself (Sec-Fetch-Site none / same-origin) or a non-browser client (no header) is served,
+    // nothing may frame it, and no other site may embed what it serves.
+    const site = req.headers['sec-fetch-site'];
+    if (site === 'cross-site' || site === 'same-site') { res.writeHead(403); return res.end(); }
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/stages.json') {               // the game's stages (mod list) for the launcher's stage select
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.stagesList()));

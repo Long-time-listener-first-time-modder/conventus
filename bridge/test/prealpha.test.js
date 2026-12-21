@@ -174,6 +174,29 @@ test('PA-8 the launcher\'s HTTP server answers only its own Host (no DNS rebindi
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the launcher page refuses other websites: no popup or frame copy, no embedding (review 2026-12-21)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
+  const agent = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, log: () => {}, uiDir: UI, lobbyUrl: 'ws://example:1/ws' }).listen();
+  const get = (p, headers = {}) => new Promise((res, rej) => {
+    const r = http.request(`http://127.0.0.1:${agent.wsPort}${p}`, { headers }, resp => { resp.resume(); resp.on('end', () => res(resp)); });
+    r.on('error', rej); r.end();
+  });
+  try {
+    for (const site of ['cross-site', 'same-site']) {
+      assert.equal((await get('/', { 'Sec-Fetch-Site': site })).statusCode, 403, `a ${site} page opened the launcher`);
+      assert.equal((await get('/themes/index.json', { 'Sec-Fetch-Site': site })).statusCode, 403, `a ${site} page triggered a GET`);
+    }
+    for (const site of ['none', 'same-origin', undefined]) {
+      const r = await get('/', site ? { 'Sec-Fetch-Site': site } : {});
+      assert.equal(r.statusCode, 200, `the launcher window (${site})`);
+      assert.equal(r.headers['x-frame-options'], 'DENY');
+      assert.match(r.headers['content-security-policy'], /frame-ancestors 'none'/);
+      assert.equal(r.headers['cross-origin-resource-policy'], 'same-origin');
+    }
+    assert.equal((await get('/config.json', { 'Sec-Fetch-Site': 'same-origin' })).headers['cross-origin-resource-policy'], 'same-origin');
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('PA-9 the spectator takes sp.in only from the rendezvous server', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6pre-'));
   const agent = new Agent({ modDir: dir, log: () => {} });
