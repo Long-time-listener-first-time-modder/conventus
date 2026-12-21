@@ -61,7 +61,9 @@ const S = {
 
 // ---------- server connection ----------
 function serverUrl() {
-  const saved = localStorage.getItem('sc6.server');
+  let saved = localStorage.getItem('sc6.server');
+  // the official lobby's old unencrypted address (0.3.11 and older) becomes its encrypted one (security review 2026-12-21)
+  if (saved === 'ws://159.89.53.1:7460/ws') { saved = 'wss://conventus-sc6.duckdns.org/ws'; localStorage.removeItem('sc6.server'); }
   if (saved) return saved;
   if (CONFIG?.lobby) return CONFIG.lobby;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
