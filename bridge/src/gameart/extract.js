@@ -1,5 +1,5 @@
 // The launcher's art cache, made on this PC from the player's own SOULCALIBUR VI files: each fighter's full-body art,
-// a square tile cut from it, Random's art and the stage previews. The pak key is found in the game's exe each time the
+// a square tile cut from it, Random's art, the stage previews and each stage's arena shape. The pak key is found in the game's exe each time the
 // cache is rebuilt and never written anywhere. Nothing here is uploaded or shipped.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,31 @@ const ICON_PATH = /\/ui\/(?:resource\/creationstyleicon|texture\/creation)\/([^/
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
 /** Bumped when what extractArt writes changes, so an older cache is rebuilt. */
-export const ART_VERSION = 3;
+export const ART_VERSION = 4;
+
+/** The game's arena shape pictures for a stage code, most exact first: STG011_R_V -> UI_SS_Type_Icon_011_R_V, _011_R,
+ *  _011 (a variant without its own picture has its stage's shape). The game's unfinished placeholder (014_2, "STG014"
+ *  printed on it) never matches. */
+export function shapeNames(code) {
+  const m = /^STG(\d{3})((?:_[A-Z])*)$/.exec(code);
+  if (!m) return [];
+  const parts = m[2].split('_').filter(Boolean), out = [];
+  for (let n = parts.length; n >= 0; n--) out.push(`UI_SS_Type_Icon_${m[1]}${parts.slice(0, n).map(x => '_' + x).join('')}`);
+  return out;
+}
+
+/** The arena shape picture (a dark brown disc, cream lines, a gold glow) as a white picture whose see-through follows
+ *  the brightness: the launcher fills it with the theme's colour (a CSS mask), so the lines come out in the theme's
+ *  colour, the glow as a faint tint of it and the dark disc as nothing. */
+export function shapeMask(img) {
+  const rgba = Buffer.alloc(img.w * img.h * 4, 255);
+  for (let i = 0; i < img.w * img.h; i++) {
+    const o = i * 4, lum = 0.2126 * img.rgba[o] + 0.7152 * img.rgba[o + 1] + 0.0722 * img.rgba[o + 2];
+    const t = Math.min(1, Math.max(0, (lum - 45) / 170));
+    rgba[o + 3] = Math.round(img.rgba[o + 3] * t ** 1.1);
+  }
+  return rgba;
+}
 
 const pakFiles = gameDir => fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort();
 
@@ -74,7 +98,7 @@ function cropScale(img, box, out) {
 
 /**
  * codes: { fighterId: CharaCode } (e.g. { astaroth: '012' }); stages: ['STG003', 'STG014_V', ...].
- * Writes outDir/{fighters,tiles,stages}/*.png, random.png and index.json; returns the manifest.
+ * Writes outDir/{fighters,tiles,stages,shapes}/*.png, random.png and index.json; returns the manifest.
  */
 export async function extractArt({ gameDir, outDir, codes, stages }) {
   const paks = pakFiles(gameDir).map(f => path.join(gameDir, PAKS, f));
@@ -99,8 +123,8 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     const tex = base => decode(byBase.get(base.toLowerCase() + '.uexp'));
     const icon = code => decode(icons.get(code.toLowerCase()));
     const FULL = { x: 0, y: 0, s: 1 };
-    for (const d of ['fighters', 'tiles', 'stages']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
-    const manifest = { stamp: artStamp(gameDir), fighters: {}, stages: {}, random: null, missing: [] };
+    for (const d of ['fighters', 'tiles', 'stages', 'shapes']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
+    const manifest = { stamp: artStamp(gameDir), fighters: {}, stages: {}, shapes: {}, random: null, missing: [] };
     for (const [id, code] of Object.entries(codes)) {
       const img = tex(`UI_Chara_2D_${code}`);
       if (!img) { manifest.missing.push(id); continue; }
@@ -120,6 +144,9 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     const crCard = tex('UI_Chara_2D_creation');
     if (crCard) { fs.writeFileSync(path.join(outDir, 'creation.png'), encodePng(crCard.w, crCard.h, crCard.rgba)); manifest.creation = 'creation.png'; }
     for (const code of stages) {
+      // the arena's shape (the game's stage select shows it beside the preview); none is not a missing picture
+      const shape = shapeNames(code).map(tex).find(Boolean);
+      if (shape) { fs.writeFileSync(path.join(outDir, 'shapes', `${code}.png`), encodePng(shape.w, shape.h, shapeMask(shape))); manifest.shapes[code] = `shapes/${code}.png`; }
       const img = tex(`UI_SS_Stage_Preview_${code.replace(/^STG/, '')}`);
       if (!img) { manifest.missing.push(code); continue; }
       fs.writeFileSync(path.join(outDir, 'stages', `${code}.png`), encodePng(img.w, img.h, img.rgba));

@@ -61,7 +61,7 @@ test('encodePng writes a PNG with the right size', () => {
 });
 
 // ---------- Task 2: key finder + art extractor ----------
-import { findKey, extractArt, artStamp, extractFont } from '../src/gameart/extract.js';
+import { findKey, extractArt, artStamp, extractFont, shapeNames, shapeMask } from '../src/gameart/extract.js';
 import { pakIndexHead } from '../src/gameart/pak.js';
 
 function fakeGame(opts = {}) {
@@ -70,6 +70,7 @@ function fakeGame(opts = {}) {
   const exe = Buffer.concat([crypto.randomBytes(5000), Buffer.from('\0' + KEY.toString('hex') + '\0', 'latin1'), crypto.randomBytes(3000)]);
   fs.writeFileSync(path.join(bin, 'SoulcaliburVI.exe'), opts.noKey ? crypto.randomBytes(8000) : exe);
   const T = 'SoulcaliburVI/Content/UI/GameFlow/GameScenes/BattleSetup/texture/UI_Chara_2D/UI_Chara_2D_';
+  const S = 'SoulcaliburVI/Content/UI/GameFlow/GameScenes/BattleSetup/texture/UI_SS_Type_Icon/UI_SS_Type_Icon_';
   const tex = makeUexp('PF_DXT5', 8, 8, Buffer.concat([0, 1, 2, 3].map(() => dxt5Block(255, 0, 0xF800, 0))));
   makePak(path.join(paks, 'pakchunk0-WindowsNoEditor.pak'), {
     [T + '012.uasset']: Buffer.from('u'), [T + '012.uexp']: { data: tex, zlib: true },
@@ -84,6 +85,12 @@ function fakeGame(opts = {}) {
       [T + '060.uexp']: tex,
     } : {}),
     'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Stage_Preview_003.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 9)),
+    ...(opts.shapes ? {   // arena shapes: 003, 006 and 006_R have their own; 014 only the game's unfinished placeholder (014_2)
+      [S + '003.uexp']: makeUexp('PF_B8G8R8A8', 2, 2, Buffer.from([220, 230, 240, 255, 0, 20, 40, 200, 220, 230, 240, 100, 0, 0, 0, 0])),
+      [S + '006.uexp']: makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 200)),
+      [S + '006_R.uexp']: makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 150)),
+      'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Type_Icon_014_2.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 255)),
+    } : {}),
     ...(opts.noFont ? {} : { 'SoulcaliburVI/Content/Font/FOT-Fontaine.ufont': Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(60, 7)]) }),
   }, KEY);
   return root;
@@ -107,6 +114,35 @@ test('extractArt writes full art, tiles, stage previews and a manifest; lists wh
     assert.ok(fs.existsSync(path.join(outDir, f)), f);
   const tile = fs.readFileSync(path.join(outDir, 'tiles/astaroth.png'));
   assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+});
+
+test('shapeNames: the stage\'s own arena shape first, then without its variant letters; nothing for other codes', () => {
+  assert.deepEqual(shapeNames('STG003'), ['UI_SS_Type_Icon_003']);
+  assert.deepEqual(shapeNames('STG006_R'), ['UI_SS_Type_Icon_006_R', 'UI_SS_Type_Icon_006']);
+  assert.deepEqual(shapeNames('STG011_R_V'), ['UI_SS_Type_Icon_011_R_V', 'UI_SS_Type_Icon_011_R', 'UI_SS_Type_Icon_011']);
+  assert.deepEqual(shapeNames('random'), []);
+  assert.deepEqual(shapeNames('STG014_2'), []);
+});
+
+test('shapeMask: white, see-through by brightness (lines solid, the dark disc gone), the picture\'s own see-through kept', () => {
+  const m = shapeMask({ w: 4, h: 1, rgba: Buffer.from([255, 255, 255, 255, 40, 30, 0, 207, 120, 110, 80, 255, 255, 255, 255, 60]) });
+  for (let i = 0; i < 4; i++) assert.deepEqual([...m.slice(i * 4, i * 4 + 3)], [255, 255, 255]);
+  assert.equal(m[3], 255);                                   // cream line: solid
+  assert.equal(m[7], 0);                                     // the dark brown disc: gone
+  assert.ok(m[11] > 60 && m[11] < 160, String(m[11]));       // the gold glow: a faint tint
+  assert.equal(m[15], 60);                                   // its own see-through kept
+});
+
+test('extractArt writes each stage\'s arena shape (a variant without its own uses its stage\'s); none is not missing', async () => {
+  const outDir = tmp();
+  const m = await extractArt({ gameDir: fakeGame({ shapes: true }), outDir, codes: {}, stages: ['STG003', 'STG006_R', 'STG006_V', 'STG014', 'STG099'] });
+  assert.deepEqual(m.shapes, { STG003: 'shapes/STG003.png', STG006_R: 'shapes/STG006_R.png', STG006_V: 'shapes/STG006_V.png' });
+  assert.deepEqual(m.missing.sort(), ['STG006_R', 'STG006_V', 'STG014', 'STG099']);   // previews only
+  const png = fs.readFileSync(path.join(outDir, 'shapes/STG003.png'));
+  assert.equal(png.readUInt32BE(16), 2); assert.equal(png.readUInt32BE(20), 2);
+  assert.notDeepEqual(fs.readFileSync(path.join(outDir, 'shapes/STG006_R.png')), fs.readFileSync(path.join(outDir, 'shapes/STG006_V.png')));
+  const none = await extractArt({ gameDir: fakeGame(), outDir: tmp(), codes: {}, stages: ['STG003'] });
+  assert.deepEqual(none.shapes, {});                         // an older game or other files: no shapes, the rest as before
 });
 
 test("extractArt takes the square tiles from the game's own face portraits (CreationStyleIcon), else crops the full art", async () => {

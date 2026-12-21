@@ -568,7 +568,7 @@ export class Agent {
       const body = this.art.state === 'ready' && this.art.manifest ? this.art.manifest : { state: this.art.state, text: this.art.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
     }
-    const am = url.pathname.match(/^\/art\/((?:fighters|tiles|stages)\/[A-Za-z0-9_]+\.png|random\.png|creation\.png)$/);
+    const am = url.pathname.match(/^\/art\/((?:fighters|tiles|stages|shapes)\/[A-Za-z0-9_]+\.png|random\.png|creation\.png)$/);
     if (am) {
       return fs.readFile(path.join(this.artDir, am[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }

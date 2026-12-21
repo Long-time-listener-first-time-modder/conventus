@@ -2,7 +2,7 @@
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';
 import { installFriends } from './friends.js';
-import { gridRows, selectSteps, sideArt, tileArt, stageArt, moveCursor, panelSlot, stageTurn } from './select-layout.js';
+import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
@@ -801,10 +801,16 @@ function renderOnlineStage() {
   $('#cs-lock').textContent = on ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
   $('#cs-hint').textContent = on ? 'Arrows to move, Enter to choose the stage, Esc to change your fighter.' : 'Arrows to move, Enter to confirm, Esc to change.';
   if (!on) return;
-  const st = gridItems()[S.cursor];
+  renderStagePanel(gridItems()[S.cursor]);
+}
+/** The stage step's middle: the highlighted stage's preview, its arena shape (in the theme's colour) and its name. */
+function renderStagePanel(st) {
   const url = st && st.id !== 'random' ? stageArt(S.art, st.id) : null;
   $('#cs-stage-art').style.backgroundImage = url ? `url(${url})` : '';
   $('#cs-stage-art').classList.toggle('silhouette', !url);
+  const shape = st && st.id !== 'random' ? stageShape(S.art, st.id) : null;
+  $('#cs-stage-shape').hidden = !shape;
+  $('#cs-stage-shape').style.setProperty('--shape', shape ? `url(${shape})` : 'none');
   $('#cs-stage-name').textContent = st?.name ?? '';
 }
 function chooseStage() {
@@ -1115,13 +1121,7 @@ function renderTrainingSelect() {
     { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: step === 1 ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…', ...(step > 1 ? crOf('dummy') : {}) }] });
   const stageStep = step === 2;
   $('#cs-stage').hidden = !stageStep;
-  if (stageStep) {
-    const st = gridItems()[S.cursor];
-    const url = st && st.id !== 'random' ? stageArt(S.art, st.id) : null;
-    $('#cs-stage-art').style.backgroundImage = url ? `url(${url})` : '';
-    $('#cs-stage-art').classList.toggle('silhouette', !url);
-    $('#cs-stage-name').textContent = st?.name ?? '';
-  }
+  if (stageStep) renderStagePanel(gridItems()[S.cursor]);
 }
 function trainingNext(look = {}, crIndex) {   // crIndex: the created fighter picked in the compass window
   const { step } = S.match, item = gridItems()[S.cursor];

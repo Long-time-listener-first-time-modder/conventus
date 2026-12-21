@@ -251,6 +251,15 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .cs-stage-art { height: min(100%, 420px); aspect-ratio: 1; border-radius: 50%; background: #0b0d18 center / cover no-repeat;
   border: 2px solid #c9a14a; box-shadow: 0 0 0 6px rgba(201,161,74,.15), 0 0 40px rgba(230,195,111,.3); }
 .cs-stage-art.silhouette { background-image: radial-gradient(circle, #1a1d30, #07080f) !important; }
+/* the arena's shape, as the game's own stage select shows it: a small dark medallion on the preview's lower right edge,
+   the game's drawing in the theme's colour (the picture is a mask from the player's game files, gameart/extract.js) */
+.cs-stage-art { position: relative; }
+.cs-stage-shape { position: absolute; right: 1%; bottom: 1%; width: 24%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, rgba(10,9,8,.9) 62%, rgba(10,9,8,.75) 70%, rgba(10,9,8,0) 73%);
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+.cs-stage-shape::after { content: ''; position: absolute; inset: 0; background: var(--gilt);
+  -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat; }
+.cs-stage-shape[hidden] { display: none; }
 .cs-stage .cs-name { font-size: clamp(24px, calc(var(--vw) * 2.6), 40px); text-align: center; }
 .cs.stage-step .cs-side { opacity: .3; }
 /* colour and weapon, after a fighter is confirmed: two rows of numbered choices where the grid was */
@@ -790,6 +799,8 @@ body[data-look="game"] .tile { background: var(--t-button); border: 1px solid va
 body[data-look="game"] :is(.tile:hover:not(.pad-nav *), .tile.mine) { border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
 body[data-look="game"] .tile .lbl { text-shadow: none; }
 body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
+body[data-look="game"] .cs-stage-shape { background: radial-gradient(circle, var(--t-outline) 62%, var(--t-panel) 70%, transparent 73%);
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)) drop-shadow(0 0 8px var(--t-glow)); }
 body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
 body[data-look="game"] .cs-look-title { color: var(--t-text); -webkit-text-stroke-color: var(--t-title); }
 body[data-look="game"] .cs-look-lbl { color: var(--t-title); }
