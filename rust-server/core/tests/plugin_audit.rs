@@ -139,7 +139,8 @@ fn one_address_registers_only_a_few_accounts_an_hour() {
     let other = player(&mut h, 500, "Elsewhere", json!({ "address": "198.51.100.20" }), now + 20.0);
     assert!(!other.is_empty(), "another address is not affected");
     let later = player(&mut h, 501, "Later1", json!({ "address": "203.0.113.9" }), now + 61.0 * 60_000.0);
-    assert!(!later.is_empty(), "the limit passes after an hour");
+    // the hourly limit passes, but 5 accounts from one address is the cap (owner, 2026-12-21): deleting one frees a place
+    assert_eq!(made == 5, later.is_empty(), "after an hour: refused only when the address already has 5 accounts");
 }
 
 /// PA-5: the lobby chat flood limit belongs to the player: reconnecting (resume) does not reset it.
