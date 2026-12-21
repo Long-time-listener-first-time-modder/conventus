@@ -121,12 +121,20 @@ function placeWindow({ left, top, width, height }) {
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
 
-/** Brings the launcher window to the front (restored if minimised): a second start of the launcher calls this. */
+/** Brings the launcher window to the front (restored if minimised): a second start of the launcher calls this. Windows
+ *  lets only the foreground app hand the foreground on, so a plain SetForegroundWindow from here was refused (2026-12-21):
+ *  this attaches to the foreground window's input first, which Windows accepts. (The game's DLL does the same from inside
+ *  the game when a hidden game window holds the foreground.) */
 function focusWindow() {
   if (!browser) return;
-  const ps = `Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'; ` +
+  const ps = `Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); ` +
+    `[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p); ` +
+    `[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool on); [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h); [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();'; ` +
     `${windowProcesses(browser, PROFILE)} | ` +
-    `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { if ([W.F]::IsIconic($h)) { [W.F]::ShowWindow($h, 9) | Out-Null }; [W.F]::SetForegroundWindow($h) | Out-Null } }`;
+    `ForEach-Object { $h = (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($h -and $h -ne 0) { if ([W.F]::IsIconic($h)) { [W.F]::ShowWindow($h, 9) | Out-Null }; ` +
+    `$fg = [W.F]::GetForegroundWindow(); $ft = [W.F]::GetWindowThreadProcessId($fg, [IntPtr]::Zero); $me = [W.F]::GetCurrentThreadId(); ` +
+    `if ($ft -and $ft -ne $me) { [W.F]::AttachThreadInput($me, $ft, $true) | Out-Null }; [W.F]::BringWindowToTop($h) | Out-Null; [W.F]::SetForegroundWindow($h) | Out-Null; ` +
+    `if ($ft -and $ft -ne $me) { [W.F]::AttachThreadInput($me, $ft, $false) | Out-Null } } }`;
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
 }
 

@@ -739,6 +739,43 @@ static void window_tune_input(HWND h, int tune) {
 }
 
 static int g_window_waiting;          /* hide wanted, game window not created yet: poll fast to catch it at once */
+
+/* The launcher keeps the foreground while the game is hidden (2026-12-21). A (re)started game takes the foreground as its
+ * window opens, and while a hidden window has it the launcher gets no pad (its browser reads the pad only in the focused
+ * window) until the player clicks it. The launcher could not take it back itself (Windows lets only the foreground
+ * process hand the foreground on), but this process can: whenever the game is hidden and the foreground is one of this
+ * process's windows or nobody's, it goes to the launcher. For 20 s after a new game window it is also taken back from any
+ * other window (Steam's, a console) when the launcher had it just before the game's window opened. */
+static HWND g_lf_before;              /* the foreground while the hidden game had no window yet (not this process's) */
+static ULONGLONG g_lf_until;          /* until then the launcher takes the foreground back from any window */
+static void window_note_foreground(void) {
+    HWND fg = GetForegroundWindow(); DWORD pid = 0;
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    if (pid != GetCurrentProcessId()) g_lf_before = fg;
+}
+static void window_launcher_focus(int fresh) {
+    static ULONGLONG last; static int logged;
+    ULONGLONG now = GetTickCount64();
+    if (fresh && (!g_lf_before || ov_is_launcher(g_lf_before))) g_lf_until = now + 20000;
+    HWND fg = GetForegroundWindow();
+    if (ov_is_launcher(fg) || now - last < 1000) return;
+    DWORD pid = 0, ft = fg ? GetWindowThreadProcessId(fg, &pid) : 0, me = GetCurrentThreadId();
+    int ours = !fg || pid == GetCurrentProcessId();
+    if (!ours && now >= g_lf_until) return;       /* the player is in another app: left alone */
+    HWND l = ov_find_launcher();
+    if (!l) return;
+    last = now;
+    if (ft && ft != me) AttachThreadInput(me, ft, TRUE);
+    if (IsIconic(l)) ShowWindow(l, SW_RESTORE);
+    BOOL ok = SetForegroundWindow(l);
+    if (ft && ft != me) AttachThreadInput(me, ft, FALSE);
+    ok = ok && GetForegroundWindow() == l;
+    if (logged++ < 30) {
+        char cls[64] = ""; if (fg) GetClassNameA(fg, cls, sizeof(cls));
+        hlog("window: game hidden - foreground to the launcher (from %s%s, pid %lu): %s", fg ? cls : "nobody",
+             ours && fg ? " in the game" : "", pid, ok ? "ok" : "refused");
+    }
+}
 static void window_poll(void) {
     static char applied[8]; static HWND applied_h; static int docked;   /* docked: side / full applied */
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_window.txt", g_dir);
@@ -774,6 +811,7 @@ static void window_poll(void) {
     audio_poll(hide && !stale);        /* muted while the launcher keeps the game hidden (also before its window exists) */
     HWND h = NULL; EnumWindows(window_enum, (LPARAM)&h);
     g_window_waiting = !h && hide && !stale;
+    if (g_window_waiting) window_note_foreground();
     if (!h) return;
     if (stale) {
         if (strcmp(applied, "stale")) {
@@ -811,6 +849,7 @@ static void window_poll(void) {
     }
     if (hide) {
         if (changed || IsWindowVisible(h)) { static int rehides; window_cloak(h, TRUE); ShowWindowAsync(h, SW_HIDE); if (changed) hlog("window: hide (hwnd %p)", (void *)h); else if (rehides++ < 20) hlog("window: the game showed its window again - hidden (%d)", rehides); }
+        window_launcher_focus(h != applied_h);
     } else if (changed) {
         window_cloak(h, FALSE);
         ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
