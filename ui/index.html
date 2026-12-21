@@ -648,6 +648,17 @@
     </div>
   </dialog>
   <dialog class="frame player-menu" id="player-menu" aria-label="Player"></dialog>
+  <!-- rank-up screen (rankup.js): a promotion in ranked play; the badge spins in and slams into the middle -->
+  <dialog class="rank-up" id="rank-up" aria-labelledby="ru-rank" tabindex="-1">
+    <div class="ru-dim" id="ru-dim"></div>
+    <div class="ru-col">
+      <div class="ru-stage" id="ru-stage"><div class="ru-halo" id="ru-halo"></div><div class="ru-ring" id="ru-ring"></div><img class="ru-badge" id="ru-badge" alt="" draggable="false"></div>
+      <h2 class="ru-rank" id="ru-rank"></h2>
+      <p class="ru-elo" id="ru-elo"></p>
+      <p class="ru-sub" id="ru-sub"></p>
+      <button class="btn btn-gilt ru-ok" type="button" id="ru-ok" hidden>Continue</button>
+    </div>
+  </dialog>
   <!-- Options > Account > Delete account (account-delete.js): the warning, then a 10 second "Are you sure?" -->
   <dialog class="frame" id="acct-del-warn" aria-labelledby="acct-del-title"><h3 id="acct-del-title">Delete <span id="acct-del-name"></span>?</h3>
     <p>This permanently erases the account: its ranks, record, titles, badges and friends. It can't be undone or brought back.</p>

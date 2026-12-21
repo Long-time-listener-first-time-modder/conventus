@@ -30,6 +30,8 @@ import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
 import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 import { rankIcon, rankBadge } from './rankicons.js';
+import { installRankUp, rankUpOf, previewRankUp } from './rankup.js';
+import { motionOk } from './embers.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
@@ -242,9 +244,23 @@ const H = {
     if (rc?.cooldownUntil) txt += ` · Ranked search locked until ${new Date(rc.cooldownUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (disconnects)`;
     if (rc) S.bridge?.send?.({ t: 'rank-change', rankChange: rc });
     S.me = m.player; renderMe();
+    // a promotion: the rank-up screen, and out of matchmaking first (no search, no rematch series)
+    const up = rankUpOf(m, S.me?.id, LADDER_NAME);
+    if (up) S.rankUp = up;
     if (m.friendly) txt += ' <span class="hint">(friendly: ranked series rate their first 3 matches)</span>';
-    if (S.leftSeries === m.matchId) { S.leftSeries = null; toast(txt.replace(/<[^>]+>/g, '')); return; }   // left before the result came
+    if (S.leftSeries === m.matchId) { S.leftSeries = null; if (up) rankUpNow(); else toast(txt.replace(/<[^>]+>/g, '')); return; }   // left before the result came
     if (S.series && S.series.menu === m.matchId && S.start?.matchId === m.matchId) {
+      if (m.reason === 'reported' && up) {
+        // ranked up: no rematch. The series ends once the game's win animation is over (the opponent is told, as for
+        // Leave), then the launcher is in front with the rank-up screen over the Ranked menu (endSeries)
+        S.series.done = m.matchId; S.series.pendingPick = false; S.series.picked = null;
+        setStatus(txt, true); renderMatchActions('waiting');
+        S.bridge?.send?.({ t: 'leave-series', afterWin: true, reason: 'rankup' });
+        clearTimeout(S.rankUpWait);
+        // a bridge that never answers (an older one, the overlay already gone): end the series here
+        S.rankUpWait = setTimeout(() => { if (S.rankUp === up && S.series && S.start?.matchId === m.matchId) { S.bridge?.send?.({ t: 'leave-series', reason: 'rankup' }); endSeries('self', 'rankup'); } }, 12000);
+        return;
+      }
       if (m.reason === 'reported') {
         // in-game rematch: the game stays on its after-battle menu; the bridge keeps the link to the opponent
         S.series.done = m.matchId;
@@ -266,6 +282,7 @@ const H = {
     renderMatchActions('done');
     // a result that was not counted: the game shows why for a moment instead of a hard cut to the launcher
     S.bridge?.send?.(m.reason === 'reported' ? { t: 'end' } : { t: 'end', shown: txt.replace(/<[^>]+>/g, '') });
+    if (up) rankUpNow();
   },
   'match.rematched'(m) {
     if (!S.start || !S.series) return;
@@ -1290,7 +1307,9 @@ function endSeries(who, reason) {
   else if (reason === 'restart' && S.series?.prev) send({ t: 'match.rematch_cancel', matchId: S.series.prev });
   else if (S.series && S.start && S.series.menu === S.start.matchId) S.leftSeries = S.start.matchId;   // its result: a toast
   S.series = null; S.match = null; S.start = null;
-  goMode(mode);
+  const up = !!S.rankUp;
+  goMode(mode);                                     // a rank-up waiting: its screen (goMode) instead of a note
+  if (up) return;
   const back = modeBackText(mode, !!S.lobby);
   if (reason === 'timeout') toast(`Time ran out. ${back}`);
   else if (reason === 'refused' || reason === 'unconfirmed') toast(`The server could not start that rematch. ${back}`);
@@ -1309,13 +1328,27 @@ function leaveMatch() {
 function toModeMenu(why) {
   const mode = S.start?.mode ?? S.match?.mode;
   S.series = null; S.match = null; S.start = null;
+  const up = !!S.rankUp;
   goMode(mode);
-  toast(`${why} ${modeBackText(mode, !!S.lobby)}`);
+  if (!up) toast(`${why} ${modeBackText(mode, !!S.lobby)}`);
 }
 /** Back to the menu of the mode the match was played in (a lobby match: its room, if still in it). */
 function goMode(mode) {
   go(modeScreen(mode, !!S.lobby));
   if (S.screen === 'lobby') renderLobby();
+  if (S.rankUp && !S.match) rankUpNow();           // a promotion that waited for the match to be left
+}
+/** A promotion in ranked play (S.rankUp, from match.result): out of matchmaking (a running search or match offer is
+ *  cancelled, the finished match left for the Ranked menu, no Search again), then the rank-up screen over the Ranked
+ *  menu. A new match that is already under way goes on: the screen comes when it is left (goMode). */
+function rankUpNow() {
+  const up = S.rankUp;
+  if (!up || (S.match && S.start?.matchId !== up.matchId)) return;
+  S.rankUp = null; clearTimeout(S.rankUpWait);
+  if (S.search || S.offer) { cancelSearch(); S.offer = null; renderOffer(); }
+  if (S.match || S.start) { S.series = null; S.match = null; S.start = null; S.matchDone = false; goMode('ranked'); }
+  uiLog(`ranked up to ${up.name}: out of matchmaking, rank-up screen`);
+  rankUp.show(up);
 }
 function renderMatchActions(phase) {
   const box = $('#match-actions');
@@ -1897,6 +1930,7 @@ function renderHints() {
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
   else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
+  else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
     if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
@@ -2002,7 +2036,7 @@ document.addEventListener('keydown', e => {
   }
   if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }
-    if (e.key === 'Escape' && !e.isTrusted) dlg.close();
+    if (e.key === 'Escape' && !e.isTrusted) { if (dlg.id === 'rank-up') rankUp.press(); else dlg.close(); }   // the rank-up screen: B skips its show first
     return;
   }
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ') && !inUpdateBanner(del)) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
@@ -2228,4 +2262,14 @@ window.addEventListener('focus', () => {
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
 installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
 installAccountDelete({ S, H, $, send, toast, logout, clearToken, serverUrl });
+// the rank-up screen (rankup.js); Ctrl+Shift+U shows a preview of it (the next rank on each press) without touching
+// matchmaking, for trying the look on a PC that isn't ranking up
+const rankUp = installRankUp({ $, esc, sfx, motionOk, gameInFront: () => gameInFront() });
+let rankUpPreview = null;
+document.addEventListener('keydown', e => {
+  if (!e.ctrlKey || !e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'u') return;
+  e.preventDefault();
+  const info = previewRankUp(rankUpPreview, LADDER_NAME); rankUpPreview = info.name;
+  rankUp.show(info);
+});
 pp = installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badgeHtml, badgeName, rankIcon: rankBadge, LADDER_NAME });

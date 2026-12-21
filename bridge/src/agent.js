@@ -880,7 +880,14 @@ export class Agent {
       if (m.pb) { m.pb.setOptions(o); if (m.phase === 'menu') this.sendView(m.pb.view()); }
       return;
     }
-    if (msg.t === 'leave-series') { const m = this.match; return m && (m.phase === 'menu' || m.phase === 'picked') ? this.seriesEnd(m, 'self') : undefined; }
+    if (msg.t === 'leave-series') {
+      const m = this.match; if (!m) return;
+      const reason = msg.reason === 'rankup' ? 'rankup' : 'left';
+      // afterWin (a rank-up): during the game's win animation the series ends when the animation is over, instead
+      // of the after-battle menu opening (toMenu)
+      if (msg.afterWin && m.phase === 'menu' && !m.pb) { m.leaveAfterWin = reason; this.log(`bridge: match ${m.id}: series ends after the win animation (${reason})`); return; }
+      return m.phase === 'menu' || m.phase === 'picked' ? this.seriesEnd(m, 'self', reason) : undefined;
+    }
     if (msg.t === 'rematch-go') {                                   // the server confirmed the rematch (match.rematched)
       const m = this.match;
       if (m?.phase === 'picked') this.rematchGo(m, msg.matchId);
@@ -1454,6 +1461,7 @@ export class Agent {
         if (this.match !== m || m.phase !== 'menu') return clearInterval(hold);
         if (Date.now() < until) return this.sendView({ hold: true });
         clearInterval(hold);
+        if (m.leaveAfterWin) return this.seriesEnd(m, 'self', m.leaveAfterWin);   // a rank-up: no menu, out of the series
         this.openMenu(m, won);
       }, 250);
       m.timers.push(hold);
@@ -1728,7 +1736,7 @@ export class Agent {
     m.specId = newMatchId; m.specRecent = [];          // spectators: the new game's inputs go to the new match
     try { fs.rmSync(this.resultPath, { force: true }); } catch {}   // the finished battle's result
     m.round++;
-    m.phase = 'battle'; m.reported = false; m.lost = false; m.pb = null; m.pbDone = null;
+    m.phase = 'battle'; m.reported = false; m.lost = false; m.pb = null; m.pbDone = null; m.leaveAfterWin = null;
     clearInterval(m.pbTimer); m.pbQ = []; m.pbSeq = 0; m.pbAcked = 0; m.pbIn = 0; m.pbHold = null; m.pbEarly = null;
     m.startedSec = Math.floor(Date.now() / 1000); m.startedMs = Date.now();
     const side = m.side === 2 ? 2 : 1, d = m.netplay.delay;

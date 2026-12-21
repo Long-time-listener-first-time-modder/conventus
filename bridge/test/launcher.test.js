@@ -817,6 +817,48 @@ test('overlay: Leave ends the series for both (peer told, game back to its main 
   } finally { await t.done(); }
 });
 
+test('overlay: a rank-up (leave-series afterWin) lets the win animation play, then ends the series with no menu', async () => {
+  const s = await seriesSetup({ winAnimMs: 500 });
+  const dll = await fakeDll(s.agent);
+  try {
+    s.m.stage = 'STG001';
+    s.result(1);
+    await sleep(250);
+    assert.equal(s.m.phase, 'menu');
+    s.ui.send({ t: 'leave-series', afterWin: true, reason: 'rankup' });   // the launcher saw the promotion in the result
+    await sleep(100);
+    assert.equal(s.agent.match, s.m, 'still in the win animation');
+    assert.deepEqual(dll.views.at(-1), { hold: true });
+    const e = await s.ui.until(x => x.t === 'series-end', 2000);
+    assert.deepEqual([e.who, e.reason], ['self', 'rankup']);
+    assert.equal(s.ui.inbox.some(x => x.t === 'pb-open'), false, 'the after-battle menu never opened');
+    await sleep(100);
+    assert.ok(s.fromPeer.some(p => p.t === 'leave' && p.reason === 'rankup'), 'the opponent is told');
+    assert.equal(s.agent.match, null);
+    assert.equal(s.file('sc6probe_menu.txt'), 'menu\n', 'the game goes back to its main menu');
+  } finally { dll.close(); await s.done(); }
+});
+
+test('overlay: a rank-up once the menu is already open ends the series at once', async () => {
+  const s = await overlay();
+  try {
+    s.ui.send({ t: 'leave-series', afterWin: true, reason: 'rankup' });
+    const e = await s.ui.until(x => x.t === 'series-end', 2000);
+    assert.deepEqual([e.who, e.reason], ['self', 'rankup']);
+    assert.equal(s.agent.match, null);
+    assert.equal(s.dll.views.at(-1), null, 'overlay hidden');
+  } finally { await s.done(); }
+});
+
+test('overlay: the opponent ranked up and left: our series ends as for their Leave', async () => {
+  const s = await overlay();
+  try {
+    s.fromPeerPkt({ t: 'leave', reason: 'rankup' });
+    const e = await s.ui.until(x => x.t === 'series-end', 2000);
+    assert.deepEqual([e.who, e.reason], ['opponent', 'left']);
+  } finally { await s.done(); }
+});
+
 test('overlay: the 30 s countdown ends the series (timeout) and tells the opponent', async () => {
   const s = await overlay();
   try {

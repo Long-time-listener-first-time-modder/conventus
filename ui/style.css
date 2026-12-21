@@ -1446,3 +1446,28 @@ dialog.player-menu::backdrop { background: transparent; }
 img.rank-ic { object-fit: contain; color: inherit; }
 .rank-badge { width: 64px; height: auto; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
 .member .rank-ic, #lb-rows .rank-ic, #offer-text .rank-ic { width: 20px; height: 20px; vertical-align: middle; margin-right: 4px; }
+
+/* rank-up screen (rankup.js): the screen darkens, the badge spins in and slams into the middle, the rank and ELO below.
+   Plain on purpose: a halo behind the badge, one ring at the impact, text, Continue. The final look is the resting
+   CSS; the show is Web Animations on transform / opacity only. */
+dialog.rank-up { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: none; color: var(--vellum); overflow: hidden; outline: none; }
+dialog.rank-up[open] { display: grid; place-items: center; }
+dialog.rank-up::backdrop { background: transparent; }
+.rank-up .ru-dim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, rgba(10,9,20,.78), rgba(2,2,6,.94) 70%); }
+.rank-up .ru-col { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rank-up .ru-stage { position: relative; width: min(calc(var(--vw) * 46), calc(var(--vh) * 62 * 780 / 548), 600px); aspect-ratio: 780 / 548;
+  perspective: 1400px; display: grid; place-items: center; }
+.rank-up .ru-badge { position: relative; width: 100%; height: auto; backface-visibility: visible; filter: drop-shadow(0 10px 24px rgba(0,0,0,.7)); }
+.rank-up .ru-halo { position: absolute; inset: -12% 4%; border-radius: 50%; opacity: .75;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--gilt) 34%, transparent), transparent 72%); }
+.rank-up .ru-ring { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%; opacity: 0; pointer-events: none;
+  border: 3px solid var(--gilt); box-shadow: 0 0 18px color-mix(in srgb, var(--gilt) 60%, transparent), inset 0 0 12px color-mix(in srgb, var(--gilt) 40%, transparent); }
+.rank-up .ru-rank { margin: var(--s3) 0 0; font-family: var(--t-font, var(--display)); font-size: clamp(30px, calc(var(--vw) * 3.4), 52px);
+  font-weight: 400; letter-spacing: .06em; color: var(--gilt); text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+.rank-up .ru-elo { margin: var(--s2) 0 0; font-size: clamp(18px, calc(var(--vw) * 1.6), 24px); letter-spacing: .04em; }
+.rank-up .ru-elo b { font-weight: 600; color: var(--vellum); }
+.rank-up .ru-elo .delta-up { color: #8fd18a; }
+.rank-up .ru-elo .delta-down { color: #e0806e; }
+.rank-up .ru-sub { margin: var(--s1) 0 0; font-size: 15px; color: var(--vellum-dim); letter-spacing: .03em; }
+.rank-up .ru-ok { margin-top: var(--s5); min-width: 180px; }
