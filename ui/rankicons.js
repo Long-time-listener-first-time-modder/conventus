@@ -1,17 +1,26 @@
-// rankicons.js - a small emblem per rank tier (Initiate .. Soul Sovereign), drawn as inline SVG in the theme's colours
-// (stroke = currentColor, i.e. --t-selected; no game art). rankIcon('Knight II') -> the Knight emblem.
-const SHIELD = 'M12 2 20 5v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z';
-const TIERS = {
-  'Initiate': '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>',
-  'Squire': `<path d="${SHIELD}"/>`,
-  'Knight': `<path d="${SHIELD}"/><path d="M12 6v11M9 9h6"/>`,
-  'Champion': `<path d="${SHIELD}"/><path d="M8 13l4-6 4 6M9.5 16h5"/>`,
-  'Paladin': `<path d="${SHIELD}"/><path d="M12 5v14M7 10h10"/><circle cx="12" cy="10" r="2"/>`,
-  'Warlord': '<path d="M4 4l16 16M20 4 4 20M4 4h4M4 4v4M20 4h-4M20 4v4M7 17l-3 3M17 17l3 3"/>',
-  'Soul Sovereign': '<path d="M3 18h18L19 7l-4 4-3-6-3 6-4-4z"/><circle cx="12" cy="14" r="1.6"/><path d="M5 21h14"/>',
-};
-export function rankTier(name) { const n = String(name ?? ''); return Object.keys(TIERS).find(t => n === t || n.startsWith(t + ' ')) ?? null; }
+// rankicons.js - the rank pictures (ui/ranks/, drawn from scratch by tools/rank_icons/; no game art), one fixed look.
+// The server's rank names are "<Tier> <III|II|I>" ("Knight II", "Soul Sovereign III") on the ladder of
+// rust-server/core/src/rating.rs: 7 tiers x 3 divisions.
+//   rankIcon('Knight II')  -> the Knight emblem (frame and picture, ranks/emblem/knight-128.png) for list rows
+//   rankBadge('Knight II') -> the Knight II badge (frame, corner letter, ribbon, 2 stars; ranks/small/knight-ii.png)
+// A name that isn't a rank (placement, an older server's tier) gets no picture.
+const TIERS = ['Initiate', 'Squire', 'Knight', 'Champion', 'Paladin', 'Warlord', 'Soul Sovereign'];
+const DIVS = ['III', 'II', 'I'];
+const slug = s => s.toLowerCase().replace(/ /g, '-');
+
+export function rankTier(name) { const n = String(name ?? ''); return TIERS.find(t => n === t || n.startsWith(t + ' ')) ?? null; }
+/** The division of a rank name ('II'), or null (a tier name alone, or no rank). */
+export function rankDiv(name) {
+  const t = rankTier(name); if (!t) return null;
+  const d = String(name).slice(t.length).trim();
+  return DIVS.includes(d) ? d : null;
+}
 export function rankIcon(name) {
   const t = rankTier(name); if (!t) return '';
-  return `<svg class="rank-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${TIERS[t]}</svg>`;
+  return `<img class="rank-ic" src="ranks/emblem/${slug(t)}-128.png" alt="" aria-hidden="true" draggable="false">`;
+}
+export function rankBadge(name) {
+  const t = rankTier(name), d = rankDiv(name);
+  if (!t || !d) return rankIcon(name);
+  return `<img class="rank-badge" src="ranks/small/${slug(t)}-${d.toLowerCase()}.png" alt="${t} ${d}" draggable="false">`;
 }

@@ -2281,3 +2281,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   the account (with the password), then "Are you sure?" whose Yes waits 10 seconds. Not allowed during a match or a
   running tournament. The name becomes free, the record, sessions and friend links go.
 - Checked: server tests (profile-theme, account-cap) and the launcher's unit tests; not run in the real launcher.
+- Same day: the rank pictures (drawn from scratch, `tools/rank_icons/`) replace the line emblems: the tier emblem
+  (`ui/ranks/emblem/<tier>-128.png`) on the Home card, lobby members, the leaderboard, the match offer and the
+  promotion line; the full badge with its stars (`ui/ranks/small/<tier>-<div>.png`) on profile pages. The large
+  rank-up pictures (780x548) are not in the launcher: it has no rank-up screen yet.
