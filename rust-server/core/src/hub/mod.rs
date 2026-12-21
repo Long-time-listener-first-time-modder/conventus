@@ -54,6 +54,12 @@ pub(crate) const CHALLENGE_MAX_IN_WINDOW: usize = 4;
 /// searches, select-screen hovers) per player per FANOUT_WINDOW_MS (findings PA-12)
 pub(crate) const FANOUT_WINDOW_MS: f64 = 1000.0;
 pub(crate) const FANOUT_MAX_IN_WINDOW: usize = 8;
+/// lobby.net: at most one change of a member's ping / connection type per this many ms (pushed to the whole lobby)
+pub(crate) const LOBBY_NET_MIN_MS: f64 = 5_000.0;
+/// rendezvous: a player's unchanged address re-sends the peer message to both players at most this often
+pub(crate) const PEER_RESEND_MS: f64 = 1_000.0;
+/// ... and when an address changed, at most this often (a sender could alternate its "local" field)
+pub(crate) const PEER_CHANGE_MS: f64 = 250.0;
 /// login / register attempts per connection (each costs a scrypt hash under the hub lock)
 pub(crate) const AUTH_WINDOW_MS: f64 = 30_000.0;
 pub(crate) const AUTH_MAX_IN_WINDOW: usize = 5;
@@ -166,6 +172,8 @@ pub struct Hub {
     pub matches: IndexMap<String, Value>,
     /// match id -> frames waiting for a gap to be filled (JS m.inputPend, a Map)
     pub input_pend: HashMap<String, BTreeMap<i64, Value>>,
+    /// match / probe id -> when match.peer / probe.peer last went to its players (on_udp; security review 2026-12-21)
+    pub peer_sent: HashMap<String, f64>,
     pub tournaments: IndexMap<String, Value>,
     /// lower-case username -> times of recent wrong passwords (LOGIN_FAIL_WINDOW_MS)
     pub login_fails: HashMap<String, Vec<f64>>,
@@ -201,7 +209,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
         }
     }
 

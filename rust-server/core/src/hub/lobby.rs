@@ -89,6 +89,7 @@ impl Hub {
     /// No matchId: the lobby's first match.
     pub(crate) fn on_lobby_watch(&mut self, cid: u64, m: &Value) -> HR {
         let lid = self.my_lobby(cid)?;
+        self.fanout_slow(cid)?;   // pushed to every member each time (security review 2026-12-21)
         let me = self.me(cid);
         let on = m.get("on").map(t).unwrap_or(true);
         let ids = strs(&self.lobbies[&lid]["matches"]);
@@ -128,6 +129,12 @@ impl Hub {
         if !l["net"].is_object() { l["net"] = json!({}); }
         let new = json!({ "ping": ping, "ctype": ctype });
         if l["net"][me.as_str()] == new { return Ok(()); }
+        // pushed to every member: at most one change per member per LOBBY_NET_MIN_MS (the launcher sends one every 20 s);
+        // alternating values used to flood the lobby (security review 2026-12-21)
+        let now = self.now;
+        if !l["netAt"].is_object() { l["netAt"] = json!({}); }
+        if l["netAt"][me.as_str()].as_f64().map(|at| now - at < LOBBY_NET_MIN_MS).unwrap_or(false) { return Ok(()); }
+        l["netAt"][me.as_str()] = json!(now);
         l["net"][me.as_str()] = new;
         self.push_lobby(&lid);
         Ok(())
@@ -138,6 +145,7 @@ impl Hub {
         let lid = self.my_lobby(cid)?;
         let me = self.me(cid);
         if self.lobbies[&lid]["host"].as_str() != Some(&me) { return Err(herr("not_host", "Only the host can do that.")); }
+        self.fanout_slow(cid)?;   // pushed to every member
         if m.get("firstTo").is_some() { self.lobbies.get_mut(&lid).unwrap()["firstTo"] = crate::js::num(first_to(m.get("firstTo"))); }
         self.push_lobby(&lid);
         Ok(())
@@ -224,6 +232,7 @@ impl Hub {
             l["watch"].as_object_mut().unwrap().insert(pid.clone(), json!([]));
         }
         if let Some(n) = l["net"].as_object_mut() { n.shift_remove(&pid); }   // measured again by the new join
+        if let Some(n) = l["netAt"].as_object_mut() { n.shift_remove(&pid); }
         let chat = arr(&l["chat"]);
         let hist: Vec<Value> = chat[chat.len().saturating_sub(50)..].to_vec();
         self.conns.get_mut(&cid).unwrap().lobby_id = Some(lid.clone());

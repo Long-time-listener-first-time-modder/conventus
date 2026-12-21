@@ -27,6 +27,7 @@ impl Hub {
     // On: a new voice key, sent to them alone; their bridge signs the commentary mix (sp.au) with it.
     pub(crate) fn on_tn_voice(&mut self, cid: u64, m: &Value) -> HR {
         let tid = self.tn(&m["id"])?;
+        self.fanout_slow(cid)?;   // turning voice on or off is sent to everyone in the tournament (security review 2026-12-21)
         let pid = self.me(cid);
         let tv = &self.tournaments[&tid];
         if !t(&m["on"]) {

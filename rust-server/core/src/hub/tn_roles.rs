@@ -147,6 +147,7 @@ impl Hub {
         let Some(&(_, key, max)) = ROLES.iter().find(|r| r.0 == role) else { return Err(terr("bad_role", "No such role.")) };
         let act = match role { "mod" => Act::NameMod, "tech" => Act::NameTech, _ => Act::NameCrew };
         let (tid, pid) = self.tn_gate(cid, m, act)?;
+        self.fanout_slow(cid)?;   // each one sends the tournament to everyone in it (security review 2026-12-21)
         let target = m["player"].as_str().unwrap_or("").to_string();
         let on = t(&m["on"]);
         let tv = &self.tournaments[&tid];
@@ -176,6 +177,7 @@ impl Hub {
     // tn.public {id, on}: Go public / back to invite only
     pub(crate) fn on_tn_public(&mut self, cid: u64, m: &Value) -> HR {
         let (tid, pid) = self.tn_gate(cid, m, Act::Visibility)?;
+        self.fanout_slow(cid)?;
         let public = t(&m["on"]);
         self.tournaments.get_mut(&tid).unwrap()["private"] = json!(!public);
         self.tn_log(&tid, &pid, if public { "public" } else { "private" }, Value::Null, Value::Null);
@@ -287,6 +289,7 @@ impl Hub {
     // tn.mod {id, tool, ...}: kick dq score winner recall extend pause resume seeds mute
     pub(crate) fn on_tn_mod(&mut self, cid: u64, m: &Value) -> HR {
         let (tid, pid) = self.tn_gate(cid, m, Act::Staff)?;
+        self.fanout_slow(cid)?;
         let tool = m["tool"].as_str().unwrap_or("").to_string();
         let target = m["player"].as_str().unwrap_or("").to_string();
         let state = self.tournaments[&tid]["state"].as_str().unwrap_or("").to_string();
@@ -424,6 +427,7 @@ impl Hub {
     // tn.streamChat {id, player, on}: a Stream's in-game chat (off by default: the clean feed)
     pub(crate) fn on_tn_stream_chat(&mut self, cid: u64, m: &Value) -> HR {
         let (tid, pid) = self.tn_gate(cid, m, Act::StreamPick)?;
+        self.fanout_slow(cid)?;
         let target = m["player"].as_str().unwrap_or("").to_string();
         let on = t(&m["on"]);
         if !has_role(&self.tournaments[&tid], "streams", &target) { return Err(terr("bad_target", "That player is not a Stream of this tournament.")); }

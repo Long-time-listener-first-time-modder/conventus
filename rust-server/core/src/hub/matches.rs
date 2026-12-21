@@ -315,6 +315,19 @@ impl Hub {
     }
 
     /// UDP rendezvous packet: {matchId, playerId, key, local?:{ip,port}} from endpoint {address, port}.
+    /// Whether to send the peer message for this match / probe now: at most once per PEER_RESEND_MS while the addresses
+    /// stay the same, once per PEER_CHANGE_MS when one changed. Every rendezvous packet used to send it to both players over
+    /// WebSocket, so an opponent could fill the other player's send queue until the server dropped them mid-game, a
+    /// forfeit (security review 2026-12-21).
+    fn peer_due(&mut self, id: &str, same: bool) -> bool {
+        let now = self.now;
+        let gap = if same { PEER_RESEND_MS } else { PEER_CHANGE_MS };
+        if self.peer_sent.get(id).map(|at| now - at < gap).unwrap_or(false) { return false; }
+        if self.peer_sent.len() > 10_000 { self.peer_sent.retain(|_, at| now - *at < 60_000.0); }
+        self.peer_sent.insert(id.to_string(), now);
+        true
+    }
+
     pub fn on_udp(&mut self, packet: &Value, endpoint: &Value, now: f64) {
         self.now = now;
         let tt = packet.get("t");
@@ -328,11 +341,13 @@ impl Hub {
         let pkey = js_string(&pv);
         if let Some(p) = self.probes.get_mut(&mid) {
             if !incl(&p["players"], &pv) || p["keys"].get(&pkey).cloned().unwrap_or_else(undef) != key { return; }
+            let same = p["endpoints"].get(pkey.as_str()) == Some(&ep);
             p["endpoints"][pkey.as_str()] = ep;
-            let p = p.clone();
+            let p = json!({ "id": p["id"], "players": p["players"], "endpoints": p["endpoints"] });   // only what is sent
             self.udp_send(ack_ep, json!({ "t": "rv.ack", "matchId": p["id"] }));
             let players = strs(&p["players"]);
             if !players.iter().all(|x| p["endpoints"].get(x).is_some()) { return; }
+            if !self.peer_due(&mid, same) { return; }
             for pid in &players {
                 let oth = other(&p["players"], pid).unwrap_or_default();
                 let peer = json!({ "t": "probe.peer", "probeId": p["id"], "matchId": p["id"], "peer": peer_view(&p["endpoints"], pid, &oth), "peerId": oth });
@@ -345,11 +360,13 @@ impl Hub {
         let Some(m) = self.matches.get_mut(&mid) else { return };
         if !incl(&m["players"], &pv) || m["keys"].get(&pkey).cloned().unwrap_or_else(undef) != key { return; }
         if m["phase"] != "connecting" && m["phase"] != "playing" { return; }
+        let same = m["endpoints"].get(pkey.as_str()) == Some(&ep);
         m["endpoints"][pkey.as_str()] = ep;
-        let m = m.clone();
+        // only what is sent: cloning the whole match copied its spectator input log on every packet
+        let m = json!({ "id": m["id"], "players": m["players"], "endpoints": m["endpoints"] });
         self.udp_send(ack_ep, json!({ "t": "rv.ack", "matchId": m["id"] }));
         let players = strs(&m["players"]);
-        if players.iter().all(|p| m["endpoints"].get(p).is_some()) {
+        if players.iter().all(|p| m["endpoints"].get(p).is_some()) && self.peer_due(&mid, same) {
             for pid in &players {
                 let oth = other(&m["players"], pid).unwrap_or_default();
                 let peer = json!({ "t": "match.peer", "matchId": m["id"], "peer": peer_view(&m["endpoints"], pid, &oth), "peerId": oth });
@@ -750,6 +767,7 @@ impl Hub {
                 if t(&m["rematchDeadline"]) && !t(&m["next"]) && !t(&m["rematchOff"]) { self.rematch_off(&mid, "timeout", None); }
                 self.matches.shift_remove(&mid);
                 self.input_pend.remove(&mid);
+                self.peer_sent.remove(&mid);
             }
         }
     }
