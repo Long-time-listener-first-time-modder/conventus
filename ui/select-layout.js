@@ -27,7 +27,8 @@ export function tileArt(manifest, charId) {
 const OWN_STAGES = { STG015: '/stages/STG015.png' };   // stages the game has no picture for (painted from a screenshot)
 export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : OWN_STAGES[code] ?? null; }
 /** The stage's arena shape (from the game's files, a mask the launcher fills with the theme's colour); null without one. */
-export function stageShape(manifest, code) { const s = manifest?.shapes?.[code]; return s ? '/art/' + s : null; }
+const OWN_SHAPES = { STG015: '/stages/STG015-shape.png' };   // stages the game has no shape for (our own drawing: Faraway Meadow, endless)
+export function stageShape(manifest, code) { const s = manifest?.shapes?.[code]; return s ? '/art/' + s : OWN_SHAPES[code] ?? null; }
 
 /** Next cursor index for a direction; rows from gridRows; locked(i) tiles are skipped in the direction pressed. */
 export function moveCursor(i, dir, rows, locked) {

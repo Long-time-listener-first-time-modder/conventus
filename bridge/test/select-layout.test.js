@@ -38,7 +38,11 @@ test('sideArt / tileArt / stageArt: urls from the manifest, null when there is n
 
 test('stageShape: the arena shape from the manifest, null without one (an older art cache has none)', () => {
   assert.equal(stageShape({ shapes: { STG003: 'shapes/STG003.png' } }, 'STG003'), '/art/shapes/STG003.png');
-  assert.equal(stageShape({ shapes: {} }, 'STG015'), null);
+  assert.equal(stageShape({ shapes: {} }, 'STG099'), null);
+  // Faraway Meadow: the game has no shape for it (an endless field), the launcher brings its own
+  assert.equal(stageShape({ shapes: {} }, 'STG015'), '/stages/STG015-shape.png');
+  assert.equal(stageShape(null, 'STG015'), '/stages/STG015-shape.png');
+  assert.ok(existsSync(new URL('../../ui/stages/STG015-shape.png', import.meta.url)));
   assert.equal(stageShape(MAN, 'STG003'), null);
   assert.equal(stageShape(null, 'STG003'), null);
 });
