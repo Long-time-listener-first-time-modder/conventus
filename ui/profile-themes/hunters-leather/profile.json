@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "kind": "profile-theme",
+  "number": 16,
+  "id": "hunters-leather",
+  "name": "Hunter's Leather",
+  "author": "Conventus",
+  "banner": "banner.png",
+  "plate": "plate.png",
+  "background": "background.jpg",
+  "nameArea": {
+    "x": 0.06,
+    "w": 0.88
+  },
+  "colors": {
+    "name": "rgba(244,237,209,1)",
+    "nameOutline": "rgba(12,10,10,0.9)",
+    "accent": "rgba(216,191,114,1)",
+    "text": "rgba(240,236,226,1)",
+    "muted": "rgba(240,236,226,0.68)",
+    "panel": "rgba(6,6,3,0.78)",
+    "border": "rgba(216,191,114,0.55)"
+  }
+}

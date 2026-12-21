@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "kind": "profile-theme",
+  "number": 15,
+  "id": "street-paint",
+  "name": "Street Paint",
+  "author": "Conventus",
+  "banner": "banner.png",
+  "plate": "plate.png",
+  "background": "background.jpg",
+  "nameArea": {
+    "x": 0.06,
+    "w": 0.88
+  },
+  "colors": {
+    "name": "rgba(255,255,255,1)",
+    "nameOutline": "rgba(12,10,10,0.9)",
+    "accent": "rgba(76,216,229,1)",
+    "text": "rgba(240,236,226,1)",
+    "muted": "rgba(240,236,226,0.68)",
+    "panel": "rgba(7,7,9,0.78)",
+    "border": "rgba(76,216,229,0.55)"
+  }
+}

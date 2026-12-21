@@ -8,10 +8,11 @@ export function countLabel(friends) {
   return `${friends.filter(f => f.online).length} of ${friends.length} online`;
 }
 
-/** The friends table body: online friends first (the server sorts), with what each is doing. */
-export function friendRowsHtml(friends, esc) {
-  return friends.map(f => `<tr class="${f.online ? 'is-online' : 'is-offline'}">
-      <td><span class="fr-dot" aria-hidden="true"></span>${esc(f.username)}</td>
+/** The friends table body: online friends first (the server sorts), with what each is doing. `link` writes a name
+ *  that opens the player's profile page (profile-page.js). */
+export function friendRowsHtml(friends, esc, link = (id, name) => esc(name)) {
+  return friends.map(f => `<tr class="${f.online ? 'is-online' : 'is-offline'}" data-player="${esc(f.id)}" data-name="${esc(f.username)}">
+      <td><span class="fr-dot" aria-hidden="true"></span>${link(f.id, f.username)}</td>
       <td class="fr-status">${esc(statusLabel(f.status))}</td>
       <td class="fr-actions"><button class="btn" data-fr-remove="${esc(f.id)}" data-name="${esc(f.username)}">Remove</button><button class="btn" data-fr-block="${esc(f.id)}" data-name="${esc(f.username)}">Block</button></td></tr>`).join('');
 }

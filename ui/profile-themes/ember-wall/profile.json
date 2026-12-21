@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "kind": "profile-theme",
+  "number": 3,
+  "id": "ember-wall",
+  "name": "Ember Wall",
+  "author": "Conventus",
+  "banner": "banner.png",
+  "plate": "plate.png",
+  "background": "background.jpg",
+  "nameArea": {
+    "x": 0.06,
+    "w": 0.88
+  },
+  "colors": {
+    "name": "rgba(255,244,216,1)",
+    "nameOutline": "rgba(12,10,10,0.9)",
+    "accent": "rgba(255,158,51,1)",
+    "text": "rgba(240,236,226,1)",
+    "muted": "rgba(240,236,226,0.68)",
+    "panel": "rgba(12,3,1,0.78)",
+    "border": "rgba(255,158,51,0.55)"
+  }
+}
