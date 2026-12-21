@@ -82,6 +82,10 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   empty. The Conventus packs (2026-12-21, owner: "make the thicker bar show above the health indicator") also paint the
   marker into `VitalGauge` at that spot, at the marker's own slant (0.70 px per row, 6-7 px wide, all 21 rows), so it
   shows over the fill too. They have no other marks: no divider line in the track and no light stripes in the fill.
+- `GuardGauge00` (784x76) is the frame the game shows around the life bar for the guard state, tinted by the game (red
+  near a guard break). Its hole sits on the bar's outer border. The Conventus packs draw it as a soft glow with no
+  border (2026-12-21, owner: "a huge distraction when playing"): light, half the pack's colour and half white, 85 %
+  at the hole's edge, fading out over 9 px, about as far as the corner decorations.
 - At full gauge the game shows `SGMax01`/`02` (and the glow `SGMaxEff01`/`02`) in place of the gauge: a pack with
   round-ended arcs draws these too, or the game's flat-ended ones stand out of its slots. `SGMaxEff031p`/`032p` are the
   swooshes beside the timer at full gauge (they cross a timer plate; the packs leave them clear).

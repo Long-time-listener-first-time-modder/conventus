@@ -2259,3 +2259,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   draws `VitalGaugeScale` (x 483 on the middle row, 0.70 px per row), so it shows on the fill and, once that part is empty,
   the game's own marker shows in the same place. P1's side is the same art mirrored by the game.
 - Checked: the 19 packs install with no warnings; bridge/test/healthbars.test.js passes. Not run in the real game.
+- Same day, owner: the guard state's big red panel behind the life bar "reads well but is a huge distraction when playing".
+  All 19 packs: `GuardGauge00` is now a soft glow with no border, from the bar's edge out about as far as the corner
+  decorations, like the game's own guard break glow. Not run in the real game.
