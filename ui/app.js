@@ -54,7 +54,7 @@ fitScreen();
 
 const S = {
   guard: { server: null, local: null },   // version guard: lobby server / bridge warnings (renderGuard)
-  ws: null, me: null, token: sessionStorage.getItem('sc6.token') ?? localStorage.getItem('sc6.token'), roster: [], lobby: null, lobbies: [],
+  ws: null, me: null, token: null, roster: [], lobby: null, lobbies: [],   // token: the one saved for the server we connect to (connect)
   match: null, start: null, cursor: 0, locked: false, search: null, stats: null, screen: 'title', bridge: null,
   game: null,
 };
@@ -68,9 +68,26 @@ function serverUrl() {
   return location.host ? `${proto}://${location.host}/ws` : 'wss://conventus-sc6.duckdns.org/ws';
 }
 
+// ---------- session tokens: one per lobby server ----------
+// A token goes only to the server that issued it: one key for every server used to send it to whichever server the
+// player switched to, so another lobby's operator got a 30-day login to this one (security review 2026-12-21).
+const OFFICIAL_LOBBIES = ['wss://conventus-sc6.duckdns.org/ws', 'ws://159.89.53.1:7460/ws'];   // one server, two addresses
+const tokenKey = url => 'sc6.token@' + (OFFICIAL_LOBBIES.includes(url) ? 'official' : url);
+function loadToken(url) {
+  const k = tokenKey(url);
+  if (!localStorage.getItem(k) && localStorage.getItem('sc6.token') && OFFICIAL_LOBBIES.includes(url)) {
+    localStorage.setItem(k, localStorage.getItem('sc6.token'));   // a token saved before 0.3.12 (the official lobby's)
+  }
+  localStorage.removeItem('sc6.token'); sessionStorage.removeItem('sc6.token');
+  return sessionStorage.getItem(k) ?? localStorage.getItem(k);
+}
+function saveToken(url, token) { sessionStorage.setItem(tokenKey(url), token); localStorage.setItem(tokenKey(url), token); }
+function clearToken(url) { sessionStorage.removeItem(tokenKey(url)); localStorage.removeItem(tokenKey(url)); S.token = null; }
+
 function connect() {
   const url = serverUrl();
   $('#server-url').value = url;
+  S.token = loadToken(url);
   let ws;
   try { ws = new WebSocket(url); } catch {
     S.online = false; S.ws = null; renderTitle();
@@ -79,7 +96,7 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
+  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); S.token = loadToken(url); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
@@ -105,7 +122,7 @@ const H = {
   hello(m) { S.roster = m.roster; },
   welcome(m) {
     setOffline(false);
-    S.me = m.player; noteAvatars(m.player); setAvatarLobby(serverUrl()); setTimeout(() => syncMyPicture(S, serverUrl()), 500); S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); sessionStorage.setItem('sc6.token', m.token); localStorage.setItem('sc6.token', m.token);
+    S.me = m.player; noteAvatars(m.player); setAvatarLobby(serverUrl()); setTimeout(() => syncMyPicture(S, serverUrl()), 500); S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); saveToken(serverUrl(), m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login' || S.screen === 'firstrun'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
@@ -126,7 +143,7 @@ const H = {
     }
     if (m.code === 'update_required' || m.code === 'server_outdated') { S.guard.server = { code: m.code, message: m.message }; renderGuard(); toast(m.message); return; }
     if (m.code === 'cooldown') { const t = new Date(m.until); toast(`Ranked search is locked until ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} after repeated disconnects.`); return; }
-    if (m.code === 'bad_session') { sessionStorage.removeItem('sc6.token'); S.token = null; S.search = null; renderSearch(); return; }
+    if (m.code === 'bad_session') { clearToken(serverUrl()); S.search = null; renderSearch(); return; }
     if (S.screen === 'login') { $('#login-err').textContent = m.message; return; }
     if (S.series?.picked && S.start && S.series.done === S.start.matchId && (m.code === 'no_match' || m.code === 'bad_phase')) {
       S.bridge?.send?.({ t: 'leave-series' });               // the server will not record this rematch: stop it
@@ -135,7 +152,7 @@ const H = {
     }
     toast(m.message);
   },
-  kicked(m) { sessionStorage.removeItem('sc6.token'); S.token = null; S.me = null; S.search = null; renderSearch(); $('.topbar').hidden = true; go('login'); toast(m.reason); },
+  kicked(m) { clearToken(serverUrl()); S.me = null; S.search = null; renderSearch(); $('.topbar').hidden = true; go('login'); toast(m.reason); },
   stats(m) {
     S.stats = m;
     $('#presence').textContent = `${m.online} online · ${m.lobbies} lobbies · ${m.inMatch} matches in progress`;
@@ -351,7 +368,7 @@ $('#login-form').onsubmit = e => {
 
 function logout(tell = true) {
   if (tell) send({ t: 'logout' });
-  sessionStorage.removeItem('sc6.token'); localStorage.removeItem('sc6.token'); S.token = null; S.me = null; S.lobby = null; S.match = null;
+  clearToken(serverUrl()); S.me = null; S.lobby = null; S.match = null;
   $('.topbar').hidden = true; go('title');
 }
 
