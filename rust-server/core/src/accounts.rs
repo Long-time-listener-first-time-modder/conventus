@@ -67,6 +67,9 @@ pub struct AccountStore {
     pub sessions: IndexMap<String, Value>,
     /// Wall-clock ms at which a debounced save is due (saveSoon), if any.
     pub save_due: Option<f64>,
+    /// Secret key for the hashes of the addresses accounts were made from (`regAddr`, addr_hash), kept in the file
+    /// as `addrKey`: the file never holds a player's address itself.
+    pub addr_key: Vec<u8>,
 }
 
 type R<T> = Result<T, AccountError>;
@@ -74,7 +77,9 @@ type R<T> = Result<T, AccountError>;
 impl AccountStore {
     /// `file` = JSON file to persist to; None = memory only (tests).
     pub fn new(file: Option<PathBuf>) -> Result<Self, String> {
-        let mut s = AccountStore { file, players: IndexMap::new(), by_name: HashMap::new(), sessions: IndexMap::new(), save_due: None };
+        let mut key = vec![0u8; 32];
+        rand::thread_rng().fill_bytes(&mut key);
+        let mut s = AccountStore { file, players: IndexMap::new(), by_name: HashMap::new(), sessions: IndexMap::new(), save_due: None, addr_key: key };
         if let Some(p) = s.file.clone() {
             if p.exists() { s.load(&p)?; }
         }
@@ -94,6 +99,7 @@ impl AccountStore {
             self.by_name.insert(name, id.clone());
             self.players.insert(id, pl);
         }
+        if let Some(k) = data.get("addrKey").and_then(Value::as_str).and_then(|k| STANDARD.decode(k).ok()).filter(|k| k.len() >= 16) { self.addr_key = k; }
         let now = wall_ms();
         if let Some(Value::Object(ss)) = data.get("sessions") {
             for (tok, s) in ss { if f(s, "expires", 0.0) > now { self.sessions.insert(tok.clone(), s.clone()); } }
@@ -112,6 +118,7 @@ impl AccountStore {
         let v = json!({
             "players": self.players.values().cloned().collect::<Vec<_>>(),
             "sessions": Value::Object(self.sessions.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>()),
+            "addrKey": STANDARD.encode(&self.addr_key),
         });
         let mut out = Vec::new();
         let fmt = serde_json::ser::PrettyFormatter::with_indent(b" ");
@@ -181,6 +188,37 @@ impl AccountStore {
         Ok((self.public_profile(&id), token))
     }
 
+    /// A keyed hash of a client address (scrypt with the store's secret key as salt): the same address always gives
+    /// the same hash on this server, and the hash does not give the address back.
+    pub fn addr_hash(&self, addr: &str) -> String {
+        let params = scrypt::Params::new(10, 8, 1, 24).expect("scrypt params");
+        let mut out = [0u8; 24];
+        scrypt::scrypt(addr.as_bytes(), &self.addr_key, &params, &mut out).expect("scrypt");
+        URL_SAFE_NO_PAD.encode(out)
+    }
+
+    /// How many existing accounts were made from the address with this hash (accounts from before the cap have none).
+    pub fn accounts_from(&self, hash: &str) -> usize {
+        self.players.values().filter(|p| p.get("regAddr").and_then(Value::as_str) == Some(hash)).count()
+    }
+
+    /// Erases an account for good: the record, its sessions, its name (free again), and its id in every other
+    /// player's friends, requests and block lists. Saved at once.
+    pub fn delete(&mut self, id: &str) -> bool {
+        let Some(rec) = self.players.shift_remove(id) else { return false };
+        if let Some(n) = rec.get("username").and_then(Value::as_str) { self.by_name.remove(&n.to_lowercase()); }
+        self.sessions.retain(|_, s| s.get("playerId").and_then(Value::as_str) != Some(id));
+        for p in self.players.values_mut() {
+            for k in ["friends", "friendIn", "friendOut", "blocked"] {
+                let Some(a) = p.get_mut(k).and_then(Value::as_array_mut) else { continue };
+                a.retain(|v| v.as_str() != Some(id));
+                if a.is_empty() { if let Some(o) = p.as_object_mut() { o.shift_remove(k); } }
+            }
+        }
+        self.save_now();
+        true
+    }
+
     pub fn login(&mut self, username: &Value, password: &Value) -> R<(Value, String)> {
         let ok = match (self.pw_record(username), password.as_str()) { (Some(r), Some(pw)) => verify_password(pw, &r), _ => false };
         self.login_verified(username, ok)
@@ -242,7 +280,7 @@ impl AccountStore {
     pub fn public_profile(&self, id: &str) -> Value {
         let Some(p) = self.players.get(id) else { return Value::Null };
         let mut o: Map<String, Value> = p.as_object().cloned().unwrap_or_default();
-        for k in ["pw", "recent", "filters", "friends", "friendIn", "friendOut", "blocked"] { o.shift_remove(k); }
+        for k in ["pw", "recent", "filters", "friends", "friendIn", "friendOut", "blocked", "regAddr"] { o.shift_remove(k); }
         let mut views = Map::new();
         for name in crate::ladders::LADDERS {
             let l = crate::ladders::ladder(p, name);

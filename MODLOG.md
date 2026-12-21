@@ -2266,3 +2266,18 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   its frame drawn in. New bars.json key `iconFrame`: the launcher repaints the outer 4 px of every weapon icon in that colour
   when it builds the pack, from the player's own files. All 19 packs set it to their name plate's border colour.
   bridge/test/healthbars.test.js covers it. Not run in the real game.
+
+## 2026-12-21 - Player profile page with 16 numbered themes; 5 accounts per network; Delete account
+- Owner's plan: the server serves just a number on the profile that points to the right profile design. 16 themes
+  (drawn from scratch after the game's title plates, `tools/profile_themes/`) ship in `ui/profile-themes/`, numbered
+  1-16 (`docs/profile-themes.md`); the lobby server keeps `profileTheme` (number, 0/null = plain) and sends it with the
+  profile, lobby members and friends. Clicking a name opens that player's full-page profile in their theme; right-click,
+  the Menu key or Y opens View profile / Challenge / Add friend. Your own page has Edit profile (owner's ask). The offer
+  card shows the opponent's plate. Other profiles: 30 lookups a minute; a player who blocked you shows as not found.
+- Owner: at most 5 accounts per internet address, with a way to delete an account and make a new one. The server keeps
+  a keyed hash (scrypt, secret `addrKey` in the accounts file) of the address each new account came from and refuses a
+  6th (`too_many_accounts`); the 5-an-hour limit stays; the server's own PC is not limited (test bots). Accounts made
+  before this have no hash and don't count. Options > Account > Delete account: a warning that it permanently erases
+  the account (with the password), then "Are you sure?" whose Yes waits 10 seconds. Not allowed during a match or a
+  running tournament. The name becomes free, the record, sessions and friend links go.
+- Checked: server tests (profile-theme, account-cap) and the launcher's unit tests; not run in the real launcher.

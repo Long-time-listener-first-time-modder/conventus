@@ -72,6 +72,8 @@ pub(crate) const LOGIN_FAIL_MAX: usize = 10;
 /// new accounts per client address per REGISTER_WINDOW_MS (each one rewrites the accounts file; findings PA-4)
 pub(crate) const REGISTER_WINDOW_MS: f64 = 60.0 * 60_000.0;
 pub(crate) const REGISTER_MAX_PER_ADDR: usize = 5;
+/// accounts that may exist at once from one client address (counted by `regAddr`; deleting one frees its place)
+pub(crate) const ACCOUNTS_PER_ADDR: usize = 5;
 pub const OFFER_MS: f64 = 15_000.0;
 pub(crate) const PROBE_MS: f64 = 2_000.0;
 pub(crate) const PROBE_LINK_MS: f64 = 5_000.0;
@@ -300,9 +302,11 @@ impl Hub {
                 self.register_slow(cid)?;
                 if self.defer_auth { self.out.push(Out::Auth(cid, AuthJob::Register { msg: m.clone() })); return Ok(()); }
                 let r = self.accounts.register(&m["username"], &m["password"])?;
+                self.note_reg_addr(cid, &r.0);
                 self.authed(cid, r);
                 Ok(())
             }
+            "account_delete" => self.on_account_delete(cid, m),
             "login" => {
                 if !self.version_ok(cid, m) { return Ok(()); }
                 self.auth_slow(cid)?;
@@ -439,6 +443,9 @@ impl Hub {
         let addr = self.addr_key(cid);
         let local = addr.is_empty() || addr.parse::<std::net::IpAddr>().map(|a| a.is_loopback()).unwrap_or(false);
         if local { return Ok(()); }
+        if self.accounts.accounts_from(&self.accounts.addr_hash(&addr)) >= ACCOUNTS_PER_ADDR {
+            return Err(herr("too_many_accounts", "This network already has 5 accounts. Delete one (Options > Account) to make a new one."));
+        }
         let now = self.now;
         let times = self.register_times.entry(addr).or_default();
         times.retain(|t| now - t < REGISTER_WINDOW_MS);
@@ -478,7 +485,42 @@ impl Hub {
                 (msg, self.accounts.register_hashed(&msg["username"], &msg["password"], pw).map_err(HubErr::from)),
             (j, _) => { let msg = match j { AuthJob::Login { msg, .. } | AuthJob::Register { msg } => msg }; (msg, Err(herr("server", "Server error."))) }
         };
+        if let (AuthJob::Register { .. }, Ok(r)) = (job, &r) { self.note_reg_addr(cid, &r.0); }
         match r { Ok(r) => self.authed(cid, r), Err(e) => self.err(cid, &e.code, &e.message, msg) }
+    }
+
+    /// A new account remembers (as a keyed hash) the address it was made from, for the ACCOUNTS_PER_ADDR cap.
+    fn note_reg_addr(&mut self, cid: u64, player: &Value) {
+        let addr = self.addr_key(cid);
+        if addr.is_empty() || addr.parse::<std::net::IpAddr>().map(|a| a.is_loopback()).unwrap_or(false) { return; }
+        let h = self.accounts.addr_hash(&addr);
+        let Some(id) = player["id"].as_str() else { return };
+        if let Some(rec) = self.accounts.get_mut(id) { rec["regAddr"] = json!(h); self.accounts.save_soon(); }
+    }
+
+    /// Deletes the logged-in player's own account for good, after their password. Not while they are in a match or
+    /// a running tournament. Their name is free again and the address's account count goes down by one.
+    fn on_account_delete(&mut self, cid: u64, m: &Value) -> HR {
+        let Some(pid) = self.pid_of(cid) else { return Err(herr("not_logged_in", "Log in first.")) };
+        self.auth_slow(cid)?;                                  // password guesses: the login limit
+        let name = self.username(&pid);
+        let ok = match (self.accounts.pw_record(&name), m["password"].as_str()) {
+            (Some(r), Some(pw)) => crate::accounts::verify_password(pw, &r), _ => false };
+        if !ok { return Err(herr("bad_password", "Wrong password. The account was not deleted.")); }
+        if self.in_active_match(&pid).is_some() { return Err(herr("busy", "Finish your match first.")); }
+        if self.tn_busy(&pid).is_some() { return Err(herr("busy", "Leave your tournament first.")); }
+        self.go_offline(cid);
+        let friends: Vec<String> = self.accounts.players.values()
+            .filter(|p| ["friends", "friendIn", "friendOut"].iter().any(|k| friends::fids(p, k).contains(&pid)))
+            .filter_map(|p| p["id"].as_str().map(String::from)).collect();
+        self.accounts.delete(&pid);
+        if let Some(c) = self.conns.get_mut(&cid) { c.player_id = None; c.token = None; }
+        self.floods.remove(&pid); self.profile_looks.remove(&pid); self.friend_times.remove(&pid);
+        self.boards.clear();
+        self.send(cid, json!({ "t": "account.deleted" }));
+        for f in friends { if let Some(&fc) = self.online.get(&f) { let msg = self.friend_list_msg(&f); self.send(fc, msg); } }
+        self.broadcast_stats();
+        Ok(())
     }
 
     /// Forgets wrong-password records that are out of the window (every matchmaking tick).

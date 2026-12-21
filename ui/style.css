@@ -1435,3 +1435,9 @@ dialog.player-menu.at { position: fixed; margin: 0; inset: auto; }
 dialog.player-menu[open] { display: grid; }
 dialog.player-menu h3 { font-size: 16px; margin: 0 0 var(--s2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 dialog.player-menu::backdrop { background: transparent; }
+
+/* Options > Account > Delete account (account-delete.js) */
+.danger-head { margin: var(--s5) 0 var(--s2); color: var(--t-highlight, #d8463a); font-family: var(--display); font-weight: normal; }
+#acct-del-warn label { display: grid; gap: var(--s2); margin-top: var(--s3); }
+#acct-del-err { color: var(--t-highlight, #d8463a); min-height: 1.2em; margin: var(--s2) 0 0; }
+#acct-del-yes:disabled { opacity: .55; cursor: not-allowed; }

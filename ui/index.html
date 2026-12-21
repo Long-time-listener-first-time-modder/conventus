@@ -291,6 +291,9 @@
       </div>
       <div class="tab-panel" data-panel="account" data-back-to="#screen-options .tab.is-on" hidden>
         <button class="btn" type="button" id="opt-logout">Log out</button>
+        <h4 class="danger-head">Delete account</h4>
+        <p class="hint">Erases this account for good: its name, ranks, record, titles, badges and friends. Its name becomes free, and the place it takes among the 5 accounts a network can have opens up again.</p>
+        <button class="btn" type="button" id="opt-delete-account">Delete account…</button>
       </div>
       <div class="tab-panel" data-panel="advanced" data-back-to="#screen-options .tab.is-on" hidden>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
@@ -644,6 +647,14 @@
     </div>
   </dialog>
   <dialog class="frame player-menu" id="player-menu" aria-label="Player"></dialog>
+  <!-- Options > Account > Delete account (account-delete.js): the warning, then a 10 second "Are you sure?" -->
+  <dialog class="frame" id="acct-del-warn" aria-labelledby="acct-del-title"><h3 id="acct-del-title">Delete <span id="acct-del-name"></span>?</h3>
+    <p>This permanently erases the account: its ranks, record, titles, badges and friends. It can't be undone or brought back.</p>
+    <label>Your password<input type="password" id="acct-del-pw" autocomplete="current-password" maxlength="128"></label>
+    <p class="err" id="acct-del-err" role="alert"></p>
+    <div class="row end"><button class="btn" type="button" id="acct-del-cancel" data-sfx="cancel">Cancel</button><button class="btn btn-gilt" type="button" id="acct-del-next">Continue</button></div></dialog>
+  <dialog class="frame" id="acct-del-sure"><h3>Are you sure?</h3><p>The account will be gone for good.</p>
+    <div class="row end"><button class="btn" type="button" id="acct-del-no" data-sfx="cancel">No, keep it</button><button class="btn btn-gilt" type="button" id="acct-del-yes" disabled>Yes, delete it (10)</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
 </div>
 <script type="module" src="burn.js"></script>
