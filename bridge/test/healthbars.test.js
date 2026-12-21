@@ -15,7 +15,7 @@ import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
 import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
-import { validatePack, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
+import { validatePack, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, oldTimerStrip, oldPackFixes, arcGlow, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
 import { barsMethods, DEFAULT_PACK, BARS_BUILD } from '../src/healthbars-agent.js';
 import { writeZip } from '../src/themes.js';
@@ -35,6 +35,7 @@ function picture(w, h) {
   }
   return { w, h, rgba };
 }
+const clear = (w, h) => ({ w, h, rgba: Buffer.alloc(w * h * 4) });
 const flat = (w, h, c) => { const rgba = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) rgba.set(c, i * 4); return { w, h, rgba }; };
 
 // ---------- PNG ----------
@@ -368,6 +369,29 @@ test('known crops: the first packs\' 69x89 soul gauge arcs go back at their plac
   assert.deepEqual([...tex.rgba], [...out.rgba]); assert.equal(r.report[0].resized, false);
   const r2 = buildBarsPak({ gameDir, pack: { name: 'B', pictures: { SGTame01: 'big.png' } }, packDir });
   assert.equal(r2.report[0].resized, true); assert.equal(r2.report[0].from, '75x75');                 // any other size: stretched, as before
+});
+
+test('older Conventus packs: the timer strip gives them away, and the timer, bar and full gauge are brought in line', () => {
+  const GAME = [15, 44.5, 77.5, 108.5, 139.5, 169.5, 201, 232.5, 263, 294];
+  const strip = at => { const p = clear(320, 42); for (let d = 0; d < 10; d++) for (let y = 4; y < 38; y++) for (let x = Math.round(at(d)) - 11; x <= Math.round(at(d)) + 11; x++) p.rgba.set([200, 40, 40, 255], (y * 320 + x) * 4); return p; };
+  const old = strip(d => 32 * d + 15.5), game = strip(d => GAME[d]);
+  assert.equal(oldTimerStrip(old), true); assert.equal(oldTimerStrip(game), false); assert.equal(oldTimerStrip(clear(10, 10)), false);
+  const pics = { 'tc.png': old, 'ti.png': (() => { const p = clear(50, 30); for (let y = 6; y < 24; y++) for (let x = 7; x < 43; x++) p.rgba.set([1, 2, 3, 255], (y * 50 + x) * 4); return p; })(),
+    'tb.png': (() => { const p = clear(186, 182); for (let y = 20; y < 162; y++) for (let x = 31; x < 155; x++) p.rgba.set([9, 9, 9, 255], (y * 186 + x) * 4); return p; })(),
+    'arc.png': flat(69, 89, [200, 50, 50, 255]), 'bar.png': (() => { const p = flat(690, 21, [100, 100, 100, 255]); for (let y = 0; y < 21; y++) p.rgba.set([255, 255, 255, 255], (y * 690 + 469) * 4); return p; })() };
+  const read = f => encodePng(pics[f].w, pics[f].h, pics[f].rgba);
+  const pack = { name: 'Old', author: 'Conventus', pictures: { TimeCount: 'tc.png', TimeCountI: 'ti.png', TimeBase: 'tb.png', SGTame04: 'arc.png', VitalGauge: 'bar.png' } };
+  assert.equal(oldPackFixes({ ...pack, author: 'Someone' }, read), null);                      // only Conventus's own packs
+  assert.equal(oldPackFixes({ ...pack, pictures: { ...pack.pictures, TimeCount: 'x.png' } }, f => (f === 'x.png' ? read('tc.png').subarray(0, 10) : read(f))), null);
+  const fx = oldPackFixes(pack, read), a = (p, x, y) => p.rgba[(y * p.w + x) * 4 + 3];
+  assert.equal(oldTimerStrip(fx.timecount), false);
+  assert.equal(a(fx.timecount, 294, 20), 255); assert.equal(a(fx.timecount, 319, 20), 0);      // the 9 on the game's centre
+  const ib = [0, 49].map(x => a(fx.timecounti, x, 15)); assert.deepEqual(ib, [0, 0]); assert.equal(a(fx.timecounti, 3, 15), 255);   // 46 wide now
+  assert.equal(a(fx.timebase, 92, 30), 0); assert.ok(a(fx.timebase, 92, 160) > 0); assert.equal(a(fx.timebase, 92, 172), 0);         // lower, above the soul counts
+  assert.equal(fx.vitalgauge.rgba[(10 * 690 + 482) * 4], 255); assert.equal(fx.vitalgauge.rgba[(10 * 690 + 469) * 4], 100);         // split on the marker
+  assert.equal(fx.sgmax01.w, 150); assert.equal(a(fx.sgmax01, 50, 30), 255); assert.equal(a(fx.sgmax01, 20, 30), 0);
+  assert.ok(a(fx.sgmaxeff01, 40, 30) > 0 && a(fx.sgmaxeff01, 5, 5) === 0); assert.equal(a(fx.sgmaxeff031p, 70, 40), 0);
+  assert.equal(oldPackFixes({ ...pack, pictures: { ...pack.pictures, SGMax01: 'arc.png' } }, read).sgmax01, undefined);   // a pack that draws its own
 });
 
 const tintBytes = t => { const b = Buffer.alloc(16); t.forEach((v, i) => b.writeFloatLE(v, i * 4)); b.writeFloatLE(1, 12); return b; };

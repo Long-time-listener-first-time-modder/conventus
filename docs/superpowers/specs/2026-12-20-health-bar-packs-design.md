@@ -82,6 +82,9 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
 - At full gauge the game shows `SGMax01`/`02` (and the glow `SGMaxEff01`/`02`) in place of the gauge: a pack with
   round-ended arcs draws these too, or the game's flat-ended ones stand out of its slots. `SGMaxEff031p`/`032p` are the
   swooshes beside the timer at full gauge (they cross a timer plate; the packs leave them clear).
+- Packs Conventus made before these fixes (author "Conventus", timer digits 32 px apart) are brought in line when
+  applied (`oldPackFixes`: the timer, the bar's split, the full soul gauge), so a copy installed from an older zip needs
+  no reinstall. `BARS_BUILD` 3 rebuilds an applied one at the next game start.
 - The shipped pack is kept as this launcher ships it: `barsRefreshDefault` puts a newer copy over the installed one
   (`.bundled` in its folder holds the copy's hash; one installed before has to carry the shipped pack's name) and the pak
   is made again if it is in use.

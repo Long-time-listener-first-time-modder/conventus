@@ -21,9 +21,9 @@ import { artStamp } from './gameart/extract.js';
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
 /** the pack the launcher ships with: on from the first game start, until the player chooses in Options (launcher.js sets barsDefault) */
 export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-gilt.sc6bars', import.meta.url));
-/** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed): an applied pack is rebuilt
- *  at the next game start. */
-export const BARS_BUILD = '|bars2';
+/** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed; 3: older Conventus packs
+ *  brought in line, healthbars.js oldPackFixes): an applied pack is rebuilt at the next game start. */
+export const BARS_BUILD = '|bars3';
 const BUNDLED = '.bundled';                             // in a pack folder: the hash of the shipped pack it holds
 const markBundled = (store, id, buf) => fs.writeFileSync(path.join(store.folder(id), BUNDLED), crypto.createHash('sha256').update(buf).digest('hex'));
 const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once

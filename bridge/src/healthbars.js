@@ -240,6 +240,89 @@ export function placeCrop({ w, h, rgba }, to, at) {
   return { w: to[0], h: to[1], rgba: out };
 }
 
+// ---------- packs made by Conventus before 2026-12-21: brought in line with the game when applied ----------
+// Those packs drew the timer digits 32 px apart (the game cuts them 31 apart), their plates 20 px above where the game
+// draws the digits, a small infinity sign, the life bar's split 13 px left of the game's marker, and left the full soul
+// gauge (SGMax*) and its swooshes to the game's flat-ended art. Their timer strip gives them away; a pack drawn on the
+// game's own pictures (the starter) never matches.
+const TIMER_CX = [15, 44.5, 77.5, 108.5, 139.5, 169.5, 201, 232.5, 263, 294];   // the game's digit centres in TimeCount
+const pick = (pack, n) => Object.entries(pack.pictures ?? {}).find(([k]) => k.toLowerCase() === n)?.[1];
+const clear = (w, h) => ({ w, h, rgba: Buffer.alloc(w * h * 4) });
+const alphaBox = ({ w, h, rgba }, t = 8) => {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] > t) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+};
+const crop = (p, x, y, w, h) => { const o = clear(w, h); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const sx = x + c, sy = y + r; if (sx >= 0 && sy >= 0 && sx < p.w && sy < p.h) p.rgba.copy(o.rgba, (r * w + c) * 4, (sy * p.w + sx) * 4, (sy * p.w + sx) * 4 + 4); } return o; };
+const paste = (dst, src, x, y) => { for (let r = 0; r < src.h; r++) for (let c = 0; c < src.w; c++) { const X = x + c, Y = y + r; if (X >= 0 && Y >= 0 && X < dst.w && Y < dst.h) src.rgba.copy(dst.rgba, (Y * dst.w + X) * 4, (r * src.w + c) * 4, (r * src.w + c) * 4 + 4); } };
+const scaled = (p, w, h) => ({ w, h, rgba: resize(p.rgba, p.w, p.h, w, h) });
+
+/** is this TimeCount laid out 32 px apart (the first packs) rather than as the game cuts it? */
+export function oldTimerStrip(p) {
+  if (!p || p.w !== 320 || p.h !== 42) return false;
+  const col = x => { let a = 0; for (let y = 0; y < 42; y++) a += p.rgba[(y * 320 + x) * 4 + 3]; return a; };
+  const near = x => Math.min(col(x - 1), col(x), col(x + 1));   // the gaps between digits: on multiples of 32, or the game's
+  let old = 0, game = 0;
+  for (let d = 6; d < 10; d++) { old += near(32 * d); game += near(Math.round((TIMER_CX[d - 1] + TIMER_CX[d]) / 2)); }
+  return old < game;
+}
+
+/** The pictures such a pack needs instead (lower-case name -> {w,h,rgba}), or null for any other pack. read(file) -> PNG. */
+export function oldPackFixes(pack, read) {
+  const get = n => { const f = pick(pack, n); if (!f) return null; try { return decodePng(read(f)); } catch { return null; } };
+  const strip = get('timecount');
+  if (pack.author !== 'Conventus' || !oldTimerStrip(strip)) return null;
+  const out = {};
+  const tc = clear(320, 42);                               // each digit's 31 px cell, moved to the game's centre for it
+  for (let d = 0; d < 10; d++) paste(tc, crop(strip, 32 * d + 1, 0, 31, 41), Math.round(TIMER_CX[d] - 15.5), 1);
+  out.timecount = tc;
+  const inf = get('timecounti'), ib = inf && alphaBox(inf);
+  if (ib) {                                                // the infinity sign at the game's size, centred
+    const g = crop(inf, ib.x0, ib.y0, ib.x1 - ib.x0 + 1, ib.y1 - ib.y0 + 1), k = Math.min(46 / g.w, 26 / g.h);
+    const big = scaled(g, Math.round(g.w * k), Math.round(g.h * k)), o = clear(inf.w, inf.h);
+    paste(o, big, Math.round((inf.w - big.w) / 2), Math.round((inf.h - big.h) / 2)); out.timecounti = o;
+  }
+  const tb = get('timebase'), bb = tb && alphaBox(tb);
+  if (bb) {                                                // the plate 20 px lower, round the digits; above the soul counts
+    const ax = 92.5, ay = 91, drop = 20, k = Math.min(1, (168 - (ay + drop)) / (bb.y1 - ay));
+    const sm = k < 1 ? scaled(tb, Math.round(tb.w * k), Math.round(tb.h * k)) : tb, o = clear(tb.w, tb.h);
+    paste(o, sm, Math.round(ax - ax * k), Math.round(ay + drop - ay * k)); out.timebase = o;
+  }
+  const bar = get('vitalgauge');
+  if (bar) {                                               // the split onto the game's marker: 13 px right
+    const o = clear(bar.w, bar.h);
+    paste(o, crop(bar, 0, 0, bar.w - 13, bar.h), 13, 0); if (bar.w > 22) paste(o, crop(bar, 9, 0, 13, bar.h), 0, 0);
+    out.vitalgauge = o;
+  }
+  let arc = get('sgtame04');
+  if (arc && arc.w === 69 && arc.h === 89) arc = placeCrop(arc, [150, 150], [42, 25]);
+  if (arc && arc.w === 150 && arc.h === 150 && !pick(pack, 'sgmax01')) {   // the full gauge: the pack's own arc and a glow
+    out.sgmax01 = arc; out.sgmax02 = arc; out.sgmaxeff01 = out.sgmaxeff02 = arcGlow(arc);
+    out.sgmaxeff031p = clear(148, 94); out.sgmaxeff032p = clear(148, 94);
+  }
+  return out;
+}
+
+/** a soft glow of a picture's shape, in a lighter take on its colour */
+export function arcGlow({ w, h, rgba }) {
+  let r = 0, g = 0, b = 0, n = 0; const al = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { const a = rgba[i * 4 + 3] / 255; al[i] = a; r += rgba[i * 4] * a; g += rgba[i * 4 + 1] * a; b += rgba[i * 4 + 2] * a; n += a; }
+  const col = [r, g, b].map(v => Math.min(255, Math.round((n ? v / n : 255) * 0.6 + 255 * 0.4)));
+  let cur = al;
+  for (let pass = 0; pass < 3; pass++) for (const horiz of [true, false]) {      // three box blurs: about a 6 px gaussian
+    const nx = new Float32Array(w * h), R = 3;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, c = 0;
+      for (let k = -R; k <= R; k++) { const X = horiz ? x + k : x, Y = horiz ? y : y + k; if (X >= 0 && Y >= 0 && X < w && Y < h) s += cur[Y * w + X]; c++; }
+      nx[y * w + x] = s / c;
+    }
+    cur = nx;
+  }
+  const out = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) { out[i * 4] = col[0]; out[i * 4 + 1] = col[1]; out[i * 4 + 2] = col[2]; out[i * 4 + 3] = Math.round(Math.min(1, cur[i] * 0.85 * 1.6) * 255); }
+  return { w, h, rgba: out };
+}
+
 /** M_LifeGauge's .uexp with other bar colours ({ full, high, low, danger }: hex, any of them). Same size. */
 export function tintMaterial(uexp, colors) {
   const out = Buffer.from(uexp), f32 = o => uexp.readFloatLE(o);
@@ -282,14 +365,17 @@ function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
     if (t.ubulk) files.push({ name: game.gamePath(e, '.ubulk'), data: t.ubulk });
   };
   try {
-    for (const [name, file] of Object.entries(pack.pictures ?? {})) {
+    const fixes = oldPackFixes(pack, f => fs.readFileSync(path.join(packDir, f)));
+    const list = Object.entries(pack.pictures ?? {});
+    for (const k of Object.keys(fixes ?? {})) if (!list.some(([n]) => n.toLowerCase() === k)) list.push([k, null]);
+    for (const [name, file] of list) {
       yield;
       done.add(name.toLowerCase());
       const all = game.byName.get(name.toLowerCase()) ?? [], bars = all.filter(e => isBarPath(e.entry));
       const hits = bars.length ? bars : all;            // CockpitBase is also the name of a layout file: the picture wins
       if (!hits.length) { report.push({ name, ok: false, error: 'the game has no UI picture of that name' }); continue; }
       let pic;
-      try { pic = decodePng(fs.readFileSync(path.join(packDir, file))); }
+      try { pic = fixes?.[name.toLowerCase()] ?? decodePng(fs.readFileSync(path.join(packDir, file))); }
       catch (e) { report.push({ name, ok: false, error: `${file}: ${e.message}` }); continue; }
       if (/^vitalgauge$/i.test(name) && isColoured(pic)) { tint = { full: '#ffffff', high: '#ffffff', ...tint }; pic = barAsDrawn(pic); }
       for (const e of hits) {
