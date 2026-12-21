@@ -186,7 +186,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
         case 'layout': { const n = Object.values(v ?? {}).reduce((a, s) => a + Object.keys(s).length, 0);
           return `<span class="te-file">${n ? `${n} block${n > 1 ? 's' : ''} moved` : 'As the launcher has it'}</span><button class="btn" type="button" data-arrange>Arrange screens…</button>`
             + `<button class="btn" type="button" data-clear="layout"${n ? '' : ' disabled'}>Reset all</button>`; }
-        case 'number': return `<input type="range" data-key="${t.key}" min="${t.min}" max="${t.max}" step="${t.step}" value="${v}">`;
+        case 'number': return `<input type="range" data-key="${t.key}" min="${t.min}" max="${t.max}" step="${t.step}" value="${esc(v)}">`;
         case 'file': return `<span class="te-file">${esc(t.key === 'fontFile' ? fontFileText() : v ?? 'None')}</span><button class="btn" type="button" data-pick="${t.key}">Choose…</button>`
           + `<button class="btn" type="button" data-clear="${t.key}"${v ? '' : ' disabled'}>Clear</button>`
           + `<input type="file" data-file="${t.key}" accept="${FILE_ACCEPT[t.ext]}" hidden>`;

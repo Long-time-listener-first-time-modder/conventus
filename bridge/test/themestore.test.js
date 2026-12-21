@@ -103,3 +103,22 @@ test('same name and version numbers', () => {
   assert.equal(nextVersion('Sun', names), 'Sun v1');
   const long = 'x'.repeat(40), v1 = nextVersion(long, [long]); assert.ok(v1.length <= 40); assert.notEqual(nextVersion(long, [long, v1]), v1);
 });
+
+test('a theme folder copied in by hand is checked like an installed one (review 2026-12-21)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6th-hand-')), dir = path.join(root, 'themes');
+  fs.mkdirSync(path.join(dir, 'handmade'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'secret.txt'), 'private');
+  fs.writeFileSync(path.join(dir, 'handmade', 'theme.json'), JSON.stringify({ name: 'Hand', values: {
+    background: '..' + path.sep + '..' + path.sep + 'secret.txt', dim: '"><img src=x onerror=alert(1)>',
+    layout: { home: { x: '1px; background:url(https://evil.example/)' } } } }));
+  try {
+    const store = createThemeStore(dir), t = store.get('handmade');
+    assert.ok(t, 'a theme with a name still lists');
+    assert.equal(t.values.background, undefined, 'a path out of the folder');
+    assert.equal(t.values.dim, undefined, 'markup in a number');
+    assert.ok(!JSON.stringify(t.values.layout ?? {}).includes('url('), 'CSS in a layout value');
+    assert.equal(store.file('handmade', '..' + path.sep + '..' + path.sep + 'secret.txt'), null);
+    assert.equal(store.file('handmade', '../../secret.txt'), null);
+    assert.ok(!store.exportZip('handmade').includes(Buffer.from('private')), 'the export carries the outside file');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

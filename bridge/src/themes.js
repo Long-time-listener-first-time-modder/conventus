@@ -75,7 +75,14 @@ export function createThemeStore(dir) {
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}          // there from the start, for dropped files
   const folder = id => path.join(dir, id);
   const safeId = id => typeof id === 'string' && /^[a-z0-9-]{1,44}$/.test(id) && !Object.hasOwn(BUILTIN, id);
-  const readJson = id => { try { return JSON.parse(fs.readFileSync(path.join(folder(id), 'theme.json'), 'utf8')); } catch { return null; } };
+  // A theme folder can also be copied in by hand: what it holds is checked on every read, as an installed one was
+  // (its raw values used to reach file paths, the page's CSS and the editor's HTML; security review 2026-12-21).
+  const readJson = id => {
+    let json; try { json = JSON.parse(fs.readFileSync(path.join(folder(id), 'theme.json'), 'utf8')); } catch { return null; }
+    const sizes = {}; try { for (const n of fs.readdirSync(folder(id))) { const st = fs.statSync(path.join(folder(id), n)); if (st.isFile()) sizes[n] = st.size; } } catch {}
+    const r = validateTheme(json, { files: sizes });
+    return r.ok ? r.theme : null;
+  };
 
   /** Writes a checked theme: theme.json plus only the files its values use. */
   function write(id, theme, files, source) {
@@ -148,7 +155,7 @@ export function createThemeStore(dir) {
     get(id) { return safeId(id) ? readJson(id) : null; },
     /** A file the theme uses, as a path, or null. */
     file(id, name) {
-      const t = this.get(id); if (!t || typeof name !== 'string' || !FILE_KEYS.some(k => t.values?.[k] === name)) return null;
+      const t = this.get(id); if (!t || typeof name !== 'string' || !ENTRY_NAME.test(name) || name.includes('..') || !FILE_KEYS.some(k => t.values?.[k] === name)) return null;
       const p = path.join(folder(id), name); return fs.existsSync(p) ? p : null;
     },
     /** The editor: id = the theme being edited (its files are kept where still used), assets = new files { name: Buffer },
