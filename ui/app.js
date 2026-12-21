@@ -138,8 +138,10 @@ const H = {
   error(m) {
     if (S.search?.lost) { S.search = null; renderSearch(); }   // the search could not go on (cooldown, busy, signed out)
     if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
-      const msg = m.url && /^https?:\/\//i.test(m.url) ?`${esc(m.message)} <a href="${esc(m.url)}" target="_blank" rel="noopener">Download it here.</a>` : esc(m.message);
-      if ($('#login-err')) $('#login-err').innerHTML = msg;
+      // the link is always the Conventus releases page on GitHub (the bridge opens it), never an address the server sends:
+      // any lobby, or anyone on an unencrypted link to it, could point players at a fake installer (review 2026-12-21)
+      const msg = `${esc(m.message)}${S.bridge?.send ? ' <a href="#" data-releases>Download it here.</a>' : ''}`;
+      if ($('#login-err')) { $('#login-err').innerHTML = msg; const a = $('#login-err [data-releases]'); if (a) a.onclick = e => { e.preventDefault(); S.bridge?.send?.({ t: 'releases-open' }); }; }
       toast(m.message);
       return;
     }
