@@ -67,4 +67,11 @@ __declspec(dllexport) int sc6hook_uicmd(void *L) {
 __declspec(dllexport) int sc6hook_key_down(void *L) { (void)L; ov_game_key(VK_DOWN); return 0; }
 __declspec(dllexport) int sc6hook_key_up(void *L) { (void)L; ov_game_key(VK_UP); return 0; }
 __declspec(dllexport) int sc6hook_key_enter(void *L) { (void)L; ov_game_key(VK_RETURN); return 0; }
+/* Practice: reset the positions the way the game's own LB + RB does (autopad.inc.c g_reset_until) */
+__declspec(dllexport) int sc6hook_pad_reset(void *L) {
+    (void)L;
+    InterlockedExchange64(&g_reset_until, (LONG64)(GetTickCount64() + PAD_RESET_MS));
+    static int n; if (n++ < 20) hlog("practice: position reset - LB + RB for %d ms%s", PAD_RESET_MS, g_xget_real ? "" : " (XInput not hooked: no effect)");
+    return 0;
+}
 #endif

@@ -29,6 +29,11 @@ static volatile LONG g_ov_capture;     /* overlay.inc.c: the launcher's overlay 
 static volatile LONG g_ov_watching;    /* overlay.inc.c: a spectator's watch view is up - the player's pads stay away from the game */
 static volatile LONG g_tune_idle;      /* sc6hook.c window_poll: HDR tuning ('tune') - the pad drives the launcher's panel, not the fighter */
 static volatile LONG g_dc_lost;        /* overlay.inc.c device filter: slots the game itself read as not connected */
+/* Practice position reset (2026-12-21): until this tick the game sees LB + RB and nothing else, the game's own reset
+ * combo, instant and with control at once. TrainingModePositionReset (what the mod called before) left the fighters
+ * without control for a second or two. Set by sc6hook_pad_reset (uicmd.inc.c), which the mod calls. */
+static volatile LONG64 g_reset_until;
+#define PAD_RESET_MS 100
 static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
@@ -37,7 +42,10 @@ static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_release(st->Gamepad.wButtons, g_ov_capture, &stuck[idx]);
     /* while watching, only the autopilot's virtual pads (indexes 0-1 while it runs) reach the game */
     if (r == ERROR_SUCCESS && idx < 4 && st && (g_ov_capture || ((g_ov_watching || g_tune_idle || g_pm_hidden) && !(g_pad_on && idx < 2)))) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
-    else if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_mask(st->Gamepad.wButtons, g_pm_flags);
+    else if (r == ERROR_SUCCESS && idx < 4 && st) {
+        st->Gamepad.wButtons = pm_mask(st->Gamepad.wButtons, g_pm_flags);
+        if ((ULONGLONG)g_reset_until > GetTickCount64()) st->Gamepad.wButtons = 0x0100 | 0x0200;   /* LB + RB: the game's reset */
+    }
     /* the launcher's bindings (sc6hook.c, binds.inc.c): what this slot gave the game, and the left stick switched off */
     if (idx < 4) InterlockedExchange(&g_bind_conn[idx], r == ERROR_SUCCESS);
     if (idx < 4) InterlockedExchange(&g_bind_seen[idx], r == ERROR_SUCCESS && st ? (LONG)binds_pad(st->Gamepad.wButtons, st->Gamepad.bLeftTrigger, st->Gamepad.bRightTrigger) : 0);
