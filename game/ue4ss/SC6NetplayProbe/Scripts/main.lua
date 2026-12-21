@@ -1564,6 +1564,7 @@ do
   local beat, beatAt, doneSeq = nil, 0, nil
   local sceneId, sc, tm, queue, seq = nil, nil, nil, {}, 0
   local state, flow, paused, slot, dirty, written, readAt = "idle", nil, false, 1, {}, nil, 0
+  local resetLogged = false                                    -- the first reset of a session says the battle phase
   local UC = {}
   local function live(class)                                   -- the battle's own object, never the class default
     for _, o in pairs(FindAllOf(class) or {}) do
@@ -1724,14 +1725,15 @@ do
     elseif cmd == "reset" then
       local bm = live("LuxBattleManager")
       -- a reset during the round's end (the YOU WIN screen after a ring out) left both fighters without input until
-      -- Practice was restarted (2026-12-20): ignore it until the next round has started
-      local decided = safe(function() return bm:IsMatchDecided() end) == true
-      local rw = safe(function() return bm.BattleResult.Round.WinnerIndex end)
-      if decided or (tonumber(rw) or -1) >= 0 then
-        log(string.format("practice menu: reset ignored at the round's end (mode=%s decided=%s roundWinner=%s)",
-          tostring(safe(function() return bm.BattleMode end)), tostring(decided), tostring(rw)))
+      -- Practice was restarted (2026-12-20): ignore it while the battle is in its round-end phase (ELuxBattleMode
+      -- GAMESET = 3 or WIN = 5, MODLOG.md). Not IsMatchDecided / Round.WinnerIndex: in Practice they stay set during
+      -- normal play, so no reset worked at all (2026-12-21)
+      local mode = tonumber(safe(function() return bm.BattleMode end))
+      if mode == 3 or mode == 5 then
+        log("practice menu: reset ignored at the round's end (mode=" .. tostring(mode) .. ")")
         return
       end
+      if not resetLogged then resetLogged = true; log("practice menu: reset (mode=" .. tostring(mode) .. ")") end
       local ok, err = pcall(function() bm:TrainingModePositionReset() end)
       if not ok then log("practice menu: position reset failed: " .. tostring(err)) end
     elseif cmd == "set" then
