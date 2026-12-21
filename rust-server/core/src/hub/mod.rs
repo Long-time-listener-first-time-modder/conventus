@@ -54,6 +54,9 @@ pub(crate) const CHALLENGE_MAX_IN_WINDOW: usize = 4;
 /// searches, select-screen hovers) per player per FANOUT_WINDOW_MS (findings PA-12)
 pub(crate) const FANOUT_WINDOW_MS: f64 = 1000.0;
 pub(crate) const FANOUT_MAX_IN_WINDOW: usize = 8;
+/// other players' profiles a player may open per PROFILE_LOOK_WINDOW_MS
+pub(crate) const PROFILE_LOOK_WINDOW_MS: f64 = 60_000.0;
+pub(crate) const PROFILE_LOOK_MAX_IN_WINDOW: usize = 30;
 /// lobby.net: at most one change of a member's ping / connection type per this many ms (pushed to the whole lobby)
 pub(crate) const LOBBY_NET_MIN_MS: f64 = 5_000.0;
 /// rendezvous: a player's unchanged address re-sends the peer message to both players at most this often
@@ -199,6 +202,8 @@ pub struct Hub {
     pub chat_last: HashMap<String, f64>,
     /// ladder -> its leaderboard top 50; cleared when a rating or a shown profile changes (findings PA-13)
     pub boards: HashMap<&'static str, Value>,
+    /// player id -> times they opened another player's profile (PROFILE_LOOK_WINDOW_MS): nobody pages through every id
+    pub profile_looks: HashMap<String, Vec<f64>>,
     pub out: Vec<Out>,
 }
 
@@ -209,7 +214,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), profile_looks: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -481,6 +486,7 @@ impl Hub {
         let now = self.now;
         self.login_fails.retain(|_, f| { f.retain(|t| now - t < LOGIN_FAIL_WINDOW_MS); !f.is_empty() });
         self.friend_times.retain(|_, f| { f.retain(|t| now - t < friends::FRIEND_WINDOW_MS); !f.is_empty() });
+        self.profile_looks.retain(|_, f| { f.retain(|t| now - t < PROFILE_LOOK_WINDOW_MS); !f.is_empty() });
         self.register_times.retain(|_, f| { f.retain(|t| now - t < REGISTER_WINDOW_MS); !f.is_empty() });
         self.floods.retain(|_, (c, k, f)| c.iter().chain(k.iter()).chain(f.iter()).any(|t| now - t < CHAT_WINDOW_MS));
         self.lobby_chat.retain(|_, v| { v.retain(|t| now - t < LOBBY_CHAT_WINDOW_MS); !v.is_empty() });
@@ -584,7 +590,17 @@ impl Hub {
     }
 
     fn on_profile(&mut self, cid: u64, m: &Value) -> HR {
-        let pid = match m.get("playerId") { None | Some(Value::Null) => self.me(cid), Some(Value::String(s)) => s.clone(), Some(_) => String::from("\u{0}none") };
+        let me = self.me(cid);
+        let pid = match m.get("playerId") { None | Some(Value::Null) => me.clone(), Some(Value::String(s)) => s.clone(), Some(_) => String::from("\u{0}none") };
+        if pid != me {
+            // another player's profile page: a limit per minute, and a player who blocked you shows as not found
+            let now = self.now;
+            let looks = self.profile_looks.entry(me.clone()).or_default();
+            looks.retain(|t| now - t < PROFILE_LOOK_WINDOW_MS);
+            if looks.len() >= PROFILE_LOOK_MAX_IN_WINDOW { return Err(herr("slow_down", "You are opening profiles too fast. Try again in a minute.")); }
+            looks.push(now);
+            if self.accounts.get(&pid).is_some_and(|p| friends::fids(p, "blocked").contains(&me)) { return Err(herr("no_player", "No such player.")); }
+        }
         let p = self.profile(&pid);
         if p.is_null() { return Err(herr("no_player", "No such player.")); }
         let online = self.online.contains_key(&pid);
@@ -608,6 +624,15 @@ impl Hub {
         if let Some(st) = m.get("shownTitle") {
             if !st.is_null() && !incl(&rec["titles"], st) { return Err(herr("locked", "You have not unlocked that title yet.")); }
             rec["shownTitle"] = st.clone();
+        }
+        if let Some(th) = m.get("profileTheme") {
+            match th {
+                Value::Null => { rec["profileTheme"] = Value::Null; }
+                Value::Number(n) if n.as_u64().is_some_and(crate::profile_themes::known) => {
+                    rec["profileTheme"] = if n.as_u64() == Some(0) { Value::Null } else { th.clone() };
+                }
+                _ => return Err(herr("bad_theme", "That profile theme is not on this server. Update the launcher or pick another.")),
+            }
         }
         if let Some(Value::Array(bs)) = m.get("shownBadges") {
             // owned ones first, so repeats are looked for among at most three (findings PA-13)
@@ -665,7 +690,8 @@ impl Hub {
         json!({ "id": pid.map(|x| json!(x)).unwrap_or_else(undef), "username": opt(p.and_then(|p| p.get("username"))),
             "rating": p.map(|p| crate::js::num(crate::ladders::ladder_rating(p, ladder))).unwrap_or_else(undef),
             "tier": p.map(|p| tier_for(crate::ladders::ladder_rating(p, ladder)).name).unwrap_or(""),
-            "avatar": p.and_then(|p| p.get("avatar")).cloned().unwrap_or(serde_json::Value::Null) })
+            "avatar": p.and_then(|p| p.get("avatar")).cloned().unwrap_or(serde_json::Value::Null),
+            "profileTheme": p.and_then(|p| p.get("profileTheme")).cloned().unwrap_or(serde_json::Value::Null) })
     }
 
     pub(crate) fn rank_index(&self, pid: &str, ladder: &str) -> (Value, usize) {
