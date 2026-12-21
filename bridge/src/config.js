@@ -9,12 +9,16 @@ export const VERSION = '0.3.11-alpha';
 export const NETCODE = 1;
 // the public Conventus lobby (DigitalOcean droplet); set SC6_LOBBY=ws://localhost:7460/ws to use a local dev server
 export const DEFAULT_LOBBY = 'wss://conventus-sc6.duckdns.org/ws';
+// The same lobby's old unencrypted address (0.3.11 and older): passwords and session tokens crossed the internet in
+// plain text there, so a saved copy of it is read as the encrypted address (security review 2026-12-21).
+export const OLD_LOBBY = 'ws://159.89.53.1:7460/ws';
+export const upgradeLobby = url => url === OLD_LOBBY ? DEFAULT_LOBBY : url;
 
 /** @returns {{lobby: string, version: string}} */
 export function loadConfig(dir, env = process.env) {
   let file = {};
   // a UTF-8 BOM (Windows PowerShell 5.1 writes one) would break JSON.parse
   try { file = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8').replace(/^﻿/, '')) ?? {}; } catch {}
-  const lobby = env.SC6_LOBBY || (typeof file.lobby === 'string' && file.lobby) || DEFAULT_LOBBY;
+  const lobby = env.SC6_LOBBY || upgradeLobby(typeof file.lobby === 'string' && file.lobby) || DEFAULT_LOBBY;
   return { lobby, version: VERSION };
 }
