@@ -29,7 +29,7 @@ import { hdrView, screenOptions } from './hdr-ui.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
 import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
-import { rankIcon } from './rankicons.js';
+import { rankIcon, rankBadge } from './rankicons.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
@@ -236,7 +236,7 @@ const H = {
       txt += ` ${m.ladder ? esc(LADDER_NAME[m.ladder]) + ': ' : ''}<span class="${d >= 0 ? 'delta-up' : 'delta-down'}">${d >= 0 ? '+' : ''}${esc(d)}</span> → ${esc(lv.rating)} (${esc(lv.rank ?? m.player.tier)})`;
     }
     const rc = m.rankChange;
-    if (rc?.promoted) txt += ` · <b>Promoted to ${esc(rc.to.name)}</b>`;
+    if (rc?.promoted) txt += ` · ${rankIcon(rc.to.name)}<b>Promoted to ${esc(rc.to.name)}</b>`;
     else if (rc?.demoted) txt += ` · Down to ${esc(rc.to.name)}`;
     if (rc?.unlocked?.length) txt += ` · New: ${rc.unlocked.map(x => esc(badgeName(x))).join(', ')}`;
     if (rc?.cooldownUntil) txt += ` · Ranked search locked until ${new Date(rc.cooldownUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (disconnects)`;
@@ -301,7 +301,7 @@ const H = {
   },
   leaderboard(m) {
     if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
-    $('#lb-rows').innerHTML = m.top.map(p => `<tr data-player="${esc(p.id)}" data-name="${esc(p.username)}"><td>${esc(p.rank)}</td><td>${playerLink(p.id, p.username)}</td><td class="tier">${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
+    $('#lb-rows').innerHTML = m.top.map(p => `<tr data-player="${esc(p.id)}" data-name="${esc(p.username)}"><td>${esc(p.rank)}</td><td>${playerLink(p.id, p.username)}</td><td class="tier">${rankIcon(p.rankName ?? p.tier)}${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
   },
   logged_out() {},
@@ -465,7 +465,7 @@ function renderLobby() {
   const canChallenge = m => m.id !== S.me.id && m.looking && !meBusy, canKick = m => iAmHost && m.id !== S.me.id;
   const row = m => `
     <li class="member" data-player="${esc(m.id)}" data-name="${esc(m.username)}">
-      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${playerLink(m.id, m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${esc(m.tier)} · ${esc(m.rating)}</small></span>
+      <div class="mrow">${avatarHtml(m, 'sm')}<span class="nm">${playerLink(m.id, m.username)}${m.id === S.me.id ? ' <span class="host">you</span>' : ''}${m.host ? ' <span class="host">host</span>' : ''}<small>${rankIcon(m.tier)}${esc(m.tier)} · ${esc(m.rating)}</small></span>
         ${(n => `<span class="net" data-bars="${n.bars}" title="${esc(n.title)}"><i class="sig"><b></b><b></b><b></b><b></b></i>${esc(n.text)}</span>`)(netBadge(m.ping, m.ctype))}</div>
       ${canChallenge(m) || canKick(m) ? `<div class="mrow"><span class="lstat"></span>
         ${canChallenge(m) ? `<button class="btn" data-challenge="${esc(m.id)}">Challenge</button>` : ''}
@@ -748,7 +748,7 @@ function renderOffer() {
   const p = o.opponent ?? {};
   const nb = Math.max(0, Math.min(4, Math.trunc(Number(o.bars)) || 0)), bars = '▮'.repeat(nb) + '▯'.repeat(4 - nb);
   const ct = { wired: 'Wired', wifi: 'Wi-Fi' };
-  $('#offer-text').innerHTML = `${pp?.plateHtml(p) ?? esc(p.username)} · ${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${esc(p.reliability)}%`}<br>`
+  $('#offer-text').innerHTML = `${pp?.plateHtml(p) ?? esc(p.username)} · ${rankIcon(p.rank)}${esc(p.rank ?? '')} ${badgeHtml(p.shownBadges)} · ${p.reliability == null ? 'new player' : `reliability ${esc(p.reliability)}%`}<br>`
     + `${esc(o.ping)} ms <span class="bars">${bars}</span> · you ${ct[o.ctypes?.me] ?? '?'}, them ${ct[o.ctypes?.opp] ?? '?'}${o.answered ? ' · waiting for opponent…' : ''}`;
   $('#offer-yes').disabled = $('#offer-no').disabled = !!o.answered;
   pp?.fitPlates($('#offer-text'));
@@ -2228,4 +2228,4 @@ window.addEventListener('focus', () => {
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
 installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
 installAccountDelete({ S, H, $, send, toast, logout, clearToken, serverUrl });
-pp = installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badgeHtml, badgeName, rankIcon, LADDER_NAME });
+pp = installProfilePage({ S, H, $, send, esc, toast, avatarHtml, badgeHtml, badgeName, rankIcon: rankBadge, LADDER_NAME });

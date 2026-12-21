@@ -1441,3 +1441,8 @@ dialog.player-menu::backdrop { background: transparent; }
 #acct-del-warn label { display: grid; gap: var(--s2); margin-top: var(--s3); }
 #acct-del-err { color: var(--t-highlight, #d8463a); min-height: 1.2em; margin: var(--s2) 0 0; }
 #acct-del-yes:disabled { opacity: .55; cursor: not-allowed; }
+
+/* rank pictures (rankicons.js): emblems in rows, the full badge on a profile page */
+img.rank-ic { object-fit: contain; color: inherit; }
+.rank-badge { width: 64px; height: auto; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.member .rank-ic, #lb-rows .rank-ic, #offer-text .rank-ic { width: 20px; height: 20px; vertical-align: middle; margin-right: 4px; }
