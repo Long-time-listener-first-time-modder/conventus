@@ -78,7 +78,10 @@ A folder in `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>`, or the same files zippe
   draws them centred about 20 px below the middle of `TimeBase` (at 92, 111 in its 186x182), so a plate is drawn around
   that point, and kept above y 168, where the soul gauge counts begin.
 - The life bar's marker (`VitalGaugeScale`) sits at x 482 of `VitalGauge` (its middle row, measured 2026-12-21): a split
-  or stripe meant to meet it goes there.
+  or stripe meant to meet it goes there. The game draws the marker under the fill, so it only shows where the bar is
+  empty. The Conventus packs (2026-12-21, owner: "make the thicker bar show above the health indicator") also paint the
+  marker into `VitalGauge` at that spot, at the marker's own slant (0.70 px per row, 6-7 px wide, all 21 rows), so it
+  shows over the fill too. They have no other marks: no divider line in the track and no light stripes in the fill.
 - At full gauge the game shows `SGMax01`/`02` (and the glow `SGMaxEff01`/`02`) in place of the gauge: a pack with
   round-ended arcs draws these too, or the game's flat-ended ones stand out of its slots. `SGMaxEff031p`/`032p` are the
   swooshes beside the timer at full gauge (they cross a timer plate; the packs leave them clear).
