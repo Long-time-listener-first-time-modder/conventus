@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub const MIN_ENTRANTS: i64 = 4;
-pub const MAX_ENTRANTS: i64 = 16;
+/// up to 500 players (a bracket of 512 with byes for the top seeds)
+pub const MAX_ENTRANTS: i64 = 500;
 pub const BYE: &str = "BYE";
 
 #[derive(Debug, Clone)]
@@ -15,7 +16,7 @@ pub struct TournamentError { pub code: &'static str, pub message: String }
 fn err(code: &'static str, m: &str) -> TournamentError { TournamentError { code, message: m.to_string() } }
 type R<T> = Result<T, TournamentError>;
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Entrant {
     pub id: String,
@@ -28,7 +29,7 @@ pub struct Entrant {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Dest { pub set: String, pub slot: String }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Set {
     pub id: String,
@@ -61,6 +62,8 @@ pub struct Tournament {
     pub champion: Option<String>,
     #[serde(flatten)] pub extra: Map<String, Value>,
 }
+
+fn json_of<T: Serialize>(x: &T) -> Value { serde_json::to_value(x).unwrap() }
 
 fn ser_num<S: serde::Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> { num(*x).serialize(s) }
 
@@ -345,6 +348,23 @@ impl Tournament {
     }
 
     pub fn to_json(&self) -> Value { serde_json::to_value(self).unwrap() }
+
+    /// Writes this tournament's changes into its stored JSON `v`, given the sets, entrants and seeds as they were
+    /// before the operation: only the sets that changed are written (a 500-player bracket has 1,023 sets, and copying
+    /// the whole tournament for every game result was the slow part). A new bracket (the start) is written whole.
+    pub fn write_back(&self, v: &mut Value, sets_before: &[Set], entrants_before: &[Entrant], seeds_before: &IndexMap<String, i64>) {
+        let whole = self.sets.len() != sets_before.len() || v["sets"].as_array().map(|a| a.len()) != Some(self.sets.len());
+        if whole { *v = self.to_json(); return; }
+        v["state"] = json_of(&self.state);
+        v["champion"] = json_of(&self.champion);
+        if self.entrants != entrants_before { v["entrants"] = json_of(&self.entrants); }
+        if &self.seeds != seeds_before { v["seeds"] = json_of(&self.seeds); }
+        for k in ["dq", "manualSeeds"] {
+            match self.extra.get(k) { Some(x) => { if v.get(k) != Some(x) { v[k] = x.clone(); } } None => { if let Some(o) = v.as_object_mut() { o.shift_remove(k); } } }
+        }
+        let arr = v["sets"].as_array_mut().unwrap();
+        for (i, s) in self.sets.iter().enumerate() { if s != &sets_before[i] { arr[i] = json_of(s); } }
+    }
     pub fn from_json(v: Value) -> Result<Tournament, String> { serde_json::from_value(v).map_err(|e| e.to_string()) }
 }
 

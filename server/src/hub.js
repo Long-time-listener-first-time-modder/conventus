@@ -27,6 +27,7 @@ export class Hub {
     for (const o of list) {
       if (o.k === 'ws') this._sends.get(o.c)?.(o.m);
       else if (o.k === 'udp') this.udpSend?.(o.ep, o.m);
+      else if (o.k === 'feed') this.onFeed?.(o.id, o.m);   // a public tournament's live feed event (tn_scale.rs)
       else this.log(o.s);
     }
   }
