@@ -5,6 +5,8 @@ const known = new Map();                       // player id -> picture hash (nul
 let origin = '';                               // the lobby's http(s) origin
 
 export function setAvatarLobby(wsUrl) { try { origin = new URL(String(wsUrl).replace(/^ws/, 'http')).origin; } catch { origin = ''; } }
+/** The lobby's http(s) origin (tournament icons, the public bracket address). */
+export const lobbyOrigin = () => origin;
 export function avatarUrl(id, hash) { return `${origin}/avatar/${encodeURIComponent(id)}?v=${encodeURIComponent(hash)}`; }
 /** Remembers the pictures of any member / profile records seen (lobby lists, profiles, match players). */
 export function noteAvatars(list) { for (const p of [].concat(list ?? [])) if (p?.id) known.set(p.id, p.avatar ?? null); }

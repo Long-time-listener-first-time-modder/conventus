@@ -121,13 +121,32 @@
       <button class="menu-item needs-server" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item needs-server" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
       <button class="menu-item needs-server" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
-      <button class="menu-item needs-server is-soon" id="tn-soon" aria-disabled="true"><b>Tournament <small class="soon-tag">In development</small></b><span>Brackets with a winners and losers side. Coming in a later version.</span></button>
+      <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Double elimination brackets up to 500 players, with staff roles and stream tools.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
       <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
     <div class="home-side">
       <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
+      <!-- upcoming tournaments (ui/news.js) -->
+      <aside class="frame news needs-server" id="news-card" aria-label="Upcoming tournaments" data-back-to="#screen-home .menu-item">
+        <div class="news-head"><h3>Upcoming tournaments</h3><button class="btn" id="news-add" type="button">Announce</button></div>
+        <div class="news-body" id="news-body" aria-live="polite"></div>
+        <div class="news-nav"><button class="btn" id="news-prev" type="button" aria-label="Previous tournament">‹</button><span class="hint" id="news-dots"></span><button class="btn" id="news-next" type="button" aria-label="Next tournament">›</button></div>
+      </aside>
+      <dialog class="frame" id="news-dialog">
+        <form method="dialog" id="news-form">
+          <h3 id="news-dialog-title">Announce a tournament</h3>
+          <label>Name<input name="name" maxlength="40" required placeholder="e.g. Winter Clash"></label>
+          <div class="row news-time"><label>Day<select name="day" id="news-day"></select></label><label>Time<select name="hour" id="news-hour"></select></label><label>Minutes<select name="minute"><option>00</option><option>15</option><option>30</option><option>45</option></select></label></div>
+          <label>Players<select name="size"><option value="0">Not set</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option><option>500</option></select></label>
+          <label>About<input name="about" maxlength="160" placeholder="Format, rules, who can join"></label>
+          <label class="toggle-row" id="news-link-row" hidden><input type="checkbox" class="toggle" name="link"><span id="news-link-text"></span></label>
+          <p class="hint">Plain text only: web addresses are not allowed. It shows on the main menu for everyone on this server until 6 hours after the start. Times are in your own time zone.</p>
+          <p class="err" id="news-err" role="alert"></p>
+          <div class="row end"><button class="btn" type="button" id="news-cancel">Cancel</button><button class="btn btn-gilt" value="ok">Announce</button></div>
+        </form>
+      </dialog>
       <button class="btn wide" id="report-home" type="button" hidden title="Something went wrong? Send the mod's logs to the developers.">Send report</button>
     </div>
   </section>
@@ -391,10 +410,10 @@
       <form method="dialog" id="tn-create-form">
         <h3>Create tournament</h3>
         <label>Name<input name="name" maxlength="32" placeholder="e.g. Friday night bracket"></label>
-        <label>Players<select name="size"><option>4</option><option selected>8</option><option>16</option></select></label>
+        <label>Players<select name="size"><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option><option>500</option></select></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" name="allowCreations"><span>Allow created fighters<small>Players may use their Character Creation fighters. You can change this until the start.</small></span></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" name="private" checked><span>Invite only<small>Hidden from the list; players join with codes you hand out. Press Go public when you are ready.</small></span></label>
-        <p class="hint">Double elimination. Sets are best of 3, the grand final best of 5. Games are unrated.</p>
+        <p class="hint">Double elimination, up to 500 players. Sets are best of 3, the grand final best of 5. Games are unrated. Tournaments of 50 players or more can show an icon on the list.</p>
         <div class="row end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn btn-gilt" value="ok">Create</button></div>
       </form>
     </dialog>
@@ -414,30 +433,43 @@
         <button class="btn wide" id="tn-start" hidden>Start tournament</button>
         <button class="btn wide" id="tn-drop" type="button" hidden title="Leave the running tournament: your sets go to your opponents">Drop out</button>
         <label class="toggle-row" id="tn-cr-row"><input type="checkbox" class="toggle" id="tn-cr"><span id="tn-cr-text"></span></label>
-        <h3>Players</h3>
-        <ul id="tn-entrants"></ul>
-        <details class="tn-organizer" data-back-to="#tn-action, #tn-start, #tn-back"><summary>Organizer</summary><div id="tn-organizer"></div></details>
+        <div class="tn-roles" id="tn-roles" aria-label="Your role in this tournament"></div>
         <div class="tn-tabs" id="tn-tabs" role="tablist"></div>
-        <div class="tn-panel" id="tn-panel-players" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button"><ul id="tn-entrants"></ul></div>
+        <div class="tn-panel" id="tn-panel-players" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button">
+          <input class="tn-find" id="tn-people-q" maxlength="16" placeholder="Find a player" autocomplete="off" aria-label="Find a player" hidden>
+          <ul id="tn-entrants"></ul><p class="hint" id="tn-people-more" hidden></p></div>
         <div class="tn-panel" id="tn-panel-organizer" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
           <div class="tn-btns"><button class="btn" id="tn-public"></button><button class="btn" id="tn-pause"></button></div>
           <h4>Invite codes</h4>
           <div class="tn-btns"><select id="tn-invite-uses" aria-label="Uses per code"><option value="1">1 use</option><option value="4">4 uses</option><option value="16">16 uses</option></select><button class="btn" id="tn-invite">Make code</button></div>
           <ul class="tn-list" id="tn-invites"></ul>
-          <h4 id="tn-sets-h">Sets</h4><ul class="tn-list" id="tn-sets"></ul>
-          <h4 id="tn-seeds-h">Seeds</h4><ul class="tn-list" id="tn-seeds"></ul>
+          <h4 id="tn-sets-h">Sets</h4>
+          <input class="tn-find" id="tn-sets-q" maxlength="16" placeholder="Find a player or set (W2-3)" autocomplete="off" aria-label="Find a player or set">
+          <ul class="tn-list" id="tn-sets"></ul><p class="hint" id="tn-sets-more" hidden></p>
+          <h4 id="tn-seeds-h">Seeds</h4><ul class="tn-list" id="tn-seeds"></ul><p class="hint" id="tn-seeds-more" hidden></p>
+          <div id="tn-icon-box" hidden>
+            <h4>Tournament icon</h4>
+            <p class="hint">Shown beside the name on the tournament list. WebP, PNG or JPEG; it is shrunk to 96 px.</p>
+            <div class="row"><img class="tn-icon lg" id="tn-icon-preview" alt="" hidden><button class="btn" id="tn-icon-pick" type="button">Choose picture</button><button class="btn" id="tn-icon-remove" type="button">Remove</button></div>
+            <input type="file" id="tn-icon-file" accept="image/png,image/webp,image/jpeg" hidden>
+          </div>
           <h4>Action log</h4><ul class="tn-list tn-log" id="tn-log"></ul>
           <h4>Still to come</h4><div class="tn-organizer" id="tn-organizer"></div>
         </div>
         <div class="tn-panel" id="tn-panel-crew" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
           <p class="hint">Put a set on stream: every Stream watches it and Commentators follow.</p>
           <ul class="tn-list" id="tn-crew"></ul>
-          <h4>Sets</h4><ul class="tn-list tn-cards" id="tn-stream-sets"></ul>
+          <h4>Sets</h4><ul class="tn-list tn-cards" id="tn-stream-sets"></ul><p class="hint" id="tn-stream-more" hidden></p>
           <div id="tn-obs" hidden>
             <h4>OBS</h4>
             <p class="hint">Add a Browser source in OBS (1920 × 1080): <code id="tn-obs-url">http://127.0.0.1:7462/obs.html</code>. It shows the set on stream. Put player pictures in the assets folder as <i>Name</i>.png.</p>
             <div class="row"><button class="btn" id="tn-obs-copy" type="button">Copy address</button><button class="btn" id="tn-obs-folder" type="button">Open assets folder</button></div>
           </div>
+        </div>
+        <!-- the Stream role: what their game shows (the Stream Tech decides) -->
+        <div class="tn-panel" id="tn-panel-stream" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+          <p id="tn-stream-now"></p>
+          <p class="hint" id="tn-stream-chat"></p>
         </div>
         <!-- commentary (ui/commentary.js): a Commentator's microphone, a Stream Tech's receiving launcher and OBS -->
         <div class="tn-panel" id="tn-panel-commentary" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
@@ -462,7 +494,15 @@
           </div>
         </div>
       </div>
-      <div class="frame tn-bracket" id="tn-bracket" data-back-to="#tn-action, #tn-start, #tn-back"></div>
+      <div class="frame tn-bracket" id="tn-bracket-frame" data-back-to="#tn-action, #tn-start, #tn-back">
+        <div class="tn-btools">
+          <div class="tn-sides" id="tn-sides" role="tablist" aria-label="Bracket side"></div>
+          <div class="tn-pager" id="tn-pager"></div>
+          <input class="tn-find" id="tn-find" maxlength="16" placeholder="Find a player" autocomplete="off" aria-label="Find a player in the bracket" hidden>
+          <button class="btn" id="tn-export" type="button">Download</button>
+        </div>
+        <div id="tn-bracket"></div>
+      </div>
       <div class="frame chat" data-back-to="#tn-action, #tn-start, #tn-back">
         <div class="chat-log" id="tn-chat-log" aria-live="polite"></div>
         <form class="chat-input" id="tn-chat-form"><input id="tn-chat-text" maxlength="240" placeholder="Say something to the tournament" autocomplete="off"><button class="btn emoji-btn" type="button" aria-label="Emoji">&#x263A;</button><button class="btn">Send</button></form>
@@ -470,6 +510,20 @@
       </div>
     </div>
   </section>
+
+  <dialog class="frame" id="tn-export-dialog">
+    <h3>Download the bracket</h3>
+    <p class="hint">For web pages, graphics and stream layouts. Names, seeds, scores, and where each winner and loser goes next.</p>
+    <div class="row"><button class="btn" id="tn-export-json" type="button">Bracket data (JSON)</button><button class="btn" id="tn-export-csv" type="button">Sets (CSV)</button></div>
+    <div id="tn-export-live" hidden>
+      <h4>Live, for web pages</h4>
+      <p class="hint">While the tournament is public, a web page can read these addresses. The live one sends each result the moment a set finishes.</p>
+      <p><code id="tn-export-url"></code> <button class="btn" id="tn-export-copy" type="button">Copy</button></p>
+      <p><code id="tn-export-live-url"></code> <button class="btn" id="tn-export-copy-live" type="button">Copy</button></p>
+    </div>
+    <p class="hint" id="tn-export-private" hidden>Live addresses work once the tournament is public.</p>
+    <div class="row end"><button class="btn" id="tn-export-close" type="button">Close</button></div>
+  </dialog>
 
   <!-- LOBBY ROOM -->
   <section class="screen" id="screen-lobby" hidden>
