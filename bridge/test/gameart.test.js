@@ -64,6 +64,23 @@ test('encodePng writes a PNG with the right size', () => {
 import { findKey, extractArt, artStamp, extractFont, shapeNames, shapeMask } from '../src/gameart/extract.js';
 import { pakIndexHead } from '../src/gameart/pak.js';
 
+// ten face portraits (16 x 16, BGRA) on one shared grainy parchment, each with a face in the middle, and Random's
+// dark question mark on the same parchment
+const PARCHMENT_CODES = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, String(100 + i)]));
+function parchmentIcons(T, tex) {
+  let seed = 11; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  const N = 16, bg = Array.from({ length: N * N }, () => { const g = Math.round((rnd() - 0.5) * 12); return [72 + g, 107 + g, 120 + g]; });   // B, G, R
+  const icon = paint => { const b = Buffer.alloc(N * N * 4); for (let p = 0; p < N * N; p++) { const x = p % N, y = (p - x) / N; b.set([...(paint(x, y) ?? bg[p]), 255], p * 4); } return b; };
+  const files = {};
+  Object.values(PARCHMENT_CODES).forEach((code, i) => {
+    const face = [[160, 185, 225], [35, 30, 40], [120, 185, 205]][i % 3];
+    files[`SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/${code}.uexp`] = makeUexp('PF_B8G8R8A8', N, N, icon((x, y) => (x >= 5 + (i % 2) && x < 11 && y >= 4 && y < 13 ? face : null)));
+    files[T + code + '.uexp'] = tex;
+  });
+  files['SoulcaliburVI/Content/UI/Resource/CreationStyleIcon/Random.uexp'] = makeUexp('PF_B8G8R8A8', N, N, icon((x, y) => (x >= 7 && x < 9 && y >= 4 && y < 12 ? [30, 45, 70] : null)));
+  return files;
+}
+
 function fakeGame(opts = {}) {
   const root = tmp(), bin = path.join(root, 'Binaries', 'Win64'), paks = path.join(root, 'Content', 'Paks');
   fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(paks, { recursive: true });
@@ -91,6 +108,7 @@ function fakeGame(opts = {}) {
       [S + '006_R.uexp']: makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 150)),
       'SoulcaliburVI/Content/DLC/01/UI/texture/BattleSetup/UI_SS_Type_Icon_014_2.uexp': makeUexp('PF_B8G8R8A8', 2, 2, Buffer.alloc(16, 255)),
     } : {}),
+    ...(opts.parchment ? parchmentIcons(T, tex) : {}),
     ...(opts.noFont ? {} : { 'SoulcaliburVI/Content/Font/FOT-Fontaine.ufont': Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(60, 7)]) }),
   }, KEY);
   return root;
@@ -113,7 +131,7 @@ test('extractArt writes full art, tiles, stage previews and a manifest; lists wh
   for (const f of ['fighters/astaroth.png', 'tiles/astaroth.png', 'stages/STG003.png', 'random.png', 'index.json'])
     assert.ok(fs.existsSync(path.join(outDir, f)), f);
   const tile = fs.readFileSync(path.join(outDir, 'tiles/astaroth.png'));
-  assert.equal(tile.readUInt32BE(16), 160); assert.equal(tile.readUInt32BE(20), 160);
+  assert.equal(tile.readUInt32BE(16), 320); assert.equal(tile.readUInt32BE(20), 320);
 });
 
 test('shapeNames: the stage\'s own arena shape first, then without its variant letters; nothing for other codes', () => {
@@ -150,7 +168,7 @@ test("extractArt takes the square tiles from the game's own face portraits (Crea
   const m = await extractArt({ gameDir: fakeGame({ icons: true }), outDir: withIcons, codes: { astaroth: '012', '2b': '060' }, stages: [] });
   await extractArt({ gameDir: fakeGame(), outDir: without, codes: { astaroth: '012' }, stages: [] });
   const a = fs.readFileSync(path.join(withIcons, 'tiles/astaroth.png')), b = fs.readFileSync(path.join(without, 'tiles/astaroth.png'));
-  assert.equal(a.readUInt32BE(16), 160); assert.equal(a.readUInt32BE(20), 160);
+  assert.equal(a.readUInt32BE(16), 320); assert.equal(a.readUInt32BE(20), 320);
   assert.notDeepEqual(a, b);                                  // the portrait, not the crop of the full art
   assert.notDeepEqual(fs.readFileSync(path.join(withIcons, 'tiles/2b.png')), a);   // a DLC fighter's, from DLC/NN/UI/texture/Creation
   assert.equal(m.randomTile, 'tiles/random.png');
@@ -198,4 +216,24 @@ test('extractArt: a broken texture and an unreadable extra pak only lose that ar
   const m = await extractArt({ gameDir, outDir, codes: { astaroth: '012', kilik: '00C' }, stages: [] });
   assert.deepEqual(Object.keys(m.fighters), ['astaroth']);
   assert.ok(m.missing.includes('kilik'));
+});
+
+test("extractArt takes the game's parchment out from behind the face portraits, and makes Random's question mark a mask", async () => {
+  const out = tmp();
+  const m = await extractArt({ gameDir: fakeGame({ parchment: true }), outDir: out, codes: PARCHMENT_CODES, stages: [] });
+  assert.equal(m.tileVersion, 5);
+  const { decodePng } = await import('../src/gameart/pngread.js');
+  for (const id of Object.keys(PARCHMENT_CODES)) {
+    const t = decodePng(fs.readFileSync(path.join(out, `tiles/${id}.png`)));
+    assert.equal(t.w, 320);
+    assert.ok(t.rgba[3] < 10 && t.rgba[(320 * 320 - 1) * 4 + 3] < 10, `${id}: the parchment is still in the corners`);
+    assert.equal(t.rgba[(160 * 320 + 160) * 4 + 3], 255, `${id}: the face went see-through`);
+  }
+  assert.equal(m.randomGlyph, true);
+  const r = decodePng(fs.readFileSync(path.join(out, 'tiles/random.png')));
+  assert.equal(r.rgba[(160 * 320 + 160) * 4 + 3], 255);    // the question mark: solid
+  assert.ok(r.rgba[(20 * 320 + 20) * 4 + 3] < 10);          // the parchment: nothing
+  // without enough portraits to find the parchment, the tiles stay as the game has them
+  const few = await extractArt({ gameDir: fakeGame({ icons: true }), outDir: tmp(), codes: { astaroth: '012' }, stages: [] });
+  assert.equal(few.randomGlyph, undefined);
 });

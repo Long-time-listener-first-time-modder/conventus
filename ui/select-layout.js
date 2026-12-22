@@ -20,9 +20,11 @@ export function sideArt(manifest, charId) {
   const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.full : null;
 }
 export function tileArt(manifest, charId) {
-  if (charId === 'random') return manifest?.randomTile ? '/art/' + manifest.randomTile : null;
-  if (charId === 'creation') return manifest?.creationTile ? '/art/' + manifest.creationTile : null;   // the compass
-  const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile : null;
+  // ?v= so a rebuilt cache (new tiles under the same names) isn't hidden behind the browser's cached copies
+  const v = manifest?.tileVersion ? '?v=' + manifest.tileVersion : '';
+  if (charId === 'random') return manifest?.randomTile ? '/art/' + manifest.randomTile + v : null;
+  if (charId === 'creation') return manifest?.creationTile ? '/art/' + manifest.creationTile + v : null;   // the compass
+  const f = manifest?.fighters?.[charId]; return f ? '/art/' + f.tile + v : null;
 }
 const OWN_STAGES = { STG015: '/stages/STG015.png' };   // stages the game has no picture for (painted from a screenshot)
 export function stageArt(manifest, code) { const s = manifest?.stages?.[code]; return s ? '/art/' + s : OWN_STAGES[code] ?? null; }

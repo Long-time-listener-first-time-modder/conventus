@@ -866,12 +866,14 @@ const isLocked = i => !!lockReason(gridItems()[i]);
  *  confirming opens the Buy pop-up (lockedPick). */
 const buyable = c => !!(CONFIG?.launcher && c?.dlc && S.owned?.known && !S.owned.ids.includes(c.id) && S.owned.store?.[c.id]);
 const isBlocked = i => isLocked(i) && !buyable(gridItems()[i]);
+/** Random's question mark and the created-fighters compass: masks (the parchment taken out) drawn in the theme's colour. */
+const glyphTile = c => (c.id === 'random' && S.art?.randomGlyph) || (c.id === 'creation' && S.art?.creationGlyph);
 function tileHtml(c, i) {
   const lock = lockReason(c);
   const url = c.stage ? stageArt(S.art, c.id) : tileArt(S.art, c.id);
   return `<button class="tile${c.id === 'random' ? ' random' : ''}${c.id === 'creation' ? ' creation' : ''}${c.stage ? ' stage' : ''}${lock ? ' locked' : ''}${lock && buyable(c) ? ' buy' : ''}" role="gridcell" data-i="${i}" data-id="${esc(c.id)}" aria-label="${esc(c.name)}${lock ? ' (locked)' : ''}"${lock ? ` title="${esc(lock)}"` : ''}>
       <span class="ini">${esc(initials(c.name))}</span>
-      ${url ? `<img src="${esc(url)}" alt="" data-gone-on-error>` : ''}
+      ${url && glyphTile(c) ? `<span class="glyph" style="--g:url('${esc(url)}')"></span>` : url ? `<img src="${esc(url)}" alt="" data-gone-on-error>` : ''}
       <span class="lbl">${esc(c.name)}</span>
     </button>`;
 }
