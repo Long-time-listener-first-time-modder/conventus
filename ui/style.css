@@ -297,7 +297,12 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tile .ini { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: calc(var(--t) * .34); color: rgba(236,227,204,.75); }
 .tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.4; text-align: center; background: rgba(4,5,12,.72); color: var(--vellum-dim); white-space: nowrap; overflow: hidden; opacity: 0; transition: opacity .15s; }
-.tile:has(img) .lbl { opacity: 0; }
+.tile:has(img) .lbl, .tile:has(.glyph) .lbl { opacity: 0; }
+/* Random's question mark and the created-fighters compass from the game's files, as masks in the theme's colour */
+.tile .glyph { position: absolute; inset: 9%; background: var(--gilt); filter: drop-shadow(0 0 4px rgba(230,195,111,.35));
+  -webkit-mask: var(--g) center / contain no-repeat; mask: var(--g) center / contain no-repeat; }
+.tile:has(.glyph) .ini { visibility: hidden; }
+.tile.creation .glyph { inset: 3%; }   /* the compass has no ring of its own in the mask, so it gets more room */
 .tile:not(:has(img)) .lbl, .tile.mine .lbl, .tile:hover:not(.pad-nav *) .lbl { opacity: 1; }
 .tile.random .ini { color: #fff; -webkit-text-stroke: 1px #e6c36f; paint-order: stroke fill; }
 .tile:hover:not(.pad-nav *), .tile.mine { border-color: #f0d48a; box-shadow: 0 0 0 1px #f0d48a, 0 0 16px rgba(240,212,138,.55); z-index: 1; }
@@ -802,6 +807,7 @@ body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
 body[data-look="game"] .cs-stage-shape { background: radial-gradient(circle, var(--t-outline) 62%, var(--t-panel) 70%, transparent 73%);
   filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)) drop-shadow(0 0 8px var(--t-glow)); }
 body[data-look="game"] .tile.locked::after { background: var(--t-selected); filter: none; }
+body[data-look="game"] .tile .glyph { background: var(--t-selected); filter: drop-shadow(0 0 4px var(--t-glow)); }
 body[data-look="game"] .cs-look-title { color: var(--t-text); -webkit-text-stroke-color: var(--t-title); }
 body[data-look="game"] .cs-look-lbl { color: var(--t-title); }
 body[data-look="game"] .look-opt { background: var(--t-button); border: 1px solid var(--t-border); border-radius: 0; color: var(--t-text);

@@ -83,3 +83,9 @@ test('stageTurn: the first to lock in chooses, the other waits, then both see th
   assert.equal(stageTurn({ ...m, stage: 'STG018' }, 'A', true), 'chosen');
   assert.equal(stageTurn({ ...m, spectating: true }, 'C', false), null);
 });
+
+test('tileArt adds the cache version, so rebuilt tiles are not hidden behind cached ones', () => {
+  const m = { tileVersion: 5, fighters: { kilik: { tile: 'tiles/kilik.png' } }, randomTile: 'tiles/random.png' };
+  assert.equal(tileArt(m, 'kilik'), '/art/tiles/kilik.png?v=5');
+  assert.equal(tileArt(m, 'random'), '/art/tiles/random.png?v=5');
+});

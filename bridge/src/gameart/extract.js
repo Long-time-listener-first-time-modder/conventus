@@ -6,10 +6,13 @@ import path from 'node:path';
 import { openPak, pakIndexHead, validKey } from './pak.js';
 import { decodeTexture } from './texture.js';
 import { encodePng } from './png.js';
+import { cropResize } from './resample.js';
+import { estimateBackdrop, onBackdrop, removeBackdrop, glyphMask } from './backdrop.js';
 
 const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
-const TILE = 160;
+// twice the biggest tile the select screen draws (92 CSS px, zoomed about 2x at 4K... the browser only ever shrinks it)
+export const TILE = 320;
 const OVERLAY_FONT_SRC = 'fot-fontaine.ufont', OVERLAY_FONT = 'overlay-font.otf';   // sc6hook.dll loads it from the art folder
 // square tile = the game's own square face portrait (the one its Battle select menus show): UI/Resource/CreationStyleIcon/<code>,
 // or DLC/NN/UI/texture/Creation/<code> for a DLC fighter
@@ -18,7 +21,7 @@ const ICON_PATH = /\/ui\/(?:resource\/creationstyleicon|texture\/creation)\/([^/
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
 /** Bumped when what extractArt writes changes, so an older cache is rebuilt. */
-export const ART_VERSION = 4;
+export const ART_VERSION = 5;   // 5: smooth 320 px tiles, the game's parchment taken out
 
 /** The game's arena shape pictures for a stage code, most exact first: STG011_R_V -> UI_SS_Type_Icon_011_R_V, _011_R,
  *  _011 (a variant without its own picture has its stage's shape). The game's unfinished placeholder (014_2, "STG014"
@@ -80,22 +83,6 @@ export function findKey(exe, head) {
   return null;
 }
 
-/** Box-filtered crop of an RGBA image to an out x out square. */
-function cropScale(img, box, out) {
-  const side = Math.max(1, Math.round(box.s * img.w));
-  const x0 = Math.min(Math.max(0, Math.round(box.x * img.w)), img.w - side), y0 = Math.min(Math.max(0, Math.round(box.y * img.w)), img.h - side);
-  const rgba = Buffer.alloc(out * out * 4);
-  for (let y = 0; y < out; y++) for (let x = 0; x < out; x++) {
-    const sx0 = x0 + Math.floor(x * side / out), sx1 = x0 + Math.max(Math.floor((x + 1) * side / out), Math.floor(x * side / out) + 1);
-    const sy0 = y0 + Math.floor(y * side / out), sy1 = y0 + Math.max(Math.floor((y + 1) * side / out), Math.floor(y * side / out) + 1);
-    const acc = [0, 0, 0, 0]; let n = 0;
-    for (let yy = sy0; yy < Math.min(sy1, img.h); yy++) for (let xx = sx0; xx < Math.min(sx1, img.w); xx++, n++)
-      for (let c = 0; c < 4; c++) acc[c] += img.rgba[(yy * img.w + xx) * 4 + c];
-    for (let c = 0; c < 4; c++) rgba[(y * out + x) * 4 + c] = n ? Math.round(acc[c] / n) : 0;
-  }
-  return rgba;
-}
-
 /**
  * codes: { fighterId: CharaCode } (e.g. { astaroth: '012' }); stages: ['STG003', 'STG014_V', ...].
  * Writes outDir/{fighters,tiles,stages,shapes}/*.png, random.png and index.json; returns the manifest.
@@ -124,23 +111,33 @@ export async function extractArt({ gameDir, outDir, codes, stages }) {
     const icon = code => decode(icons.get(code.toLowerCase()));
     const FULL = { x: 0, y: 0, s: 1 };
     for (const d of ['fighters', 'tiles', 'stages', 'shapes']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
-    const manifest = { stamp: artStamp(gameDir), fighters: {}, stages: {}, shapes: {}, random: null, missing: [] };
+    const manifest = { stamp: artStamp(gameDir), tileVersion: ART_VERSION, fighters: {}, stages: {}, shapes: {}, random: null, missing: [] };
+    // the tiles: each fighter's square face portrait, else a crop of the full art round the face, resized smoothly
+    const tiles = [];   // { file, rgba, face (on the game's parchment), glyph ('dark' | 'light') }
     for (const [id, code] of Object.entries(codes)) {
       const img = tex(`UI_Chara_2D_${code}`);
       if (!img) { manifest.missing.push(id); continue; }
       fs.writeFileSync(path.join(outDir, 'fighters', `${id}.png`), encodePng(img.w, img.h, img.rgba));
-      const face = icon(code);
-      const tile = face && face.w === face.h ? cropScale(face, FULL, TILE) : cropScale(img, TILE_CROP[id] ?? TILE_DEFAULT, TILE);
-      fs.writeFileSync(path.join(outDir, 'tiles', `${id}.png`), encodePng(TILE, TILE, tile));
+      const face = icon(code), square = face && face.w === face.h;
+      tiles.push({ file: `${id}.png`, rgba: square ? cropResize(face, FULL, TILE) : cropResize(img, TILE_CROP[id] ?? TILE_DEFAULT, TILE), face: square });
       manifest.fighters[id] = { full: `fighters/${id}.png`, tile: `tiles/${id}.png` };
     }
     const rnd = tex('UI_Chara_2D_random');
     if (rnd) { fs.writeFileSync(path.join(outDir, 'random.png'), encodePng(rnd.w, rnd.h, rnd.rgba)); manifest.random = 'random.png'; }
     const rndFace = icon('Random');
-    if (rndFace && rndFace.w === rndFace.h) { fs.writeFileSync(path.join(outDir, 'tiles', 'random.png'), encodePng(TILE, TILE, cropScale(rndFace, FULL, TILE))); manifest.randomTile = 'tiles/random.png'; }
+    if (rndFace && rndFace.w === rndFace.h) { tiles.push({ file: 'random.png', rgba: cropResize(rndFace, FULL, TILE), face: true, glyph: 'dark' }); manifest.randomTile = 'tiles/random.png'; }
     // Character Creation's compass (the created-fighters tile) and its card (the select screen's big picture)
     const crFace = icon('Creation');
-    if (crFace && crFace.w === crFace.h) { fs.writeFileSync(path.join(outDir, 'tiles', 'creation.png'), encodePng(TILE, TILE, cropScale(crFace, FULL, TILE))); manifest.creationTile = 'tiles/creation.png'; }
+    if (crFace && crFace.w === crFace.h) { tiles.push({ file: 'creation.png', rgba: cropResize(crFace, FULL, TILE), glyph: 'light' }); manifest.creationTile = 'tiles/creation.png'; }
+    // the parchment all the portraits are painted on, found from the portraits themselves; taken out so the launcher's
+    // theme shows through (Random's question mark and the compass become masks in the theme's colour)
+    const backdrop = estimateBackdrop(tiles.filter(t => t.face).map(t => t.rgba), TILE);
+    for (const t of tiles) {
+      let rgba = t.rgba;
+      if (backdrop && t.glyph && (t.glyph === 'light' || onBackdrop(t.rgba, backdrop))) { rgba = glyphMask(t.rgba, backdrop, { dark: t.glyph === 'dark' }); manifest[t.glyph === 'dark' ? 'randomGlyph' : 'creationGlyph'] = true; }
+      else if (backdrop && t.face && onBackdrop(t.rgba, backdrop)) rgba = removeBackdrop(t.rgba, backdrop);
+      fs.writeFileSync(path.join(outDir, 'tiles', t.file), encodePng(TILE, TILE, rgba));
+    }
     const crCard = tex('UI_Chara_2D_creation');
     if (crCard) { fs.writeFileSync(path.join(outDir, 'creation.png'), encodePng(crCard.w, crCard.h, crCard.rgba)); manifest.creation = 'creation.png'; }
     for (const code of stages) {
