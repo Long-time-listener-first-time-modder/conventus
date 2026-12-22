@@ -34,10 +34,16 @@ fn set_of(tv: &Value, pid: &str) -> Option<Value> {
 impl Hub {
     /// Runs a bracket operation on a stored tournament (typed round trip; hub-only fields ride along in `extra`).
     pub(crate) fn bracket<R>(&mut self, tid: &str, f: impl FnOnce(&mut Tournament) -> Result<R, TournamentError>) -> Result<R, HubErr> {
-        let tv = self.tournaments.get(tid).cloned().ok_or_else(|| terr("no_tournament", "No such tournament."))?;
-        let mut tt = Tournament::from_json(tv).map_err(|e| terr("server", &e))?;
+        use serde::Deserialize;
+        let tv = self.tournaments.get(tid).ok_or_else(|| terr("no_tournament", "No such tournament."))?;
+        let mut tt = Tournament::deserialize(tv).map_err(|e| terr("server", &e.to_string()))?;
+        let (sets, entrants, seeds) = (tt.sets.clone(), tt.entrants.clone(), tt.seeds.clone());
         let r = f(&mut tt);
-        self.tournaments.insert(tid.to_string(), tt.to_json());
+        let tv = self.tournaments.get_mut(tid).unwrap();
+        tt.write_back(tv, &sets, &entrants, &seeds);
+        // debug builds: the changed-sets-only write equals writing the whole tournament
+        #[cfg(debug_assertions)]
+        { let whole = tt.to_json(); assert_eq!(self.tournaments[tid], whole, "write_back missed a change"); }
         Ok(r?)
     }
 
@@ -86,18 +92,35 @@ impl Hub {
         v
     }
 
+    /// Sends the tournament's change to everyone in it. A big one (more than BIG_TN_AUDIENCE people) goes out at most
+    /// every TN_PUSH_MS: changes in between wait and go together (flush_tournaments, after each message and tick).
     pub(crate) fn tn_push(&mut self, tid: &str) {
-        let Some(tv) = self.tournaments.get(tid) else { return };
-        let msgs: Vec<(String, Value)> = self.tn_audience(tv).into_iter()
-            .map(|p| { let v = self.tn_view_for(tv, &p); (p, json!({ "t": "tn.state", "tournament": v })) }).collect();
-        for (pid, msg) in msgs { self.to_player(&pid, msg); }
+        let big = self.tournaments.get(tid).is_some_and(|tv| self.tn_audience(tv).len() > super::tn_scale::BIG_TN_AUDIENCE);
+        let last = self.tn_last_push.get(tid).copied().unwrap_or(f64::NEG_INFINITY);
+        if big && self.now - last < super::tn_scale::TN_PUSH_MS { self.tn_dirty.insert(tid.to_string()); return; }
+        self.tn_dirty.remove(tid);
+        self.tn_last_push.insert(tid.to_string(), self.now);
+        self.tn_push_scaled(tid);
+    }
+
+    /// Big tournaments with a change waiting whose last push is TN_PUSH_MS old: pushed now.
+    pub(crate) fn flush_tournaments(&mut self) {
+        if self.tn_dirty.is_empty() { return; }
+        let now = self.now;
+        let due: Vec<String> = self.tn_dirty.iter()
+            .filter(|t| now - self.tn_last_push.get(*t).copied().unwrap_or(f64::NEG_INFINITY) >= super::tn_scale::TN_PUSH_MS).cloned().collect();
+        for tid in due {
+            self.tn_dirty.remove(&tid);
+            if !self.tournaments.contains_key(&tid) { continue; }
+            self.tn_last_push.insert(tid.clone(), now);
+            self.tn_push_scaled(&tid);
+        }
     }
 
     /// The tournament's state to one connection only (a request that changed nothing).
     pub(crate) fn tn_send_state(&mut self, cid: u64, tid: &str) {
-        let Some(tv) = self.tournaments.get(tid) else { return };
-        let view = self.tn_view_for(tv, &self.me(cid));
-        self.send(cid, json!({ "t": "tn.state", "tournament": view }));
+        let pid = self.me(cid);
+        if let Some(msg) = self.tn_full_for(tid, &pid) { self.send(cid, msg); }
     }
 
     fn tn_call_msg(&self, tv: &Value, s: &Value, pid: &str) -> Value {
@@ -118,8 +141,10 @@ impl Hub {
             s["matchId"] = Value::Null;
             let (a, b) = (s["a"].clone(), s["b"].clone());
             tv["hub"]["calls"][sid.as_str()] = json!({ "deadline": num(now + ms), "ready": {} });
-            let tv = self.tournaments[tid].clone();
-            let s = set_v(&tv, sid).cloned().unwrap();
+            // only what the call message needs (a whole 500-player tournament per set made the start slow)
+            let tv = &self.tournaments[tid];
+            let s = set_v(tv, sid).cloned().unwrap();
+            let tv = json!({ "id": tv["id"], "hub": { "calls": { sid.as_str(): tv["hub"]["calls"][sid.as_str()].clone() } } });
             for pid in [a, b] {
                 let p = js_string(&pid);
                 let msg = self.tn_call_msg(&tv, &s, &p);
@@ -143,8 +168,7 @@ impl Hub {
         for id in ids {
             let tv = self.tournaments[&id].clone();
             if tv["state"] == "done" || !self.tn_member(&tv, pid) { continue; }
-            let view = self.tn_view_for(&tv, pid);
-            self.to_player(pid, json!({ "t": "tn.state", "tournament": view }));
+            if let Some(msg) = self.tn_full_for(&id, pid) { self.to_player(pid, msg); }
             if let Some(s) = set_of(&tv, pid) {
                 if tv["hub"]["calls"].get(s["id"].as_str().unwrap_or("")).is_some() {
                     let msg = self.tn_call_msg(&tv, &s, pid);
@@ -162,7 +186,8 @@ impl Hub {
             .filter(|tv| tv["state"] != "done" || now - numf(&tv["hub"]["doneAt"], f64::NAN) < TN_KEEP_DONE_MS)
             .filter(|tv| !t(&tv["private"]) || self.tn_member(tv, &pid))
             .map(|tv| json!({ "id": tv["id"], "name": tv["name"], "host": self.name(&js_string(&tv["hostId"])),
-                "count": arr(&tv["entrants"]).len(), "size": tv["size"], "state": tv["state"] })).collect();
+                "count": arr(&tv["entrants"]).len(), "size": tv["size"], "state": tv["state"],
+                "icon": if tv["size"].as_i64().unwrap_or(0) >= super::tn_scale::ICON_MIN_SIZE { tv["icon"].clone() } else { Value::Null } })).collect();
         self.send(cid, json!({ "t": "tn.list", "items": items }));
     }
 
@@ -319,6 +344,7 @@ impl Hub {
         if incl_s(&self.tournaments[&tid]["hub"]["muted"], &self.me(cid)) { return Err(terr("muted", "An organizer muted you in this tournament's chat.")); }
         self.chat_slow(cid)?;
         let pid = self.me(cid);
+        self.tn_chat_slow(&tid, &pid)?;
         let tag = tag_of(&self.tournaments[&tid], &pid);
         let entry = json!({ "from": pid, "name": self.name(&pid), "text": text, "ts": num(self.now), "tag": tag });
         let chat = self.tournaments.get_mut(&tid).unwrap()["hub"]["chat"].as_array_mut().unwrap();
@@ -352,8 +378,7 @@ impl Hub {
             None => { tv["hub"]["watchSet"].as_object_mut().unwrap().shift_remove(&pid); }
         }
         let tv = self.tournaments[&tid].clone();
-        let view = self.tn_view_for(&tv, &pid);
-        self.to_player(&pid, json!({ "t": "tn.state", "tournament": view }));
+        if let Some(msg) = self.tn_full_for(&tid, &pid) { self.to_player(&pid, msg); }
         let Some(sid) = set_id else { return };
         let Some(s) = set_v(&tv, &sid) else { return };
         let Some(mid) = s.get("matchId").and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) else { return };
@@ -541,6 +566,8 @@ impl Hub {
     }
 
     pub(crate) fn tick_tournaments(&mut self, now: f64) {
+        self.tn_cache_gc();
+        self.news_gc();
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for tid in ids {
             if self.tournaments.get(&tid).is_some_and(|tv| tv["state"] != "done") { self.tn_presence_tick(&tid); }

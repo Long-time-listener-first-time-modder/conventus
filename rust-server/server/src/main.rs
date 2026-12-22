@@ -39,6 +39,8 @@ const AUTH_QUEUE: usize = 256;
 const REPORT_WORKERS: usize = 2;
 /// WebSocket connections at once from one address (findings PA-6); loopback (local tools, the proxy itself) is exempt
 const CONNS_PER_IP: u32 = 16;
+/// live bracket feed listeners (/tournament/<id>/live) at once, all tournaments together
+const FEED_MAX: usize = 400;
 type IpCounts = Arc<Mutex<HashMap<String, u32>>>;
 
 pub struct App {
@@ -53,6 +55,10 @@ pub struct App {
     reports: Arc<tokio::sync::Semaphore>,
     /// open WebSocket connections per client address (CONNS_PER_IP)
     ips: IpCounts,
+    /// public tournaments' live feed events (tournament id, event JSON) for /tournament/<id>/live listeners
+    feed: tokio::sync::broadcast::Sender<(String, String)>,
+    /// live feed listeners at once (FEED_MAX)
+    feed_slots: Arc<tokio::sync::Semaphore>,
 }
 
 /// println! that never panics (stdout may be closed when the server runs detached).
@@ -121,6 +127,8 @@ impl App {
                     }
                 }
                 Out::Log(s) => say!("[{}] {}", ts(), s),
+                Out::Shared(cid, text) => queue_text(&mut conns, cid, (*text).clone()),
+                Out::Feed(tid, e) => { let _ = self.feed.send((tid, e.to_string())); }
                 Out::Auth(cid, job) => {
                     if self.auth.try_send((cid, job)).is_err() {
                         let busy = json!({ "t": "error", "code": "slow_down", "message": "The server is busy. Try again in a moment." });
@@ -212,7 +220,8 @@ async fn main() {
     };
     let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel::<(u64, AuthJob)>(AUTH_QUEUE);
     let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx,
-        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)), ips: IpCounts::default() });
+        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)), ips: IpCounts::default(),
+        feed: tokio::sync::broadcast::channel(1024).0, feed_slots: Arc::new(tokio::sync::Semaphore::new(FEED_MAX)) });
 
     // password checks: scrypt on blocking threads (at most AUTH_WORKERS at once), then the hub finishes the login
     let a = app.clone();
@@ -272,6 +281,9 @@ async fn main() {
         .route("/report", any(report))
         .route("/avatar", any(avatar_mine))
         .route("/avatar/{id}", get(avatar_get))
+        .route("/tn-icon/{id}", get(tn_icon_get))
+        .route("/tournament/{id}", get(tn_json))
+        .route("/tournament/{id}/live", get(tn_live))
         .fallback(static_files::serve)
         .with_state(app.clone());
 
@@ -357,6 +369,62 @@ async fn avatar_get(State(app): State<Arc<App>>, axum::extract::Path(id): axum::
     let ty = if data.starts_with(&[0x89, b'P']) { "image/png" } else { "image/webp" };
     Response::builder().status(200).header(header::CONTENT_TYPE, ty).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable").body(Body::from(data)).unwrap()
+}
+
+/// GET /tn-icon/<tournamentId>: a big tournament's icon (the launcher asks with ?v=<hash>); 404 if none.
+async fn tn_icon_get(State(app): State<Arc<App>>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    let data = app.hub().tn_icon_bytes(&id);
+    let Some(data) = data else { return Response::builder().status(404).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*").body(Body::empty()).unwrap() };
+    let ty = if data.starts_with(&[0x89, b'P']) { "image/png" } else { "image/webp" };
+    Response::builder().status(200).header(header::CONTENT_TYPE, ty).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable").body(Body::from(data)).unwrap()
+}
+
+fn cors_json(code: u16, body: String) -> Response {
+    Response::builder().status(code).header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*").header(header::CACHE_CONTROL, "no-cache").body(Body::from(body)).unwrap()
+}
+
+/// GET /tournament/<id>: a public tournament's bracket as JSON (names, seeds, sets, scores, where each player goes
+/// next) for web pages and stream graphics. Private tournaments: 404.
+async fn tn_json(State(app): State<Arc<App>>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    let id = id.trim_end_matches(".json").to_string();
+    let s = app.hub().tn_public_json(&id, wall_ms());
+    match s { Some(s) => cors_json(200, s), None => cors_json(404, json!({ "error": "No public tournament with that id." }).to_string()) }
+}
+
+/// GET /tournament/<id>/live: a public tournament's results as they happen (Server-Sent Events). First a `bracket`
+/// event with the whole bracket, then a `set` event each time a set's score or result changes and a `tournament`
+/// event when it starts, pauses, ends or changes the set on stream.
+async fn tn_live(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    let ip = client_ip(addr, &headers);
+    let Some(slot) = ip_slot(&app.ips, &ip) else { return cors_json(429, json!({ "error": "Too many connections from your address." }).to_string()) };
+    let Ok(permit) = app.feed_slots.clone().try_acquire_owned() else { return cors_json(503, json!({ "error": "Too many listeners. Try again later." }).to_string()) };
+    let Some(first) = app.hub().tn_public_json(&id, wall_ms()) else { return cors_json(404, json!({ "error": "No public tournament with that id." }).to_string()) };
+    let rx = app.feed.subscribe();
+    let first = Event::default().event("bracket").data(first);
+    let state = (Some(first), rx, id, slot, permit);
+    let stream = futures_util::stream::unfold(state, |(first, mut rx, id, slot, permit)| async move {
+        if let Some(e) = first { return Some((Ok::<Event, std::convert::Infallible>(e), (None, rx, id, slot, permit))); }
+        loop {
+            match rx.recv().await {
+                Ok((tid, data)) if tid == id => {
+                    let kind = if data.contains("\"type\":\"set\"") { "set" } else { "tournament" };
+                    return Some((Ok(Event::default().event(kind).data(data)), (None, rx, id, slot, permit)));
+                }
+                Ok(_) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    return Some((Ok(Event::default().event("resync").data("{}")), (None, rx, id, slot, permit)));
+                }
+                Err(_) => return None,
+            }
+        }
+    });
+    let mut r = Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(20))).into_response();
+    r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, header::HeaderValue::from_static("*"));
+    r
 }
 
 async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

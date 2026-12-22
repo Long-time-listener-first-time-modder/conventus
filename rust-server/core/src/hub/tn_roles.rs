@@ -104,15 +104,18 @@ impl Hub {
     /// Everyone who gets this tournament's updates: Creator, entrants, role holders, watchers (each once).
     pub(crate) fn tn_audience(&self, tv: &Value) -> Vec<String> {
         let mut to: Vec<String> = vec![];
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         let ids = role_holders(tv).into_iter()
             .chain(arr(&tv["entrants"]).iter().filter_map(|e| e["id"].as_str().map(String::from)))
             .chain(strs(&tv["hub"]["watchers"]));
-        for p in ids { if !p.is_empty() && !to.contains(&p) { to.push(p); } }
+        for p in ids { if !p.is_empty() && seen.insert(p.clone()) { to.push(p); } }   // a set: 500 players stay cheap
         to
     }
 
     /// A player belongs to this tournament: Creator, entrant, role holder or watcher.
-    pub(crate) fn tn_member(&self, tv: &Value, pid: &str) -> bool { self.tn_audience(tv).iter().any(|p| p == pid) }
+    pub(crate) fn tn_member(&self, tv: &Value, pid: &str) -> bool {
+        !pid.is_empty() && (role_holders(tv).iter().any(|p| p == pid) || is_entrant(tv, pid) || incl_s(&tv["hub"]["watchers"], pid))
+    }
 
     /// The tournament as one player may see it: staff data only for staff, crew data only for crew.
     pub(crate) fn tn_view_for(&self, tv: &Value, pid: &str) -> Value {
@@ -492,7 +495,7 @@ impl Hub {
             for (k, e) in [("watchers", json!([])), ("calls", json!({})), ("watchSet", json!({}))] { v["hub"][k] = e; }
             v
         }).collect();
-        json!({ "version": 1, "tournaments": list })
+        json!({ "version": 1, "tournaments": list, "icons": self.icons_snapshot(), "upcoming": self.upcoming })
     }
 
     /// Replaces every tournament with a snapshot's (server start). Running ones come back paused, a game that was on
@@ -520,6 +523,9 @@ impl Hub {
             out.insert(id, tv);
         }
         self.tournaments = out;
+        self.tn_cache.clear();
+        self.icons_restore(&v["icons"]);
+        self.news_restore(&v["upcoming"]);
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for id in &ids { self.tn_log(id, "", "restored", Value::Null, json!({ "note": "restored after server restart" })); }
         Ok(ids.len())

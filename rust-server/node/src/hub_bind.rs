@@ -9,6 +9,8 @@ fn outs(v: Vec<Out>) -> Value {
         Out::Ws(c, m) => json!({ "k": "ws", "c": c, "m": m }),
         Out::Udp(ep, m) => json!({ "k": "udp", "ep": ep, "m": m }),
         Out::Log(s) => json!({ "k": "log", "s": s }),
+        Out::Shared(c, text) => json!({ "k": "ws", "c": c, "m": serde_json::from_str::<Value>(&text).unwrap_or(Value::Null) }),
+        Out::Feed(id, e) => json!({ "k": "feed", "id": id, "m": e }),
         // never here: the JS hub hashes inline (HubOpts::defer_auth stays false)
         Out::Auth(c, _) => json!({ "k": "log", "s": format!("unexpected deferred auth for connection {c}") }),
     }).collect())
@@ -54,6 +56,7 @@ impl NHub {
     }
     #[napi] pub fn matches(&self) -> Value { Value::Object(self.h.matches.iter().map(|(k, v)| (k.clone(), strip(v.clone()))).collect()) }
     #[napi] pub fn tn_snapshot(&self) -> Value { self.h.tn_snapshot() }
+    #[napi] pub fn tn_public_json(&mut self, id: String, now: f64) -> Option<String> { self.h.tn_public_json(&id, now) }
     #[napi] pub fn tn_restore(&mut self, v: Value, now: f64) -> napi::Result<u32> { self.h.tn_restore(v, now).map(|n| n as u32).map_err(napi::Error::from_reason) }
     #[napi] pub fn tournaments(&self) -> Value { Value::Object(self.h.tournaments.iter().map(|(k, v)| (k.clone(), v.clone())).collect()) }
     #[napi] pub fn queue(&self, kind: String) -> Value { json!(self.h.queues.get(&kind)) }

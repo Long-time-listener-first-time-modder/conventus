@@ -10,6 +10,8 @@ mod tourney;
 mod friends;
 pub mod tn_roles;
 mod tn_voice;
+pub mod tn_scale;
+pub mod news;
 
 use crate::accounts::{AccountError, AccountStore};
 use crate::rating::{rank_for, tier_for};
@@ -95,6 +97,8 @@ pub struct Conn {
     pub fanout_times: Vec<f64>,
     /// time of this connection's last wrong lobby password (one guess a second, findings PA-7)
     pub pw_guess: f64,
+    /// the launcher takes tournament deltas (sent caps ["tn.delta"] at login / register / resume)
+    pub tn_delta: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -107,6 +111,10 @@ pub enum Out {
     /// Password work (scrypt) for a connection, to run outside the hub's lock; finish with `Hub::auth_done`.
     /// Only with `HubOpts::defer_auth`.
     Auth(u64, AuthJob),
+    /// The same text for many connections (a big tournament's update), serialized once.
+    Shared(u64, std::sync::Arc<String>),
+    /// A live feed event of a public tournament (tournament id, event) for /tournament/<id>/live listeners.
+    Feed(String, Value),
 }
 
 /// Password hashing a login or register needs (see Out::Auth).
@@ -206,6 +214,21 @@ pub struct Hub {
     pub boards: HashMap<&'static str, Value>,
     /// player id -> times they opened another player's profile (PROFILE_LOOK_WINDOW_MS): nobody pages through every id
     pub profile_looks: HashMap<String, Vec<f64>>,
+    /// tournament id -> the last pushed view and who holds it (tn_scale: deltas)
+    pub tn_cache: HashMap<String, tn_scale::TnCache>,
+    /// tournament id -> (hash, bytes) of its icon (big tournaments)
+    pub tn_icons: HashMap<String, (String, Vec<u8>)>,
+    /// tournament id -> times its icon changed
+    pub icon_times: HashMap<String, Vec<f64>>,
+    /// tournament id -> (built at, JSON) of its public bracket
+    pub tn_pub_cache: HashMap<String, (f64, String)>,
+    /// big tournaments with a change not yet pushed, and when each was last pushed (tn_push)
+    pub tn_dirty: std::collections::HashSet<String>,
+    pub tn_last_push: HashMap<String, f64>,
+    /// announced upcoming tournaments (news.rs)
+    pub upcoming: Vec<Value>,
+    /// player id -> times they submitted an upcoming tournament
+    pub news_times: HashMap<String, Vec<f64>>,
     pub out: Vec<Out>,
 }
 
@@ -216,7 +239,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), profile_looks: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), profile_looks: HashMap::new(), tn_cache: HashMap::new(), tn_icons: HashMap::new(), icon_times: HashMap::new(), tn_pub_cache: HashMap::new(), tn_dirty: Default::default(), tn_last_push: HashMap::new(), upcoming: Vec::new(), news_times: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -234,7 +257,7 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { netcode: 0, id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY });
+        self.conns.insert(cid, Conn { netcode: 0, id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY, tn_delta: false });
         self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
     }
 
@@ -277,6 +300,7 @@ impl Hub {
             Ok(Err(e)) => self.err(cid, &e.code, &e.message, msg),
             Err(_) => self.err(cid, "server", "Server error.", msg),
         }
+        self.flush_tournaments();
         self.flush_lobbies();
     }
 
@@ -285,7 +309,8 @@ impl Hub {
         if !auth_free && self.pid_of(cid).is_none() { self.err(cid, "not_logged_in", "Log in first.", m); return Ok(()); }
         if matches!(tt, "register" | "login" | "resume") {
             let n = m.get("netcode").and_then(Value::as_i64).unwrap_or(0);
-            if let Some(c) = self.conns.get_mut(&cid) { c.netcode = n; }
+            let delta = m["caps"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some("tn.delta")));
+            if let Some(c) = self.conns.get_mut(&cid) { c.netcode = n; c.tn_delta = delta; }
         }
         let plays = matches!(tt, "mm.queue" | "lobby.queue" | "lobby.challenge" | "tn.join" | "tn.code" | "tn.checkin" | "tn.ready" | "match.rematch")
             || (tt == "lobby.answer" && m.get("accept").and_then(Value::as_bool) == Some(true));
@@ -366,6 +391,11 @@ impl Hub {
             "match_rematch" => self.on_match_rematch(cid, m),
             "match_rematch_cancel" => self.on_match_rematch_cancel(cid, m),
             "tn_list" => { self.on_tn_list(cid); Ok(()) }
+            "tn_sync" => self.on_tn_sync(cid, m),
+            "tn_icon" => self.on_tn_icon(cid, m),
+            "news_list" => { self.on_news_list(cid); Ok(()) }
+            "news_submit" => self.on_news_submit(cid, m),
+            "news_remove" => self.on_news_remove(cid, m),
             "tn_create" => self.on_tn_create(cid, m),
             "tn_join" => self.on_tn_join(cid, m),
             "tn_leave" => self.on_tn_leave(cid, m),
