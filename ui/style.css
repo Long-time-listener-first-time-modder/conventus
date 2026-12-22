@@ -1477,3 +1477,44 @@ dialog.rank-up::backdrop { background: transparent; }
 .rank-up .ru-elo .delta-down { color: #e0806e; }
 .rank-up .ru-sub { margin: var(--s1) 0 0; font-size: 15px; color: var(--vellum-dim); letter-spacing: .03em; }
 .rank-up .ru-ok { margin-top: var(--s5); min-width: 180px; }
+
+/* ---------- big tournaments, roles, icons, download (tournament.js) ---------- */
+.tn-roles { display: grid; gap: var(--s1); margin: 8px 0 2px; }
+.tn-role { font-size: 13px; line-height: 1.35; }
+.tn-role .hint { display: inline; }
+.tn-role .btn { padding: 0 6px; font-size: 12px; margin-left: 4px; }
+.tn-find { width: 100%; margin: 4px 0 6px; }
+.tn-btools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: 10px; }
+.tn-btools .tn-find { width: auto; flex: 1 1 140px; margin: 0; }
+.tn-btools #tn-export { margin-left: auto; }
+.tn-sides { display: flex; gap: var(--s1); }
+.tn-sides .btn { padding: var(--s1) 8px; font-size: 13px; }
+.tn-sides .btn[aria-selected="true"] { border-color: var(--gilt); color: var(--gilt); }
+.tn-pager { display: flex; align-items: center; gap: var(--s1); font-size: 13px; }
+.tn-pager .btn { padding: 0 8px; }
+.tn-found { display: grid; gap: 8px; }
+.tn-found-row { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: var(--s2); }
+.tn-icon { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-right: 6px; border: 1px solid color-mix(in srgb, var(--gilt) 40%, transparent); }
+.tn-icon.lg { width: 64px; height: 64px; }
+.tn-name-cell .pill { font-size: 11px; padding: 0 6px; margin-left: 4px; }
+.tn-seed-row { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
+.tn-seed-row input { width: 5em; }
+#tn-export-dialog code { user-select: all; word-break: break-all; }
+
+/* ---------- upcoming tournaments on the main menu (news.js) ---------- */
+.news { padding: var(--s3) var(--s4); }
+.news-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.news-head h3 { margin: 0; font-size: 16px; }
+.news-head .btn { padding: 0 8px; font-size: 13px; }
+.news-body { min-height: 92px; margin: var(--s2) 0; }
+.news-item { display: flex; gap: var(--s2); align-items: flex-start; }
+.news-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.news-name { font-family: var(--display); color: var(--gilt); font-size: 17px; overflow-wrap: anywhere; }
+.news-when { font-size: 14px; }
+.news-about { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.news-btns { display: flex; flex-direction: column; gap: var(--s1); }
+.news-btns .btn { padding: 0 8px; font-size: 12px; }
+.news-nav { display: flex; align-items: center; justify-content: center; gap: var(--s3); }
+.news-nav .btn { padding: 0 10px; }
+.news-time { gap: var(--s2); }
+.news-time label { flex: 1; }

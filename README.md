@@ -123,7 +123,7 @@ Players without a picture get a gold letter crest, as in the screenshots here.
 | **Casual** | Quick match, the lobby browser, and practice |
 | **Ranked** | Rated matches in two rule sets, and the leaderboards |
 | **Friends** | Your friends list, requests and blocks |
-| **Tournament** | In development: shown greyed out, opens in a later version |
+| **Tournament** | Double elimination brackets up to 500 players, with staff roles, stream tools and upcoming tournaments |
 | **Character creator** | The game's own Character Creation |
 | **Options** | Game graphics and sound, screen and HDR, lighting, button bindings, launcher theme and music, help, account and advanced settings |
 
@@ -328,10 +328,9 @@ server, and the server passes them on to the watchers, whose games replay them.
 - The players' own connections are never used for watchers.
 - Only the inputs travel, so a watcher costs the server a tiny fraction of what a video stream would.
 
-### Coming with tournaments
+### Watching tournaments
 
-Tournament mode is still **In development** (greyed out in the main menu). When it opens, watching gets the
-full stream-night treatment:
+Watching a tournament gets the full stream-night treatment:
 
 - **A stream crew:** the Creator names **Stream Techs**, and they name **Streams** and **Commentators**.
 - **On stream:** Streams and Commentators follow the featured set automatically. A Stream's game shows no chat,
@@ -409,11 +408,57 @@ You only meet players whose filters you pass too. When a match is found, a count
 
 Limits: up to 200 friends and 50 pending requests. The list refreshes every 10 seconds while it is open.
 
-## Tournaments (in development)
+## Tournaments
 
-Tournament mode is greyed out on the main menu for now and marked **In development**. Double-elimination brackets,
-check-in, roles and stream tools are being finished and come in a later version. This guide will cover them once they
-are open to testers.
+**Tournament** on the main menu lists the tournaments on your lobby server. **Create tournament** makes one: 4 to 500
+players, double elimination, sets best of 3 and the grand final best of 5. Games are unrated.
+
+1. **Invite only** (ticked by default) hides it from the list: hand out invite codes, then press **Go public**.
+2. Players **Join**, then **Check in**. The Creator presses **Start tournament**; anyone not checked in is left out.
+3. The bracket runs on its own: each set is called, both players press **Ready**, and results move winners and losers on.
+
+### Roles
+
+Each role sees only its own tools, and the lobby server refuses anything a role isn't allowed to do. The **Your role**
+box at the top of the tournament says what yours is for, with a button to its tab.
+
+| Role | Given by | Tools |
+|---|---|---|
+| **Creator** | made the tournament | everything; names Mods and Stream Techs; Go public; Start |
+| **Mod** | Creator | **Organizer** tab: fix scores, re-call a set, pause, kick, disqualify, seeds, invite codes, the icon. Not on their own sets |
+| **Stream Tech** | Creator | **Stream crew** tab: the set on stream, Streams and Commentators, OBS |
+| **Stream** | Stream Tech | **Stream** tab: what their game shows. Nothing to press |
+| **Commentator** | Stream Tech | **Commentary** tab: microphone and Go on air |
+| **Player** | joining | Check in, Ready |
+
+### Big tournaments
+
+- Up to **500 players**. A bracket over 32 players shows one side and two rounds at a time: **Winners**, **Losers**,
+  **Grand final**, ‹ › between rounds, **Now** for the round being played, and **Find a player**.
+- The Players list, the Mods' Sets list and the Stream crew board have the same search.
+- Tournaments of **50 players or more** can show an **icon** on the tournament list (Organizer tab, **Tournament icon**).
+- Updates are small: the server sends only what changed, at most twice a second, so 500 players don't slow it down.
+  Chat is in slow mode (one line every 5 seconds; staff are not slowed).
+
+### Upcoming tournaments
+
+The panel under your profile on the main menu shows the tournaments people have announced, one at a time. **Announce**
+opens a short form: name, day and time (in your own time zone), players and a line about it. A Creator or Mod can link
+their own tournament, so the news gets a **Join** or **Watch** button. Web addresses aren't allowed. Each player can
+have 3 announcements up, and each goes away 6 hours after its start.
+
+### Bracket data for web pages and graphics
+
+**Download** above the bracket saves it as JSON (names, seeds, scores, where each winner and loser goes next) or CSV.
+While a tournament is public, web pages can also read it from the lobby server:
+
+| Address | What it gives |
+|---|---|
+| `https://<server>/tournament/<id>` | the bracket as JSON |
+| `https://<server>/tournament/<id>/live` | a live feed (Server-Sent Events): the bracket first, then a `set` event each time a score or result changes, and a `tournament` event when it starts, pauses or ends |
+
+Both say who may read them with `Access-Control-Allow-Origin: *`, so any web page can use them. Private
+tournaments give nothing.
 
 ## Character creator
 

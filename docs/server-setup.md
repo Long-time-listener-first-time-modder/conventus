@@ -18,7 +18,7 @@ launcher web UI is built in, and accounts are kept in one JSON file.
 2. Run it: `conventus-server.exe` (Windows) or `./conventus-server` (Linux). It prints
    `SC6 Netplay server  http://localhost:7460  ws:/ws  udp:7461`.
 3. Open these ports to the internet (router port forward and/or firewall):
-   - **7460 TCP**: logins, lobbies, matchmaking (WebSocket `/ws`), `/health`, `/report`
+   - **7460 TCP**: logins, lobbies, matchmaking (WebSocket `/ws`), `/health`, `/report`, and for public tournaments `/tournament/<id>` (bracket JSON), `/tournament/<id>/live` (live results) and `/tn-icon/<id>` (big tournaments' icons)
    - **7461 UDP**: the introduction between two players' PCs (and spectator relay)
 4. Check it: `http://<your-ip>:7460/health` answers `{"ok":true,"online":0}`.
 5. Build the launcher setup for your server (from the repository, on Windows):

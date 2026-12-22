@@ -32,6 +32,7 @@ import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 import { rankIcon, rankBadge } from './rankicons.js';
 import { installRankUp, rankUpOf, previewRankUp } from './rankup.js';
 import { motionOk } from './embers.js';
+import { installNews } from './news.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
@@ -92,6 +93,8 @@ function loadToken(url) {
 function saveToken(url, token) { sessionStorage.setItem(tokenKey(url), token); localStorage.setItem(tokenKey(url), token); }
 function clearToken(url) { sessionStorage.removeItem(tokenKey(url)); localStorage.removeItem(tokenKey(url)); S.token = null; }
 
+// what this launcher understands beyond the basic protocol: tournament updates as deltas (rust-server tn_scale.rs)
+const CAPS = ['tn.delta'];
 function connect() {
   const url = serverUrl();
   $('#server-url').value = url;
@@ -104,7 +107,7 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); S.token = loadToken(url); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode }); };
+  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); S.token = loadToken(url); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode, caps: CAPS }); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
@@ -344,7 +347,6 @@ function go(name) {
   }
   if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
   if (name !== S.screen) pp?.close();                          // a player's profile page is over the screen it was opened on
-  if (TOURNAMENTS_OFF && (name === 'tournaments' || name === 'tournament')) { toast('Tournaments are in development. They come in a later version.'); return; }
   S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
@@ -363,9 +365,6 @@ function go(name) {
   renderHints();
 }
 
-// tournaments are greyed out on Home while they are in development (go() refuses their screens)
-const TOURNAMENTS_OFF = true;
-$('#tn-soon').onclick = () => toast('Tournaments are in development. They come in a later version.');
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   const q = e.target.closest('[data-queue]');
@@ -389,7 +388,7 @@ $('#login-form').onsubmit = e => {
   if (srv && !validServer(srv)) { $('#login-err').textContent = 'The server address must look like ws://host:7460/ws.'; return; }
   if (srv && srv !== serverUrl()) { localStorage.setItem('sc6.server', srv); S.ws?.close(); connect(); setTimeout(() => $('#login-form').requestSubmit(), 600); return; }
   $('#login-err').textContent = '';
-  send({ t: loginMode, username: f.get('username'), password: f.get('password'), version: CONFIG?.version, netcode: CONFIG?.netcode });
+  send({ t: loginMode, username: f.get('username'), password: f.get('password'), version: CONFIG?.version, netcode: CONFIG?.netcode, caps: CAPS });
 };
 
 function logout(tell = true) {
@@ -2262,6 +2261,7 @@ window.addEventListener('focus', () => {
 })();
 
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
+installNews({ S, H, $, send, esc, toast, onScreen });   // upcoming tournaments under the profile on the main menu
 installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
 installAccountDelete({ S, H, $, send, toast, logout, clearToken, serverUrl });
 // the rank-up screen (rankup.js); Ctrl+Shift+U shows a preview of it (the next rank on each press) without touching

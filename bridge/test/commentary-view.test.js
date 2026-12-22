@@ -15,7 +15,7 @@ test('who does what: commentator, stream tech, the receiving one; the Commentary
   assert.equal(commentaryRole(tn(['tech'], { voiceHost: 'X' }), 'T').host, false);
   assert.deepEqual(panels(tn(['commentator'])), ['players', 'commentary']);
   assert.deepEqual(panels({ ...tn(['tech']), crew: {} }), ['players', 'crew', 'commentary']);
-  assert.deepEqual(panels(tn(['stream'])), ['players']);
+  assert.deepEqual(panels(tn(['stream'])), ['players', 'stream']);   // a Stream's own tab: what its game shows
   assert.deepEqual(panels(tn(['spectator'])), ['players']);
 });
 
