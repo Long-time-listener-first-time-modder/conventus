@@ -76,3 +76,13 @@ test("glyphMask turns Random's dark question mark into a solid mask and the parc
   assert.ok(at(m, 4, 4)[3] < 10 && at(m, 50, 50)[3] < 10);
   assert.deepEqual(at(m, 32, 30).slice(0, 3), [255, 255, 255]);
 });
+
+test('a fighter filling nearly the whole frame still counts as on the parchment, and loses what little shows', () => {
+  const bg = parchment(), pics = Array.from({ length: 12 }, (_, i) => portrait(bg, i)), bd = estimateBackdrop(pics, S);
+  const big = Buffer.from(bg);   // only a strip along the top and a corner of parchment left
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (y >= 6 && !(x > S - 8 && y < 14)) big.set([200, 60, 70, 255], (y * S + x) * 4);
+  assert.ok(onBackdrop(big, bd));
+  const out = removeBackdrop(big, bd);
+  assert.ok(at(out, S / 2, 2)[3] < 10 && at(out, S - 3, 10)[3] < 10);
+  assert.equal(at(out, S / 2, S / 2)[3], 255);
+});
