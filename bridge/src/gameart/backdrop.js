@@ -173,14 +173,12 @@ export function glyphMask(rgba, bd, { dark = false } = {}) {
   return out;
 }
 
-/** Whether a portrait is painted on this backdrop: enough of its outer edge matches it (a portrait on other art keeps it). */
-export function onBackdrop(rgba, bd, share = 0.3) {
-  const { size, rgb } = bd, ring = Math.max(1, Math.round(size * 0.03));
-  let hit = 0, all = 0;
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (x >= ring && x < size - ring && y >= ring && y < size - ring) continue;
-    const p = y * size + x; all++;
-    if (Math.hypot(rgba[p * 4] - rgb[p * 3], rgba[p * 4 + 1] - rgb[p * 3 + 1], rgba[p * 4 + 2] - rgb[p * 3 + 2]) < KNOWN[1]) hit++;
-  }
-  return hit >= all * share;
+/** Whether a portrait is painted on this backdrop: enough of it matches the parchment's grain exactly, wherever that
+ *  is (a fighter filling the frame leaves only a little parchment at its edge). A picture on other art matches almost
+ *  nowhere, and keeps its picture. */
+export function onBackdrop(rgba, bd, share = 0.005) {
+  const { size, rgb, known } = bd; let hit = 0;
+  for (let p = 0; p < size * size; p++)
+    if (known[p] && Math.hypot(rgba[p * 4] - rgb[p * 3], rgba[p * 4 + 1] - rgb[p * 3 + 1], rgba[p * 4 + 2] - rgb[p * 3 + 2]) < KNOWN[0]) hit++;
+  return hit >= size * size * share;
 }

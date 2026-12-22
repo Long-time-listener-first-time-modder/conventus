@@ -21,7 +21,7 @@ const ICON_PATH = /\/ui\/(?:resource\/creationstyleicon|texture\/creation)\/([^/
 const TILE_DEFAULT = { x: 0.27, y: 0.06, s: 0.46 };
 export const TILE_CROP = {};
 /** Bumped when what extractArt writes changes, so an older cache is rebuilt. */
-export const ART_VERSION = 5;   // 5: smooth 320 px tiles, the game's parchment taken out
+export const ART_VERSION = 6;   // 5: smooth 320 px tiles, the game's parchment taken out; 6: also from fighters that fill the frame
 
 /** The game's arena shape pictures for a stage code, most exact first: STG011_R_V -> UI_SS_Type_Icon_011_R_V, _011_R,
  *  _011 (a variant without its own picture has its stage's shape). The game's unfinished placeholder (014_2, "STG014"

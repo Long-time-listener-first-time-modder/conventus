@@ -221,7 +221,7 @@ test('extractArt: a broken texture and an unreadable extra pak only lose that ar
 test("extractArt takes the game's parchment out from behind the face portraits, and makes Random's question mark a mask", async () => {
   const out = tmp();
   const m = await extractArt({ gameDir: fakeGame({ parchment: true }), outDir: out, codes: PARCHMENT_CODES, stages: [] });
-  assert.equal(m.tileVersion, 5);
+  assert.equal(m.tileVersion, 6);
   const { decodePng } = await import('../src/gameart/pngread.js');
   for (const id of Object.keys(PARCHMENT_CODES)) {
     const t = decodePng(fs.readFileSync(path.join(out, `tiles/${id}.png`)));
