@@ -532,7 +532,9 @@ arrows.
 - **Quality** is the game's own graphics level. Changing it restarts the game; **Apply** does it for you.
 - **Anti-aliasing**: **Steady TAA** keeps thin lines calmer than the game's default.
 - **Render scale** draws the game at up to 200 % of your resolution for a cleaner picture. It is kept per screen. Lower
-  it if the frame rate drops.
+  it if the frame rate drops. Very high settings can also run the graphics card out of memory and crash its driver, and
+  that depends on your screen: 200 % draws 4K on a 1080p screen, 5120 x 2880 on a 1440p screen and 8K on a 4K screen.
+  5120 x 2880 can need more than 10 GB of graphics memory. If the game crashes, choose a lower scale.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
 - **Game volume**. Music, effect and voice levels are in the game's own Options menu.
 
