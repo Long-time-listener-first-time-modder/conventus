@@ -179,4 +179,10 @@ test('painterly finish: the stage pictures\' brushwork, worked out once when the
   assert.match(scene, /atop: true/, 'streaks and weave on the clouds keep their shape');
   assert.doesNotMatch(css, /crimson[^{]*\{[^}]*filter:/, 'no CSS filter on the moving crimson layers');
   assert.match(paint, /let cached = null;/, 'sky and clouds share one finish layer per size');
+  // the fire glow: a still brushwork mask under the drifting colours (tools/art/make_glow_paint.py)
+  assert.match(css, /\.crimson-glow \{[^}]*[^-]mask-image: linear-gradient\(to top[^;]*\), url\(glow-paint\.webp\);/);
+  assert.match(css, /\.crimson-glow \{[^}]*[^-]mask-size: auto, 100% 100%;[^}]*[^-]mask-composite: intersect;/);
+  const glow = fs.readFileSync(path.join(UI, 'glow-paint.webp'));
+  assert.equal(glow.toString('ascii', 8, 16), 'WEBPVP8X'); assert.ok(glow[20] & 0x10, 'mask has alpha');
+  assert.ok(glow.length < 300 << 10, `glow mask small (${glow.length} bytes)`);
 });
