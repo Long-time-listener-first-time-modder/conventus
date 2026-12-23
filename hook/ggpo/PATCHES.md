@@ -35,6 +35,7 @@ Changes for sc6-netplay (inside a game process an assertion must never end the p
     its first input (one packet, or silence for the disconnect timeout during the intro) made GGPO load a saved state
     for frame -1 that does not exist, handing the hook a bad pointer (game crash). No rollback when nothing was received,
     and `LoadFrame` never calls `load_game_state` without a saved state.
-  - `network/udp_proto.cpp` `OnInput` and `backends/p2p.cpp`: the first Input message must start at frame 0, and a peer
+  - `network/udp_proto.cpp` `OnInput` and `backends/p2p.cpp`: the first Input message must start within the first 16 frames
+    (it starts at the peer's input delay, so never at 0 in a real match: `hook/test_ggpo_start.c`), and a peer
     more than `MAX_REMOTE_AHEAD` (64) frames ahead of us is disconnected. A far start frame or one message with
     thousands of frames ran the 128-frame input queue past its end (reads before the array).

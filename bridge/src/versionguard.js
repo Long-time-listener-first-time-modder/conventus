@@ -1,4 +1,4 @@
-// Version guard, launcher side (docs/superpowers/specs/2026-12-10-version-guard-design.md).
+// Version guard, launcher side (docs/design/specs/2026-12-10-version-guard-design.md).
 // Every build carries one netcode stamp: NETCODE (config.js), SC6_NETCODE in sc6hook.dll (exported marker
 // "SC6HOOK-BUILD netcode=N;") and MOD_NETCODE in the Lua mod. The launcher keeps a copy of its own mod files
 // (bundleDir: the repo, or <app>/ in an installed build, same relative paths) and checks the game folder against it:

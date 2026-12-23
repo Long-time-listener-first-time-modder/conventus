@@ -1,5 +1,5 @@
 /* creation.inc.c - created fighters (Character Creation) for online matches (#included by sc6hook.c after direct.inc.c).
- * Spec: docs/superpowers/specs/2026-12-09-created-characters-online-design.md (spike: MODLOG "Created fighters spike").
+ * Spec: docs/design/specs/2026-12-09-created-characters-online-design.md (spike: MODLOG "Created fighters spike").
  *
  * The game keeps a creation as an FLuxProfileData struct. UE4SS.dll exports its RC::Unreal::FProperty helpers
  * (ExportTextItem / ImportText / InitializeValue / GetSize), called here with `this` = the engine's UProperty*, which

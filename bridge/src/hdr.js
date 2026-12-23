@@ -1,4 +1,4 @@
-// HDR output (design docs/superpowers/specs/2026-12-18-hdr-output-design.md): the engine's own HDR in borderless.
+// HDR output (design docs/design/specs/2026-12-18-hdr-output-design.md): the engine's own HDR in borderless.
 // Per-screen profiles (curve + colour grade + HUD level), the three Engine.ini keys the game needs at start, and the
 // live file the mod reads (sc6probe_hdr.txt). The hook DLL lists the PC's screens in sc6hook_screens.txt.
 import fs from 'node:fs';

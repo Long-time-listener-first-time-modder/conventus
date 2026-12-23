@@ -14,7 +14,7 @@ function normalize(s, one) {
   }
   return out;
 }
-const single = s => s.replace(/(\p{L})\1+/gu, '$1');   // "fuuuck" -> "fuck"; only for terms of 4+ letters
+const single = s => s.replace(/(\p{L})\1+/gu, '$1');   // "fuuuck" -> "fuck"; only for terms still 4+ letters long after it (a 3-letter rest is in "night")
 
 /** Is this one word (punctuation already stripped) too strong? */
 export function isRude(word, words = CHAT_WORDS) {
@@ -23,9 +23,9 @@ export function isRude(word, words = CHAT_WORDS) {
     if (!n) continue;
     for (const ok of words.ok) n = n.split(ok).join('|');
     const n1 = single(n);
-    const hit = t => n.includes(t) || (t.length >= 4 && n1.includes(single(t)));
+    const hit = t => n.includes(t) || (single(t).length >= 4 && n1.includes(single(t)));
     if (words.sub.some(hit)) return true;
-    if (words.pre.some(t => n.startsWith(t) || (t.length >= 4 && n1.startsWith(single(t))))) return true;
+    if (words.pre.some(t => n.startsWith(t) || (single(t).length >= 4 && n1.startsWith(single(t))))) return true;
     if (words.tok.some(t => n === t || n === t + 's' || n === t + 'es')) return true;
   }
   return false;

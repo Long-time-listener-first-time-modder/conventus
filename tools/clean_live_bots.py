@@ -1,5 +1,5 @@
 # Removes every test bot (account name bot_...) from a lobby server's data: run ON the lobby machine with the service
-# stopped (docs/superpowers/specs/2026-12-17-live-bots-design.md). Backs up first; prints counts only, never names
+# stopped (docs/design/specs/2026-12-17-live-bots-design.md). Backs up first; prints counts only, never names
 # or other player data.
 #   python3 clean_live_bots.py /var/lib/sc6netplay            (reports dir: <data>/reports)
 import json, os, re, shutil, sys, time

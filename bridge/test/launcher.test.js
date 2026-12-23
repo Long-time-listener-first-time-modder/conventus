@@ -712,7 +712,7 @@ test('overlay: after the result the pads are held (hold view) for the win animat
     await s.ui.until(x => x.t === 'pb-open', 2000);
     await sleep(50);
     assert.equal(dll.views.at(-1).title, 'YOU WIN');
-    assert.match(dll.views.at(-1).lines.join('|'), /Opponent wants a rematch/, 'the early ready was kept');
+    assert.match(dll.views.at(-1).status, /Opponent wants a rematch/, 'the early ready was kept');
   } finally { dll.close(); await s.done(); }
 });
 
@@ -968,7 +968,7 @@ test('stage list: the game\'s stage names (sc6probe_stages.txt); only stages bot
     await s.ui.until(x => x.t === 'pb-open');
     assert.deepEqual(s.m.pb.stages, [{ code: 'STG001', name: 'Shrine of Eurydice: Cloud Sanctuary' }, { code: 'STG003', name: 'Windswept Plains' }]);
     await sleep(100);
-    assert.match(dll.views.at(-1).lines[0], /Stage: Shrine of Eurydice: Cloud Sanctuary/);
+    assert.match(dll.views.at(-1).stage, /^Shrine of Eurydice: Cloud Sanctuary/);
   } finally { dll.close(); await s.done(); }
 });
 

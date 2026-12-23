@@ -57,7 +57,7 @@ static wchar_t g_dir[MAX_PATH];
 static int g_inst;              /* 0 = first game process using this mod folder; 1 = a second one (files in inst1\) */
 static HANDLE g_inst_lock;
 static void scene_hook_init(void);
-/* Build stamp (version guard, docs/superpowers/specs/2026-12-10-version-guard-design.md). Bump SC6_NETCODE together with
+/* Build stamp (version guard, docs/design/specs/2026-12-10-version-guard-design.md). Bump SC6_NETCODE together with
  * NETCODE in bridge/src/config.js, MOD_NETCODE in main.lua and NETCODE in rust-server hub/mod.rs whenever the netcode,
  * the input format, a control file format or the bridge protocol changes: builds with different numbers never play
  * each other. The exported marker is how the launcher reads the stamp from the file on disk. */

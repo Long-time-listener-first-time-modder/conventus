@@ -1,7 +1,7 @@
 //! Tournament commentary: which Stream Tech's launcher receives the commentators' voices (`voiceHost`), the voice
 //! signalling between a Commentator and that launcher (`tn.rtc`), and the commentary mix played in viewers' games
 //! (`sp.au` on the spectator relay, only to watchers who listen; players never get it).
-//! Spec: docs/superpowers/specs/2026-12-20-obs-commentary-design.md
+//! Spec: docs/design/specs/2026-12-20-obs-commentary-design.md
 use super::util::*;
 use super::*;
 use super::tn_roles::*;

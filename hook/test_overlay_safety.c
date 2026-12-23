@@ -89,6 +89,17 @@ int main(void) {
     /* the Chat prompt sits in the bottom-right corner, inside the window */
     RECT wr; ov_chat_rect(1280, 720, &w, &wr);
     CHECK(wr.right <= 1280 && wr.bottom <= 720 && wr.left > 1280 / 2 && wr.top > 720 / 2 && wr.right - wr.left > 40, "chat prompt bottom-right");
+    /* at every shape of screen the Chat / Hide score prompts stay inside the window and off the score bar */
+    static const int sizes[][2] = { {1024,768}, {1280,720}, {1280,800}, {1280,1024}, {1600,1200}, {1920,1080}, {1920,1200}, {2560,1080}, {3440,1440}, {3840,2160} };
+    for (int k = 0; k < (int)(sizeof(sizes) / sizeof(*sizes)); k++) {
+        int sw = sizes[k][0], sh = sizes[k][1]; OvWatch t = w; RECT bar, both; OvPrompts P;
+        t.bar = t.widget = 1; t.noscore = 0; t.unread = 99;
+        ov_prompts(sw, sh, &t, &P); ov_score_bar(sw, sh, &bar);
+        RECT x; IntersectRect(&x, &P.chat, &bar); IntersectRect(&both, &P.score, &bar);
+        if (!IsRectEmpty(&x) || !IsRectEmpty(&both)) printf("%dx%d: ", sw, sh);
+        CHECK(IsRectEmpty(&x) && IsRectEmpty(&both), "watch prompts clear of the score bar");
+        CHECK(P.score.left >= 0 && P.score.top >= 0 && P.chat.right <= sw && P.chat.bottom <= sh && bar.left >= 0 && bar.right <= sw, "watch prompts and score bar inside the window");
+    }
     const int W = 1280, H = 720;
     BITMAPINFO bi; memset(&bi, 0, sizeof(bi));
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
@@ -148,7 +159,7 @@ int main(void) {
     CHECK(ov_px_alpha(0x00FE00FEu) == 0x01000000u, "nearly key: nearly transparent black");
     CHECK(ov_px_alpha(0x00FFFFFFu) == 0xFFFFFFFFu, "white text: solid");
     CHECK((ov_px_alpha(OV_PX(OV_PANEL)) >> 24) == (uint32_t)g_oa[OC_PANEL], "panel: its alpha");
-    {   /* the controller icons (ui/icons/pad, compiled by tools/gen_pad_icons.py): solid in the corner-less middle, empty corners */
+    {   /* the controller icons (ui/icons/pad, compiled by tools/art/gen_pad_icons.py): solid in the corner-less middle, empty corners */
         CHECK(OV_PI_COUNT == 10 && OV_PI_SIZE == 64, "ten icons, 64 px");
         CHECK((g_padicon[OV_PI_A][0] >> 4) == 0 && (g_padicon[OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");
         CHECK((g_padicon[OV_PI_A][20 * 64 + 30] & 15) > 8, "A: the letter is marked (drawn dark)");

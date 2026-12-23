@@ -1,4 +1,4 @@
-// Version guard (docs/superpowers/specs/2026-12-10-version-guard-design.md): launchers on a different build stamp
+// Version guard (docs/design/specs/2026-12-10-version-guard-design.md): launchers on a different build stamp
 // (netcode) log in but cannot play; the server tells them an update from GitHub is required.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

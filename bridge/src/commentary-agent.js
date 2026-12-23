@@ -1,4 +1,4 @@
-// Tournament commentary in the bridge, mixed into Agent (design docs/superpowers/specs/2026-12-20-obs-commentary-design.md).
+// Tournament commentary in the bridge, mixed into Agent (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 // Launcher messages:
 //   voice-roster {voices}            the Stream Tech's voices (slot, id, name, live, muted) -> OBS plugin, Browser Sources
 //   binary 'CV' frames               one voice's 20 ms of PCM -> OBS plugin, Browser Sources (commentary.js voiceFrame)

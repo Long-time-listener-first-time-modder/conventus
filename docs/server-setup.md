@@ -1,8 +1,12 @@
-# Hosting a Conventus (SC6 Netplay) lobby server
+# Hosting a Conventus lobby server
 
 The lobby server handles logins, chat, lobbies, casual / ranked / tournament matchmaking, ratings, the UDP introduction
 between two PCs, spectator relays and tester reports. Fights go PC to PC, so the smallest machine is enough. It never
 talks to Bandai Namco's servers.
+
+- Trying it on your own PC or a LAN: [Quick start](#quick-start-any-pc)
+- A server that stays online for everyone: [Set up a Linux server, step by step](#set-up-a-linux-server-step-by-step)
+- Then: [Looking after your server](#looking-after-your-server) · [Settings](#settings) · [Secure connections](#secure-connections-wss-with-a-reverse-proxy) · [Windows](#windows) · [Docker](#docker)
 
 The server is one program, `conventus-server` (Windows `.exe` or Linux binary). It needs nothing else installed: the
 launcher web UI is built in, and accounts are kept in one JSON file.
@@ -11,8 +15,8 @@ launcher web UI is built in, and accounts are kept in one JSON file.
 
 > Ready-made archives are under **Assets** on the [Releases](https://github.com/Long-time-listener-first-time-modder/conventus/releases)
 > page. A release without them has no server changes: use the newest one that has them. To build it yourself, see
-> [Building it yourself](#building-it-yourself) or the README's
-> [step-by-step instructions for an Ubuntu VPS](../README.md#set-up-your-own-server-step-by-step).
+> [Building it yourself](#building-it-yourself) or the
+> [steps for an Ubuntu server](#set-up-a-linux-server-step-by-step).
 
 1. Download `conventus-server-<version>-windows-x64.zip` or `...-linux-x64.tar.gz` and unpack it anywhere.
 2. Run it: `conventus-server.exe` (Windows) or `./conventus-server` (Linux). It prints
@@ -26,6 +30,143 @@ launcher web UI is built in, and accounts are kept in one JSON file.
    launcher's Options.
 
 Stop it with Ctrl+C (or `systemctl stop`): it saves the accounts file before it exits.
+
+## Set up a Linux server, step by step
+
+These steps are for a fresh **Ubuntu 24.04** server with a public IPv4 address, such as the smallest DigitalOcean
+droplet (1 GB of memory). Any provider works. In the commands, replace `YOUR-SERVER-IP` with your server's IP address.
+
+### 1. Log in to the server
+
+New servers usually let you log in as `root` with the SSH key or password you chose when you made it.
+
+- **Windows with PuTTY:** under **Session**, enter `YOUR-SERVER-IP` as the **Host Name** (port 22). If you use a key,
+  pick your `.ppk` file under **Connection → SSH → Auth → Credentials**. Click **Open** and log in as `root`.
+  In PuTTY, a right-click pastes.
+- **Windows PowerShell, macOS or Linux:** `ssh root@YOUR-SERVER-IP`
+
+Every command below runs as `root`. If you logged in as another user, run `sudo -i` first.
+
+### 2. Add swap (servers with 2 GB of memory or less)
+
+Building the server needs about 600 MB of memory. Swap is disk space the server can use as extra memory, so the build
+can't run out on a small machine. Skip this step if `free -h` already shows a `Swap:` line with a size above zero.
+
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
+```
+
+The second line keeps the swap after a reboot. The third tells Linux to use it only when memory runs low.
+`free -h` now shows `Swap: 2.0Gi`.
+
+### 3. Install the build tools and Rust
+
+```bash
+apt update && apt install -y build-essential git curl
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+source ~/.cargo/env
+```
+
+`cargo --version` should now print a version number. (In a new login, `cargo` is found by itself.)
+
+### 4. Download the code
+
+```bash
+cd ~ && git clone https://github.com/Long-time-listener-first-time-modder/conventus.git
+```
+
+### 5. Build the server
+
+```bash
+cd ~/conventus/rust-server && cargo build --release -p conventus-server -j 1
+```
+
+`-j 1` builds one piece at a time, which keeps the memory use low. On a 1 GB server it takes about 10 to 20 minutes and
+ends with a line that starts with `Finished`. The program is now at `~/conventus/rust-server/target/release/conventus-server`.
+
+### 6. Install it as a service
+
+A service starts the server when the machine boots, keeps it running after you log out, and restarts it if it ever
+crashes. The repository has a service file in [`deploy/sc6netplay.service`](../deploy/sc6netplay.service); these commands
+install the server under its own user, with its data in `/var/lib/sc6netplay`:
+
+```bash
+adduser --system --group --home /opt/sc6netplay sc6
+mkdir -p /opt/sc6netplay /var/lib/sc6netplay && chown sc6:sc6 /var/lib/sc6netplay
+cp ~/conventus/rust-server/target/release/conventus-server /opt/sc6netplay/
+cp ~/conventus/deploy/sc6netplay.service /etc/systemd/system/
+sed -i 's/SC6_BIND=127.0.0.1/SC6_BIND=0.0.0.0/' /etc/systemd/system/sc6netplay.service
+systemctl daemon-reload && systemctl enable --now sc6netplay
+```
+
+The `sed` line lets launchers connect straight to port 7460. The service file as it comes expects a secure `wss://`
+proxy in front of the server, which needs a domain name; see [Secure connections](#secure-connections-wss-with-a-reverse-proxy)
+below. To change other settings, such as the oldest launcher version the server accepts (`SC6_MIN_VERSION`), edit
+the file with `nano /etc/systemd/system/sc6netplay.service`, then run
+`systemctl daemon-reload && systemctl restart sc6netplay`. Every setting is listed in
+[Settings](#settings).
+
+### 7. Open the ports
+
+```bash
+ufw allow OpenSSH && ufw allow 7460/tcp && ufw allow 7461/udp && ufw --force enable
+```
+
+Keep `ufw allow OpenSSH` first: turning the firewall on without it would lock you out. If you also made a firewall
+in your provider's dashboard (for example a DigitalOcean Cloud Firewall), open **TCP 7460** and **UDP 7461** there too.
+
+### 8. Check that it's running
+
+```bash
+systemctl status sc6netplay
+```
+
+It should say `active (running)`. Press `q` to leave that screen. Then, on your own PC, open
+`http://YOUR-SERVER-IP:7460/health` in a browser. It shows `{"ok":true,"online":0}`, where `online` is the number of
+players connected.
+
+### 9. Point your launcher at it
+
+On the launcher's login screen, click **Server…**, enter `ws://YOUR-SERVER-IP:7460/ws` and click **Save**. The same
+address is also under **Options → Advanced**. **Default** goes back to the address the launcher came with.
+
+Both players in a match must use the same server, so give your friends the same address. To hand out a setup that
+uses your server by default, build it with `.\installer\build.ps1 -Lobby ws://YOUR-SERVER-IP:7460/ws` (see
+[Build from source](../README.md#build-from-source)), or edit `app\config.json` in an installed copy:
+`{"lobby": "ws://YOUR-SERVER-IP:7460/ws"}`.
+
+## Looking after your server
+
+- **See what it's doing:** `journalctl -u sc6netplay -f` shows its log as it runs. `Ctrl+C` stops the log view, not
+  the server.
+- **Stop, start or restart it:** `systemctl stop sc6netplay`, `systemctl start sc6netplay`,
+  `systemctl restart sc6netplay`. It saves the accounts file before it stops.
+- **Update it** to the newest code. Stop it before copying the new program in, because Linux refuses to overwrite a
+  program that is running (`Text file busy`). Accounts and settings are kept.
+
+  ```bash
+  cd ~/conventus && git pull
+  cd rust-server && cargo build --release -p conventus-server -j 1
+  systemctl stop sc6netplay
+  cp target/release/conventus-server /opt/sc6netplay/
+  systemctl start sc6netplay
+  ```
+
+- **Back it up:** everything the server saves is in `/var/lib/sc6netplay`: `accounts.json` (every login, rating and
+  rank), `tournaments.json`, the `avatars` folder (players' pictures) and the `reports` folder (tester reports).
+  On the server, `tar -czf ~/conventus-backup-$(date +%F).tar.gz -C /var/lib sc6netplay` packs it into one file in
+  root's home folder. Copy it to your PC with `scp root@YOUR-SERVER-IP:conventus-backup-*.tar.gz .` (PowerShell) or
+  PuTTY's `pscp`. Your provider's snapshots back up the whole server.
+- **Take down a player's picture:** install Node.js once with `apt install -y nodejs`, then run
+  `node ~/conventus/tools/avatar.js --remove <player id> --dir /var/lib/sc6netplay/avatars`. That player can't upload
+  another until you run it again with `--allow`; `--list` shows who is blocked.
+- **Player reports** land in `/var/lib/sc6netplay/reports/<date>-<player>-<id>.json.gz`. On your own PC, in the project folder,
+  `node tools/reports.js --server root@<server-ip>` copies the new ones over SSH and makes a fix list from them:
+  `reports/summary.html`, and one brief per problem in `reports/fixes/`. The server is remembered. Mark progress with
+  `node tools/reports.js --status <id> fixing`, then `--status <id> fixed <version>`; if a problem shows up again in that
+  version or later, it is listed first as "came back". Keep the `reports/` folder private: it holds players' logs.
 
 ## Settings
 
@@ -91,33 +232,17 @@ server {
 Then build the setup with `-Lobby wss://sc6.example.org/ws`. The UDP introduction uses the same host name on port
 7461.
 
-## Linux VPS (systemd)
+## Linux with the ready-made program
 
-A small VPS is plenty (Hetzner CX22, DigitalOcean 1 vCPU / 1 GB, Ubuntu 24.04). Point a DNS name at its IPv4.
+Shorter than building it: copy the archive up with `scp conventus-server-*-linux-x64.tar.gz root@YOUR-SERVER-IP:`, then
+follow the steps above without 2 to 5, and in step 6 take the program and the service file from the archive:
 
 ```bash
-ssh root@<server-ip>
-ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 7461/udp && ufw --force enable
-adduser --system --group --home /opt/sc6netplay sc6
-mkdir -p /opt/sc6netplay /var/lib/sc6netplay && chown sc6:sc6 /var/lib/sc6netplay
 tar -xzf conventus-server-<version>-linux-x64.tar.gz -C /opt/sc6netplay --strip-components=1
 cp /opt/sc6netplay/sc6netplay.service /etc/systemd/system/
-nano /etc/systemd/system/sc6netplay.service      # SC6_MIN_VERSION / SC6_DOWNLOAD_URL
-systemctl daemon-reload && systemctl enable --now sc6netplay
-apt -y install caddy && nano /etc/caddy/Caddyfile && systemctl reload caddy   # wss://, see above
-curl https://sc6.example.org/health
 ```
 
-(Copy the tarball up with `scp conventus-server-*.tar.gz root@<server-ip>:` first. Cloud firewalls in the provider's
-panel need the same ports.)
-
-- Logs: `journalctl -u sc6netplay -f`
-- Update: unpack the new tarball over `/opt/sc6netplay`, then `systemctl restart sc6netplay`.
-- Tester reports: `/var/lib/sc6netplay/reports/<date>-<player>-<id>.json.gz`. On your own PC, in the project folder,
-  `node tools/reports.js --server root@<server-ip>` copies the new ones over SSH and makes a fix list from them:
-  `reports/summary.html`, and one brief per problem in `reports/fixes/`. The server is remembered. Mark progress with
-  `node tools/reports.js --status <id> fixing`, then `--status <id> fixed <version>`; if a problem shows up again in that
-  version or later, it is listed first as "came back". Keep the `reports/` folder private: it holds players' logs.
+To update, stop the service, unpack the new archive over `/opt/sc6netplay`, and start it again.
 
 ## Windows
 

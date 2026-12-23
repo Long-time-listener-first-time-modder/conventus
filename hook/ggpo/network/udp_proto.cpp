@@ -16,6 +16,7 @@ static const int SYNC_FIRST_RETRY_INTERVAL = 500;
 static const int RUNNING_RETRY_INTERVAL = 200;
 static const int KEEP_ALIVE_INTERVAL    = 200;
 static const int QUALITY_REPORT_INTERVAL = 1000;
+static const uint32 MAX_FIRST_FRAME = 16;   /* sc6-netplay: a peer's first input is at its input delay (1-4 in the launcher) */
 static const int MAX_PENDING_OUTPUT = 60;  /* sc6-netplay: unacknowledged input frames before the peer is dropped (ring holds 63) */
 static const int NETWORK_STATS_INTERVAL  = 1000;
 static const int UDP_SHUTDOWN_TIMER = 5000;
@@ -573,10 +574,11 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
       return false;
    }
    /*
-    * sc6-netplay (review 2026-12-21): both PCs start at frame 0, so the peer's first inputs start there. A first
-    * message starting further on made the input queue pad the gap past its 128 frames (reads before the array).
+    * sc6-netplay (review 2026-12-21): both PCs start at frame 0, so the peer's first input is for the frame of its
+    * input delay (frame 1 at delay 1, not 0). A first message starting far on made the input queue pad the gap past
+    * its 128 frames (reads before the array).
     */
-   if (msg->u.input.num_bits && _last_received_input.frame < 0 && msg->u.input.start_frame != 0) {
+   if (msg->u.input.num_bits && _last_received_input.frame < 0 && msg->u.input.start_frame > MAX_FIRST_FRAME) {
       Log("dropping first input packet starting at frame %d.\n", msg->u.input.start_frame);
       return false;
    }

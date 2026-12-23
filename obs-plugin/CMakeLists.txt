@@ -1,5 +1,5 @@
 # Conventus OBS plugin: each tournament commentator as an OBS audio source, from the Stream Tech's Conventus launcher.
-# Design: ../docs/superpowers/specs/2026-12-20-obs-commentary-design.md. Build steps: README.md.
+# Design: ../docs/design/specs/2026-12-20-obs-commentary-design.md. Build steps: README.md.
 cmake_minimum_required(VERSION 3.16)
 project(conventus-obs VERSION 0.1.0 LANGUAGES C)
 

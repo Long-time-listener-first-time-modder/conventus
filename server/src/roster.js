@@ -1,5 +1,5 @@
 // SOULCALIBUR VI roster. `gameId` = ELuxFightStyle value: the fighter is chosen by
-// ULuxBattlePlayerSetup.CreationProfile(+0x150) -> ULuxCreationProfile.STYLE(+0xC8), found with tools/setupscan.py
+// ULuxBattlePlayerSetup.CreationProfile(+0x150) -> ULuxCreationProfile.STYLE(+0xC8), found with tools/research/setupscan.py
 // (2026-11-23). Same as ELuxCharacter up to Edge Master (27); DLC ids are one lower. Haohmaru (unnamed in the enum) is the gap at 32.
 // `dlc: true` entries need the season pass content; the client hides ones the local install lacks.
 

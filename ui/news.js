@@ -23,9 +23,8 @@ export function installNews({ S, H, $, send, esc, toast, onScreen }) {
     return `<div class="news-item">${iconHtml(it)}<div class="news-text">
       <b class="news-name">${esc(chatText(it.name))}</b>
       <span class="news-when">${esc(newsWhen(it.startsAt))}</span>
-      <span class="hint">${[size, state].filter(Boolean).join(' · ')}</span>
-      ${it.about ? `<p class="news-about">${esc(chatText(it.about))}</p>` : ''}
-      <span class="hint">Announced by ${esc(it.byName)}</span></div>
+      <span class="hint">${[size, state, `by ${esc(it.byName)}`].filter(Boolean).join(' · ')}</span>
+      ${it.about ? `<p class="news-about">${esc(chatText(it.about))}</p>` : ''}</div>
       ${open || mine ? `<div class="news-btns">${open}${mine}</div>` : ''}</div>`;
   }
   function render() {
@@ -64,7 +63,7 @@ export function installNews({ S, H, $, send, esc, toast, onScreen }) {
     if (m?.re === 'news.submit' && $('#news-dialog').open) { pending = null; $('#news-err').textContent = m.message; return; }
     origErr?.(m);
   };
-  onScreen('home', () => { send({ t: 'news.list' }); render(); restart(); });
+  onScreen('home', () => { if (S.me) send({ t: 'news.list' }); render(); restart(); });
 
   $('#news-prev').onclick = () => { step(-1); restart(); };
   $('#news-next').onclick = () => { step(1); restart(); };

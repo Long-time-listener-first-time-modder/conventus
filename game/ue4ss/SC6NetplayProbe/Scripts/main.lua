@@ -122,7 +122,7 @@ local function describeSide(ps)
 end
 
 
--- Machine-readable line for tools/setupscan.py: address + known values of a live player setup.
+-- Machine-readable line for tools/research/setupscan.py: address + known values of a live player setup.
 local function emitSetupAddr(ps, tag)
   if not valid(ps) then return end
   local fs = safe(function() return ps:GetFightStyle() end)
@@ -510,8 +510,8 @@ local function poll()
     if mode == 6 and valid(setup) then
       log("sides at STAGE_INTRO: L[" .. describeSide(setup.PlayerLeft) .. "]")
       log("sides at STAGE_INTRO: R[" .. describeSide(setup.PlayerRight) .. "]")
-      -- for tools/inputscan.py: the per-battle input log object (GameTime @0x3A4, InputDelay @0x390, history after 0x3B8)
-      -- live input candidates for tools/livescan.py (read-only scan against the input log as answer key)
+      -- for tools/research/inputscan.py: the per-battle input log object (GameTime @0x3A4, InputDelay @0x390, history after 0x3B8)
+      -- live input candidates for tools/research/livescan.py (read-only scan against the input log as answer key)
       for _, f in ipairs({"BattleFrameInput", "BattleCommonInput"}) do
         local o = safe(function() return bm[f] end)
         if valid(o) then
@@ -929,7 +929,7 @@ end)
 
 -- ---------- HDR output: sc6probe_hdr.txt from the launcher; nothing happens without that file ----------
 local hdr = (function()
-  -- HDR output (design docs/superpowers/specs/2026-12-18-hdr-output-design.md), on the game thread. In main.lua itself:
+  -- HDR output (design docs/design/specs/2026-12-18-hdr-output-design.md), on the game thread. In main.lua itself:
   -- the installer and the launcher's version guard ship only main.lua.
   -- sc6probe_hdr.txt (bridge/src/hdr.js hdrLine): "<on 0|1> <device 5|6> <sat> <con> <gamma> <gain> <hi> <sh> <hud> <w> <h>"
   -- On: the engine's scRGB output (r.HDR.Display.OutputDevice must be set at runtime: from Engine.ini it does not take,
@@ -1112,7 +1112,7 @@ end)
 
 -- Lighting (launcher Options > Lighting). Lines "soft|contact|distant|ambient|bounce 0|1" in the same sc6probe_gfx.txt; all
 -- 0 or missing = nothing is touched, the base game's own lighting. Values: the owner's live tuning, 2026-12-18 (design
--- docs/superpowers/specs/2026-12-18-lighting-options-design.md). Every object's own value is kept before the first
+-- docs/design/specs/2026-12-18-lighting-options-design.md). Every object's own value is kept before the first
 -- change and put back when the switch goes off. Objects are searched only when a switch changes and once
 -- after a stage load (new light or volume), never repeatedly in a fight. A changed light needs SetVisibility off/on.
 do
@@ -1545,6 +1545,71 @@ gameLoop(250, function()
   end
 end)
 
+-- ---------- the game's own win / lose graphics off in our matches ----------
+-- After an online match the launcher's after-battle menu sits over the winner's pose. The game drew its YOU WIN / YOU LOSE
+-- banner (both PCs run a local Versus battle, so it said YOU WIN to both), its win streak icons and its Result screen
+-- there too. They are scaled to nothing, not removed (this engine's widgets have no opacity call): their logic, sounds and timing stay as the game made them.
+-- The banner and the streaks are HUD widgets, caught when they are made (never an object scan: those crashed UE4SS); the
+-- Result screen is the battle scene's RefDisplayResult. The winner's line at the bottom (BPW_Subtitle, one widget the intro
+-- lines use too) goes only while the banner exists. Only a battle that was linked (mode=ggpo) counts: watching,
+-- Training and offline Versus keep everything.
+local WINLOSE = { "^BA_YouWin_C", "^BA_YouLose_C", "^WI_Versus_C" }
+local winLoseWidgets = {}        -- live widgets by address: { w = widget, hidden = bool }
+pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxHUDUserWidget", function(obj)
+  pcall(function()
+    local n = obj:GetFName():ToString()
+    for _, p in ipairs(WINLOSE) do
+      if n:find(p) then winLoseWidgets[#winLoseWidgets + 1] = { w = obj, name = n } end
+    end
+  end)
+end)
+local subtitle = nil             -- { w = widget, hidden = bool }
+pcall(NotifyOnNewObject, "/Script/UMGUtil.BaseUserWidget", function(obj)
+  pcall(function() if obj:GetFName():ToString():find("^BPW_Subtitle_C") then subtitle = { w = obj, hidden = false } end end)
+end)
+local function shrinkAway(w) return pcall(function() w:SetRenderScale({ X = 0.0, Y = 0.0 }) end) and "ok" or "FAILED" end
+local winLoseScene = nil         -- full name of the linked battle's scene
+local winLoseResult = nil        -- the Result window already hidden (address)
+gameLoop(100, function()
+  if not tostring(lastScene):find("^VersusBattleScene") then
+    winLoseScene, winLoseResult = nil, nil
+    -- the HUD is made while the battle still loads: forget its widgets only back at the main menu
+    if #winLoseWidgets > 0 and tostring(lastScene):find("^MainMenu") then winLoseWidgets = {} end
+    return
+  end
+  if not valid(flowLauncher) then return end
+  local scene = safe(function() return flowLauncher:GetOuter().CurrentScene end)
+  if not valid(scene) then return end
+  local id = safe(function() return scene:GetFullName() end)
+  if winLoseScene ~= id then
+    if not (readAll(MOD_DIR .. "sc6hook_ctl.txt") or ""):find("^%s*mode=ggpo") then return end
+    winLoseScene, winLoseResult = id, nil
+  end
+  local banner = false
+  for i = #winLoseWidgets, 1, -1 do
+    local e = winLoseWidgets[i]
+    if valid(e.w) and e.name:find("^BA_You") then banner = true end
+    if not valid(e.w) then table.remove(winLoseWidgets, i)
+    elseif not e.hidden then
+      e.hidden = true
+      log("win/lose: " .. e.name .. " hidden (" .. shrinkAway(e.w) .. ")")
+    end
+  end
+  if subtitle and subtitle.hidden ~= banner and valid(subtitle.w) then
+    subtitle.hidden = banner
+    local ok = banner and shrinkAway(subtitle.w) or (pcall(function() subtitle.w:SetRenderScale({ X = 1.0, Y = 1.0 }) end) and "ok" or "FAILED")
+    log("win/lose: the winner's line " .. (banner and "hidden" or "back") .. " (" .. ok .. ")")
+  end
+  local r = safe(function() return scene.RefDisplayResult end)
+  if valid(r) then
+    local a = safe(function() return r:GetAddress() end)
+    if a ~= winLoseResult then
+      winLoseResult = a
+      log("win/lose: the Result screen hidden (" .. shrinkAway(r) .. ")")
+    end
+  end
+end)
+
 -- ---------- Practice menu (the launcher's overlay instead of the game's pause menu) ----------
 -- The game's own pause menu in Practice broke things (its Character Select and Main Menu leave the launcher's flow), so
 -- the launcher draws its own (bridge/src/practicemenu.js, hook/practice.inc.c) and this part only does what it asks:
@@ -1880,7 +1945,7 @@ gameLoop(1000, function()
 end)
 
 -- ---------- created fighters (Character Creation) for online matches ----------
--- Spec docs/superpowers/specs/2026-12-09-created-characters-online-design.md. The list goes to sc6probe_creations.txt
+-- Spec docs/design/specs/2026-12-09-created-characters-online-design.md. The list goes to sc6probe_creations.txt
 -- ("index<TAB>style<TAB>name"); sc6hook.dll exports each one (creations\<i>.txt sync text, <i>.thumb picture) for the
 -- launcher. For a match the bridge writes creation_left/right.txt and override.txt "cleft=1/cright=1, ctoken=<n>";
 -- the DLL builds them with the game's profile factory and the override points that side at the built profile.

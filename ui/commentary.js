@@ -1,4 +1,4 @@
-// Tournament commentary in the launcher (design docs/superpowers/specs/2026-12-20-obs-commentary-design.md).
+// Tournament commentary in the launcher (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 //
 // Commentator: Commentary tab -> microphone, level, mute, push to talk, Go on air. The voice goes peer to peer (WebRTC,
 //   signalled through the lobby server as tn.rtc) to the launcher of the Stream Tech who receives the commentary. A data

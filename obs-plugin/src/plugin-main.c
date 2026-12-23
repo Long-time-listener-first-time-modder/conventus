@@ -4,7 +4,7 @@
  * (127.0.0.1:7463, cv-link.c) once this plugin is paired with the code shown in the launcher's Commentary tab.
  * Source "Conventus commentator": one commentator (slot 1-8), with OBS's own fader, filters and Sync Offset.
  * Tools > "Conventus: add commentator sources": one source per commentator on air, in the current scene.
- * Design: docs/superpowers/specs/2026-12-20-obs-commentary-design.md */
+ * Design: docs/design/specs/2026-12-20-obs-commentary-design.md */
 #include <obs-module.h>
 #include <util/platform.h>
 #include <util/threading.h>

@@ -130,9 +130,8 @@
       <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
       <!-- upcoming tournaments (ui/news.js) -->
       <aside class="frame news needs-server" id="news-card" aria-label="Upcoming tournaments" data-back-to="#screen-home .menu-item">
-        <div class="news-head"><h3>Upcoming tournaments</h3><button class="btn" id="news-add" type="button">Announce</button></div>
+        <div class="news-head"><h3>Upcoming tournaments</h3><div class="news-nav"><button class="btn" id="news-prev" type="button" aria-label="Previous tournament">‹</button><span class="hint" id="news-dots"></span><button class="btn" id="news-next" type="button" aria-label="Next tournament">›</button></div><button class="btn" id="news-add" type="button">Announce</button></div>
         <div class="news-body" id="news-body" aria-live="polite"></div>
-        <div class="news-nav"><button class="btn" id="news-prev" type="button" aria-label="Previous tournament">‹</button><span class="hint" id="news-dots"></span><button class="btn" id="news-next" type="button" aria-label="Next tournament">›</button></div>
       </aside>
       <dialog class="frame" id="news-dialog">
         <form method="dialog" id="news-form">

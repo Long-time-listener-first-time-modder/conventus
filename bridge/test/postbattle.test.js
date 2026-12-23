@@ -20,7 +20,7 @@ test('both pick Rematch -> rematch on both PCs', () => {
   const { a, b } = pair();
   send(press(a, 'a'), b, a);
   assert.equal(a.done, null);
-  assert.match(b.view().lines.join('|'), /Opponent wants a rematch/);
+  assert.match(b.view().status, /Opponent wants a rematch/);
   send(press(b, 'a'), a, b);
   assert.deepEqual(a.done, { result: 'rematch' });
   assert.deepEqual(b.done, { result: 'rematch' });
@@ -54,7 +54,7 @@ test('picking a fighter makes me ready on the changed setup; both ready -> chang
   assert.ok(r.toPeer.some(m => m.a === 'char') && r.toPeer.some(m => m.a === 'ready'));
   send(r, a, b);
   assert.equal(a.cur.opp, 'kilik');
-  assert.match(a.view().lines.join('|'), /Opponent is ready/);
+  assert.match(a.view().status, /Opponent is ready/);
   assert.equal(a.view().items[0].label, 'Ready', 'first entry confirms the changed setup');
   assert.equal(a.view().items[0].hint, 'Start vs Kilik', 'the hint says what changes');
   send(press(a, 'a'), b, a);
@@ -97,7 +97,7 @@ test('opponent changes fighter after I readied: my ready is cleared and the menu
   send(press(a, 'a'), b, a);                                // a: Rematch
   send(press(b, 'down', 'a', 'down', 'a'), a, b);           // b: Kilik (ready on the new setup)
   assert.equal(a.ready.me, null);
-  assert.match(a.view().lines.join('|'), /Opponent changed fighter/);
+  assert.match(a.view().status, /Opponent changed fighter/);
   assert.equal(a.view().items[0].label, 'Ready');
 });
 
@@ -140,7 +140,7 @@ test('Change stage (draw): the earlier opener owns it; a tie goes to side 1; the
     assert.equal(b.stageOwner, owner === 'b' ? 'me' : 'opp');
     const loser = owner === 'a' ? b : a;
     assert.equal(loser.mode, 'main');
-    assert.match(loser.view().lines.join('|'), /Opponent is choosing the stage/);
+    assert.match(loser.view().status, /Opponent is choosing the stage/);
     assert.ok(loser.view().items[2].dim);
     press(loser, 'a');                                         // cursor on Change stage: refused
     assert.equal(loser.mode, 'main');
@@ -150,6 +150,7 @@ test('Change stage (draw): the earlier opener owns it; a tie goes to side 1; the
 test('30 s countdown -> search (timeout) on both; hot under 10 s', () => {
   const { a, b } = pair(0);
   assert.equal(a.tick(0).view.timer, 30);
+  assert.deepEqual([0, 1500, 29990, 31000].map(t => pair(0).a.tick(t).view.left), [30000, 28500, 10, 0]);   // the exact time left, for a bar that moves smoothly
   assert.equal(a.tick(21_000).view.timerHot, true);
   const r = a.tick(OVERLAY_MS);
   assert.deepEqual(r.done, { result: 'search', reason: 'timeout' });
@@ -235,6 +236,23 @@ test('tie: both PCs decide at the same instant on different setups -> both end o
   send(ra, b, a); send(rb, a, b);                             // the two proposals cross on the wire
   assert.deepEqual(a.done, { result: 'rematch' });
   assert.deepEqual(b.done, { result: 'rematch' });
+});
+
+test('the menu gives each kind of information its own field: fighters with their state, stage, status, notes', () => {
+  const { a, b } = pair();
+  let v = a.view();
+  assert.deepEqual([v.me, v.meReady, v.opp, v.oppReady, v.stage], ['Sophitia', false, 'Astaroth', false, stages.find(s => s.code === 'STG001').name]);
+  assert.equal(v.status, 'Both players choose Rematch to fight again');
+  assert.equal(v.act, false);
+  send(press(a, 'a'), b);
+  v = a.view();
+  assert.deepEqual([v.meReady, v.oppReady, v.act], [true, false, false]);
+  assert.match(v.status, /^Waiting for opponent/);
+  v = b.view();
+  assert.deepEqual([v.meReady, v.oppReady, v.act], [false, true, true], 'the other player is asked to act');
+  a.setRankChange({ promoted: true, demoted: false, to: { name: 'Knight I' }, unlocked: [] });
+  assert.ok(a.view().lines.includes('Promoted to Knight I'));
+  assert.ok(!a.view().lines.some(l => /^(Stage|You):/.test(l)), 'the notes repeat nothing');
 });
 
 test('rank change line: promotion, demotion, new title', () => {

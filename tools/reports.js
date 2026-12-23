@@ -1,5 +1,5 @@
 // tools/reports.js - the server owner turns player reports into a fix list
-// (docs/superpowers/specs/2026-12-16-report-triage-design.md).
+// (docs/design/specs/2026-12-16-report-triage-design.md).
 //   node tools/reports.js [--server user@host] [--no-open]             gets new reports (the server is remembered)
 //   node tools/reports.js --from <dir>                                 adds the reports of a folder instead
 //   node tools/reports.js --status <id> new|fixing|fixed [version]     "fixed" needs the version it is fixed in

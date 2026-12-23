@@ -1,8 +1,8 @@
-// Crowd load test for a live lobby (docs/superpowers/specs/2026-12-17-live-bots-design.md, approach 3): many light
+// Crowd load test for a live lobby (docs/design/specs/2026-12-17-live-bots-design.md, approach 3): many light
 // lobby-only clients (no bridge, no matches, no reports) doing what idle players do, while the lobby's answer time
 // and the server's CPU / memory are measured.
 //
-//   node tools/crowd.js --lobby-host 159.89.53.1 [--count 100] [--step 25] [--step-s 60] [--hold-s 120] [--hall] [--chat-pct 10]
+//   node tools/crowd.js --lobby-host lobby.example.com [--count 100] [--step 25] [--step-s 60] [--hold-s 120] [--hall] [--chat-pct 10]
 //   --hall: everyone in one lobby, "Crowd Hall" (200 fighter seats, the rest join as spectators); client 1 records the
 //   hall's chat (_lab/crowd/chat.log, lines per second per stage); at the end everyone chats at once (the burst).
 //

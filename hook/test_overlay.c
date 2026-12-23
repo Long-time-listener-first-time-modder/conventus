@@ -1,7 +1,7 @@
 /* test_overlay.exe - draws overlay.inc.c over a stand-in "game" window and saves what is on screen there:
  *   out\test_overlay_view.bmp   the old row view (match offer / end notice style)
  *   out\test_overlay_menu.bmp   the after-battle menu (vertical rows, hints, countdown bar, score)
- *   out\test_overlay_hot.bmp    the after-battle menu in its last 10 s (bar and seconds red), Leave selected
+ *   out\test_overlay_hot.bmp    the after-battle menu in its last 10 s (seconds red too), Leave selected
  *   out\test_overlay_hold.bmp   the hold view (win animation): pads taken, nothing drawn
  *   out\test_overlay_list.bmp   the stage list
  *   out\test_overlay_hud.bmp    the in-fight HUD (no view)
@@ -45,9 +45,9 @@ static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in 
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
 
-static int g_game_keys, g_game_clicks, g_pad_a, g_toggles, g_menu;                           /* keys the game saw; PAD 'A' packets the bridge got */
+static int g_own_key, g_game_keys, g_game_clicks, g_pad_a, g_toggles, g_menu;                           /* keys the game saw; PAD 'A' packets the bridge got */
 static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
-    if (m == WM_KEYDOWN) g_game_keys++;
+    if (m == WM_KEYDOWN && (!lp || g_own_key)) g_game_keys++;     /* the test's own keys: a real one typed meanwhile has a scan code in lp */
     if (m == WM_DEVICECHANGE) g_devchanges++;
     if (m == WM_LBUTTONDOWN) g_game_clicks++;
     if (m == WM_PAINT) {                                  /* a "fight scene": a gradient stand-in */
@@ -96,9 +96,45 @@ static void send_pkt(int type, const char *json) {
     sendto(g_bridge, (const char *)b, 4 + n, 0, (struct sockaddr *)&g_ov_addr, sizeof(g_ov_addr));
 }
 
-static int look(const char *packs, const char *out);
+/* the countdown bar as the player sees it: the longest red run on the screen inside the game window (0: none) */
+static int red_run(void) {
+    RECT r; GetClientRect(g_game, &r); POINT o = { 0, 0 }; ClientToScreen(g_game, &o);
+    BITMAPINFO bi; memset(&bi, 0, sizeof(bi)); bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = r.right; bi.bmiHeader.biHeight = -r.bottom; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    HDC scr = GetDC(NULL), mem = CreateCompatibleDC(scr); uint32_t *px = NULL; HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0); HGDIOBJ old = SelectObject(mem, bm);
+    BitBlt(mem, 0, 0, r.right, r.bottom, scr, o.x, o.y, SRCCOPY); GdiFlush();
+    int best = 0;
+    for (int y = r.bottom / 3; y < r.bottom; y += 2) for (int x = 0, n = 0; x < r.right; x++) {
+        uint32_t c = px[y * r.right + x]; int R = (c >> 16) & 255, G = (c >> 8) & 255, B = c & 255;
+        n = R > 190 && G < 95 && B < 95 ? n + 1 : 0; if (n > best) best = n;
+    }
+    SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr);
+    return best;
+}
+/* the bar is red from the start and shrinks in small steps, also between the bridge's packets and when the menu changes */
+static int bar_test(void) {
+    static const char *F = "{\"title\":\"YOU WIN\",\"timer\":%d,\"left\":%d,\"total\":30,\"timerHot\":false,\"items\":[{\"label\":\"Rematch\",\"sel\":%s},{\"label\":\"Leave\",\"sel\":%s}]}";
+    char j[512]; int w0 = 0, last = 0, steps = 0, worst = 0, grew = 0; ULONGLONG t0 = GetTickCount64(), sent = 0;
+    while (GetTickCount64() - t0 < 3000) {
+        ULONGLONG t = GetTickCount64() - t0;
+        if (!sent || t0 + t - sent >= 500) {
+            int left = 28000 - (int)t, down = t > 1500; sent = t0 + t;
+            snprintf(j, sizeof(j), F, (left + 999) / 1000, left, down ? "false" : "true", down ? "true" : "false"); send_pkt(4, j);
+        }
+        pump(15);
+        if (t < 400) continue;
+        int w = red_run();
+        if (!w0) { w0 = last = w; continue; }
+        if (w != last) { steps++; if (last - w > worst) worst = last - w; if (w > last) grew++; }
+        last = w;
+    }
+    int ok = w0 > 400 && steps >= 15 && worst <= 6 && !grew;
+    printf("%s countdown bar: %d px red at the start, %d steps in 2.6 s, biggest %d px, grew %d times\n", ok ? "ok  " : "FAIL", w0, steps, worst, grew);
+    return ok;
+}
+
+static int look(const char *packs, const char *out, int W, int H);
 int main(int argc, char **argv) {
-    if (argc == 4 && !strcmp(argv[1], "--look")) return look(argv[2], argv[3]);
+    if ((argc == 4 || argc == 6) && !strcmp(argv[1], "--look")) return look(argv[2], argv[3], argc == 6 ? atoi(argv[4]) : 1920, argc == 6 ? atoi(argv[5]) : 1080);
     SetProcessDPIAware();
     WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
     g_bridge = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -123,20 +159,23 @@ int main(int argc, char **argv) {
         "\"Opponent is choosing the stage\"]}";
     send_pkt(4, view); pump(600);
     int ok = save_bmp("out\\test_overlay_view.bmp", g_game);
+    ok &= bar_test();
     const char *menu = "{\"title\":\"YOU WIN\",\"timer\":24,\"total\":30,\"timerHot\":false,\"score\":\"Set 2-1  (first to 3)\",\"list\":false,\"items\":["
         "{\"label\":\"Rematch\",\"hint\":\"Same fighters, same stage\",\"sel\":true},"
         "{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\",\"sel\":false},"
         "{\"label\":\"Change stage\",\"hint\":\"Same fighters, new stage\",\"sel\":false},"
         "{\"label\":\"Leave\",\"hint\":\"Forfeit the set\",\"sep\":true,\"sel\":false}],"
-        "\"lines\":[\"Stage: Ostrheinsburg Castle\",\"You: Gr\xc3\xb8h    Opponent: Astaroth  (Ready)\",\"Opponent wants a rematch\"]}";
+        "\"me\":\"Gr\xc3\xb8h\",\"meReady\":false,\"opp\":\"Astaroth\",\"oppReady\":true,\"stage\":\"Ostrheinsburg Castle\",\"status\":\"Opponent wants a rematch\",\"act\":true,\"lines\":[\"Promoted to Knight I\"]}";
     send_pkt(4, menu); pump(600);
     ok &= save_bmp("out\\test_overlay_menu.bmp", g_game);
+    int info_ok = g_ov_view.info && !g_ov_view.me_ready && g_ov_view.opp_ready && g_ov_view.act && !wcscmp(g_ov_view.stage, L"Ostrheinsburg Castle") && !wcscmp(g_ov_view.opp, L"Astaroth");
+    printf("menu fields %s\n", info_ok ? "ok" : "FAILED"); ok &= info_ok;
     const char *hot = "{\"title\":\"YOU LOSE\",\"timer\":7,\"total\":30,\"timerHot\":true,\"score\":\"\",\"list\":false,\"items\":["
         "{\"label\":\"Ready\",\"hint\":\"Start with Sophitia\",\"sel\":false},"
         "{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\",\"sel\":false},"
         "{\"label\":\"Change stage\",\"hint\":\"Opponent is choosing\",\"dim\":true,\"sel\":false},"
         "{\"label\":\"Leave\",\"hint\":\"Back to the lobby\",\"sep\":true,\"sel\":true}],"
-        "\"lines\":[\"Stage: Lakeside Coliseum\",\"You: Sophitia    Opponent: Kilik\",\"Opponent changed fighter - press Ready to fight\"]}";
+        "\"me\":\"Sophitia\",\"meReady\":true,\"opp\":\"Kilik\",\"oppReady\":false,\"stage\":\"Shrine of Eurydice: Cloud Sanctuary\",\"status\":\"Waiting for opponent...  (B: cancel)\",\"act\":false,\"lines\":[]}";
     send_pkt(4, hot); pump(600);
     ok &= save_bmp("out\\test_overlay_hot.bmp", g_game);
     send_pkt(4, "{\"hold\":true}"); pump(600);
@@ -263,7 +302,7 @@ int main(int argc, char **argv) {
     pm_ok = pm_ok && g_ov_view.ntabs == 5 && g_ov_view.nkeys == 4 && g_ov_view.items[0].val && !wcscmp(g_ov_view.keys[3].label, L"Back");
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(200);
     pm_ok = pm_ok && g_menu == 3;
-    ov_game_key(VK_DOWN); pm_ok = pm_ok && g_game_keys == keys0 + 2;          /* our own list keys pass the capture */
+    g_own_key = 1; ov_game_key(VK_DOWN); g_own_key = 0; pm_ok = pm_ok && g_game_keys == keys0 + 2;          /* our own list keys pass the capture */
     send_pkt(4, ""); pump(3300);                                              /* the launcher is gone: the game's again */
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); pump(200);
     pm_ok = pm_ok && g_game_keys == keys0 + 3 && g_pm_flags == 0;
@@ -271,11 +310,11 @@ int main(int argc, char **argv) {
     return ok && keys_ok && json_ok && watch_ok && dc_ok && pm_ok ? 0 : 1;
 }
 
-/* test_overlay --look <packs folder> <out.bmp>: no windows; four 1920x1080 pictures below each other (names + ping bar, the
+/* test_overlay --look <packs folder> <out.bmp> [width height]: no windows; four pictures (1920x1080, or that size) below each other (names + ping bar, the
  * after-battle menu, the Practice menu, the score bar) in that folder's overlay.json look, over a stand-in scene. Exit 0
  * when drawn and every see-through part of the look has its own colour and alpha. */
-static int look(const char *packs, const char *out) {
-    enum { W = 1920, H = 1080, N = 4 };
+static int look(const char *packs, const char *out, int W, int H) {
+    enum { N = 4 };
     wchar_t dir[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, packs, -1, dir, MAX_PATH);
     ov_load_font(); ov_load_style(dir);
     wcscpy(g_ov_name[0], L"Alpha_One"); wcscpy(g_ov_name[1], L"Bravo-Two \x6b66"); wcscpy(g_ov_ct_me, L"Wired"); wcscpy(g_ov_ct_opp, L"Wi-Fi");
@@ -283,7 +322,7 @@ static int look(const char *packs, const char *out) {
     static const char *menu = "{\"title\":\"YOU WIN\",\"timer\":24,\"total\":30,\"score\":\"Set 2-1  (first to 3)\",\"items\":["
         "{\"label\":\"Rematch\",\"hint\":\"Same fighters, same stage\",\"sel\":true},{\"label\":\"Change character\",\"hint\":\"Pick a new fighter\"},"
         "{\"label\":\"Change stage\",\"hint\":\"Opponent is choosing\",\"dim\":true},{\"label\":\"Leave\",\"hint\":\"Forfeit the set\",\"sep\":true}],"
-        "\"lines\":[\"Stage: Ostrheinsburg Castle\",\"You: Gr\xc3\xb8h    Opponent: Astaroth  (Ready)\"]}";
+        "\"me\":\"Gr\xc3\xb8h\",\"meReady\":false,\"opp\":\"Astaroth\",\"oppReady\":true,\"stage\":\"Shrine of Eurydice: Cloud Sanctuary\",\"status\":\"Opponent changed the stage - press Ready to fight\",\"act\":true,\"lines\":[\"Friendly match (ranked series rate their first 3 matches)\"]}";
     static const char *prac = "{\"menu\":true,\"title\":\"PRACTICE\",\"tabs\":[\"Training\",\"Dummy\",\"Gauges\",\"Position\",\"Display\"],\"tab\":1,\"items\":["
         "{\"label\":\"Mode\",\"hint\":\"Free\",\"val\":true,\"sel\":true},{\"label\":\"Settings slot\",\"hint\":\"No. 1\",\"val\":true},"
         "{\"label\":\"Action 1\",\"hint\":\"Crouch: Normal\"},{\"label\":\"Reset this page\",\"sep\":true}],\"lines\":[\"What the dummy does\"],"

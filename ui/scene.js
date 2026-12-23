@@ -304,7 +304,7 @@ function placeEmbers() {
 }
 
 // ---------- crimson moon: starry sky, a large moon, drifting clouds; the red glow and embers are CSS (GPU) ----------
-const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/make_moon.py
+const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/art/make_moon.py
 MOON.src = 'moon.webp';
 const moonReady = MOON.decode().catch(() => {});       // the first paint waits for it (a moment), so the moon never pops in
 function paintCrimsonSky(canvas) {

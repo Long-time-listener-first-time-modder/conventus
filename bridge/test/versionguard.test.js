@@ -1,4 +1,4 @@
-// Version guard, launcher side (docs/superpowers/specs/2026-12-10-version-guard-design.md).
+// Version guard, launcher side (docs/design/specs/2026-12-10-version-guard-design.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

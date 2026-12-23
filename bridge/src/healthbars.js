@@ -259,12 +259,13 @@ export function placeCrop({ w, h, rgba }, to, at) {
   return { w: to[0], h: to[1], rgba: out };
 }
 
-// ---------- packs made by Conventus before 2026-12-21: brought in line with the game when applied ----------
-// Those packs drew the timer digits 32 px apart (the game cuts them 31 apart), their plates 20 px above where the game
-// draws the digits, a small infinity sign, the life bar's split 13 px left of the game's marker, and left the full soul
-// gauge (SGMax*) and its swooshes to the game's flat-ended art. Their timer strip gives them away; a pack drawn on the
-// game's own pictures (the starter) never matches.
-const TIMER_CX = [15, 44.5, 77.5, 108.5, 139.5, 169.5, 201, 232.5, 263, 294];   // the game's digit centres in TimeCount
+// ---------- packs made by Conventus up to 2026-12-21: brought in line with the game when applied ----------
+// The game cuts the timer's digits out of TimeCount every 32 px (measured in fights, 2026-12-22). The first packs drew them
+// that way, but their plates 20 px above where the game draws the digits, a small infinity sign, the life bar's split 13 px
+// left of the game's marker, and left the full soul gauge (SGMax*) and its swooshes to the game's flat-ended art. The packs
+// of 2026-12-21 have all that right but drew the digits 31 px apart, so the game showed them cut with a slice of the next
+// one. A later pack is known by its own full gauge or weapon icon frame.
+const TIGHT_CX = [15, 44.5, 77.5, 108.5, 139.5, 169.5, 201, 232.5, 263, 294];   // the digit centres of those later packs
 const pick = (pack, n) => Object.entries(pack.pictures ?? {}).find(([k]) => k.toLowerCase() === n)?.[1];
 const clear = (w, h) => ({ w, h, rgba: Buffer.alloc(w * h * 4) });
 const alphaBox = ({ w, h, rgba }, t = 8) => {
@@ -276,25 +277,29 @@ const crop = (p, x, y, w, h) => { const o = clear(w, h); for (let r = 0; r < h; 
 const paste = (dst, src, x, y) => { for (let r = 0; r < src.h; r++) for (let c = 0; c < src.w; c++) { const X = x + c, Y = y + r; if (X >= 0 && Y >= 0 && X < dst.w && Y < dst.h) src.rgba.copy(dst.rgba, (Y * dst.w + X) * 4, (r * src.w + c) * 4, (r * src.w + c) * 4 + 4); } };
 const scaled = (p, w, h) => ({ w, h, rgba: resize(p.rgba, p.w, p.h, w, h) });
 
-/** is this TimeCount laid out 32 px apart (the first packs) rather than as the game cuts it? */
-export function oldTimerStrip(p) {
-  if (!p || p.w !== 320 || p.h !== 42) return false;
+/** How far apart a TimeCount strip draws its digits: 32 px (as the game cuts them), 31 (Conventus packs of 2026-12-21), or null. */
+export function timerPitch(p) {
+  if (!p || p.w !== 320 || p.h !== 42) return null;
   const col = x => { let a = 0; for (let y = 0; y < 42; y++) a += p.rgba[(y * 320 + x) * 4 + 3]; return a; };
-  const near = x => Math.min(col(x - 1), col(x), col(x + 1));   // the gaps between digits: on multiples of 32, or the game's
-  let old = 0, game = 0;
-  for (let d = 6; d < 10; d++) { old += near(32 * d); game += near(Math.round((TIMER_CX[d - 1] + TIMER_CX[d]) / 2)); }
-  return old < game;
+  const near = x => Math.min(col(x - 1), col(x), col(x + 1));   // the gaps between the digits, at either spacing
+  let on32 = 0, on31 = 0;
+  for (let d = 6; d < 10; d++) { on32 += near(32 * d); on31 += near(Math.round((TIGHT_CX[d - 1] + TIGHT_CX[d]) / 2)); }
+  return on32 < on31 ? 32 : on31 < on32 ? 31 : null;
 }
 
 /** The pictures such a pack needs instead (lower-case name -> {w,h,rgba}), or null for any other pack. read(file) -> PNG. */
 export function oldPackFixes(pack, read) {
   const get = n => { const f = pick(pack, n); if (!f) return null; try { return decodePng(read(f)); } catch { return null; } };
-  const strip = get('timecount');
-  if (pack.author !== 'Conventus' || !oldTimerStrip(strip)) return null;
+  const strip = get('timecount'), pitch = pack.author === 'Conventus' ? timerPitch(strip) : null;
+  if (!pitch) return null;
   const out = {};
-  const tc = clear(320, 42);                               // each digit's 31 px cell, moved to the game's centre for it
-  for (let d = 0; d < 10; d++) paste(tc, crop(strip, 32 * d + 1, 0, 31, 41), Math.round(TIMER_CX[d] - 15.5), 1);
-  out.timecount = tc;
+  if (pitch === 31) {                                      // each digit's 31 px cell into the 32 px window the game cuts
+    const tc = clear(320, 42);
+    for (let d = 0; d < 10; d++) paste(tc, crop(strip, Math.round(TIGHT_CX[d] - 15.5), 0, 31, 42), 32 * d, 0);
+    out.timecount = tc;
+    return out;
+  }
+  if (pack.iconFrame || pick(pack, 'sgmax01')) return null;
   const inf = get('timecounti'), ib = inf && alphaBox(inf);
   if (ib) {                                                // the infinity sign at the game's size, centred
     const g = crop(inf, ib.x0, ib.y0, ib.x1 - ib.x0 + 1, ib.y1 - ib.y0 + 1), k = Math.min(46 / g.w, 26 / g.h);
@@ -315,7 +320,7 @@ export function oldPackFixes(pack, read) {
   }
   let arc = get('sgtame04');
   if (arc && arc.w === 69 && arc.h === 89) arc = placeCrop(arc, [150, 150], [42, 25]);
-  if (arc && arc.w === 150 && arc.h === 150 && !pick(pack, 'sgmax01')) {   // the full gauge: the pack's own arc and a glow
+  if (arc && arc.w === 150 && arc.h === 150) {   // the full gauge: the pack's own arc and a glow
     out.sgmax01 = arc; out.sgmax02 = arc; out.sgmaxeff01 = out.sgmaxeff02 = arcGlow(arc);
     out.sgmaxeff031p = clear(148, 94); out.sgmaxeff032p = clear(148, 94);
   }

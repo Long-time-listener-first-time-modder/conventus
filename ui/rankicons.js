@@ -1,4 +1,4 @@
-// rankicons.js - the rank pictures (ui/ranks/, drawn from scratch by tools/rank_icons/; no game art), one fixed look.
+// rankicons.js - the rank pictures (ui/ranks/, drawn from scratch by tools/art/rank_icons/; no game art), one fixed look.
 // The server's rank names are "<Tier> <III|II|I>" ("Knight II", "Soul Sovereign III") on the ladder of
 // rust-server/core/src/rating.rs: 7 tiers x 3 divisions.
 //   rankIcon('Knight II')  -> the Knight emblem (frame and picture, ranks/emblem/knight-128.png) for list rows
