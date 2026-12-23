@@ -22,7 +22,7 @@ test('strong words become asterisks; the rest of the line is kept', () => {
 
 test('innocent words that contain a term are kept, and mild words stay', () => {
   for (const s of ['cocktail party in Scunthorpe', 'peacock and Hancock', 'a classy assassin', 'grape therapist',
-    'damn, what the hell', 'crap', 'Dickens', 'shuttlecock', 'swanky', 'shiitake', 'Analysis', 'cumulative', 'title'])
+    'damn, what the hell', 'crap', 'see you tonight', 'Nightmare main', 'good night, Sir Knight', 'Dickens', 'shuttlecock', 'swanky', 'shiitake', 'Analysis', 'cumulative', 'title'])
     assert.equal(maskChat(s), s, s);
 });
 

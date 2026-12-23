@@ -1,5 +1,5 @@
 // Created fighters (Character Creation) on the launcher's select screens: pure helpers, no DOM (tested with node:
-// bridge/test/creations-ui.test.js). Spec: docs/superpowers/specs/2026-12-09-created-characters-online-design.md.
+// bridge/test/creations-ui.test.js). Spec: docs/design/specs/2026-12-09-created-characters-online-design.md.
 
 /** May created fighters be picked in this match? Casual, No Holds Barred, Practice / Training, and tournaments whose
  *  host allowed them; never Purist Ranked. The lobby server checks the same rules. */

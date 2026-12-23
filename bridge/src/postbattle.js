@@ -216,7 +216,7 @@ export class PostBattle {
   }
 
   view() {
-    const secs = Math.max(0, Math.ceil((this.deadline - this.now) / 1000));
+    const left = Math.max(0, this.deadline - this.now), secs = Math.ceil(left / 1000);   // left: exact ms, the DLL moves the bar smoothly with it
     const total = OVERLAY_MS / 1000;
     const title = this.won ? 'YOU WIN' : 'YOU LOSE';
     const st = this.opts.set;
@@ -225,13 +225,15 @@ export class PostBattle {
     const name = id => this.fighters.find(f => f.id === id)?.name ?? id;
     const k = this.key();
     const tag = r => (r === k ? '  (Ready)' : '');
-    const lines = [`Stage: ${stageName}`, `You: ${name(this.cur.me)}${tag(this.ready.me)}    Opponent: ${name(this.cur.opp)}${tag(this.ready.opp)}`];
+    // the menu shows each of these in a place of its own; lines = the notes under them. The lists have room for lines only.
+    const info = { me: name(this.cur.me), meReady: this.ready.me === k, opp: name(this.cur.opp), oppReady: this.ready.opp === k, stage: stageName };
+    const lines = this.mode === 'main' || this.done ? [] : [`Stage: ${stageName}`, `You: ${info.me}${tag(this.ready.me)}    Opponent: ${info.opp}${tag(this.ready.opp)}`];
     lines.push(...this.rankLines());
     if (this.done) {
       const msg = { rematch: 'Rematch!', change: 'Loading next fight...', search: 'Leaving...' }[this.done.result];
-      return { title, timer: secs, total, timerHot: false, score, items: [], lines: [...lines, msg] };
+      return { title, timer: secs, left, total, timerHot: false, score, ...info, status: msg, act: false, items: [], lines };
     }
-    let items;
+    let items, status = '', act = false;                     // act: this player is the one being waited for
     if (this.mode === 'main') {
       const changed = this.changed();
       const def = {
@@ -244,10 +246,11 @@ export class PostBattle {
       items = this._entries().map(e => ({ ...def[e], sel: e === this.cursor || (this._entries().length === 1) }));
       if (this.opts.note) lines.push(this.opts.note);
       if (this.opts.canRematch) {
-        if (this.stageOwner === 'opp') lines.push('Opponent is choosing the stage');
-        else if (this.oppChanged && this.ready.me !== k) lines.push(`Opponent changed ${this.oppChanged === 'fighter' ? 'fighter' : 'the stage'} - press Ready to fight`);
-        else if (this.ready.opp === k && this.ready.me !== k) lines.push(changed ? 'Opponent is ready - press Ready' : 'Opponent wants a rematch');
-        else if (this.ready.me === k || this.proposal) lines.push(this.proposal ? 'Starting...' : 'Waiting for opponent...  (B: cancel)');
+        if (this.stageOwner === 'opp') status = 'Opponent is choosing the stage';
+        else if (this.oppChanged && this.ready.me !== k) { act = true; status = `Opponent changed ${this.oppChanged === 'fighter' ? 'fighter' : 'the stage'} - press Ready to fight`; }
+        else if (this.ready.opp === k && this.ready.me !== k) { act = true; status = changed ? 'Opponent is ready - press Ready' : 'Opponent wants a rematch'; }
+        else if (this.ready.me === k || this.proposal) status = this.proposal ? 'Starting...' : 'Waiting for opponent...  (B: cancel)';
+        else status = `Both players choose ${changed ? 'Ready' : 'Rematch'} to fight again`;
       }
       if (!this.rated) lines.push('Friendly match (ranked series rate their first 3 matches)');
     } else {
@@ -257,6 +260,6 @@ export class PostBattle {
       items = list.slice(start, start + LIST_ROWS).map((e, i) => ({ label: e.label, sel: start + i === this.cursor, mark: e.v === curV }));
       lines.push(this.mode === 'stage' ? 'Choose the stage (B: back)' : 'Choose your fighter (B: back)');
     }
-    return { title, timer: secs, total, timerHot: secs <= 10, score, list: this.mode !== 'main', items, lines };
+    return { title, timer: secs, left, total, timerHot: secs <= 10, score, list: this.mode !== 'main', ...(this.mode === 'main' ? { ...info, status, act } : {}), items, lines };
   }
 }

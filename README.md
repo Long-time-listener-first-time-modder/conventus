@@ -1,8 +1,8 @@
-# SC6 Netplay (Conventus)
+# Conventus: online play for SOULCALIBUR VI
 
 An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
-casual and ranked matchmaking, lobbies, live spectating, friends, HDR and graphics settings, its own Practice menu, themes
-and peer-to-peer rollback. It never touches Bandai Namco's official online.
+casual and ranked matchmaking, lobbies, tournaments for up to 500 players, live spectating, friends, HDR and graphics
+settings, its own Practice menu, custom health bars, themes and peer-to-peer rollback. It never touches Bandai Namco's official online.
 
 **The netcode is an updated hybrid of GGPO**, with modern improvements and designed with 3D fighting games in mind. It
 blends rollback with a small input delay that adapts to your connection. See [The netcode](#the-netcode).
@@ -12,17 +12,18 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | | |
 |---|---|
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
-| ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![The after-battle menu](docs/images/34-after-battle.jpg) |
+| ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![A tournament bracket](docs/images/52-tournament-bracket.jpg) |
 
 > **Status: alpha (v0.3.12-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
-**Contents:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) ·
-[Casual](#casual-quick-match-lobbies) · [Practice](#practice) · [Character select](#character-select) ·
-[In the fight](#in-the-fight) · [Spectating](#spectating) · [After the fight](#after-the-fight) · [Ranked](#ranked) · [Friends](#friends) ·
-[Character creator](#character-creator) · [Options](#options) ·
-[Controls](#controls) · [Troubleshooting](#troubleshooting) · [Hosting a server](#hosting-a-server) ·
-[Build from source](#build-from-source)
+**Contents**
+
+- **Start here:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+- **Play:** [Casual and lobbies](#casual-quick-match-lobbies) · [Ranked](#ranked) · [Tournaments](#tournaments) · [Practice](#practice) · [Character select](#character-select) · [In the fight](#in-the-fight) · [After the fight](#after-the-fight) · [Spectating](#spectating)
+- **You:** [Your profile](#your-profile) · [Friends](#friends) · [Character creator](#character-creator)
+- **Set it up:** [Options](#options) · [Health bars](#health-bars-tab) · [Themes](#launcher)
+- **Host and build:** [Hosting a server](#hosting-a-server) · [Build from source](#build-from-source) · [Project layout](#project-layout) · [Contributing](#contributing)
 
 > **Tip:** GitHub's **Outline** button (the list icon at the top right of this file) shows every section and
 > sub-section, so you can jump around without scrolling.
@@ -83,7 +84,8 @@ Press **Enter**, or **A / Start** on a pad.
 ![Login](docs/images/01-login.jpg)
 
 **Log in**, or switch to **Create account** (LB / RB on a pad switches tabs). Pick a fighter name and a password.
-Every new fighter gets a permanent player ID like `SC6-K7QX-M2PA`. Names that contain slurs are refused.
+Every new fighter gets a permanent player ID like `SC6-K7QX-M2PA`. Names that contain slurs are refused, and one
+internet connection can have up to 5 accounts.
 
 Under the login form are three more buttons, for when the server can't be reached or you have no account yet:
 
@@ -105,18 +107,17 @@ and the monitor or TV are in [Options → Screen](#screen).
 The top bar shows how many fighters are online, open lobbies, matches in progress, the game's state (**Game: ready**),
 and your picture, name, ID and rank.
 
-The card on the right is your profile:
+On the right, from top to bottom:
 
-- your **Steam profile picture**, your fighter name and your friend ID at the top (only the picture comes from Steam,
-  never your Steam name);
-- your win / loss record and casual games played, and your reliability (how often you finish your ranked games);
-- each ranked mode with its **rank emblem**, rank, rating and record;
-- your badges, once you have earned some.
+- **Your card**: your picture, name and player ID, your record, your reliability (how often you finish your ranked
+  games), and each ranked mode with its rank emblem, rating and record. **Shown title** and **Shown badges** choose what
+  others see beside your name. **View my profile** opens [your profile page](#your-profile), and **Log out** is next to it.
+- **Upcoming tournaments**: what players have announced, one at a time. See [Upcoming tournaments](#upcoming-tournaments).
+- **Send report**: for when something goes wrong. See [Help](#help).
 
 Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select and the VS screen.
-Players without a picture get a gold letter crest, as in the screenshots here.
-
-**Log out** is at the bottom of the card, and **Send report** is just under it.
+Players without a picture get a gold letter crest, as in the screenshots here. The picture is your Steam profile
+picture; your Steam name is never used, and [Options → Launcher](#launcher) turns the picture off.
 
 | Entry | What it is |
 |---|---|
@@ -125,7 +126,7 @@ Players without a picture get a gold letter crest, as in the screenshots here.
 | **Friends** | Your friends list, requests and blocks |
 | **Tournament** | Double elimination brackets up to 500 players, with staff roles, stream tools and upcoming tournaments |
 | **Character creator** | The game's own Character Creation |
-| **Options** | Game graphics and sound, screen and HDR, lighting, button bindings, launcher theme and music, help, account and advanced settings |
+| **Options** | Game graphics and sound, screen and HDR, lighting, button bindings, health bars, launcher theme and music, help, account and advanced settings |
 
 ## Casual: quick match, lobbies
 
@@ -228,7 +229,8 @@ More options on this screen:
 - **Random** picks a fighter for you.
 - A DLC fighter you don't own shows a **Buy** pop-up. You can still fight against it.
 - Where created fighters are allowed (Casual, lobby matches, No Holds Barred Ranked and Training), the
-  **compass tile** opens your Character Creation fighters. A created fighter keeps its own colors and weapon.
+  **compass tile**, next to Random, opens your Character Creation fighters. It appears once the game has listed at
+  least one. A created fighter keeps its own colors and weapon.
 
 When both fighters are locked in, the VS screen shows both fighters (created fighters too) in framed portraits over
 the stage, with your names, then the game window comes forward for the fight.
@@ -345,8 +347,8 @@ Watching a tournament gets the full stream-night treatment:
 
 ## After the fight
 
-When the match ends, an overlay appears over the game. It replaces the game's own result menu, and both players see
-the same choices:
+When the match ends, the winner's pose plays on a clear screen: the game's own win banner, result screen and closing
+line are hidden, and one menu appears over it. Both players see the same choices:
 
 ![The after-battle menu](docs/images/34-after-battle.jpg)
 
@@ -357,7 +359,11 @@ the same choices:
 | **Change stage** | Losers' choice: only the player who lost the fight can pick the next stage. The match reloads there once both players are ready |
 | **Leave** | Ends the set and goes back to searching (or to the lobby) |
 
-The overlay works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. When one player
+Below the choices, the menu shows both fighters and whether each player is **Ready** or still **Choosing**, then the
+stage, any rank change, and a last line that says what the menu is waiting for. That line is gold when it is waiting for
+you. The red bar shows the time left.
+
+The menu works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. When one player
 changes a fighter or the stage, the other presses Ready to fight on the new setup.
 
 | Change character | Change stage |
@@ -394,9 +400,31 @@ Ratings use Elo with tiers. Your first games are **placement** games, and titles
 You only meet players whose filters you pass too. When a match is found, a countdown asks you to **Accept** (A).
 **B** declines.
 
+### Ranking up
+
+When a win takes you into a new rank, the rank-up screen shows your new badge, your rating and what the next rank needs. It
+comes after the fight, and takes you out of the search first, so nothing interrupts it.
+
+![The rank-up screen](docs/images/59-rank-up.jpg)
+
+### Leaderboard
+
 **Leaderboard** shows the top fighters of each ranked mode (switch with LB / RB).
 
 ![Leaderboard](docs/images/27-leaderboard.jpg)
+
+## Your profile
+
+![A profile page](docs/images/48-profile.jpg)
+
+Every player has a full-page profile: name plate, title, badges, record, reliability and both ranks with their full
+rank pictures. Click a name anywhere in the launcher to open that player's page. Right-click it (or press **Y**, or the
+Menu key) for **View profile**, **Challenge** and **Add friend**.
+
+**Edit profile**, on your own page and in **Options → Account**, picks the theme everyone sees on your page and in the match
+offer. There are 16, plus Plain. The page behind the list changes as you move along them; **Save** keeps one.
+
+![Edit profile](docs/images/57-edit-profile.jpg)
 
 ## Friends
 
@@ -413,9 +441,21 @@ Limits: up to 200 friends and 50 pending requests. The list refreshes every 10 s
 **Tournament** on the main menu lists the tournaments on your lobby server. **Create tournament** makes one: 4 to 500
 players, double elimination, sets best of 3 and the grand final best of 5. Games are unrated.
 
+| The list | Creating one |
+|---|---|
+| ![Tournaments](docs/images/47-tournaments.jpg) | ![Create tournament](docs/images/50-create-tournament.jpg) |
+
 1. **Invite only** (ticked by default) hides it from the list: hand out invite codes, then press **Go public**.
 2. Players **Join**, then **Check in**. The Creator presses **Start tournament**; anyone not checked in is left out.
 3. The bracket runs on its own: each set is called, both players press **Ready**, and results move winners and losers on.
+
+![A tournament before the start](docs/images/51-tournament-open.jpg)
+
+![The bracket](docs/images/52-tournament-bracket.jpg)
+
+When your set is up, the call finds you on any screen:
+
+![Your match is called](docs/images/58-match-call.jpg)
 
 ### Roles
 
@@ -430,6 +470,8 @@ box at the top of the tournament says what yours is for, with a button to its ta
 | **Stream** | Stream Tech | **Stream** tab: what their game shows. Nothing to press |
 | **Commentator** | Stream Tech | **Commentary** tab: microphone and Go on air |
 | **Player** | joining | Check in, Ready |
+
+![The Organizer tab](docs/images/54-mod.jpg)
 
 ### Big tournaments
 
@@ -447,9 +489,14 @@ opens a short form: name, day and time (in your own time zone), players and a li
 their own tournament, so the news gets a **Join** or **Watch** button. Web addresses aren't allowed. Each player can
 have 3 announcements up, and each goes away 6 hours after its start.
 
+![Announcing a tournament](docs/images/49-announce.jpg)
+
 ### Bracket data for web pages and graphics
 
 **Download** above the bracket saves it as JSON (names, seeds, scores, where each winner and loser goes next) or CSV.
+
+![Downloading the bracket](docs/images/53-export.jpg)
+
 While a tournament is public, web pages can also read it from the lobby server:
 
 | Address | What it gives |
@@ -474,8 +521,8 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has nine tabs: Game, Screen, Lighting, Controls, Health bars, Launcher, Help, Account and Advanced. **LB / RB** switch between them
-on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
+Options has nine tabs: Game, Screen, Lighting, Controls, Health bars, Launcher, Help, Account and Advanced.
+**LB / RB** switch between them on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
 arrows.
 
 ### Game
@@ -526,10 +573,12 @@ by one.
 
 ### Health bars tab
 
-Swap the game's health bars for your own pictures.
+Swap the game's health bars, timer and fight lettering for other pictures.
 
-- **Conventus Gilt** comes with the launcher. Pick a pack and press **Apply**. The game loads health bars when it starts, so Apply restarts it (never during a
-  match). **The game's own** puts the original bars back.
+![Options: Health bars](docs/images/55-options-health-bars.jpg)
+
+- **Conventus Gilt** comes with the launcher and is on from the start. Pick a pack and press **Apply**. The game loads
+  health bars when it starts, so Apply restarts it (never during a match). **The game's own** puts the original bars back.
 - Each picture shows as **Game | Pack**, so you see what changes before you apply it.
 - **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
   its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
@@ -541,7 +590,7 @@ Swap the game's health bars for your own pictures.
 
 How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
 `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
-Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-20-health-bar-packs-design.md](docs/superpowers/specs/2026-12-20-health-bar-packs-design.md).
+Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-health-bar-packs-design.md](docs/design/specs/2026-12-20-health-bar-packs-design.md).
 
 ### Launcher
 
@@ -564,6 +613,7 @@ Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-
     corner to resize it; it snaps to a grid (1, 2.5 or 5 %, or off). With keys or a controller, press **A** on a block,
     then the arrows: **A** again switches from moving to resizing. **LB / RB** change screens.
   - **Sounds**: your own menu music and interface sounds.
+
 ![Theme editor](docs/images/18-theme-editor.jpg)
 
 ![Arrange screens](docs/images/19-arrange-screens.jpg)
@@ -606,7 +656,12 @@ Uninstalling Conventus deletes it. Pack format: [docs/superpowers/specs/2026-12-
 
 ![Options: Account](docs/images/26-options-account.jpg)
 
-- **Account**: **Log out**.
+- **Account**: **Edit profile**, **View my profile** and **Log out**.
+- **Delete account** erases your account for good: name, ranks, record, titles, badges and friends. It asks for your
+  password, then asks once more. It is refused during a match or a running tournament.
+
+  ![Delete account](docs/images/56-delete-account.jpg)
+
 - **Advanced**: **Show the game window while it loads** (for troubleshooting), the game and mod folder, and the
   **lobby server** address. Only change the server to test another one; both players must use the same server.
 
@@ -624,6 +679,7 @@ Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad
 | Cancel a window | Esc | B |
 | Switch tabs | Page Up / Page Down, or Q / E | LB / RB |
 | Lobby: next or previous window (chat, Looking to fight, Not searching) | Page Up / Page Down | LT / RT |
+| A player's menu: profile, challenge, add friend | Menu key, or right-click | Y |
 | Open the Practice menu | Tab | Start, or Back + X |
 | Reset positions in Practice | — | Back + A |
 | Fullscreen or side by side (spectating) | Tab | Back / View |
@@ -654,157 +710,20 @@ is enough. It needs no Node.js, no database and nothing else installed.
 without them has no server changes: use the newest one that has them. Unpack it and run it; the `HOSTING.md` inside has the
 settings. You can also build it yourself, as below.
 
-- **On a Linux server (VPS)**, so it stays online for everyone: follow the steps just below.
+- **On a Linux server (VPS)**, so it stays online for everyone: follow
+  [docs/server-setup.md](docs/server-setup.md), written for someone who has never set up a server.
 - **On your Windows PC**, for testing or a LAN: install [Rust](https://rustup.rs), then double-click
   **`start-lobby.bat`** in a copy of this repository. It stops the running lobby, rebuilds it from the newest code and
   starts it. Allow it through Windows Firewall when asked.
 
 Either way, players connect to it on **TCP 7460** (logins, lobbies, matchmaking) and **UDP 7461** (the introduction
-between two PCs, and spectating), and point their launcher at it as in [step 9](#9-point-your-launcher-at-it).
+between two PCs, and spectating), and point their launcher at it with **Server…** on the login screen.
 
-The server has its own version number, separate from the launcher's; it prints it when it starts
-(for example `conventus-server 0.3.8-alpha`). A launcher and a server work together when their netcode build stamp matches, not their
+The server has its own version number, separate from the launcher's, and prints it when it starts. A launcher and a server work together when their netcode build stamp matches, not their
 version numbers. When it doesn't, the launcher shows **Update required** or **Server update needed**.
 
-### Set up your own server, step by step
-
-These steps are for a fresh **Ubuntu 24.04** server with a public IPv4 address, such as the smallest DigitalOcean
-droplet (1 GB of memory). Any provider works. In the commands, replace `YOUR-SERVER-IP` with your server's IP address.
-
-#### 1. Log in to the server
-
-New servers usually let you log in as `root` with the SSH key or password you chose when you made it.
-
-- **Windows with PuTTY:** under **Session**, enter `YOUR-SERVER-IP` as the **Host Name** (port 22). If you use a key,
-  pick your `.ppk` file under **Connection → SSH → Auth → Credentials**. Click **Open** and log in as `root`.
-  In PuTTY, a right-click pastes.
-- **Windows PowerShell, macOS or Linux:** `ssh root@YOUR-SERVER-IP`
-
-Every command below runs as `root`. If you logged in as another user, run `sudo -i` first.
-
-#### 2. Add swap (servers with 2 GB of memory or less)
-
-Building the server needs about 600 MB of memory. Swap is disk space the server can use as extra memory, so the build
-can't run out on a small machine. Skip this step if `free -h` already shows a `Swap:` line with a size above zero.
-
-```bash
-fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-echo '/swapfile none swap sw 0 0' >> /etc/fstab
-echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
-```
-
-The second line keeps the swap after a reboot. The third tells Linux to use it only when memory runs low.
-`free -h` now shows `Swap: 2.0Gi`.
-
-#### 3. Install the build tools and Rust
-
-```bash
-apt update && apt install -y build-essential git curl
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-source ~/.cargo/env
-```
-
-`cargo --version` should now print a version number. (In a new login, `cargo` is found by itself.)
-
-#### 4. Download the code
-
-```bash
-cd ~ && git clone https://github.com/Long-time-listener-first-time-modder/conventus.git
-```
-
-#### 5. Build the server
-
-```bash
-cd ~/conventus/rust-server && cargo build --release -p conventus-server -j 1
-```
-
-`-j 1` builds one piece at a time, which keeps the memory use low. On a 1 GB server it takes about 10 to 20 minutes and
-ends with a line that starts with `Finished`. The program is now at `~/conventus/rust-server/target/release/conventus-server`.
-
-#### 6. Install it as a service
-
-A service starts the server when the machine boots, keeps it running after you log out, and restarts it if it ever
-crashes. The repository has a service file in [`deploy/sc6netplay.service`](deploy/sc6netplay.service); these commands
-install the server under its own user, with its data in `/var/lib/sc6netplay`:
-
-```bash
-adduser --system --group --home /opt/sc6netplay sc6
-mkdir -p /opt/sc6netplay /var/lib/sc6netplay && chown sc6:sc6 /var/lib/sc6netplay
-cp ~/conventus/rust-server/target/release/conventus-server /opt/sc6netplay/
-cp ~/conventus/deploy/sc6netplay.service /etc/systemd/system/
-sed -i 's/SC6_BIND=127.0.0.1/SC6_BIND=0.0.0.0/' /etc/systemd/system/sc6netplay.service
-systemctl daemon-reload && systemctl enable --now sc6netplay
-```
-
-The `sed` line lets launchers connect straight to port 7460. The service file as it comes expects a secure `wss://`
-proxy in front of the server, which needs a domain name; see [Secure connections](#secure-connections-with-a-domain)
-below. To change other settings, such as the oldest launcher version the server accepts (`SC6_MIN_VERSION`), edit
-the file with `nano /etc/systemd/system/sc6netplay.service`, then run
-`systemctl daemon-reload && systemctl restart sc6netplay`. Every setting is listed in
-[docs/server-setup.md](docs/server-setup.md#settings).
-
-#### 7. Open the ports
-
-```bash
-ufw allow OpenSSH && ufw allow 7460/tcp && ufw allow 7461/udp && ufw --force enable
-```
-
-Keep `ufw allow OpenSSH` first: turning the firewall on without it would lock you out. If you also made a firewall
-in your provider's dashboard (for example a DigitalOcean Cloud Firewall), open **TCP 7460** and **UDP 7461** there too.
-
-#### 8. Check that it's running
-
-```bash
-systemctl status sc6netplay
-```
-
-It should say `active (running)`. Press `q` to leave that screen. Then, on your own PC, open
-`http://YOUR-SERVER-IP:7460/health` in a browser. It shows `{"ok":true,"online":0}`, where `online` is the number of
-players connected.
-
-#### 9. Point your launcher at it
-
-On the launcher's login screen, click **Server…**, enter `ws://YOUR-SERVER-IP:7460/ws` and click **Save**. The same
-address is also under **Options → Advanced**. **Default** goes back to the address the launcher came with.
-
-Both players in a match must use the same server, so give your friends the same address. To hand out a setup that
-uses your server by default, build it with `.\installer\build.ps1 -Lobby ws://YOUR-SERVER-IP:7460/ws` (see
-[Build from source](#build-from-source)), or edit `app\config.json` in an installed copy:
-`{"lobby": "ws://YOUR-SERVER-IP:7460/ws"}`.
-
-### Looking after your server
-
-- **See what it's doing:** `journalctl -u sc6netplay -f` shows its log as it runs. `Ctrl+C` stops the log view, not
-  the server.
-- **Stop, start or restart it:** `systemctl stop sc6netplay`, `systemctl start sc6netplay`,
-  `systemctl restart sc6netplay`. It saves the accounts file before it stops.
-- **Update it** to the newest code. Stop it before copying the new program in, because Linux refuses to overwrite a
-  program that is running (`Text file busy`). Accounts and settings are kept.
-
-  ```bash
-  cd ~/conventus && git pull
-  cd rust-server && cargo build --release -p conventus-server -j 1
-  systemctl stop sc6netplay
-  cp target/release/conventus-server /opt/sc6netplay/
-  systemctl start sc6netplay
-  ```
-
-- **Back it up:** everything the server saves is in `/var/lib/sc6netplay`: `accounts.json` (every login, rating and
-  rank), `tournaments.json`, the `avatars` folder (players' pictures) and the `reports` folder (tester reports).
-  On the server, `tar -czf ~/conventus-backup-$(date +%F).tar.gz -C /var/lib sc6netplay` packs it into one file in
-  root's home folder. Copy it to your PC with `scp root@YOUR-SERVER-IP:conventus-backup-*.tar.gz .` (PowerShell) or
-  PuTTY's `pscp`. Your provider's snapshots back up the whole server.
-- **Take down a player's picture:** install Node.js once with `apt install -y nodejs`, then run
-  `node ~/conventus/tools/avatar.js --remove <player id> --dir /var/lib/sc6netplay/avatars`. That player can't upload
-  another until you run it again with `--allow`; `--list` shows who is blocked.
-
-### Secure connections with a domain
-
-The steps above use plain `ws://`, which the launcher accepts. For a secure `wss://` address you need a domain name
-pointing at the server, and a proxy such as Caddy in front of port 7460. In that case leave `SC6_BIND=127.0.0.1` in
-the service file and open TCP 80 and 443 instead of 7460; UDP 7461 still goes straight to the server.
-[docs/server-setup.md](docs/server-setup.md) has the Caddy and nginx settings, and also covers running the server as a
-Windows service and in Docker.
+[docs/server-setup.md](docs/server-setup.md) also covers updating, backups, secure `wss://` addresses, every setting,
+Windows services and Docker.
 
 ## Build from source
 
@@ -820,9 +739,10 @@ Requirements:
 cd rust-server; cargo build --release -p conventus-server   # lobby server
 cd rust-server; cargo test --workspace                       # its tests
 cd bridge; npm install; npm test                              # launcher / game agent
-cd server; npm install; npm test                              # legacy Node lobby (used by the test harness)
+cd server; npm install; npm test                              # tests of the Rust lobby server
 npm run launcher                                              # open the launcher against a local server
-hook\build_ggpo.bat; hook\build.bat                           # rebuild ggpo.lib and hook\out\sc6hook.dll
+hook\build.bat                                                # rebuild hook\out\sc6hook.dll and run its tests
+node tools\layout_check.js                                    # open every launcher screen at 11 window sizes
 .\installer\build.ps1                                         # installer\out\Conventus-Setup-<version>.exe
 .\installer\build.ps1 -Lobby ws://your-host:7460/ws            # the same, with your own server as the default
 ```
@@ -835,18 +755,20 @@ environment variable and test rig.
 
 | Folder | What is in it |
 |---|---|
-| [`rust-server/`](rust-server) | Lobby server (Rust): accounts, lobbies, chat, matchmaking, ranked, friends, tournaments, UDP rendezvous, reports |
-| [`server/`](server) | The earlier Node lobby server, kept for the test harness |
-| [`bridge/`](bridge) | Launcher and local game agent (Node): talks to the lobby, drives the game, links the two PCs over UDP |
-| [`ui/`](ui) | Launcher interface (HTML/CSS/JS), served by the bridge |
-| [`hook/`](hook) | `sc6hook.dll` (C, MSVC): input hook, lockstep and GGPO netcode, in-game overlay; vendored [GGPO](hook/ggpo) |
-| [`game/ue4ss/SC6NetplayProbe/`](game/ue4ss/SC6NetplayProbe) | UE4SS Lua mod: applies characters, looks and seed, reports results, loads the DLL |
-| [`obs-plugin/`](obs-plugin) | OBS Studio plugin: each tournament commentator as their own audio source |
-| [`installer/`](installer) | Inno Setup script and build script for the setup .exe |
-| [`deploy/`](deploy) | Caddy and systemd files for a hosted lobby server |
-| [`tools/`](tools) | Test harnesses and reverse-engineering scripts (game automation, two-launcher match test, network simulator) |
-| [`docs/`](docs) | [Documentation index](docs/README.md): developer notes, server setup, design specs and plans |
-| [`MODLOG.md`](MODLOG.md) | Development log |
+| [`ui/`](ui) | The launcher's screens (HTML, CSS, JS) |
+| [`bridge/`](bridge) | The launcher program (Node.js): starts the game, talks to the lobby server and the mod |
+| [`hook/`](hook) | `sc6hook.dll` (C): rollback netcode, inputs, in-game overlay, with its own copy of [GGPO](hook/ggpo) |
+| [`game/`](game) | The Lua mod that starts matches and reads the game's menus |
+| [`rust-server/`](rust-server) | The lobby server (Rust) |
+| [`server/`](server) | The lobby server's tests, and the list of fighters |
+| [`obs-plugin/`](obs-plugin) | OBS Studio plugin: each commentator as their own audio source |
+| [`installer/`](installer) | Builds the Windows setup program |
+| [`deploy/`](deploy) | Service and proxy files for a hosted server |
+| [`tools/`](tools) | Test and maintenance scripts, [listed by purpose](tools/README.md) |
+| [`docs/`](docs) | [All documentation](docs/README.md): developer notes, server setup, theme guides, designs |
+
+[AGENTS.md](AGENTS.md) is the one-page map for new contributors and AI assistants: where things are, the commands and the
+rules. [MODLOG.md](MODLOG.md) is the development log.
 
 ## Contributing
 
@@ -854,13 +776,12 @@ Bug reports, desync reports and pull requests are welcome. See [CONTRIBUTING.md]
 
 ## License and credits
 
-SC6 Netplay is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps its own MIT license
+Conventus is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps its own MIT license
 ([hook/ggpo/LICENSE](hook/ggpo/LICENSE)). Uses UE4SS (MIT) and ws (MIT).
 
 SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
 endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or
-fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and the
-game running; the characters and art in them belong to
-Bandai Namco Entertainment.
+fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and
+the game running; the characters and art in them belong to Bandai Namco Entertainment.
 
 The full moon on the Crimson moon background (ui/moon.webp) is cut from a photo courtesy of NASA.

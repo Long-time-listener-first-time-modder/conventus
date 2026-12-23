@@ -4,7 +4,7 @@
 //   node tools/bots.js [--count 3] [--lobby-port 7460] [--quiet] [--keep-cups]
 //   node tools/bots.js --clean     removes everything they made (stop them first with Ctrl+C)
 //   node tools/bots.js --help      the options
-//   node tools/bots.js --lobby-host 159.89.53.1 [--count 12]   live test on a real lobby (see "Live" below)
+//   node tools/bots.js --lobby-host lobby.example.com [--count 12]   live test on a real lobby (see "Live" below)
 //
 // Test only, and self-contained: nothing here ships (the installer copies none of tools/ but netrelay.js), the launcher
 // has no bot code, and everything they make is under _lab/bots (git-ignored): the local server and its accounts (the
@@ -26,7 +26,7 @@
 //     confirms again whenever its ready was cleared (you changed fighter / stage), and plays a set to the end
 // Logs: _lab/bots/{server,bot1..}.log and this console. Ctrl+C stops everything.
 //
-// Live (--lobby-host H, docs/superpowers/specs/2026-12-17-live-bots-design.md): no local server. The bots reach H's lobby
+// Live (--lobby-host H, docs/design/specs/2026-12-17-live-bots-design.md): no local server. The bots reach H's lobby
 // through an SSH tunnel (plink -L 7470:127.0.0.1:7460 root@H, the key loaded in Pageant), so the server sees loopback
 // and its per-address limits do not apply; match rendezvous goes straight to H:7461. On a live lobby the bots only
 // fight bots (names bot_...): no challenges to people, no Casual queue, only "Bot Cup" tournaments, Ranked offers

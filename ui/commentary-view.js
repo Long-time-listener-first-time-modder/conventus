@@ -1,5 +1,5 @@
 // Pure helpers for tournament commentary in the launcher (ui/commentary.js). No DOM, no audio here: tested with node
-// (bridge/test/commentary-view.test.js). Design: docs/superpowers/specs/2026-12-20-obs-commentary-design.md
+// (bridge/test/commentary-view.test.js). Design: docs/design/specs/2026-12-20-obs-commentary-design.md
 
 export const VOICE_SLOTS = 8;
 export const MIX_CHUNKS = 5;                 // 20 ms Opus frames per sp.au packet: one packet every 100 ms

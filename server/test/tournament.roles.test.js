@@ -1,5 +1,5 @@
 // Tournament roles (Creator, Mod, Stream Tech, Stream, Commentator), invite codes, Mod tools, acting Creator, backup.
-// Spec: docs/superpowers/specs/2026-12-09-tournament-roles-design.md
+// Spec: docs/design/specs/2026-12-09-tournament-roles-design.md
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AccountStore } from '../src/accounts.js';

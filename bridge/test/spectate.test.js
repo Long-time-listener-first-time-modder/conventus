@@ -400,7 +400,7 @@ test('spec-done: a fight that was over before its replay began still plays out',
   } finally { await r.done(); }
 });
 
-// ---------- commentary in the viewer's game (docs/superpowers/specs/2026-12-20-obs-commentary-design.md) ----------
+// ---------- commentary in the viewer's game (docs/design/specs/2026-12-20-obs-commentary-design.md) ----------
 test('commentary: listening goes in sp.sub; each sp.au plays when the replay reaches its frame, late ones never', { timeout: 10000 }, async () => {
   const r = await specRig();
   try {

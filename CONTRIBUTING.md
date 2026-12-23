@@ -11,11 +11,12 @@ Thanks for helping. Conventus (SC6 Netplay) is in alpha, so bug and desync repor
 ## Changing the code
 1. Read [docs/developer-notes.md](docs/developer-notes.md) for how the parts fit together, and
    [MODLOG.md](MODLOG.md) for what has already been tried.
-2. For a larger feature, write a short design first in `docs/superpowers/specs/` and open it as a draft PR or issue.
+2. For a larger feature, write a short design first in `docs/design/specs/` and open it as a draft PR or issue.
 3. Keep tests passing:
    ```powershell
    cd server; npm test        # builds the Rust core (rust-server/) and runs the hub tests against it
    cd bridge; npm test
+   node tools/layout_check.js   # launcher changes: nothing overlaps or runs off the screen at 11 window sizes
    ```
    For the hook, rebuild with `hook\build.bat` and run `python hook/run_lockstep_test.py` /
    `python hook/run_ggpo_test.py`.

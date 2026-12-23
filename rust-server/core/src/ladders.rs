@@ -1,6 +1,6 @@
 //! Ranked ladders: each account has `ladders.purist` (standard cast, no Inferno / created fighters) and `ladders.nhb`
 //! (No Holds Barred: anything goes), each with its own rating, rank, placement, protection and record.
-//! Design: docs/superpowers/specs/2026-12-03-ranked-ladders-design.md.
+//! Design: docs/design/specs/2026-12-03-ranked-ladders-design.md.
 use crate::js::num;
 use crate::ranked::PLACEMENT_GAMES;
 use crate::rating::rank_for;

@@ -38,8 +38,9 @@
 typedef struct { wchar_t label[64], hint[64]; int sel, dim, mark, sep, val; } OvItem;   /* val: the hint is a value Left / Right changes */
 typedef struct { wchar_t k[8], label[32]; } OvKey;             /* one button prompt: a, b, lr, pages */
 typedef struct {
-    int shown, timer, hot, list, nitems, nlines, total, hold, menu, ntabs, tab, nkeys;   /* menu: the Practice menu (no countdown; page tabs and prompts) */
-    wchar_t title[48], score[64];
+    int shown, timer, left, hot, list, nitems, nlines, total, hold, menu, ntabs, tab, nkeys;   /* left: the countdown's exact ms (-1: only the seconds came); menu: the Practice menu (no countdown; page tabs and prompts) */
+    int info, me_ready, opp_ready, act;                       /* info: the after-battle menu's own fields came (me, opp, stage, status); act: this player is waited for */
+    wchar_t title[48], score[64], me[40], opp[40], stage[80], status[96];
     OvItem items[12];
     wchar_t lines[6][128];
     wchar_t tabs[6][20];
@@ -178,16 +179,24 @@ static int ov_parse_watch(const char *s, int n, OvWatch *w) {
 static int ov_parse_view(const char *s, int n, OvView *v) {
     Js j = { s, s + n };
     wchar_t key[32];
-    memset(v, 0, sizeof(*v));
+    memset(v, 0, sizeof(*v)); v->left = -1;
     js_ws(&j);
     if (j.p >= j.e || *j.p != '{') return 0;
     while (js_next_key(&j, key, 32)) {
         if (!wcscmp(key, L"title")) js_str(&j, v->title, 48);
+        else if (!wcscmp(key, L"left")) v->left = ov_clamp(js_int(&j), 0, 600000);
         else if (!wcscmp(key, L"timer")) v->timer = js_int(&j);
         else if (!wcscmp(key, L"timerHot")) v->hot = js_bool(&j);
         else if (!wcscmp(key, L"total")) v->total = ov_clamp(js_int(&j), 0, 600);
         else if (!wcscmp(key, L"hold")) v->hold = js_bool(&j);
         else if (!wcscmp(key, L"score")) js_str(&j, v->score, 64);
+        else if (!wcscmp(key, L"me")) v->info |= js_str(&j, v->me, 40) != 0;
+        else if (!wcscmp(key, L"opp")) js_str(&j, v->opp, 40);
+        else if (!wcscmp(key, L"stage")) js_str(&j, v->stage, 80);
+        else if (!wcscmp(key, L"status")) js_str(&j, v->status, 96);
+        else if (!wcscmp(key, L"meReady")) v->me_ready = js_bool(&j);
+        else if (!wcscmp(key, L"oppReady")) v->opp_ready = js_bool(&j);
+        else if (!wcscmp(key, L"act")) v->act = js_bool(&j);
         else if (!wcscmp(key, L"list")) v->list = js_bool(&j);
         else if (!wcscmp(key, L"menu")) v->menu = js_bool(&j);
         else if (!wcscmp(key, L"tab")) v->tab = js_int(&j);
@@ -552,8 +561,43 @@ static void ov_eth_icon(HDC dc, int x, int y, int z) {
     }
 }
 
+/* the after-battle menu's countdown bar: where it was drawn, its filled width there; between full redraws only the columns
+ * that empty are repainted (ov_bar_step) */
+static RECT g_ov_bar;
+static int g_ov_bar_fill;
+static int ov_bar_px(int bw, const OvView *v) {
+    double left = v->left >= 0 ? v->left : v->timer * 1000.0, total = v->total * 1000.0;
+    if (total <= 0 || left <= 0) return 0;
+    return left >= total ? bw : (int)(bw * left / total + 0.5);
+}
 /* the after-battle menu (a view with "total"): title + score, countdown bar, one row per choice (label left, hint right),
- * a rule above "sep" rows, then the status lines; bottom centre so the fighters stay visible */
+ * a rule above "sep" rows; under a second rule the two fighters side by side with their state, the stage, the notes (rank
+ * changes, next match), and at the bottom what is being waited for, in gold when it is this player. Bottom centre so the
+ * fighters stay visible */
+#define OV_READY RGB(96, 200, 96)                             /* the green of a good connection's bars */
+/* centred text, in smaller letters when the line would not fit */
+static void ov_text_fit(HDC dc, int px, int bold, const wchar_t *t, int x, int y, int w, int h, COLORREF c) {
+    HFONT f = ov_font(px, bold);
+    for (int tw; (tw = ov_text_w(dc, f, t)) > w && px > 9; ) {
+        int n = px * w / tw; px = n < px ? n : px - 1;
+        SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(f); f = ov_font(px, bold);
+    }
+    ov_text_sh(dc, f, t, x, y, w, h, c, DT_CENTER);
+    SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(f);
+}
+static void ov_info_cell(HDC dc, HFONT hf, HFONT vf, HFONT sf, const wchar_t *head, const wchar_t *val, int ready, int x, int y, int w, int h, int bt, int p) {
+    const wchar_t *st = ready < 0 ? L"" : ready ? L"Ready" : L"Choosing";
+    int sw = ready < 0 ? 0 : ov_text_w(dc, sf, st) + p, hw = ov_text_w(dc, hf, head) + p, two = h > 0 && ready >= 0;
+    ov_frame(dc, x, y, w, h, bt, OV_LINE);                    /* an outline: the filled boxes are the buttons */
+    if (two) {                                                /* heading and state above, the name below */
+        ov_text_sh(dc, hf, head, x + p, y + h / 16, w - 2 * p - sw, h * 7 / 16, OV_GOLD, DT_LEFT);
+        ov_text_sh(dc, sf, st, x + w - p - sw, y + h / 16, sw, h * 7 / 16, ready ? OV_READY : OV_HINT, DT_RIGHT);
+        ov_text_sh(dc, vf, val, x + p, y + h * 7 / 16, w - 2 * p, h * 8 / 16, OV_TEXT, DT_LEFT);
+    } else {
+        ov_text_sh(dc, hf, head, x + p, y, hw, h, OV_GOLD, DT_LEFT);
+        ov_text_sh(dc, vf, val, x + p + hw, y, w - 2 * p - hw, h, OV_TEXT, DT_LEFT);
+    }
+}
 static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     double s = H / 1080.0;
     HFONT big = ov_font((int)(46 * s), 1), mid = ov_font((int)(30 * s), 1), smallf = ov_font((int)(23 * s), 0);
@@ -562,7 +606,9 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     int seph = (int)(16 * s), lineh = (int)(31 * s);
     int itemsh = 0;
     for (int i = 0; i < v->nitems; i++) itemsh += rowh + gap + (v->items[i].sep && i ? seph : 0);
-    int ph = pad + headh + barrow + (int)(8 * s) + itemsh + pad / 2 + v->nlines * lineh + pad;
+    int cardh = (int)(70 * s), stageh = (int)(38 * s), stath = (int)(42 * s);
+    int infoh = v->info ? (v->nitems ? seph : 0) + cardh + gap + stageh + (v->status[0] ? gap * 2 + stath : 0) : 0;
+    int ph = pad + headh + barrow + (int)(8 * s) + itemsh + (v->info ? 0 : pad / 2) + infoh + v->nlines * lineh + (v->info && v->nlines ? gap : 0) + pad;
     int py = H - ph - (int)(H * 0.05);
     int bt = (int)(s + 0.5); if (bt < 1) bt = 1;
     ov_panel(dc, px, py, pw, ph, s, 1);
@@ -570,12 +616,13 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     ov_text_sh(dc, big, v->title, x0, y, iw / 2, headh, OV_GOLD, DT_LEFT);
     if (v->score[0]) ov_text_sh(dc, smallf, v->score, x0 + iw / 2, y, iw / 2, headh, OV_TEXT, DT_RIGHT);
     y += headh;
-    /* countdown: a bar that empties, the seconds at its right end; red in the last 10 s */
+    /* countdown: a red bar that empties smoothly, the seconds at its right end (red in the last 10 s) */
     wchar_t t[16]; swprintf(t, 16, L"0:%02d", v->timer < 0 ? 0 : v->timer > 99 ? 99 : v->timer);
     int tw = ov_text_w(dc, mid, L"0:00") + (int)(14 * s), bw = iw - tw, by = y + (barrow - barh) / 2;
-    int fillw = v->total > 0 ? bw * (v->timer < 0 ? 0 : v->timer > v->total ? v->total : v->timer) / v->total : 0;
+    int fillw = ov_bar_px(bw, v);
+    SetRect(&g_ov_bar, x0, by, x0 + bw, by + barh); g_ov_bar_fill = fillw;
     ov_fill(dc, x0, by, bw, barh, OV_BOX);
-    if (fillw > 0) ov_fill(dc, x0, by, fillw, barh, v->hot ? OV_HOT : OV_GOLD);
+    if (fillw > 0) ov_fill(dc, x0, by, fillw, barh, OV_HOT);
     ov_text_sh(dc, mid, t, x0 + bw, y, tw, barrow, v->hot ? OV_HOT : OV_TEXT, DT_RIGHT);
     y += barrow + (int)(8 * s);
     for (int i = 0; i < v->nitems; i++) {
@@ -595,8 +642,28 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
         }
         y += rowh + gap;
     }
-    y += pad / 2;
-    for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_sh(dc, smallf, v->lines[i], x0, y, iw, lineh, OV_TEXT, DT_LEFT);
+    if (v->info) {
+        HFONT hf = ov_font((int)(19 * s), 1), vf = ov_font((int)(27 * s), 1);
+        int cw = (iw - gap) / 2, p = (int)(14 * s);
+        if (v->nitems) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt, OV_LINE); y += seph; }
+        ov_info_cell(dc, hf, vf, smallf, L"YOU", v->me, v->me_ready, x0, y, cw, cardh, bt, p);
+        ov_info_cell(dc, hf, vf, smallf, L"OPPONENT", v->opp, v->opp_ready, x0 + iw - cw, y, cw, cardh, bt, p);
+        y += cardh + gap;
+        ov_info_cell(dc, hf, smallf, smallf, L"STAGE", v->stage, -1, x0, y, iw, stageh, bt, p);
+        y += stageh;
+        if (v->nlines) y += gap;
+        for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_fit(dc, (int)(23 * s), 0, v->lines[i], x0, y, iw, lineh, OV_TEXT);
+        if (v->status[0]) {
+            y += gap * 2;
+            COLORREF c = v->act ? OV_GOLD : OV_LINE;
+            ov_fill(dc, x0, y, iw, bt, c); ov_fill(dc, x0, y + stath - bt, iw, bt, c);
+            ov_text_fit(dc, (int)((v->act ? 27 : 23) * s), v->act, v->status, x0, y, iw, stath, v->act ? OV_GOLD : OV_TEXT);
+        }
+        DeleteObject(hf); DeleteObject(vf);
+    } else {
+        y += pad / 2;
+        for (int i = 0; i < v->nlines; i++, y += lineh) ov_text_sh(dc, smallf, v->lines[i], x0, y, iw, lineh, OV_TEXT, DT_LEFT);
+    }
     DeleteObject(big); DeleteObject(mid); DeleteObject(smallf);
 }
 
@@ -813,6 +880,12 @@ static const wchar_t *ov_chat_label(const OvWatch *w, wchar_t *buf, int n) {
     if (w->unread > 0) { swprintf(buf, n, L"Chat (%d new)", w->unread); return buf; }
     return L"Chat";
 }
+/* the watch view's names/score bar: bottom centre */
+static void ov_score_bar(int W, int H, RECT *r) {
+    double s = H / 1080.0;
+    int bw = (int)(720 * s), bh = (int)(64 * s), bx = (W - bw) / 2, by = H - bh - (int)(24 * s);
+    SetRect(r, bx, by, bx + bw, by + bh);
+}
 static void ov_prompts(int W, int H, const OvWatch *w, OvPrompts *P) {
     double s = H / 1080.0;
     int ch = (int)(34 * s), gap = (int)(8 * s), between = (int)(30 * s), right = W - (int)(40 * s), bottom = H - (int)(30 * s);
@@ -831,6 +904,11 @@ static void ov_prompts(int W, int H, const OvWatch *w, OvPrompts *P) {
         int cw = w->pad ? ch : ov_text_w(dc, kf, L"H") + (int)(22 * s);
         int tw = ov_text_w(dc, lf, w->noscore ? L"Show score" : L"Hide score");
         SetRect(&P->score, x - tw - gap - cw, bottom - ch, x, bottom);
+        RECT bar; ov_score_bar(W, H, &bar);
+        if (P->score.left < bar.right + (int)(12 * s)) {     /* a narrow window (4:3): above the bar; stays there when it is hidden */
+            int up = P->score.bottom - (bar.top - (int)(12 * s));
+            OffsetRect(&P->score, 0, -up); if (w->widget) OffsetRect(&P->chat, 0, -up);
+        }
     }
     DeleteObject(lf); DeleteObject(kf); DeleteDC(dc);
 }
@@ -917,7 +995,8 @@ static void ov_draw_watch(HDC dc, int W, int H, const OvWatch *w) {
     HFONT nf = ov_name_font((int)(22 * s)), sf = ov_font((int)(30 * s), 1), hf = ov_font((int)(16 * s), 0);
     HFONT lf = ov_font((int)(24 * s), 1), kf = ov_font((int)(18 * s), 1);
     if (w->bar && !w->noscore) {
-        int bw = (int)(720 * s), bh = (int)(64 * s), bx = (W - bw) / 2, by = H - bh - (int)(24 * s), pad = (int)(16 * s);
+        RECT br; ov_score_bar(W, H, &br);
+        int bw = br.right - br.left, bh = br.bottom - br.top, bx = br.left, by = br.top, pad = (int)(16 * s);
         int sw = (int)(140 * s), side = (bw - sw) / 2 - pad;
         wchar_t sc[16], ft[24];
         swprintf(sc, 16, L"%d \x2013 %d", w->sl, w->sr); swprintf(ft, 24, L"First to %d", w->ft);
@@ -956,34 +1035,91 @@ static uint32_t ov_px_alpha(uint32_t c) {
     if (a == 255) return c | 0xFF000000u;
     return (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
 }
-/* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
-static void ov_present(HWND w, int W, int H) {
-    if (W <= 0 || H <= 0) return;
+/* the picture on the overlay window, kept while it shows: the countdown bar repaints a few columns of it */
+static HDC g_ov_mem;
+static HBITMAP g_ov_bm;
+static HGDIOBJ g_ov_bm0;
+static uint32_t *g_ov_px;
+static SIZE g_ov_sz;
+static void ov_surface_free(void) {
+    if (g_ov_mem) { SelectObject(g_ov_mem, g_ov_bm0); DeleteObject(g_ov_bm); DeleteDC(g_ov_mem); }
+    g_ov_mem = NULL; g_ov_bm = NULL; g_ov_px = NULL; g_ov_sz.cx = g_ov_sz.cy = 0; SetRectEmpty(&g_ov_bar);
+}
+static int ov_surface(int W, int H) {
+    if (g_ov_mem && g_ov_sz.cx == W && g_ov_sz.cy == H) return 1;
+    ov_surface_free();
     BITMAPINFO bi; memset(&bi, 0, sizeof(bi));
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     HDC scr = GetDC(NULL), mem = CreateCompatibleDC(scr);
-    uint32_t *px = NULL;
-    HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
-    if (!bm || !px) { if (bm) DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr); return; }
-    HGDIOBJ old = SelectObject(mem, bm);
-    ov_fill(mem, 0, 0, W, H, OV_KEY);
+    HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_ov_px, NULL, 0);
+    ReleaseDC(NULL, scr);
+    if (!mem || !bm || !g_ov_px) { if (bm) DeleteObject(bm); if (mem) DeleteDC(mem); g_ov_px = NULL; return 0; }
+    g_ov_mem = mem; g_ov_bm = bm; g_ov_bm0 = SelectObject(mem, bm); g_ov_sz.cx = W; g_ov_sz.cy = H;
+    return 1;
+}
+static void ov_show(HWND w, const RECT *dirty) {              /* dirty: only this part changed (NULL: all of it) */
+    POINT src = { 0, 0 };
+    BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+    UPDATELAYEREDWINDOWINFO u; memset(&u, 0, sizeof(u));
+    u.cbSize = sizeof(u); u.psize = &g_ov_sz; u.hdcSrc = g_ov_mem; u.pptSrc = &src; u.pblend = &bf; u.dwFlags = ULW_ALPHA; u.prcDirty = dirty;
+    UpdateLayeredWindowIndirect(w, &u);
+}
+/* the countdown runs on this PC's own clock between the bridge's packets: when it ends, in ov_ms() time */
+static double g_ov_end;
+static double ov_ms(void) {
+    static LARGE_INTEGER f; LARGE_INTEGER c;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return c.QuadPart * 1000.0 / f.QuadPart;
+}
+static void ov_left_now(OvView *v) { if (v->left >= 0) { double l = g_ov_end - ov_ms(); v->left = l > 0 ? (int)l : 0; } }
+/* a new view from the bridge; 1 = it looks different (the time left alone does not count: the bar follows the clock) */
+static int ov_take_view(const OvView *v, ULONGLONG now) {
+    OvView a = *v, b;
+    EnterCriticalSection(&g_ov_cs);
+    b = g_ov_view; g_ov_view = *v; g_ov_view_at = now;
+    LeaveCriticalSection(&g_ov_cs);
+    if (v->left >= 0) {                                       /* a packet a few ms late must not make the bar jump */
+        double end = ov_ms() + v->left;
+        if (!b.shown || b.left < 0 || fabs(end - g_ov_end) > 250) g_ov_end = end;
+    }
+    a.left = b.left = 0;
+    return memcmp(&a, &b, sizeof(a)) != 0;
+}
+/* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
+static void ov_present(HWND w, int W, int H) {
+    if (W <= 0 || H <= 0 || !ov_surface(W, H)) return;
+    SetRectEmpty(&g_ov_bar);
+    ov_fill(g_ov_mem, 0, 0, W, H, OV_KEY);
     EnterCriticalSection(&g_ov_cs);
     OvView v = g_ov_view;
     OvWatch wt = g_ov_watch;
     LeaveCriticalSection(&g_ov_cs);
     wt.pad = g_ov_pad_in_use != 0;
-    if (v.shown) { if (!v.hold) ov_draw_view(mem, W, H, &v); }   /* hold: the pads are ours, nothing drawn */
+    ov_left_now(&v);
+    if (v.shown) { if (!v.hold) ov_draw_view(g_ov_mem, W, H, &v); }   /* hold: the pads are ours, nothing drawn */
     else {
-        if (g_ov_hud_on) ov_draw_hud(mem, W, H);
-        if (wt.view == 2) ov_draw_watch(mem, W, H, &wt);
+        if (g_ov_hud_on) ov_draw_hud(g_ov_mem, W, H);
+        if (wt.view == 2) ov_draw_watch(g_ov_mem, W, H, &wt);
     }
     GdiFlush();
-    for (size_t i = 0, n = (size_t)W * H; i < n; i++) px[i] = ov_px_alpha(px[i]);
-    SIZE sz = { W, H }; POINT src = { 0, 0 };
-    BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-    UpdateLayeredWindow(w, scr, NULL, &sz, mem, &src, 0, &bf, ULW_ALPHA);
-    SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem); ReleaseDC(NULL, scr);
+    for (size_t i = 0, n = (size_t)W * H; i < n; i++) g_ov_px[i] = ov_px_alpha(g_ov_px[i]);
+    ov_show(w, NULL);
+}
+/* between full redraws: the countdown bar's emptied columns only */
+static void ov_bar_step(HWND w) {
+    if (!g_ov_px || IsRectEmpty(&g_ov_bar)) return;
+    EnterCriticalSection(&g_ov_cs); OvView v = g_ov_view; LeaveCriticalSection(&g_ov_cs);
+    if (!v.shown || v.left < 0) return;
+    ov_left_now(&v);
+    int f = ov_bar_px(g_ov_bar.right - g_ov_bar.left, &v), was = g_ov_bar_fill;
+    if (f == was) return;
+    RECT d = { g_ov_bar.left + (f < was ? f : was), g_ov_bar.top, g_ov_bar.left + (f < was ? was : f), g_ov_bar.bottom };
+    uint32_t c = ov_px_alpha(OV_PX((f > was ? OV_HOT : OV_BOX)));
+    for (int y = d.top; y < d.bottom; y++) for (int x = d.left; x < d.right; x++) g_ov_px[(size_t)y * g_ov_sz.cx + x] = c;
+    g_ov_bar_fill = f;
+    ov_show(w, &d);
 }
 
 static LRESULT CALLBACK ov_wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1232,11 +1368,9 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             if (buf[0] != 'S' || buf[1] != '6' || buf[2] != 1) continue;
             if (buf[3] == 4) {
                 OvView v; int ok = n > 4 && ov_parse_view((const char *)buf + 4, n - 4, &v);
-                EnterCriticalSection(&g_ov_cs);
-                if (ok) { g_ov_view = v; g_ov_view_at = now; } else g_ov_view.shown = 0;
-                LeaveCriticalSection(&g_ov_cs);
+                if (ok) { if (ov_take_view(&v, now)) dirty = 1; }
+                else { EnterCriticalSection(&g_ov_cs); g_ov_view.shown = 0; LeaveCriticalSection(&g_ov_cs); dirty = 1; }
                 InterlockedExchange(&g_ov_capture, ok);
-                dirty = 1;
             } else if (buf[3] == 5) { ov_parse_hud((const char *)buf + 4, n - 4); dirty = 1; }
             else if (buf[3] == 10) {                          /* spectator watch view (empty = ended) */
                 OvWatch c; int ok = n > 4 && ov_parse_watch((const char *)buf + 4, n - 4, &c);
@@ -1341,9 +1475,10 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                     SetWindowPos(g_ov_wnd, after, r.left, r.top, cr.right, cr.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW | (after ? 0 : SWP_NOZORDER));
                     placed = r; shown = 1; dirty = 1;
                 }
-            } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; }
+            } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; ov_surface_free(); }
         }
         if (dirty && shown) ov_present(g_ov_wnd, placed.right - placed.left, placed.bottom - placed.top);
+        else if (shown) ov_bar_step(g_ov_wnd);
         Sleep(16);
     }
     return 0;

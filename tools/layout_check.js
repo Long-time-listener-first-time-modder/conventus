@@ -1,0 +1,117 @@
+// Layout check: opens every launcher screen, tab and window at many window sizes and reports controls that overlap, leave
+// the window or sit under the button legend, and pages that scroll. Runs on this PC only: its own lobby server, launcher
+// and hidden Edge, a stand-in game, and a temp folder it removes. The real game, your account and your settings are not used.
+//   cd rust-server && cargo build --release      (once)
+//   node tools/layout_check.js [--shots <folder>] [--size 1280x720]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws');
+const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
+const SIZES = arg('--size') ? [arg('--size').split('x').map(Number)]
+  : [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1600, 900], [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [3440, 1440], [3840, 2160]];
+const SHOTS = arg('--shots');
+const P = 7680;                                              // ports P..P+5
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'conventus-layout-'));
+const kids = [];
+const start = (exe, args, env = {}) => { const c = spawn(exe, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: 'ignore', windowsHide: true }); kids.push(c); return c; };
+
+// the page's side: helpers for the steps, and the check itself
+const HELPERS = `const W = t => new Promise(r => setTimeout(r, t)), Q = s => document.querySelector(s), QA = s => [...document.querySelectorAll(s)],
+  vis = x => x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }), top = () => QA('dialog[open]').at(-1) || Q('.screen:not([hidden])'),
+  B = t => [...top().querySelectorAll('button')].find(b => vis(b) && b.textContent.trim().toLowerCase().startsWith(t.toLowerCase())),
+  back = () => Q('.screen:not([hidden]) .back').click(), key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));`;
+const CHECK = `const root = top(), bad = [], name = e => (e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 24) || e.className || e.tagName).replace(/\\s+/g, ' ');
+  if (document.scrollingElement.scrollHeight > innerHeight + 2) bad.push('the page scrolls');
+  const clip = e => {                                        // the part of e that its scrolling or clipping parents show
+    const r = e.getBoundingClientRect(), b = { l: r.left, t: r.top, r: r.right, b: r.bottom, own: false };
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible') {
+      const q = p.getBoundingClientRect(); b.l = Math.max(b.l, q.left); b.t = Math.max(b.t, q.top); b.r = Math.min(b.r, q.right); b.b = Math.min(b.b, q.bottom); b.own ||= /auto|scroll/.test(getComputedStyle(p).overflowY); }
+    return b; };
+  const els = [...root.querySelectorAll('button, input, select, textarea, h1, h2, h3, h4, p, label, .frame, .tile')].filter(vis).map(e => ({ e, b: clip(e) })).filter(x => x.b.r - x.b.l > 2 && x.b.b - x.b.t > 2);
+  for (const { e, b } of els) if (b.r > innerWidth + 1 || b.b > innerHeight + 1 || b.l < -1 || b.t < -1) bad.push('outside the window: ' + name(e));
+  const L = Q('#pad-hints'), lr = L && vis(L) && L.children.length ? L.getBoundingClientRect() : null;
+  if (lr && root.tagName !== 'DIALOG') for (const { e, b } of els) if (b.b > lr.top + 2 && b.r > lr.left + 2 && b.l < lr.right) bad.push('under the button legend: ' + name(e));
+  const c = els.filter(x => !x.e.matches('.frame'));
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+    const a = c[i], d = c[j]; if (a.e.contains(d.e) || d.e.contains(a.e) || a.e.closest('label') && a.e.closest('label') === d.e.closest('label')) continue;
+    const w = Math.min(a.b.r, d.b.r) - Math.max(a.b.l, d.b.l), h = Math.min(a.b.b, d.b.b) - Math.max(a.b.t, d.b.t), z = Math.min(innerHeight / 900, 1);
+    if (w > 6 * z && h > 6 * z) bad.push('overlap: ' + name(a.e) + ' / ' + name(d.e)); }
+  return { screen: root.id || root.className, seen: els.length, bad: [...new Set(bad)] };`;
+
+const options = ['game', 'screen', 'lighting', 'controls', 'bars', 'launcher', 'help', 'account', 'advanced'];
+const STEPS = [
+  ['main menu', ''],
+  ['announce a tournament', `B('Announce').click()`],
+  ['tournaments', `top().close(); await W(200); B('Tournament').click(); await W(500)`],
+  ['create tournament', `B('Create tournament').click()`],
+  ['tournament', `const n = Q('#tn-create-form input'); n.value = 'Layout Cup'; B('Create').click(); await W(900)`],
+  ['tournament, organizer', `B('Organizer').click()`],
+  ['tournament, stream crew', `B('Stream crew').click()`],
+  ['tournament, download', `B('Download').click()`],
+  ['casual', `top().close(); await W(200); back(); await W(400); back(); await W(400); Q('[data-go=casual]').click()`],
+  ['lobby browser', `Q('[data-go=browser]').click(); await W(400)`],
+  ['ranked', `back(); await W(400); back(); await W(400); Q('[data-go=ranked]').click()`],
+  ['friends', `back(); await W(400); Q('[data-go=friends]').click()`],
+  ...options.map((t, i) => [`options, ${t}`, (i ? '' : `back(); await W(400); Q('[data-go=options]').click(); await W(500); `) + `Q('#screen-options [data-tab=${t}]').click()`]),
+  ['profile', `back(); await W(400); B('View my profile').click(); await W(400)`],
+  ['edit profile', `B('Edit profile').click(); await W(300)`],
+  ['practice fighter select', `QA('dialog[open]').forEach(d => d.close()); await W(200); Q('[data-go=casual]').click(); await W(400); Q('#practice-btn').click(); await W(900)`],
+  ['color and weapon', `key('ArrowRight'); await W(200); key('Enter'); await W(500)`],
+  ['back at the main menu', `for (let i = 0; i < 6 && document.body.dataset.screen === 'select'; i++) { key('Escape'); await W(400); } back(); await W(400)`],
+];
+
+let ws, id = 0; const waiting = new Map();
+const call = (method, params = {}) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+const run = async js => { const r = await call('Runtime.evaluate', { expression: `(async () => { ${HELPERS} ${js} })()`, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description ?? 'script error').split('\n')[0]); return r.result.value; };
+
+async function main() {
+  const server = path.join(ROOT, 'rust-server', 'target', 'release', 'conventus-server.exe');
+  if (!fs.existsSync(server)) throw new Error('Build the lobby server first: cd rust-server && cargo build --release');
+  const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(d => path.join(d ?? '', 'Microsoft/Edge/Application/msedge.exe')).find(f => fs.existsSync(f));
+  if (!edge) throw new Error('Microsoft Edge was not found');
+  const mod = path.join(tmp, 'game', 'Mods', 'SC6NetplayProbe'); fs.mkdirSync(mod, { recursive: true });
+  start(server, ['--port', P, '--udp-port', P + 1].map(String), { SC6_DATA: path.join(tmp, 'accounts.json') });
+  start(process.execPath, ['bridge/src/launcher.js'], { LOCALAPPDATA: path.join(tmp, 'app'), SC6_FAKE_GAME: '1', SC6_MOD_DIR: mod, SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1',
+    SC6_BRIDGE_PORT: P + 2, SC6_DLL_PORT: P + 3, SC6_GGPO_PORT: P + 4, SC6_LOBBY: `ws://127.0.0.1:${P}/ws`, SC6_PROFILE: path.join(tmp, 'profile'), SC6_LOGS: path.join(tmp, 'logs') });
+  await sleep(4000);
+  start(edge, ['--headless=new', `--remote-debugging-port=${P + 5}`, `--user-data-dir=${path.join(tmp, 'edge')}`, '--no-first-run', '--disable-extensions', '--mute-audio', '--hide-scrollbars', `http://127.0.0.1:${P + 2}/`]);
+  let page; for (let i = 0; i < 40 && !page; i++) { await sleep(500); try { page = (await (await fetch(`http://127.0.0.1:${P + 5}/json`)).json()).find(p => p.type === 'page' && p.url.includes(String(P + 2))); } catch {} }
+  if (!page) throw new Error('the launcher page did not open');
+  ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => ws.once('open', r));
+  ws.on('message', d => { const m = JSON.parse(d); waiting.get(m.id)?.(m.result ?? {}); waiting.delete(m.id); });
+  await sleep(3000);
+  const size = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await size(1920, 1080);
+  await run(`key('Enter'); await W(3500); const t = QA('#screen-login .tab').find(x => /new|register|create/i.test(x.textContent)); t.click(); await W(300);
+    const f = Q('#login-form'); f.elements.username.value = 'Layout_Test'; for (const i of f.querySelectorAll('input[type=password]')) i.value = 'layout-check-1'; Q('#login-submit').click(); await W(2500);
+    if (document.body.dataset.screen !== 'home') throw new Error('not logged in: ' + Q('#login-err').textContent)`);
+  let problems = 0;
+  for (const [w, h] of SIZES) {
+    await size(w, h); await sleep(700); const lines = []; let seen = 0;
+    for (const [name, js] of STEPS) {
+      try {
+        await run(js); await sleep(600);
+        const r = await run(CHECK); seen += r.seen; for (const b of r.bad) lines.push(`${name}: ${b}`);
+        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); const s = await call('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); fs.writeFileSync(path.join(SHOTS, `${w}x${h} ${name}.jpg`), Buffer.from(s.data, 'base64')); }
+      } catch (e) { lines.push(`${name}: could not open it (${e.message})`); }
+    }
+    // leave the made-up tournament, so the next size can create its own
+    await run(`Q('[data-go=tournaments], #tn-leave')`).catch(() => {});
+    problems += lines.length; console.log(`${w}x${h}: ${lines.length ? lines.length + ' problems\n  ' + lines.join('\n  ') : `ok (${STEPS.length} screens, ${seen} controls and texts)`}`);
+  }
+  console.log(problems ? `${problems} problems` : 'All screens fit at every size.');
+  return problems ? 1 : 0;
+}
+let code = 1;
+try { code = await main(); } catch (e) { console.error(e.message); }
+ws?.close(); for (const k of kids) k.kill();
+await sleep(1500); try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch {}
+process.exit(code);

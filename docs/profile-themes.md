@@ -52,4 +52,4 @@ The table is in `ui/profile-themes.js` and `rust-server/core/src/profile_themes.
 Each folder holds `profile.json` (number, id, name, colours, where the name sits on the banner: `nameArea` as a
 fraction of the width), `banner.png` 1200x160, `plate.png` 300x40 and `background.jpg` 1920x1080. The launcher
 writes the name itself and checks the colours (plain colour values only). The art is drawn from scratch by
-`tools/profile_themes/` (`python3 build.py <out> <font.ttf>`; numpy + Pillow); no game pixels or emblems.
+`tools/art/profile_themes/` (`python3 build.py <out> <font.ttf>`; numpy + Pillow); no game pixels or emblems.

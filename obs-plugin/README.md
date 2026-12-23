@@ -1,7 +1,7 @@
 # Conventus OBS plugin
 
 Each tournament commentator as their own OBS audio source, from the Stream Tech's Conventus launcher.
-Design: `../docs/superpowers/specs/2026-12-20-obs-commentary-design.md`.
+Design: `../docs/design/specs/2026-12-20-obs-commentary-design.md`.
 
 ## Use it
 

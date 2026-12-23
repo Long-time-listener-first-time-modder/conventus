@@ -636,15 +636,16 @@ textarea:focus { border-color: var(--gilt); outline: none; }
 .options [data-panel="advanced"] .hint { margin: 0; }
 
 /* ---------- tournament ---------- */
-.tn-grid { display: grid; grid-template-columns: 260px 1fr 280px; gap: 14px; min-height: 0; flex: 1; }
+.tn-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr) 280px; gap: 26px; height: calc(var(--vh) * 100 - 276px); min-height: 420px; }   /* ends above the pad-hints legend, like .lobby-grid */
 .tn-bracket { overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .tn-side h3 { margin: 0 0 6px; }
 .tn-cols { display: flex; gap: 18px; align-items: center; }
-.tn-col { display: flex; flex-direction: column; gap: 10px; min-width: 150px; }
+.tn-col { display: flex; flex-direction: column; gap: 10px; flex: none; width: 200px; }
 .tn-col h4 { margin: 0; font-size: .8em; color: var(--vellum-dim); text-transform: uppercase; letter-spacing: .06em; }
 .tn-set { border: 1px solid var(--bronze); border-radius: 2px; padding: 4px 6px; background: rgba(0, 0, 0, .25); }
 .tn-set.is-live { border-color: var(--gilt); box-shadow: 0 0 10px rgba(230, 195, 111, .45); }
 .tn-p { display: flex; justify-content: space-between; gap: var(--s2); }
+.tn-p > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-p { color: var(--vellum); }
 .tn-p.won { color: var(--gilt); font-weight: 600; }
 .tn-p.me span { text-decoration: underline; }
@@ -800,7 +801,7 @@ body[data-look="game"] .boot-bar { border-color: var(--t-border); background: va
 body[data-look="game"] :is(.boot-bar i, .boot-mini i) { background: var(--t-selected); box-shadow: none; }
 
 /* character select */
-body[data-look="game"] .tile { background: var(--t-button); border: 1px solid var(--t-border); }
+body[data-look="game"] .tile { background: var(--t-panel); border: 1px solid var(--t-border); }
 body[data-look="game"] :is(.tile:hover:not(.pad-nav *), .tile.mine) { border-color: var(--t-selected); box-shadow: 0 0 0 1px var(--t-selected), 0 0 14px var(--t-glow); }
 body[data-look="game"] .tile .lbl { text-shadow: none; }
 body[data-look="game"] .cs-stage-art { border: var(--rule); box-shadow: none; }
@@ -1400,15 +1401,15 @@ dialog.player-page::backdrop { background: rgba(4,5,12,.85); }
 dialog.player-page .pp-bg { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 20%, rgba(255,255,255,.05), transparent 60%) center / cover no-repeat;
   background-size: cover; background-position: center; pointer-events: none; }
 dialog.player-page .pp-col { position: relative; width: min(920px, calc(var(--vw) * 94)); margin: calc(var(--vh) * 6) auto var(--s6);
-  display: flex; flex-direction: column; gap: var(--s4); }
-dialog.player-page .pp-banner { position: relative; aspect-ratio: 1200 / 160; width: 100%; }
+  max-height: calc(var(--vh) * 94 - 56px); display: flex; flex-direction: column; gap: var(--s4); }   /* ends above the pad-hints legend; a long panel scrolls inside its frame */
+dialog.player-page .pp-banner { flex: none; position: relative; aspect-ratio: 1200 / 160; width: 100%; }
 dialog.player-page .pp-banner img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 dialog.player-page .pp-banner.plain { border: var(--rule); background: var(--t-panel, rgba(16,15,14,.7)); }
 dialog.player-page .pp-name { position: absolute; left: 6%; width: 88%; top: 0; bottom: 0; margin: 0; display: flex; align-items: center;
   white-space: nowrap; overflow: hidden; font-family: var(--t-font, var(--display)); font-size: 40px; line-height: 1;
   color: var(--pp-name, var(--gilt)); text-shadow: 2px 0 0 var(--pp-name-outline, #000), -2px 0 0 var(--pp-name-outline, #000), 0 2px 0 var(--pp-name-outline, #000), 0 -2px 0 var(--pp-name-outline, #000), 0 3px 8px rgba(0,0,0,.6); }
 dialog.player-page .pp-panel { background: var(--pp-panel, var(--t-panel, rgba(16,15,14,.72))); border: 1px solid var(--pp-border, var(--bronze));
-  padding: var(--s5); display: grid; gap: var(--s4); }
+  padding: var(--s5); display: grid; gap: var(--s4); min-height: 0; overflow-y: auto; }
 dialog.player-page .pp-panel .prof-rows dt { color: var(--pp-muted, var(--vellum-dim)); }
 dialog.player-page .pp-panel .prof-rows .prank, dialog.player-page .pp-panel b { color: var(--pp-accent, var(--gilt)); }
 dialog.player-page .pid { color: var(--pp-muted, var(--vellum-dim)); }
@@ -1418,7 +1419,7 @@ dialog.player-page .pp-status.on .fr-dot { background: var(--pp-accent, var(--gi
 dialog.player-page .pp-status.on .fr-dot { background: var(--pp-accent, var(--gilt)); box-shadow: 0 0 6px var(--pp-accent, var(--gilt)); }
 dialog.player-page .pp-actions .btn { min-width: 9em; }
 /* Edit profile: the themes as plates with your name, Plain first */
-dialog.player-page .pp-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s3); }
+dialog.player-page .pp-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s2); }
 dialog.player-page .pp-pick { display: grid; gap: 4px; padding: 6px; background: transparent; border: 2px solid transparent; color: inherit; cursor: pointer; text-align: left; font: inherit; }
 dialog.player-page .pp-pick small { color: var(--pp-muted, var(--vellum-dim)); }
 dialog.player-page .pp-pick:hover:not(.pad-nav *), dialog.player-page .pp-pick:focus-visible { border-color: var(--pp-border, var(--bronze)); outline: none; }
@@ -1502,19 +1503,39 @@ dialog.rank-up::backdrop { background: transparent; }
 #tn-export-dialog code { user-select: all; word-break: break-all; }
 
 /* ---------- upcoming tournaments on the main menu (news.js) ---------- */
-.news { padding: var(--s3) var(--s4); }
+/* the right column ends above the pad-hints legend: the two ranked modes sit side by side, and the news scrolls inside its own frame when it must */
+@media (min-width: 901px) {
+  #screen-home { grid-template-columns: 1fr 440px; }
+  #screen-home .home-side { max-height: calc(var(--vh) * 100 - 172px); }
+}
+#profile-card { flex: none; padding-block: var(--s3); }
+#profile-card .prof-rows { grid-template-columns: 1fr 1fr; column-gap: var(--s3); }
+#profile-card .prof-rows dt.lad, #profile-card .prof-rows dd.prank { grid-column: 1; }
+#profile-card .prof-rows dt.lad { grid-row: 3; } #profile-card .prof-rows dd.prank { grid-row: 4; }
+#profile-card dt.lad ~ dt.lad, #profile-card dd.prank ~ dd.prank { grid-column: 2; }
+#profile-card .btn { white-space: nowrap; }
+#profile-card dt.lad { font-size: 13px; white-space: nowrap; } #profile-card .prank small { font-size: 12px; }
+#profile-card .pick-title { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s3); margin: var(--s2) 0 0; }
+#profile-card .pick-badges { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin: var(--s2) 0 0; padding: 2px var(--s3) var(--s2); }
+#profile-card .pick-badges label.check { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+#profile-card .badge { flex: none; }
+#profile-card > .row { margin-top: var(--s2); }
+.news { padding: var(--s3) var(--s4); display: flex; flex-direction: column; min-height: 0; }
+.news-body { flex: 0 1 auto; overflow-y: auto; }
 .news-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.news-head h3 { margin: 0; font-size: 16px; }
+.news-head h3 { margin: 0; font-size: 13px; letter-spacing: 0; white-space: nowrap; }
+.news-nav, .news-nav .hint { white-space: nowrap; min-height: 0; margin-block: 0; }
 .news-head .btn { padding: 0 8px; font-size: 13px; }
-.news-body { min-height: 92px; margin: var(--s2) 0; }
+.news-body { min-height: 48px; margin: var(--s2) 0; }
 .news-item { display: flex; gap: var(--s2); align-items: flex-start; }
 .news-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.news-text .hint { margin: 0; font-size: 13px; }
 .news-name { font-family: var(--display); color: var(--gilt); font-size: 17px; overflow-wrap: anywhere; }
 .news-when { font-size: 14px; }
 .news-about { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 .news-btns { display: flex; flex-direction: column; gap: var(--s1); }
 .news-btns .btn { padding: 0 8px; font-size: 12px; }
-.news-nav { display: flex; align-items: center; justify-content: center; gap: var(--s3); }
-.news-nav .btn { padding: 0 10px; }
-.news-time { gap: var(--s2); }
-.news-time label { flex: 1; }
+.news-nav { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin-left: auto; }
+.news-nav .btn { padding: 0 8px; font-size: 13px; }
+.news-time { gap: var(--s2); flex-wrap: wrap; }
+.news-time label { flex: 1; } .news-time label:first-child { flex: 1 0 100%; }

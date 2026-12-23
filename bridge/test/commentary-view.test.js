@@ -1,5 +1,5 @@
 // The launcher's commentary helpers (ui/commentary-view.js) and the Commentary tab (ui/tournament-view.js panels).
-// Design: docs/superpowers/specs/2026-12-20-obs-commentary-design.md
+// Design: docs/design/specs/2026-12-20-obs-commentary-design.md
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { commentaryRole, listenDefault, volumeFrom, assignSlots, frameAt, stampFor, parseReport, MixPacker, toB64, fromB64,

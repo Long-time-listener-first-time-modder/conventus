@@ -1,4 +1,4 @@
-// Tournament commentary in the bridge (design docs/superpowers/specs/2026-12-20-obs-commentary-design.md).
+// Tournament commentary in the bridge (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 //
 // Stream Tech's PC: the launcher page receives each commentator's voice (WebRTC) and sends it here as 20 ms PCM frames
 // (binary WebSocket messages, voiceFrame below). The bridge passes them to the paired Conventus OBS plugin over a local

@@ -1,5 +1,5 @@
 // Tournament commentary: the receiving Stream Tech (tn.voice), voice signalling (tn.rtc) and the commentary mix in
-// viewers' games (sp.au on the spectator relay). Spec: docs/superpowers/specs/2026-12-20-obs-commentary-design.md
+// viewers' games (sp.au on the spectator relay). Spec: docs/design/specs/2026-12-20-obs-commentary-design.md
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AccountStore } from '../src/accounts.js';

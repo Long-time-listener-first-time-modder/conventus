@@ -405,15 +405,14 @@ function renderMe() {
     <div class="pid-row">${avatarHtml(p, 'lg')}<div><div class="pname">${esc(p.username)}${p.shownTitle ? ` <small class="title">${esc(badgeName(p.shownTitle))}</small>` : ''}</div>
       <div class="pid" title="Your permanent player ID: share it so friends can find you">${esc(p.id)}</div></div></div>
     <dl class="prof-rows">
-      ${(p.shownBadges ?? []).length ? `<dt>Badges</dt><dd>${badgeHtml(p.shownBadges)}</dd>` : ''}
       <dt>Record</dt><dd>${esc(p.wins)} – ${esc(p.losses)}${p.casualGames ? ` <small>· ${esc(p.casualGames)} casual</small>` : ''}</dd>
       <dt>Reliability</dt><dd>${p.reliability == null ? '<small>no ranked games</small>' : `${esc(p.reliability)}%`}</dd>
       ${['purist', 'nhb'].map(k => { const l = p.ladders?.[k]; return l ? `
       <dt class="lad">${esc(LADDER_NAME[k])}</dt><dd class="prank">${rankIcon(l.rank)}<span>${esc(l.rank)} <b>${esc(l.rating)}</b>${l.rankedGames < 20 && !l.placement ? ' <small>provisional</small>' : ''}
         <small>${esc(l.wins)} – ${esc(l.losses)}${l.peakRankName && l.peakRankName !== l.rank && !l.placement ? ` · best ${esc(l.peakRankName)}` : ''}</small></span></dd>` : ''; }).join('')}
     </dl>
-    ${titles.length ? `<label>Shown title<select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
-    <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check"><input type="checkbox" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])} ${esc(badgeName(b))}</label>`).join('')}</fieldset>`
+    ${titles.length ? `<label class="pick-title"><span>Shown title</span><select id="pick-title"><option value="">None</option>${titles.map(t => `<option value="${esc(t)}"${t === p.shownTitle ? ' selected' : ''}>${esc(badgeName(t))}</option>`).join('')}</select></label>
+    <fieldset class="pick-badges"><legend>Shown badges (up to 3)</legend>${badges.map(b => `<label class="check" title="${esc(badgeName(b))}"><input type="checkbox" aria-label="${esc(badgeName(b))}" value="${esc(b)}"${(p.shownBadges ?? []).includes(b) ? ' checked' : ''}> ${badgeHtml([b])}</label>`).join('')}</fieldset>`
       : '<p class="hint">Titles and badges unlock as you rank up in ranked play.</p>'}
     <div class="row"><button class="btn btn-gilt" id="view-my-profile" type="button">View my profile</button><button class="btn" id="logout">Log out</button></div>`;
   $('#logout').onclick = () => logout();

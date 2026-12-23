@@ -2018,7 +2018,7 @@ export class Agent {
       }
     }, 500);
     m.timers.push(watchdog);
-    this.status('Looking for your opponent on the network…');
+    this.status('Looking for your opponent on the networkâ€¦');
   }
 
   setPeer(peer, peerId) {

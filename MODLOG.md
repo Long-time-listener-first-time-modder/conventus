@@ -2285,3 +2285,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   (`ui/ranks/emblem/<tier>-128.png`) on the Home card, lobby members, the leaderboard, the match offer and the
   promotion line; the full badge with its stars (`ui/ranks/small/<tier>-<div>.png`) on profile pages. The large
   rank-up pictures (780x548) are not in the launcher: it has no rank-up screen yet.
+
+## 2026-12-22 - Match start with input delay; fight timer digits; the game's win graphics hidden; new end-of-match menu
+- Match start: with an input delay of 1-8 frames GGPO's first input is frame `delay`, and the hostile-packet check added
+  after 0.3.11.1 refused any first frame but 0, so no online match linked. `MAX_FIRST_FRAME` = 16 now (hook/ggpo/PATCHES.md);
+  `hook/test_ggpo_start.c` starts sessions with every delay and runs in each build. Never released broken.
+- Fight timer: the game cuts `UI_BA_timecount` every 32 px (fitted on 10 real frames), not 31 as noted on 12-21; the
+  packs' second digits were cut. `timerPitch` finds how a pack's strip is spaced, and the launcher re-spaces 31 px strips.
+- After an online match the game's own graphics are scaled to nothing (`SetRenderScale`; this engine has no
+  `SetRenderOpacity`): `BA_YouWin_C` / `BA_YouLose_C` and `WI_Versus_C` (HUD widgets, caught with NotifyOnNewObject), the
+  Result screen (`RefDisplayResult` of the battle scene; `RefResultWindow` is something else), and `BPW_Subtitle_C` while
+  the banner exists. Only in a battle that was linked (mode=ggpo); watching, Training and offline Versus are unchanged.
+- The end-of-match menu: a red countdown bar that empties a pixel at a time on this PC's own clock (`left`, ms; only the
+  changed columns are redrawn), both fighters with Ready / Choosing, the stage, notes, and what is being waited for.
+- Checked in the real game (100 % render scale, HDR off, bots as opponents): three matches played to the KO, every digit
+  of the timer, no banner / Result screen / closing line, the fighter and stage lists, a rematch (the intro line is back),
+  watching side by side and fullscreen. No crash.
+- Gamepad, keyboard and mouse on the tournament and news controls were not checked with a real pad.

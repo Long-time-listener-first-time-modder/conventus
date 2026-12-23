@@ -71,7 +71,7 @@ between the two bridges, and GGPO across it. In manual mode, log in with a diffe
 queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
 
 ### HDR output and the game's screen (Options > Game)
-The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/superpowers/specs/2026-12-18-hdr-output-design.md`.
+The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/design/specs/2026-12-18-hdr-output-design.md`.
 - `sc6hook_screens.txt` (DLL, `hook/screens.inc.c`): one line per screen, `device name edid hdr peak left top right bottom primary`.
 - `sc6hook_screen.txt` (bridge): the chosen device; the DLL keeps the game window on that screen (missing = Windows main screen).
 - `sc6probe_hdr.txt` (bridge, `bridge/src/hdr.js` `hdrLine`): `on device sat con gamma gain hi sh hud w h`, read by
@@ -86,7 +86,7 @@ The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/
 - ReShade's SDR effects distort the HDR picture; the launcher shows a hint when `dxgi.dll` is ReShade.
 
 ### Health bar packs (Options > Health bars)
-Design and pack format: `docs/superpowers/specs/2026-12-20-health-bar-packs-design.md`.
+Design and pack format: `docs/design/specs/2026-12-20-health-bar-packs-design.md`.
 - Packs: `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>` (bars.json + PNGs; `.sc6bars` = the same zipped); `applied.json` there
   names the one in use; `.game\` caches the game's own health bar pictures as PNGs.
 - Apply writes `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak` (bridge/src/healthbars.js, gameart/texwrite.js,

@@ -1,4 +1,4 @@
-//! Plugin audit pass (docs/review/2026-12-prealpha-findings.md, "Plugin audit pass"): the public lobby server's
+//! Plugin audit pass (docs/history/2026-12-prealpha-findings.md, "Plugin audit pass"): the public lobby server's
 //! unauthenticated UDP side and its per-player limits.
 use sc6_core::accounts::AccountStore;
 use sc6_core::hub::{Hub, HubOpts, Out};

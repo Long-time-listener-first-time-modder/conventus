@@ -1,4 +1,4 @@
-// Created fighters, bridge side (spec docs/superpowers/specs/2026-12-09-created-characters-online-design.md).
+// Created fighters, bridge side (spec docs/design/specs/2026-12-09-created-characters-online-design.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

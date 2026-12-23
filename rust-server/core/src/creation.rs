@@ -1,4 +1,4 @@
-//! Created fighters (Character Creation) in picks. Spec: docs/superpowers/specs/2026-12-09-created-characters-online-design.md.
+//! Created fighters (Character Creation) in picks. Spec: docs/design/specs/2026-12-09-created-characters-online-design.md.
 //! A creation travels as `{name, data}`: `data` = base64 of the raw-deflated canonical UE text of the game's
 //! FLuxProfileData (hook/creation.inc.c). The style is read from the text itself, never from the client.
 use base64::Engine;
