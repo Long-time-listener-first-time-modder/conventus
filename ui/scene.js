@@ -3,7 +3,7 @@
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
 import { emberPlan, meteorPath } from './sky.js';
 import { fillEmbers, motionOk } from './embers.js';
-import { kuwahara, finish } from './paint.js';
+import { strokeTile, finish } from './paint.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -391,10 +391,8 @@ function paintCrimsonClouds(canvas, litCanvas) {
     for (let c = 0; c < 3; c++) px[o + c] = base[c] + (tint[c] - base[c]) * Math.min(1, shade * 1.1);
     px[o + 3] = Math.round(Math.min(1, d ** 1.6 * (0.8 + 0.25 * lit)) * 140);
   }
-  kuwahara(img, 2, 0.4);             // the wisps as soft brush strokes, like the stage pictures (part strength keeps them wispy)
-  const raw = document.createElement('canvas'); raw.width = w; raw.height = h; raw.getContext('2d').putImageData(img, 0, 0);
-  const tile = document.createElement('canvas'); tile.width = w; tile.height = h;   // softened a touch, so the strokes'
-  const tc = tile.getContext('2d'); tc.filter = 'blur(0.5px)'; tc.drawImage(raw, 0, 0);   // square edges never show as steps
+  strokeTile(img, 2, 0.4);           // the wisps as soft brush strokes, like the stage pictures (part strength keeps them wispy)
+  const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
   ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(tile, 0, 0, W, H);
   finish(ctx, W, H, W / 1920, { seed: 7, strength: PAINT, atop: true, over: 0.5 });   // streaks and weave on the clouds only

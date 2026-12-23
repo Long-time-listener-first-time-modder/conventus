@@ -2,6 +2,7 @@
 // and the moon's (tools/art/rank_icons/build.py painterly(), tools/art/paint_moon.py), worked out once when a scene is
 // painted, never per frame:
 //   kuwahara(): detail turned into flat brush strokes (the clouds, at their own low resolution)
+//   strokeTile(): the same for a tile that repeats across, softened a touch
 //   finish():   brush streaks in two directions mixed by a slow field, colour dabs, a faint warm / cool drift, and the
 //               canvas weave lit from the upper left, laid over a painted canvas
 // finish() works in "toward" layers: each pixel moves its colour a little toward white (lighter), black (darker) or a
@@ -68,6 +69,29 @@ export function kuwahara(img, r = 2, amount = 1) {
       px[o + c] = a > 0.5 ? Math.min(255, pm * 255 / a) : px[o + c];
     }
     px[o + 3] = a;
+  }
+  return img;
+}
+
+/** Kuwahara strokes for a tile that repeats across (the drifting clouds), softened a touch so the strokes' square edges
+ *  never show as steps (in place). Both go round its left and right edges, so the loop has no line where copies meet. */
+export function strokeTile(img, r = 2, amount = 1) {
+  const { width: w, height: h, data } = img, pad = r + 2, pw = w + pad * 2, px = new Uint8ClampedArray(pw * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < pw; x++) {
+    const o = (y * pw + x) * 4, i = (y * w + (x - pad + w) % w) * 4;
+    for (let c = 0; c < 4; c++) px[o + c] = data[i + c];
+  }
+  kuwahara({ width: pw, height: h, data: px }, r, amount);
+  const K = [0.1065, 0.787, 0.1065];                                  // a 0.5 px blur, on premultiplied colour
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let R = 0, G = 0, B = 0, A = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const o = (Math.max(0, Math.min(h - 1, y + dy)) * pw + x + pad + dx) * 4, a = K[dy + 1] * K[dx + 1] * px[o + 3];
+      R += px[o] * a; G += px[o + 1] * a; B += px[o + 2] * a; A += a;
+    }
+    const o = (y * w + x) * 4;
+    if (A > 0) { data[o] = R / A; data[o + 1] = G / A; data[o + 2] = B / A; }
+    data[o + 3] = A;
   }
   return img;
 }

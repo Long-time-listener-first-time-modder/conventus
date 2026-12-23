@@ -2348,3 +2348,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Profile theme Crest: Amber (number 7): its page background gets the brushwork (`paint=True` in
   `tools/art/profile_themes/build.py`, nearly half the original kept so the crest stays clear). The other 15 themes
   rebuild to the same pixels; only `crest-amber/background.jpg` changed. The banner and plate are as before.
+
+## 2026-12-23 - Painted clouds: no line where the drifting copies meet (checked in the launcher page in hidden Edge, 3840 x 2160)
+- The painterly patch blurred the cloud tile on a canvas, which fades the tile's own edges, so a dark vertical line showed
+  where its two copies meet and drifted across the sky. `strokeTile()` in `ui/paint.js` now does the strokes and the 0.5 px
+  softening on the pixels, going round the tile's left and right edges. `bridge/test/sky.test.js` checks that the tile
+  comes out the same wherever it is cut.
+- Step in the clouds at the join: 1.43 with the patch, 1.04 now, 0.93 before the patch. 144 frames a second as before.
