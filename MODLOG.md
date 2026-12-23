@@ -2302,3 +2302,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   of the timer, no banner / Result screen / closing line, the fighter and stage lists, a rematch (the intro line is back),
   watching side by side and fullscreen. No crash.
 - Gamepad, keyboard and mouse on the tournament and news controls were not checked with a real pad.
+
+## 2026-12-23 - Win and lose screens in the pack's look (Conventus Gilt; built, not run in the real game)
+- Owner: art for the game's YOU WIN / YOU LOSE banner and result screen that shows no info and sits with our overlay.
+  Picture names and sizes from the owner's own dump (HUD/Announce/Texture, HUD/Result/Images).
+- Banner: UI_BA_Win_back_blur / UI_BA_Lose_back_blur are soft glows of the pack's own lettering (the game's showed its
+  own font); UI_BA_Win_Leaf (+_add) is a thin arc with the bars' slanted ticks and diamond studs in place of the laurel;
+  UI_BA_Win_emit_01 (+_add) fewer, finer rays. The masks stay the game's.
+- Result screen: the windows (ResultWindow, PM, RM, VSl, VSw) keep the game's rows and fade, repainted from the pack's
+  panel to its frame colour, with a pack bracket in place of the corner flourish; ResultFilter / FilterUnder tinted from
+  the panel; DashedLine in the frame colour; Housha a sparse ray burst; the Result emblem (ResultTitlePlt_01-04) is thin
+  rings round the pack's timer plate shape; WinsIcon a small diamond; RankupEff and the points gauge in pack colours.
+  Arcade-only pictures (BRAcPlt*, BRMedal*) are left as the game's.
+- The other 18 packs get the same set in conventus-previews/win-lose/packs (not in the repo).
