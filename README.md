@@ -588,6 +588,17 @@ Swap the game's health bars, timer and fight lettering for other pictures.
   choose the life bar's colours for full, normal, low and almost empty health.
 - Only your game shows your bars: your opponent and anyone watching see their own. Nothing about them goes online.
 
+**19 ready-made packs** are on the [health bar packs page](https://github.com/Long-time-listener-first-time-modder/conventus/releases/tag/healthbar-packs-1).
+Each has its own life bars, timer, soul gauge, fight lettering and win and lose art:
+
+![The 19 health bar packs](docs/images/60-health-bar-packs.jpg)
+
+1. Download the `.sc6bars` files you want, or the zip with all of them and unzip it once.
+2. In **Options > Health bars**, press **Install pack** and pick a file, or press **Open folder** and copy the files in.
+3. Pick the pack in the list and press **Apply**.
+
+To update a pack you already have, press **Delete** on it first, then add the new file.
+
 How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
 `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
 Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-health-bar-packs-design.md](docs/design/specs/2026-12-20-health-bar-packs-design.md).
