@@ -2323,3 +2323,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - All 19 packs build against the game's files: 186 pictures each, every one of the 23 new names found once, none resized.
 - The timer digits of all 19 packs now sit 32 px apart in the files themselves (they were 31), so launchers before 0.3.12, which
   do not correct it, show whole digits too. Checked by building every pack against the game's files, not in a fight.
+
+## 2026-12-23 - Crimson moon: the stage pictures' painterly look (built, not run in the launcher)
+- The moon, the sky and the clouds get the brushwork of the stage pictures (and the rank icons): flat brush strokes,
+  streaks, colour dabs, a faint warm / cool drift and the canvas weave lit from the upper left. All of it is worked out
+  once when the scene is painted (start, theme change, resize); nothing new moves or is filtered per frame.
+- `ui/moon-painted.webp` is the moon photo with the strokes baked in (`tools/art/paint_moon.py` from `ui/moon.webp`,
+  which stays as the source). scene.js draws it as before: dimmed, gently blurred, in its halo.
+- `ui/paint.js`: `kuwahara()` (the strokes) and `finish()` (streaks, dabs, drift, weave as one layer). The sky takes the
+  layer in soft light, so the dark sky stays dark; the clouds take it atop, so they keep their shape. The clouds' strokes
+  are at 40 % at the noise's own resolution, so the wisps stay. One layer per screen size, shared by sky and clouds.
+- Kept: the wispy smoke clouds, the dimmer blurred moon in its halo, the clouds brightening only over the moon.
+- Cost: about 0.3 to 0.5 s more for the one-time paint (measured in node at 1920 x 1080 and 3840 x 2160), nothing per frame.
+  `PAINT` in scene.js sets the strength (1 = as on the stage pictures, 0 = off).
