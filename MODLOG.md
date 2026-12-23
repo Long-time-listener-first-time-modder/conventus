@@ -2303,7 +2303,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   watching side by side and fullscreen. No crash.
 - Gamepad, keyboard and mouse on the tournament and news controls were not checked with a real pad.
 
-## 2026-12-23 - Win and lose screens in the pack's look (Conventus Gilt; built, not run in the real game)
+## 2026-12-23 - Win and lose screens in the pack's look (Conventus Gilt)
 - Owner: art for the game's YOU WIN / YOU LOSE banner and result screen that shows no info and sits with our overlay.
   Picture names and sizes from the owner's own dump (HUD/Announce/Texture, HUD/Result/Images).
 - Banner: UI_BA_Win_back_blur / UI_BA_Lose_back_blur are soft glows of the pack's own lettering (the game's showed its
@@ -2315,3 +2315,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   rings round the pack's timer plate shape; WinsIcon a small diamond; RankupEff and the points gauge in pack colours.
   Arcade-only pictures (BRAcPlt*, BRMedal*) are left as the game's.
 - The other 18 packs get the same set in conventus-previews/win-lose/packs (not in the repo).
+- Checked in the real game (installed 0.3.12-alpha package, 100 % render scale, HDR off, bots as opponents). With the hiding
+  switched off for one run: the banner shows Gilt's own letters, the glow sits behind them and the arcs at the word's
+  ends; the Result emblem, ray burst and windows show in the pack's colours. With the package as built: banner, Result
+  screen and closing line hidden after an online match, then a rematch. Seen behind the end-of-match menu only: offline
+  Versus and watching show the same pictures but were not opened.
+- All 19 packs build against the game's files: 186 pictures each, every one of the 23 new names found once, none resized.
