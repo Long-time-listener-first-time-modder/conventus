@@ -2321,3 +2321,5 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   screen and closing line hidden after an online match, then a rematch. Seen behind the end-of-match menu only: offline
   Versus and watching show the same pictures but were not opened.
 - All 19 packs build against the game's files: 186 pictures each, every one of the 23 new names found once, none resized.
+- The timer digits of all 19 packs now sit 32 px apart in the files themselves (they were 31), so launchers before 0.3.12, which
+  do not correct it, show whole digits too. Checked by building every pack against the game's files, not in a fight.
