@@ -3,6 +3,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from common import *
 import fills as F
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from painterly import painterly   # the stage pictures' brushwork (tools/art/painterly.py)
 
 OUT = sys.argv[1]
 FONT = sys.argv[2]
@@ -87,7 +89,7 @@ THEMES = [
  dict(id='crest-jade', name='Crest: Jade', fill=F.crest((0.08, 0.5, 0.22)), metal=SILVER, crest=(0.08, 0.5, 0.22),
       page=(0.01, 0.06, 0.03), accent=(0.45, 0.9, 0.55), name_c=(0.95, 1, 0.95)),
  dict(id='crest-amber', name='Crest: Amber', fill=F.crest((0.86, 0.45, 0.04)), metal=SILVER, crest=(0.86, 0.45, 0.04),
-      page=(0.08, 0.04, 0.01), accent=(1.0, 0.7, 0.3), name_c=(1, 0.98, 0.92)),
+      page=(0.08, 0.04, 0.01), accent=(1.0, 0.7, 0.3), name_c=(1, 0.98, 0.92), paint=True),
  dict(id='crest-amethyst', name='Crest: Amethyst', fill=F.crest((0.42, 0.22, 0.5)), metal=SILVER, crest=(0.42, 0.22, 0.5),
       page=(0.05, 0.02, 0.06), accent=(0.78, 0.6, 0.95), name_c=(0.98, 0.95, 1)),
  dict(id='plain-steel', name='Plain Steel', fill=F.steel, metal=(0.55, 0.56, 0.6),
@@ -120,7 +122,10 @@ def page_bg(t, seed):
     full = np.zeros((PH, PW, 3), np.float32); full[:360] = strip
     img = full * fade + base * (1 - fade)
     vig = 1 - 0.45 * (((x - PW / 2) / (PW / 2)) ** 2 + ((y - PH * 0.45) / (PH * 0.6)) ** 2)
-    return to_img(np.clip(img * np.clip(vig, 0.3, 1)[..., None], 0, 1))
+    img = np.clip(img * np.clip(vig, 0.3, 1)[..., None], 0, 1)
+    if t.get('paint'):           # the stage pictures' brushwork; nearly half the original kept so the crest stays clear
+        img = painterly(img.astype(np.float32), 1.2, 2, seed + 61, streaks=0.14, drift=0.03, keep=0.45)
+    return to_img(img)
 
 def draw_name(im, t, text, area, size):
     d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT, size)
