@@ -9,6 +9,7 @@ from collections import deque
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FAMILIES = ['', 'ps', 'ns', 'any']                  # Xbox, PlayStation, Switch, by position; a missing icon is the Xbox one
 NAMES = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'menu', 'view']
 N = 64
 
@@ -36,15 +37,18 @@ def main():
            ' * overlay: per pixel, high nibble = icon cover (outline filled), low nibble = letter cover. */',
            f'#define OV_PI_SIZE {N}', f'#define OV_PI_COUNT {len(NAMES)}',
            'enum { ' + ', '.join(f'OV_PI_{n.upper()}' for n in NAMES) + ' };',
-           f'static const unsigned char g_padicon[OV_PI_COUNT][OV_PI_SIZE * OV_PI_SIZE] = {{']
-    for n in NAMES:
-        s, l = maps(os.path.join(ROOT, 'ui', 'icons', 'pad', f'{n}.png'))
+           f'#define OV_PI_FAMILIES {len(FAMILIES)}   /* xbox, ps, ns, any (PADS_FAMILY in pads.inc.c) */',
+           f'static const unsigned char g_padicon[OV_PI_FAMILIES][OV_PI_COUNT][OV_PI_SIZE * OV_PI_SIZE] = {{']
+    for f, n in ((f, n) for f in FAMILIES for n in NAMES):
+        p = os.path.join(ROOT, 'ui', 'icons', 'pad', f, f'{n}.png')
+        s, l = maps(p if os.path.exists(p) else os.path.join(ROOT, 'ui', 'icons', 'pad', f'{n}.png'))
         sd, ld = s.tobytes(), l.tobytes()
         b = bytes((min(15, (sd[i] + 8) // 17) << 4) | min(15, (ld[i] + 8) // 17) for i in range(N * N))
-        out.append(f'    /* {n} */')
+        if n == NAMES[0]: out.append('    {')
+        out.append(f'    /* {f or "xbox"} {n} */')
         for r in range(0, len(b), 32):
             out.append('    "' + ''.join(f'\\x{c:02x}' for c in b[r:r + 32]) + '"')
-        out[-1] += ','
+        out[-1] += '},' if n == NAMES[-1] else ','
     out.append('};')
     with open(os.path.join(ROOT, 'hook', 'padicons.inc.c'), 'w', newline='\r\n') as f:
         f.write('\n'.join(out) + '\n')

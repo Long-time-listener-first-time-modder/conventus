@@ -682,6 +682,11 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
 
 ## Controls
 
+Xbox, PlayStation, Switch and other USB or Bluetooth controllers and fightsticks work in the launcher and in fights. A
+controller the launcher does not know opens **Set up controller** at its first press: press each button it asks for, once.
+Button icons follow the controller you use (Xbox, PlayStation, Switch, or the button's position when its labels are unknown);
+**Options > Controls > Button icons** fixes one set.
+
 Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad**:
 
 | Action | Keyboard | Pad |

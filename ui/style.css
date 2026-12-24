@@ -532,8 +532,11 @@ body.launcher .server-field { display: none; }
 /* controller buttons: the icons in ui/icons/pad as masks painted in the text colour (letters cut out), with the hint text's
    dark shadow; the d-pad / left-right chips (no icon) are solid text-colour keys with a dark glyph to match */
 .pbw { display: inline-flex; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px rgba(0,0,0,.7)); }
-.pbi { display: inline-block; width: 26px; height: 26px; background: var(--vellum);
+.pbi { --i: var(--xb); display: inline-block; width: 26px; height: 26px; background: var(--vellum);
   -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+:root[data-pad=ps] .pbi { --i: var(--ps, var(--xb)); }
+:root[data-pad=ns] .pbi { --i: var(--ns, var(--xb)); }
+:root[data-pad=any] .pbi, :root .padsetup .pbi { --i: var(--any, var(--xb)); }   /* by position; the setup of an unknown controller always asks by position */
 .pbw + .pbw { margin-left: 2px; }
 .pb { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px; font-style: normal;
   font: 700 12px/1 var(--display); color: var(--lacquer); background: var(--vellum); box-shadow: 0 1px 3px #000; }
@@ -1310,6 +1313,14 @@ select:disabled { cursor: not-allowed; }
 
 /* ---------- Button check (lobby, ui/btncheck.js): a fightstick in the theme's colours; held buttons light up ---------- */
 dialog.btncheck { max-width: 780px; }
+/* controller setup (ui/pads.js): the Practice loading card's look (.training-card), the text keeps its height so nothing jumps */
+dialog.padsetup:not([open]) { display: none; }
+dialog.padsetup { width: 620px; max-width: 92vw; text-align: center; }
+.padsetup #ps-ask { display: inline-flex; align-items: center; gap: var(--s3); min-height: 48px; font-size: 26px; }
+.padsetup #ps-ask .pbi { width: 44px; height: 44px; }
+.padsetup .ps-note { min-height: 2.8em; }
+.padsetup .ps-btns { justify-content: center; }
+.pad-row { align-items: center; }
 .bc-board { display: flex; align-items: center; justify-content: center; gap: var(--s6); padding: var(--s5) var(--s5) var(--s6);
   background: linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,.48)); border: 1px solid var(--bronze); border-radius: 18px; }
 .bc-lever { position: relative; flex: none; width: 128px; height: 128px; display: grid; place-items: center; }

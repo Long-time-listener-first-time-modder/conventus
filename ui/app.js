@@ -23,6 +23,7 @@ import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
+import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
 import { valueKey, isValueControl, chevronSide } from './value-edit.js';
 import { hdrView, screenOptions } from './hdr-ui.js';
@@ -1533,6 +1534,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
+    sendPads();
     S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
     renderGame();
   };
@@ -1667,6 +1669,68 @@ $('#bind-on').onchange = e => saveBinds({ ...gameBinds(), on: e.target.checked }
 $('#bind-stick').onchange = e => saveBinds({ ...gameBinds(), on: true, stick: e.target.checked });
 $('#bind-reset').onclick = () => saveBinds(defaultBinds());
 renderBinds();
+// Controllers that are not Xbox-type (ui/pads.js): known ones just work; an unknown one asks for each button once, by
+// itself on its first press or from Options > Controls. The mod gets the same numbers and reads them in fights.
+const padDlg = $('#padsetup-dialog');
+let padSetup = null;                                       // { index, id, run }
+const padsSkipped = new Set();                             // cancelled: not asked again by itself until the launcher restarts
+// Firefox numbers buttons in its own way: a setup made there is right for the launcher, not for the mod
+function sendPads() { S.bridge?.send?.({ t: 'pads', maps: /Firefox/.test(navigator.userAgent) ? {} : savedMaps(), icons: padIconsPick(), seen: localStorage.getItem('sc6.padSeen') ?? 'xbox' }); }
+// Button icons (ui/pad-icons.js): those of the controller pressed last, or the set picked in Options > Controls
+const padIconsPick = () => { const v = localStorage.getItem('sc6.padIcons'); return FAMILIES.includes(v) ? v : 'auto'; };
+function showPadIcons(family) {
+  if (family) localStorage.setItem('sc6.padSeen', family);
+  const pick = padIconsPick(), seen = localStorage.getItem('sc6.padSeen');
+  document.documentElement.dataset.pad = pick !== 'auto' ? pick : FAMILIES.includes(seen) && seen !== 'auto' ? seen : 'xbox';
+}
+$('#pad-icons-pick').value = padIconsPick();
+$('#pad-icons-pick').onchange = e => { localStorage.setItem('sc6.padIcons', e.target.value); showPadIcons(); sendPads(); };
+showPadIcons();
+const settablePad = () => rawGamepads().find(p => p.mapping !== 'standard' && padId(p.id));
+function renderPadStatus() {
+  const pads = rawGamepads(), raw = settablePad();
+  $('#pad-setup').disabled = !raw;
+  $('#pad-status').textContent = !pads.length ? 'Press a button on your controller to see it here.'
+    : raw ? `${padName(raw.id)}: ${unknownPads([raw], savedMaps()).length ? 'not set up yet.' : 'ready.'}` : 'Your controller is ready. It needs no setup.';
+}
+function openPadSetup(gp) {
+  padSetup = { index: gp.index, id: gp.id, run: createSetup(gp), shown: '' };
+  if (!padDlg.open) padDlg.showModal();
+  paintPadSetup(); $('#ps-skip').focus();
+}
+function paintPadSetup() {
+  const { run, id } = padSetup, k = run.step(), [pic, title, where] = ASK[k], used = run.taken();
+  const shown = k + used; if (shown === padSetup.shown) return; padSetup.shown = shown;
+  $('#ps-ask').innerHTML = `${pic ? padIcon(pic) : ''}<span>${title}</span>`;
+  $('#ps-where').textContent = where;
+  $('#ps-note').textContent = used ? `That button is already ${ASK[used][1].replace(/^Press (the )?/, '')}. Hold it to skip this one.`
+    : `${padName(id)} · ${run.index() + 1} of ${CONTROLS.length}. Not on your controller? Skip it, or hold a button you already pressed.`;
+}
+function stepPadSetup() {
+  const { run, id } = padSetup;
+  if (run.step()) { paintPadSetup(); return; }
+  if (!run.usable()) { run.restart(); padSetup.shown = ''; paintPadSetup(); $('#ps-note').textContent = 'The launcher needs A, B and the four directions (d-pad, lever or left stick). Start again with A.'; return; }
+  saveMap(padId(id), run.map()); sendPads(); sfx.play('decide'); padDlg.close(); toast('Controller ready.');
+}
+function pollPadSetup() {
+  if (padSetup) {
+    const gp = rawGamepads().find(p => p.index === padSetup.index && p.id === padSetup.id);
+    if (!gp) { padDlg.close(); toast('The controller was unplugged.'); return; }
+    const at = padSetup.run.index(); padSetup.run.feed(gp, performance.now());
+    if (padSetup.run.index() !== at) sfx.play('move');
+    stepPadSetup(); return;
+  }
+  if ($('dialog[open]') || gameInFront() || S.screen === 'match' || S.screen === 'training') return;
+  const gp = unknownPads(rawGamepads(), savedMaps()).find(p => padId(p.id) && !padsSkipped.has(p.id) && padBusy(p));
+  if (gp) openPadSetup(gp);
+}
+$('#pad-setup').onclick = () => { const gp = settablePad(); if (gp) openPadSetup(gp); };
+$('#ps-skip').onclick = () => { padSetup.run.skip(); stepPadSetup(); };
+$('#ps-again').onclick = () => { padSetup.run.restart(); paintPadSetup(); $('#ps-skip').focus(); };
+$('#ps-cancel').onclick = () => { sfx.play('cancel'); padDlg.close(); };
+padDlg.addEventListener('close', () => { if (padSetup) padsSkipped.add(padSetup.id); padSetup = null; renderPadStatus(); if (S.screen === 'options') $('#pad-setup').focus(); });
+for (const ev of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(ev, renderPadStatus);
+renderPadStatus();
 // Lobby: Button check (ui/btncheck.js). While it is open the controller lights the board and moves nothing in the
 // launcher (pollPads); View, Esc or Close shuts it, and so does leaving the lobby (a match starting).
 const btnCheck = $('#btncheck-dialog');
@@ -1680,7 +1744,7 @@ function openButtonCheck() {
     bcRaf = 0;
     if (!btnCheck.open) return;
     if (S.screen !== 'lobby') { btnCheck.close(); return; }
-    paintBoard(btnCheck, boardView([...(navigator.getGamepads?.() ?? [])], b));
+    paintBoard(btnCheck, boardView(gamepads(), b));
     bcRaf = requestAnimationFrame(frame);
   };
   frame();
@@ -1930,6 +1994,7 @@ function renderHints() {
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
   else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
+  else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
@@ -2110,8 +2175,9 @@ function padKey(key) {
 /** The game, not the launcher, is what the player is using. */
 const gameInFront = () => S.gameShown && !document.hasFocus();
 function pollPads() {
-  for (const gp of navigator.getGamepads?.() ?? []) {
-    if (!gp) continue;
+  pollPadSetup();
+  for (const gp of gamepads()) {
+    if (padSetup?.index === gp.index) continue;                 // being set up again: its buttons answer the questions
     const down = {};
     for (const [b, key] of Object.entries(PAD_KEYS)) if (gp.buttons[b]?.pressed) down[key] = true;
     const [x = 0, y = 0] = gp.axes;
@@ -2134,6 +2200,7 @@ function pollPads() {
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
     const fresh = Object.keys(down).filter(key => !prev[key]);
     if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);
+    if (fresh.length) { const f = padFamily(gp.id); if (f !== localStorage.getItem('sc6.padSeen')) { showPadIcons(f); sendPads(); } }
     for (const key of fresh) padKey(key);
     if (Math.abs(ry) > 0.25) padScroll(ry * 18);
   }

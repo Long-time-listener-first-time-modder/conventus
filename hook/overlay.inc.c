@@ -726,15 +726,16 @@ static void ov_draw_keys(HDC dc, int W, int H, const OvView *v) {
         const OvKey *k = &v->keys[i];
         int a = !wcscmp(k->k, L"a"), b = !wcscmp(k->k, L"b"), lr = !wcscmp(k->k, L"lr");
         const wchar_t *key = a ? L"Enter" : b ? L"Esc" : lr ? L"\x2190 \x2192" : L"Q E";
-        int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : -1) : -1;
+        int two = padu && !a && !b && !lr;                             /* LB RB: two icons */
+        int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : two ? OV_PI_RB : -1) : -1;
         if (padu && lr) key = L"D-pad \x2194";
-        if (padu && !a && !b && !lr) key = L"LB RB";
         HFONT use = kf, seg = NULL;
         if (lr) use = seg = CreateFontW(-(int)(18 * s), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
         int cw = icon >= 0 ? ch : ov_text_w(dc, use, key) + (int)(18 * s);
         RECT r = { x - ov_text_w(dc, lf, k->label) - (int)(10 * s) - cw, bottom - ch, x, bottom };
         ov_prompt(dc, &r, icon, key, cw, k->label, OV_TEXT, use, lf, s);
         if (seg) DeleteObject(seg);
+        if (two) { r.left -= ch + (int)(2 * s); ov_pad_icon(dc, r.left, r.top, ch, OV_PI_LB); }
         x = r.left - (int)(30 * s);
     }
     DeleteObject(lf); DeleteObject(kf);
@@ -934,7 +935,7 @@ static void ov_pad_icon(HDC dc, int x, int y, int sz, int id) {
     if (id < 0 || id >= OV_PI_COUNT || sz < 4) return;
     GdiFlush();
     if (!(px = ov_dib(dc, &W, &H))) return;
-    const unsigned char *m = g_padicon[id];
+    const unsigned char *m = g_padicon[ov_pad_family()][id];
     enum { MAXZ = 160 };
     static unsigned char cov[MAXZ * MAXZ], let[MAXZ * MAXZ];
     if (sz > MAXZ) sz = MAXZ;

@@ -4,6 +4,7 @@
 // still does its own job and also burns the banner early. Not shown when motion is off (embers.js motionOk).
 // The planning half (burnField, burnAt, burnPhase) has no DOM, so bridge/test/challenger.test.js can check it.
 import { motionOk } from './embers.js';
+import { rawGamepads } from './pads.js';
 import { rng } from './sky.js';
 
 export const BURN = { slam: 260, hold: 900, total: 2400, early: 650 };   // ms: banner landed, fire starts, gone; early: a hurried burn
@@ -80,7 +81,7 @@ function paintBanner(w, h) {
   return c;
 }
 
-const padDown = () => [...(navigator.getGamepads?.() ?? [])].some(p => p?.buttons.some(b => b.pressed));
+const padDown = () => rawGamepads().some(p => p.buttons.some(b => b.pressed));
 
 /** Returns { play({ alive, onFire }), burnNow(), stop() }. alive(): still on the screen it belongs to; onFire(): the fire starts. */
 export function createBurn() {

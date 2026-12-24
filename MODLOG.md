@@ -2337,3 +2337,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   updates the definitions, then scans the staged files, the setup program and the server downloads; anything not passed stops it.
 - Same evening, definitions 1.467.146.0: the 0.3.12 starter is no longer flagged (it was with 1.467.143.0), so the block was
   Microsoft's mistake and lasts only on PCs with the older definitions.
+
+## 2026-12-23 - Every controller type, and button icons that follow the controller
+
+- Cause of the wrong buttons in the launcher: browsers give a raw (DirectInput) button order for controllers they do not know.
+  `ui/pads.js` is now the one place that reads controllers: known ones by vendor/product, others by a press-each-button setup.
+- The mod reads non-XInput controllers itself (HID, `hook/padsdev.inc.c`) and shows each as an Xbox pad in a free slot, so bindings,
+  menus and fights need nothing else; the game's own DirectInput reading of those is silenced (`hook/padsdi.inc.c`).
+- Steam: a PS4 pad reaches the game as an Xbox pad (Steam Input) and the mod never sees the real one; no doubled input. The launcher
+  sees the real one, so it writes `seen=` into `sc6hook_pads.txt` and the overlay takes its icons from that.
+- Icons: `ui/icons/pad/{ps,ns,any}` drawn by `tools/art/make_pad_sets.py`; `any` marks the button's position.
+- Checked in the real game (Practice, scale 100, HDR off) with ViGEm-simulated pads: PS4 (through Steam: d-pad, stick, Square, Cross,
+  Options, Circle) and an unknown stick 1209:5c60 (the mod's own reader: guard, attack, menu); icons right for both.
+- Not checked: real hardware; Bluetooth PS4 / PS5 / Switch reports (unit tests only); a PS4 pad with Steam Input off in the game;
+  Switch icons in the game.

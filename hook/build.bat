@@ -31,4 +31,6 @@ cl /nologo /W4 /O2 /MT test_practice.c /Fe:out\test_practice.exe /Fo:out\ /link 
 out\test_practice.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_binds.c /Fe:out\test_binds.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_binds.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_pads.c /Fe:out\test_pads.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_pads.exe || exit /b 1
 echo BUILD OK

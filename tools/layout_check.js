@@ -2,7 +2,7 @@
 // the window or sit under the button legend, and pages that scroll. Runs on this PC only: its own lobby server, launcher
 // and hidden Edge, a stand-in game, and a temp folder it removes. The real game, your account and your settings are not used.
 //   cd rust-server && cargo build --release      (once)
-//   node tools/layout_check.js [--shots <folder>] [--size 1280x720]
+//   node tools/layout_check.js [--shots <folder>] [--size 1280x720[,1920x1080]] [--port 7680]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,10 +13,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = createRequire(path.join(ROOT, 'bridge', 'package.json'))('ws');
 const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
-const SIZES = arg('--size') ? [arg('--size').split('x').map(Number)]
+const SIZES = arg('--size') ? arg('--size').split(',').map(x => x.split('x').map(Number))
   : [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1600, 900], [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [3440, 1440], [3840, 2160]];
 const SHOTS = arg('--shots');
-const P = 7680;                                              // ports P..P+5
+const P = Number(arg('--port') ?? 7680);                                              // ports P..P+5
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'conventus-layout-'));
 const kids = [];
@@ -60,6 +60,17 @@ const STEPS = [
   ['ranked', `back(); await W(400); back(); await W(400); Q('[data-go=ranked]').click()`],
   ['friends', `back(); await W(400); Q('[data-go=friends]').click()`],
   ...options.map((t, i) => [`options, ${t}`, (i ? '' : `back(); await W(400); Q('[data-go=options]').click(); await W(500); `) + `Q('#screen-options [data-tab=${t}]').click()`]),
+  // a stand-in controller the launcher does not know: its first press opens the setup; the buttons answer it, one is taken twice
+  ['controller setup', `Q('#screen-options [data-tab=controls]').click(); localStorage.removeItem('sc6.pads'); const rest = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29];
+    const pad = window.standIn = { index: 0, id: 'Stand-in Stick (Vendor: 1209 Product: ' + (0x5000 + innerWidth * 3 + innerHeight).toString(16) + ')', mapping: '', connected: true, buttons: [], axes: rest };
+    window.press = async (b, ax) => { pad.buttons = Array.from({ length: 14 }, (_, i) => ({ pressed: i === b, value: i === b ? 1 : 0 })); if (ax) pad.axes = rest.with(...ax); await W(120); pad.buttons = pad.buttons.map(() => ({ pressed: false, value: 0 })); pad.axes = rest; await W(120); };
+    navigator.getGamepads = () => [pad]; await press(5); if (!Q('#padsetup-dialog').open) throw new Error('the first press did not open the setup');
+    await press(7); await press(7)`],
+  ['controller ready', `for (const b of [3, 2, 1, 0, 4, 6, 9, 10, 11]) await press(b); for (let i = 0; i < 2; i++) { Q('#ps-skip').click(); await W(60); }
+    for (const v of [-1, 1 / 7, 5 / 7, -3 / 7]) await press(-1, [9, v]); for (let i = 0; i < 4; i++) { Q('#ps-skip')?.click(); await W(60); } await W(300);
+    if (Q('#padsetup-dialog').open) throw new Error('the setup did not finish');
+    const f = document.activeElement; await press(-1, [9, 1 / 7]); if (document.activeElement === f) throw new Error('the set-up controller does not move the focus');
+    if (document.documentElement.dataset.pad !== 'any') throw new Error('the button icons did not follow the controller'); navigator.getGamepads = () => []`],
   ['profile', `back(); await W(400); B('View my profile').click(); await W(400)`],
   ['edit profile', `B('Edit profile').click(); await W(300)`],
   ['practice fighter select', `QA('dialog[open]').forEach(d => d.close()); await W(200); Q('[data-go=casual]').click(); await W(400); Q('#practice-btn').click(); await W(900)`],

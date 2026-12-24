@@ -26,6 +26,7 @@ static HWND g_game;
 static SOCKET g_bridge;                                   /* the test plays the bridge */
 static int g_bridge_port;
 static HWND ov_find_game(void) { return g_game; }
+static int g_family; static int ov_pad_family(void) { return g_family; }
 static DWORD ov_read_pad(XState *st) { (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
 typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
 static XGetStateFn g_xget_real = (XGetStateFn)1;          /* the device filter only runs with a hooked XInput */

@@ -286,6 +286,12 @@ static void binds_poll(void) {
     if (b.on) hlog("binds: launcher bindings (%s)", s);
     else hlog("binds: the game's own button settings");
 }
+/* controllers that are not Xbox-type: read here, shown to the game as Xbox pads (pads.inc.c, padsdev.inc.c, padsdi.inc.c) */
+#include "pads.inc.c"
+static int pd_real(DWORD slot);
+static void pd_new(void);
+#include "padsdev.inc.c"
+#include "padsdi.inc.c"
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
 #include "replay.inc.c"
@@ -315,7 +321,10 @@ static int ov_settings_path(wchar_t *p, size_t cap) {
     swprintf(p, cap, L"%ls\\SoulcaliburVI\\Saved\\Config\\WindowsNoEditor\\GameUserSettings.ini", la);
     return 1;
 }
+static int ov_pad_family(void) { return pd_family(); }        /* whose button icons */
 #include "overlay.inc.c"
+/* a slot came or went: the device filter looks at once, whatever Windows reported before the controller was read */
+static void pd_new(void) { InterlockedExchange64(&g_dc_at, (LONG64)GetTickCount64()); InterlockedExchange(&g_dc_pending, 1); }
 static void ov_stats(OvStats *o) {
     o->running = g_mode == MODE_GGPO && g_gg && g_gg_running && !g_gg_dead;
     o->ping = g_gg_ping; o->rollbacks = g_gg_rollbacks; o->rbframes = g_gg_rbframes; o->stalls = g_gg_stalls;

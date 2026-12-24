@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAD_ICONS, padIcon } from '../../ui/pad-icons.js';
+import { FAMILY_ICONS, PAD_ICONS, padIcon } from '../../ui/pad-icons.js';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
 
@@ -16,7 +16,15 @@ test('padIcon: the icon as a mask painted in the text colour, with a label for s
   const h = padIcon('A');
   assert.match(h, /class="pbw"/);
   assert.match(h, /class="pbi"/);
-  assert.match(h, /--i:url\(icons\/pad\/a\.png\)/);
+  assert.match(h, /--xb:url\(icons\/pad\/a\.png\)/);
   assert.match(h, /aria-label="A"/);
   assert.equal(padIcon('Z'), '');
+});
+
+test('icon sets: every file is there, each icon carries all its looks, and the page picks one', () => {
+  for (const [fam, l] of Object.entries(FAMILY_ICONS)) for (const f of l) assert.ok(fs.existsSync(path.join(UI, 'icons', 'pad', fam, `${f}.png`)), `${fam}/${f}`);
+  assert.match(padIcon('A'), /--ps:url\(icons\/pad\/ps\/a\.png\);--ns:url\(icons\/pad\/ns\/a\.png\);--any:url\(icons\/pad\/any\/a\.png\)/);
+  assert.doesNotMatch(padIcon('LB'), /--any/);                        // no own picture: the Xbox one
+  const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
+  for (const fam of Object.keys(FAMILY_ICONS)) assert.match(css, new RegExp(`:root\\[data-pad=${fam}\\] \\.pbi[^{]*\\{ --i: var\\(--${fam}, var\\(--xb\\)\\)`));
 });
