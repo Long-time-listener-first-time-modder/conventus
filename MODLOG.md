@@ -2461,3 +2461,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Grass at 2048: blades 2 to 3 px wide melt into a flat felt at fight distance; blades about three times bigger, in clumps, read as grass.
 - PF_DXT5 textures (`GroundMoss_BC`, `RockWall_BC`) also load at 2048. Their alpha channel is used: the new rock picture has none, so the game's own was enlarged.
 - New moss and rock change next to nothing in a fight: they sit on the cliffs and the land outside, which the game blurs.
+- Rock with its own transparency (height) layer: loads fine, no visible difference in a fight.
+
+## 2026-12-24 - Arena floors of all stages (offline Practice, by hiding meshes)
+
+- The floor under the fighters was proven on 18 more stages by hiding the ground mesh and seeing it vanish (Murakumo's mesh is too tall for that
+  test, but it is the only ground mesh there). Evening and night variants were not visited.
+- Two kinds: repeating surfaces blended by a mask (Sunken Desert Ruins, Snow-Capped Showdown, Cursed Moonlit Woods, Gairyu Isle, Murakumo, Motien Pass),
+  and pictures painted to one mesh's exact shape (Kunpaetku, Astral Chaos, Indian Port, Ostrheinsburg, Shrine of Eurydice, the Cave Azure Horizon carvings).
+- Shared, so one replacement changes several stages: `BattleFloor_01-07` (Cave Azure Horizon, Wicked Depths), the `STG011` bump maps, `stg014_moss01`,
+  `stg014_build01_floor`, `rock02`, `stage_rock01`, `stage_rock02`.
+- The add-on stages keep their textures under `Content/DLC/<nn>/Stage`, with names that do not start with `T_`.
