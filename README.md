@@ -573,9 +573,6 @@ pasted on in dark places. Choose a stage, compare the game's own look with the s
 **Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
 also in a fight, and only on your screen.
 
-**Ground detail** (Medium or Strong) deepens the bump maps of the stage floors, so stones, cracks and soil stand out more. It shows most
-on stone and earth floors and hardly at all on polished marble.
-
 ### Sound
 
 ![Options: Sound](docs/images/62-options-sound.jpg)

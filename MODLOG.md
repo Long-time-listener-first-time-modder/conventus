@@ -2433,3 +2433,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Pictures without the game's HUD: every widget with `IsInViewport` set to render scale 0 (no opacity call in this engine), 16 widgets in Practice.
 - One game session can go through many stages with the Practice menu's stage change: about 50 s a stage.
 - Checked in the real game with the finished menu: saved values apply when the stage loads (Ostrheinsburg 25/160, Murakumo Night 0/200), live changes and going back to 100/100 match the pictures; a stage without a line is untouched.
+
+## 2026-12-24 - Ground detail removed (owner's verdict)
+
+- Raising the floors' bump strengths made the ground look muddy, so the option is gone. Better ground needs better textures, not stronger bumps.
+  The owner's worst case is the bare earth of Windswept Plains (`MI_STG003_Ground`).

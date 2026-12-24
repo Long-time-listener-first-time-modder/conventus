@@ -906,7 +906,6 @@ export class Agent {
     if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
     if (msg.t === 'game-filter') return this.setGameFilter(msg.value);
-    if (msg.t === 'game-ground') return this.setGameGround(msg.value);
     if (msg.t === 'stage-light') return this.setStageLight(msg.stages);
     if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
     if (msg.t === 'binds') return this.setBinds(msg.binds);
@@ -1915,13 +1914,6 @@ export class Agent {
   setGameFilter(v) {
     if (!['default', 'trilinear', '2', '4', '8', '16'].includes(v)) return;
     (this.gfx ??= {}).filter = v;
-    this.gfxWrite();
-  }
-
-  /** Ground detail: how strong the bump maps of the stages' floors and ground are. */
-  setGameGround(v) {
-    if (!['off', 'medium', 'strong'].includes(v)) return;
-    (this.gfx ??= {}).ground = v;
     this.gfxWrite();
   }
 

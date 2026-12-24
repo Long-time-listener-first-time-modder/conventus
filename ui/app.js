@@ -1540,7 +1540,6 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     S.bridge.send({ t: 'game-filter', value: gameFilter() });
-    S.bridge.send({ t: 'game-ground', value: gameGround() });
     S.bridge.send({ t: 'stage-light', stages: stageLight() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
     sendPads();
@@ -1746,8 +1745,6 @@ $('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S
 const pickOf = (key, values) => { const v = localStorage.getItem(key); return values.includes(v) ? v : values[0]; };
 const gameFilter = () => pickOf('sc6.filter', ['default', 'trilinear', '2', '4', '8', '16']);
 $('#gfx-filter').onchange = e => { localStorage.setItem('sc6.filter', e.target.value); S.bridge?.send?.({ t: 'game-filter', value: gameFilter() }); };
-const gameGround = () => pickOf('sc6.ground', ['off', 'medium', 'strong']);
-$('#gfx-ground').onchange = e => { localStorage.setItem('sc6.ground', e.target.value); S.bridge?.send?.({ t: 'game-ground', value: gameGround() }); };
 // Options > Lighting > Fighter lighting per stage (ui/stage-light.js): applies at once in the running fight
 const slDlg = $('#stage-light');
 function stageLight() { let v; try { v = JSON.parse(localStorage.getItem('sc6.stageLight') ?? 'null'); } catch {} return normalizeStageLight(v); }
@@ -1967,7 +1964,7 @@ function renderOptions() {
   $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
   $('#screen-gfx').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="screen"]').hidden = !CONFIG?.launcher;
-  $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter(); $('#gfx-ground').value = gameGround();
+  $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume(); renderSound();
   $('#gfx-blur').checked = bgBlur();
