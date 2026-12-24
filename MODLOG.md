@@ -2467,6 +2467,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 - The floor under the fighters was proven on 18 more stages by hiding the ground mesh and seeing it vanish (Murakumo's mesh is too tall for that
   test, but it is the only ground mesh there). Evening and night variants were not visited.
+  Read offline: the variants (`STG001_V`, `STG006_V`, `STG011_R_V`, `STG017_V`) ship only a map file, no meshes, materials or textures of their own.
 - Two kinds: repeating surfaces blended by a mask (Sunken Desert Ruins, Snow-Capped Showdown, Cursed Moonlit Woods, Gairyu Isle, Murakumo, Motien Pass),
   and pictures painted to one mesh's exact shape (Kunpaetku, Astral Chaos, Indian Port, Ostrheinsburg, Shrine of Eurydice, the Cave Azure Horizon carvings).
 - Shared, so one replacement changes several stages: `BattleFloor_01-07` (Cave Azure Horizon, Wicked Depths), the `STG011` bump maps, `stg014_moss01`,
