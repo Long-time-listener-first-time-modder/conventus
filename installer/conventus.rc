@@ -1,1 +1,27 @@
+#include <windows.h>
 1 ICON "conventus.ico"
+/* No release number here: the starter stays the same file in every release (build.ps1, starter.sha256). */
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Conventus"
+      VALUE "FileDescription", "Conventus launcher starter"
+      VALUE "FileVersion", "1.0"
+      VALUE "InternalName", "Conventus"
+      VALUE "OriginalFilename", "Conventus.exe"
+      VALUE "ProductName", "Conventus"
+      VALUE "ProductVersion", "1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 0x04B0
+  END
+END

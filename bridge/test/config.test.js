@@ -24,7 +24,7 @@ test('missing or broken config.json -> defaults', () => {
   assert.equal(loadConfig(d, {}).lobby, 'wss://conventus-sc6.duckdns.org/ws');
   fs.writeFileSync(path.join(d, 'config.json'), '{not json');
   assert.equal(loadConfig(d, {}).lobby, 'wss://conventus-sc6.duckdns.org/ws');
-  assert.equal(VERSION, '0.3.12-alpha');
+  assert.equal(VERSION, '0.3.13-alpha');
 });
 
 test("the official lobby's old unencrypted address is read as the encrypted one", () => {

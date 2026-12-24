@@ -2323,3 +2323,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - All 19 packs build against the game's files: 186 pictures each, every one of the 23 new names found once, none resized.
 - The timer digits of all 19 packs now sit 32 px apart in the files themselves (they were 31), so launchers before 0.3.12, which
   do not correct it, show whole digits too. Checked by building every pack against the game's files, not in a fight.
+
+## 2026-12-23 - Defender quarantined the starter: Conventus.exe is now the same file in every release (0.3.13-alpha)
+- 0.3.12's installed `Conventus.exe` was quarantined on the owner's PC 37 minutes after installing (`Trojan:Script/Wacatac.B!ml`,
+  a machine-learning verdict), with its shortcuts. The installer itself scanned clean, so a scan of only the installer misses this.
+- Same source rebuilt: clean. The two files differ in 6 bytes, all time stamps: the verdict is on that exact file, not on the code.
+- `installer/build.ps1`: compiled and linked with `/Brepro` (no time stamps), version information without a release number, hash
+  pinned in `installer/starter.sha256`; then Defender scans the staged files and the installer, report only, and stops the build
+  on a find (checked: it does flag the 0.3.12 starter). A verdict from Microsoft now holds for later releases too.
+- Checked: two builds give the same file; double-click through Explorer with Defender's cloud on: ran, no alert; silent install over
+  0.3.12: shortcuts back, settings kept. Not proof for later: Defender's cloud can still flag the new file, so submit it to Microsoft.
