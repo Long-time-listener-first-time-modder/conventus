@@ -15,7 +15,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
 | ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![A tournament bracket](docs/images/52-tournament-bracket.jpg) |
 
-> **Status: alpha (v0.3.16-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.17-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents**
@@ -35,7 +35,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.16-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.17-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -127,7 +127,7 @@ picture; your Steam name is never used, and [Options → Launcher](#launcher) tu
 | **Friends** | Your friends list, requests and blocks |
 | **Tournament** | Double elimination brackets up to 500 players, with staff roles, stream tools and upcoming tournaments |
 | **Character creator** | The game's own Character Creation |
-| **Options** | Game graphics and sound, screen and HDR, lighting, button bindings, health bars, launcher theme and music, help, account and advanced settings |
+| **Options** | Game graphics, screen and HDR, lighting, sound and headphone 3D sound, button bindings, health bars, launcher theme and music, help, account and advanced settings |
 
 ## Casual: quick match, lobbies
 
@@ -522,7 +522,7 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has nine tabs: Game, Screen, Lighting, Controls, Health bars, Launcher, Help, Account and Advanced.
+Options has ten tabs: Game, Screen, Lighting, Sound, Controls, Health bars, Launcher, Help, Account and Advanced.
 **LB / RB** switch between them on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
 arrows.
 
@@ -537,7 +537,6 @@ arrows.
   that depends on your screen: 200 % draws 4K on a 1080p screen, 5120 x 2880 on a 1440p screen and 8K on a 4K screen.
   5120 x 2880 can need more than 10 GB of graphics memory. If the game crashes, choose a lower scale.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
-- **Game volume**. Music, effect and voice levels are in the game's own Options menu.
 
 Everything but Quality applies at once.
 
@@ -563,6 +562,43 @@ Everything but Quality applies at once.
 Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
 brighter bounce light. All are off in the original game. They apply at once; if the frame rate drops, turn them off one
 by one.
+
+### Sound
+
+![Options: Sound](docs/images/62-options-sound.jpg)
+
+Everything here applies at once, also in a fight, and only on your PC. It does not touch the netcode, and your opponent needs nothing.
+
+- **Game volume**, and separate levels for **music, effects, voices** and the **announcer**. They go on top of the levels in the game's own
+  Options menu.
+- **Preset**: *Game default*, *Competitive* (less music, louder hits and voices), *Music*, or *Custom*, your own levels.
+- **Sound delay**: the game keeps about 67 ms of finished sound waiting before you hear it. *Low* cuts that to 33 ms and *Lowest* to 25 ms.
+  Other programs keep their sound. If the sound drops out at the delay you picked, the game goes back a step by itself and the launcher tells you.
+- **Headphone 3D sound** places every hit, swing and voice where it happens instead of nearly all in the middle. **Spread** sets how far to the
+  sides sounds go, **Distance** how far away they feel. Music, the announcer and the reverb stay as they are. Turn off spatial sound in Windows first: two at once
+  sound smeared.
+
+#### Find your ear profile
+
+![The ear test](docs/images/63-ear-test.jpg)
+
+Everyone's ears shape sound differently, so 3D sound needs a profile that suits yours. **Find my ear profile** takes about two minutes: a sword clash
+passes behind your head and then crosses in front of you, you listen to two profiles and keep the better one, about eleven times. The right one stays in front when it is in
+front, and passes behind your head, not through it. If you already know your profile from another game (for example IRC 1002), pick it under **Ear profile**.
+
+#### Why sound is worth setting up
+
+- **You react to sound sooner than to light.** Average reaction times are about 140-160 ms to a sound and 180-200 ms to a light
+  ([BioNumbers](https://bionumbers.hms.harvard.edu/bionumber.aspx?id=110800)); a small test with 14 people measured 284 and 331 ms
+  ([Shelton and Kumar](https://coachsci.sdsu.edu/csa/vol191/shelton.htm)). That is about 40 to 50 ms, or up to 3 frames at 60 fps, for a hit, a Guard
+  Impact or a move's startup sound.
+- **Sound delay eats that lead.** *Low* gives about two frames of it back. Your headphones and sound card add their own delay, and wireless headphones
+  can add more than the whole lead, so use wired ones.
+- **3D sound helps to tell sounds apart.** Sounds at the same moment come from different places instead of one. In a study with a 3D shooter, 22 players
+  located sounds better with 3D audio made for their own ears than with a one-size-fits-all version
+  ([Andersen and others, 2021](https://repository.tudelft.nl/record/uuid:601d8686-f143-4e23-a2ea-2d9e10a7247d)). The profiles here are other people's
+  measured ears: the ear test finds the closest of 50, not an exact copy of yours.
+- **Tournaments:** agree on wired headphones and one Sound delay setting, so nobody plays behind because of their setup.
 
 ### Controls tab
 
@@ -810,5 +846,10 @@ SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial 
 endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or
 fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and
 the game running; the characters and art in them belong to Bandai Namco Entertainment.
+
+The ear profiles for headphone 3D sound (ui/ears) come from the [IRCAM Listen HRTF database](http://recherche.ircam.fr/equipes/salles/listen/) (Olivier Warusfel, Room
+Acoustics Team, IRCAM, Paris), "public and available for any use". Thanks to kcat for [OpenAL Soft](https://github.com/kcat/openal-soft) and
+[DSOAL](https://github.com/kcat/dsoal), whose file format these profiles use; to IDrinkLava, whose [DSOAL guide](https://www.nexusmods.com/newvegas/mods/65094) and
+ear test video our ear test is based on; and to Kittaywoman for the [updated DSOAL configs](https://www.nexusmods.com/newvegas/mods/88098).
 
 The full moon on the Crimson moon background (ui/moon.webp) is cut from a photo courtesy of NASA.
