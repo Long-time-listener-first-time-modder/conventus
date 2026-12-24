@@ -2483,3 +2483,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Floor shine comes from the `_mr` texture: R metal, G roughness, B hollows. Gairyu Isle's mud was matte (G about 181).
   Changing the material number `specular` (0.07 to 0.4) made no visible difference there; `Roughness_Scale` does.
 - Gairyu Isle's stage_rock01/02 are also used on Murakumo and Motien Pass; both checked with the new files, no damage seen.
+
+## 2026-12-24: ground textures for stages 4 to 7, and proof of the size in use
+- Snow-Capped Showdown, Cave Azure Horizon, Wicked Depths, Cursed Moonlit Woods, Silver Wolves' Haven and Motien Pass load with
+  larger replacement floors (offline Practice, 1440p, scale 100).
+- Size test on Sunken Desert Ruins: hard soil with every mip in its own colour. The 4096 mip is used, but only nearest the camera;
+  2048 covers most of the arena at the fight camera, 1024 the far edge. Floors that repeat less often should use the 4096 mip more (not measured).
+- Bump maps made mostly of fine grain look flat at the fight camera. Comparing the contrast after shrinking old and new to
+  512/256/128 finds them before a game run; adding a blurred copy of the height brings the shapes back.
