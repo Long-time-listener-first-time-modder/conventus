@@ -2455,3 +2455,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   Nightmare and Yoshimitsu (eyes), smaller on Cervantes (chest) and Inferno. Taki, Kilik, Groh, Zasalamel, Azwel, Geralt, Haohmaru and Hwangseo have glow
   colours too, but look the same in their normal stance. Not seen yet: Soul Charge and other forms (the simulated input did not start one).
 - Windswept Plains: 4096 soil colour (BC1) and bump (BC5) load fine in the arena's soil slot (13 mips, 33 MB together).
+
+## 2026-12-24 - Windswept Plains: grass, moss and rock textures too (offline Practice, 1440p, scale 100)
+
+- Grass at 2048: blades 2 to 3 px wide melt into a flat felt at fight distance; blades about three times bigger, in clumps, read as grass.
+- PF_DXT5 textures (`GroundMoss_BC`, `RockWall_BC`) also load at 2048. Their alpha channel is used: the new rock picture has none, so the game's own was enlarged.
+- New moss and rock change next to nothing in a fight: they sit on the cliffs and the land outside, which the game blurs.
