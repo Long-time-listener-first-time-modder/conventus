@@ -159,7 +159,7 @@ test('encodeWav writes a 16-bit PCM RIFF header', () => {
 test('extractMusic decodes the main menu cue from a (synthetic) game install into menu.wav + loop points', async () => {
   const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, crypto = (await import('node:crypto')).default;
   const { makePak } = await import('./helpers/gameart-fixtures.js');
-  const { extractMusic, extractMusicAsync } = await import('../src/gameaudio/extract.js');
+  const { extractMusic, extractMusicAsync, musicStamp } = await import('../src/gameaudio/extract.js');
   const KEY = crypto.createHash('sha256').update('music key').digest();
   const sf = new Array(128).fill(0); sf[2] = 45;
   const fr = makeHcaFrame({ channels: 2, frameSize: 600, sf, code: (s, i) => (sf[i] ? [(s + 1) << 1, 12] : [0, 0]) });
@@ -180,7 +180,16 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }, { EncodeType: 2, MemoryAwbId: 1 }]),
     AwbFile: makeAfs2([[0, hca], [1, Buffer.from('damaged, not HCA')]]),
   }]);
-  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), { 'SoulcaliburVI/Content/Sound/_resource/BGM/BGM.acb': { data: acb, zlib: true },
+  // the Soul Edge track: a cue with two recordings, the first is the launcher's (the second has another loop here)
+  const hca2 = Buffer.concat([makeHcaHeader({ ...HDR, channels: 2, frameSize: 600, frames: 3, loop: { start: 0, end: 1 } }), fr, fr, fr]);
+  const se = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'SynthTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
+    CueNameTable: makeUtf('CueName', [{ name: 'CueName', type: 'str' }, { name: 'CueIndex', type: 'u16' }], [{ CueName: '309_Gallery_BGM_SoulEdge', CueIndex: 0 }]),
+    CueTable: makeUtf('Cue', [{ name: 'ReferenceType', type: 'u8' }, { name: 'ReferenceIndex', type: 'u16' }], [{ ReferenceType: 2, ReferenceIndex: 0 }]),
+    SynthTable: makeUtf('Synth', [{ name: 'ReferenceItems', type: 'data' }], [{ ReferenceItems: u16s(1, 0, 1, 1) }]),
+    WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }, { EncodeType: 2, MemoryAwbId: 1 }]),
+    AwbFile: makeAfs2([[0, hca], [1, hca2]]),
+  }]);
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), { 'SoulcaliburVI/Content/DLC/03/Sound/_resource/BGM/BGM_DLC_SE/309_Gallery_BGM_SoulEdge.acb': { data: se, zlib: true }, 'SoulcaliburVI/Content/Sound/_resource/BGM/BGM.acb': { data: acb, zlib: true },
     'SoulcaliburVI/Content/Sound/_resource/SE/System/System.acb': sys }, KEY);
   const tables = Buffer.alloc(0x600, 0x55);
   WIN.forEach((v, i) => tables.writeFloatLE(v, 0x100 + i * 4)); [0, 2 / 3, 2 / 5, 2 / 7].forEach((v, i) => tables.writeFloatLE(v, 0x400 + i * 4));
@@ -198,5 +207,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outDir, 'index.json'), 'utf8')), m);
   assert.ok(!fs.readFileSync(path.join(outDir, 'index.json'), 'utf8').includes(KEY.toString('hex')));
   assert.deepEqual(await extractMusicAsync({ gameDir, outDir: path.join(gameDir, 'out2') }), m);
+  const owner = extractMusic({ gameDir, outDir: path.join(gameDir, 'out3'), track: 'soulEdge' });
+  assert.equal(owner.cue, '309_Gallery_BGM_SoulEdge'); assert.equal(owner.loopEnd, m.loopEnd, 'the first recording');
+  assert.match(owner.stamp, /\|v2\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
   await assert.rejects(extractMusicAsync({ gameDir: path.join(gameDir, 'nope'), outDir }), /ENOENT/);
 });

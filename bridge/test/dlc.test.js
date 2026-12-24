@@ -3,12 +3,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseDlc, readOwned } from '../src/dlc.js';
+import { MUSIC_DLC, ownsDlc, parseDlc, readOwned } from '../src/dlc.js';
 import { ROSTER } from '../../server/src/roster.js';
 
 test('parseDlc maps owned character DLC to roster ids', () => {
   const text = ['890530\t1\tSOULCALIBUR VI - DLC1: 2B', '920850\t0\tSOULCALIBUR VI - DLC3: Cassandra', '920860\t1\tSOULCALIBUR VI - Season Pass', ''].join('\n');
   assert.deepEqual(parseDlc(text, ROSTER), ['2b']);
+});
+
+test('ownsDlc: by Steam app id; a missing list owns nothing', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dlc-')), f = path.join(d, 'sc6hook_dlc.txt');
+  try {
+    assert.equal(ownsDlc(d, MUSIC_DLC), false);
+    fs.writeFileSync(f, '874340\t1\tDLC4\n874341\t0\tSOULCALIBUR VI - DLC3: Character Creation Set A\n'); assert.equal(ownsDlc(d, MUSIC_DLC), false);
+    fs.writeFileSync(f, '874341\t1\tSOULCALIBUR VI - DLC3: Character Creation Set A\r\n'); assert.equal(ownsDlc(d, MUSIC_DLC), true);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('empty or missing file gives known:false', () => {

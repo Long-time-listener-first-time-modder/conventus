@@ -1,4 +1,4 @@
-// The launcher's menu music: the game's own main menu track, decoded on this PC by the bridge from the player's game
+// The launcher's menu music: a track of the game (a Soul Edge one, or its main menu theme), decoded on this PC by the bridge from the player's game
 // files (/music). Loops seamlessly at the game's loop points, fades out while the game window is in front and back in
 // when the launcher is (the hook ramps the game's own sound the other way over the same FADE).
 export const FADE = 1.5;
@@ -7,7 +7,7 @@ export const FADE = 1.5;
 export function createMusic(prefs, { base = '', Ctx = globalThis.AudioContext, fetchFn = globalThis.fetch } = {}) {
   let ctx = null, gain = null, src = null, manifest = null, override = null, playing = null, loading = null, shown = false;
   // the track to play: a launcher theme's own music (looped whole) before the game's menu track
-  const track = () => override ? { url: override, loopStart: 0, loopEnd: Infinity } : manifest && { url: base + '/music/' + manifest.file, ...manifest };
+  const track = () => override ? { url: override, loopStart: 0, loopEnd: Infinity } : manifest && { url: base + '/music/' + manifest.file + (manifest.cue ? '?' + encodeURIComponent(manifest.cue) : ''), ...manifest };
   const level = () => (prefs.on && !shown ? (prefs.volume / 100) ** 2 : 0);     // squared: an even-sounding slider
   let target = null;
   function ramp() {

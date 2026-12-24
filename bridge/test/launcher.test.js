@@ -474,6 +474,19 @@ test('music: decoded once at start, served at /music; an up-to-date cache is reu
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('music: the Soul Edge track for owners of its DLC, else the main menu theme; it changes once ownership is known', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6music-')), tracks = [];
+  const extractMusic = async ({ outDir, track }) => { tracks.push(track); fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'menu.wav'), track);
+    const m = { stamp: 'M|' + track, file: 'menu.wav', cue: track, loopStart: 0, loopEnd: 1 }; fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m)); return m; };
+  const s = await setup({ music: true, musicDir: dir, gameDir: 'G:/fake-game', musicStamp: (g, t) => 'M|' + t, extractMusic });
+  try {
+    await s.ui.until(m => m.t === 'music' && m.state === 'ready', 3000); assert.deepEqual(tracks, ['main']);
+    fs.writeFileSync(path.join(s.agent.modDir, 'sc6hook_dlc.txt'), '874341\t1\tDLC3\n'); s.agent.music.state === 'ready' && s.agent.ensureMusic();
+    for (let i = 0; i < 40 && s.agent.music.manifest.cue !== 'soulEdge'; i++) await new Promise(r => setTimeout(r, 25));
+    assert.deepEqual(tracks, ['main', 'soulEdge']); s.agent.ensureMusic(); await new Promise(r => setTimeout(r, 50)); assert.equal(tracks.length, 2, 'once');
+  } finally { await s.done(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ---------- art cache from the player's own game files ----------
 async function artSetup(extractArt, opts = {}) {
   const art = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6art-'));

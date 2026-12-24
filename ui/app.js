@@ -1193,7 +1193,7 @@ const musicPrefs = () => ({ on: localStorage.getItem('sc6.musicOn') !== '0', vol
 const music = createMusic(musicPrefs());
 async function onMusic(m) {
   S.musicState = m.state; S.musicText = m.text ?? null;
-  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); music.setReady(man); sfx.load(man); } catch {} }
+  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; music.setReady(man); sfx.load(man); } catch {} }
   if (S.screen === 'options') renderMusicOptions();
 }
 function renderMusicOptions() {
@@ -1206,7 +1206,7 @@ function renderMusicOptions() {
   $('#opt-sfx-on').checked = q.on; $('#opt-sfx-vol').value = q.volume; $('#opt-sfx-vol-out').textContent = q.volume + '%'; $('#opt-sfx-vol').disabled = !q.on;
   $('#opt-music-status').textContent = S.musicState === 'failed' ? `The menu music couldn't be read from your game files (${S.musicText ?? 'unknown error'}).`
     : S.musicState === 'preparing' ? 'Preparing the menu music from your game files…'
-    : S.musicState === 'ready' ? 'The main menu theme from your own copy of the game. It fades out while the game is on screen.' : 'Menu music plays when the launcher runs the game.';
+    : S.musicState === 'ready' ? `${/SoulEdge/.test(S.musicCue) ? 'A Soul Edge track' : 'The main menu theme'} from your own copy of the game. It fades out while the game is on screen.` : 'Menu music plays when the launcher runs the game.';
 }
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.unlock(), { capture: true });
 
