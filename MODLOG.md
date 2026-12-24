@@ -2473,3 +2473,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Shared, so one replacement changes several stages: `BattleFloor_01-07` (Cave Azure Horizon, Wicked Depths), the `STG011` bump maps, `stg014_moss01`,
   `stg014_build01_floor`, `rock02`, `stage_rock01`, `stage_rock02`.
 - The add-on stages keep their textures under `Content/DLC/<nn>/Stage`, with names that do not start with `T_`.
+
+## 2026-12-24: new ground textures, first three stages in the game
+- Sunken Desert Ruins, Gairyu Isle and Kunpaetku load with larger replacement floors (offline Practice).
+- A streamed texture under a NEW file name only loads its smallest mips, also when the name keeps the material's
+  alphabetical order. Files that keep the game's own name stream normally. An own-named shine map at 1024 with every mip
+  inside the .uexp (flag 0x48, no .ubulk) loaded; its full sharpness was not measured.
+- Pointing a material instance at a new texture works by a same-length rename in its name table.
+- Floor shine comes from the `_mr` texture: R metal, G roughness, B hollows. Gairyu Isle's mud was matte (G about 181).
+  Changing the material number `specular` (0.07 to 0.4) made no visible difference there; `Roughness_Scale` does.
+- Gairyu Isle's stage_rock01/02 are also used on Murakumo and Motien Pass; both checked with the new files, no damage seen.
