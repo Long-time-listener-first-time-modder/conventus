@@ -27,9 +27,9 @@ export function writeSoundFile(modDir, earsDir, settings) {
   return line;
 }
 
-/** What the DLL could do: { state: off | ok | unsupported | surround, delay (ms in use), slower }, or null. */
+/** What the DLL could do: { state: off | ok | unsupported | surround | noprofile, delay (ms in use), slower }, or null. */
 export function readSoundState(modDir) {
   let t; try { t = fs.readFileSync(path.join(modDir, STATE_FILE), 'utf8'); } catch { return null; }
-  const m = /^state=(off|ok|unsupported|surround) delay=(\d{1,3}) slower=([01])\s*$/.exec(t);
+  const m = /^state=(off|ok|unsupported|surround|noprofile) delay=(\d{1,3}) slower=([01])\s*$/.exec(t);
   return m ? { state: m[1], delay: Number(m[2]), slower: m[3] === '1' } : null;
 }

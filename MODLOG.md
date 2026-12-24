@@ -2404,3 +2404,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Mad Catz TE2 (0738:8480): Share and Options sent nothing while the stick's tournament lock was on, so the setup had saved neither. With
   the lock off both arrive as buttons 9 and 10. No code change; README says so.
 - `tools/layout_check.js` ignores real controllers: one in use on the PC opened its setup over the login.
+
+## 2026-12-24 - Game sound settings live in the real game (branch game-sound, not released)
+
+- `hook/sound.inc.c`: levels per kind of sound, sound delay and headphone 3D sound, from `sc6hook_sound.txt` + `sc6hook_ears.mhr`, answer in
+  `sc6hook_soundstate.txt`. Addresses and router layout: the lab entries of 2026-12-24 on branch audio-delay (voice mix call exe+0x9C52C -> 0xA6ABC,
+  buffer length exe+0x4438268, "device changed" exe+0x4438264, output channels exe+0x4438272). Four pieces of game code are compared first.
+- Offline Practice, six settings of 9 s with attacks, output level of the PC: default 0.111 usual / 0.246 loud; music 0: 0.023 / 0.270; effects and voices
+  0: 0.119 / 0.148; back to default 0.120 / 0.258. Never silent, buffer 67 -> 33 -> 25 -> 67 ms, no "queue ran empty". One PC, not online yet.

@@ -110,3 +110,104 @@ static int sound_gap(SoundGaps *g, int64_t ms, int buffer) {
     g->n = 0; return 1;
 }
 static int sound_slower(int delay) { return delay == 25 ? 33 : 0; }
+
+/* ------------------------------------------------------------------ part 2: in the game (addresses: MODLOG 2026-12-24, Steam build of the pinned exe) */
+/* The mixer adds each playing voice to its groups with route(router, mixer, channels, frames, ch[]), called at exe+0x9C52C. router: 8 group numbers (int8), levels
+ * +8 (next +0x28), one 8x8 volume matrix +0x50 (next +0x150; row = input channel, column = output), gain +0x250 (next +0x254), "changed" +0x258, matrix
+ * kind per group +0x48 (0 = the matrix). 0x25C bytes. While "changed" is set the routine goes from the current to the next values over the block. */
+typedef void (*SoundRoute)(uint8_t *, void *, uint32_t, uint32_t, float **);
+static SoundRoute snd_route0;
+static const struct { uint32_t at; int n; uint8_t b[12]; } SOUND_CODE[4] = {
+    { 0x9C52C, 5, { 0xE8, 0x8B, 0xA5, 0x00, 0x00 } },                                                      /* the call */
+    { 0xA6ABC, 12, { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48 } },              /* route */
+    { 0x69FE3, 12, { 0x4C, 0x8B, 0x0D, 0x7E, 0xE2, 0x3C, 0x04, 0x4D, 0x85, 0xC9, 0x7F, 0x17 } },              /* reads the buffer length (100 ns), 0 = 4 frames */
+    { 0x698FC, 12, { 0x85, 0xD2, 0x75, 0x15, 0x8B, 0x05, 0x5E, 0xE9, 0x3C, 0x04, 0x8D, 0x4A } } };            /* OnDefaultDeviceChanged: sets the flag below */
+#define RVA_SND_RACKS 0x4443230
+#define RVA_SND_CHANGED 0x4438264
+#define RVA_SND_BUFFER 0x4438268
+#define RVA_SND_CHANNELS 0x4438272
+#define SOUND_VOICES_MAX 256
+typedef struct { uint8_t *router; int64_t last; float scale; SoundVoice v; } SoundSlot;
+static SoundSlot snd_slots[SOUND_VOICES_MAX];             /* the sound thread's own */
+static SoundCfg snd_cfg[2]; static Ears snd_ears[2];       /* written by the worker into the spare one, then switched */
+static volatile LONG snd_cfg_i, snd_ears_i, snd_pass = 1, snd_buffer, snd_empty;
+static SoundGaps snd_gaps; static int64_t snd_hz;
+
+static int64_t sound_now(void) { LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart; }
+/* Instead of the game's call, on its sound thread: no waiting, no memory, no files. The voice's own router always goes through the game's routine, with
+ * silence when we mix the sound ourselves, so its volume changes go on as if we were not here. */
+static void sound_route(uint8_t *r, void *mx, uint32_t ch, uint32_t n, float **p) {
+    if (snd_pass || !p || ch < 1 || ch > 8 || n < 1 || n > SOUND_BLOCK) { snd_route0(r, mx, ch, n, p); return; }
+    int64_t t = sound_now(); if (snd_buffer && sound_gap(&snd_gaps, t * 1000 / snd_hz, (int)snd_buffer)) InterlockedExchange(&snd_empty, 1);
+    const SoundCfg *c = &snd_cfg[snd_cfg_i & 1]; const Ears *E = &snd_ears[snd_ears_i & 1]; int g = sound_group(r);
+    if (g < 0) { snd_route0(r, mx, ch, n, p); return; }
+    SoundSlot *s = NULL, *old = &snd_slots[0]; for (int i = 0; i < SOUND_VOICES_MAX; i++) { if (snd_slots[i].router == r) { s = &snd_slots[i]; break; } if (snd_slots[i].last < old->last) old = &snd_slots[i]; }
+    float want = c->level[g] / 100.0f; if (!s || t - s->last > snd_hz / 25) { if (!s) s = old; s->router = r; s->scale = want; sound_voice_reset(&s->v); }      /* a new sound: 40 ms of nothing before it */
+    s->last = t; float was = s->scale; s->scale = want;
+    const float *m1 = (const float *)(r + 0x150); float e[2][SOUND_BLOCK], w0 = 0, w1 = 0; int place = ch == 1 && (g == SOUND_EFFECTS || g == SOUND_VOICES);
+    if (place) { memset(e, 0, sizeof(e)); sound_voice(&s->v, c, E, sound_angle(m1[0], m1[1], c->spread), c->hrtf, p[0], (int)n, e[0], e[1]); w0 = s->v.wet_was; w1 = s->v.wet; }
+    if (was == 1 && want == 1 && w0 == 0 && w1 == 0) { snd_route0(r, mx, ch, n, p); return; }
+    uint8_t a[0x260], b[0x260]; memcpy(a, r, 0x25C); a[0x259] = 0; *(float *)(a + 0x250) *= was; *(float *)(a + 0x254) *= want; if (was != want) a[0x258] = 1;
+    float q[8][SOUND_BLOCK], *pq[8]; for (uint32_t i = 0; i < 8; i++) pq[i] = q[i]; for (uint32_t i = 0; i < ch; i++) memset(q[i], 0, n * 4);
+    snd_route0(r, mx, ch, n, pq);
+    if (w0 < 1 || w1 < 1) { for (uint32_t k = 0; k < ch; k++) for (uint32_t i = 0; i < n; i++) q[k][i] = p[k][i] * (1 - (w0 + (w1 - w0) * (i + 1) / n)); memcpy(b, a, 0x25C); snd_route0(b, mx, ch, n, pq); }
+    if (w0 > 0 || w1 > 0) {                          /* straight left and right, as loud as the game's pan makes it */
+        float *a0 = (float *)(a + 0x50), *a1 = (float *)(a + 0x150), *pe[8] = { e[0], e[1] };       /* from a: r has moved on */
+        float g0 = sqrtf((a0[0] * a0[0] + a0[1] * a0[1]) / 2), g1 = sqrtf((a1[0] * a1[0] + a1[1] * a1[1]) / 2);
+        memset(a + 0x48, 0, 8); memset(a + 0x50, 0, 0x200); a0[0] = a0[9] = g0; a1[0] = a1[9] = g1;
+        snd_route0(a, mx, 2, n, pe); }
+}
+
+static int snd_checked, snd_in, snd_want_delay = -1, snd_have_delay, snd_slow, snd_profile = -1, snd_profile_ok; static char snd_said[64];
+static void sound_forget_check(void) { snd_checked = 0; }
+static int sound_known(const uint8_t *exe) {
+    for (int i = 0; i < 4; i++) if (memcmp(exe + SOUND_CODE[i].at, SOUND_CODE[i].b, SOUND_CODE[i].n)) { hlog("sound: not the known game code at +0x%X: sound settings are off", SOUND_CODE[i].at); return 0; }
+    return 1;
+}
+static int sound_running(const uint8_t *exe) {                /* the game's mixer is up, at 48 kHz */
+    __try { uint8_t ***racks = *(uint8_t ****)(exe + RVA_SND_RACKS), *mixer = racks && racks[0] ? racks[0][0] : NULL; return mixer && *(int *)(mixer + 0x488) == 48000; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static int sound_hook(uint8_t *exe) {
+    uint8_t *site = exe + SOUND_CODE[0].at, *mem = NULL; DWORD o; LARGE_INTEGER hz; QueryPerformanceFrequency(&hz); snd_hz = hz.QuadPart;
+    for (int64_t d = 0x10000; d < 0x70000000 && !mem; d += 0x10000) mem = VirtualAlloc((void *)(((uintptr_t)exe - d) & ~(uintptr_t)0xFFFF), 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!mem) return 0;
+    abs_jmp(mem, (const void *)sound_route); FlushInstructionCache(GetCurrentProcess(), mem, 32); snd_route0 = (SoundRoute)(exe + SOUND_CODE[1].at); MemoryBarrier();
+    if (!VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &o)) return 0;
+    InterlockedExchange((volatile LONG *)(site + 1), (LONG)(mem - (site + 5)));      /* the four bytes of the call's target, in one write (they lie in one cache line) */
+    VirtualProtect(site, 5, o, &o); FlushInstructionCache(GetCurrentProcess(), site, 5); hlog("sound: in the mixer"); return 1;
+}
+static void sound_delay(uint8_t *exe, int ms) {               /* the game's own switch, then its own "the sound device changed" flag: it reopens its stream itself */
+    if (ms == snd_have_delay) return;
+    *(volatile int64_t *)(exe + RVA_SND_BUFFER) = ms == 33 ? 333333 : ms == 25 ? 250000 : 0; MemoryBarrier(); InterlockedExchange((volatile LONG *)(exe + RVA_SND_CHANGED), 1);
+    snd_have_delay = ms; InterlockedExchange(&snd_buffer, ms); hlog("sound: buffer %d ms", ms ? ms : 67);
+}
+static size_t sound_file(const wchar_t *name, void *to, size_t cap) { wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\%ls", g_dir, name); FILE *f = _wfopen(p, L"rb"); if (!f) return 0; size_t n = fread(to, 1, cap, f); fclose(f); return n; }
+static void sound_say(const char *state) {
+    char t[64]; snprintf(t, sizeof(t), "state=%s delay=%d slower=%d\n", state, snd_have_delay ? snd_have_delay : 67, snd_slow); if (!strcmp(t, snd_said)) return; memcpy(snd_said, t, sizeof(t));
+    wchar_t p[MAX_PATH], q[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_soundstate.txt", g_dir); swprintf(q, MAX_PATH, L"%ls\\sc6hook_soundstate.tmp", g_dir);
+    FILE *f = _wfopen(q, L"wb"); if (f) { fputs(t, f); fclose(f); MoveFileExW(q, p, MOVEFILE_REPLACE_EXISTING); } hlog("sound: %.*s", (int)strlen(t) - 1, t);
+}
+/* From the worker loop, a few times a second. exe = the game's image (test_sound.c passes a stand-in). */
+static void sound_poll_at(uint8_t *exe) {
+    char b[256] = { 0 }; if (!sound_file(L"sc6hook_sound.txt", b, sizeof(b) - 1) && !snd_in) return;
+    SoundCfg c = sound_parse(b);
+    if (!snd_in && !sound_active(&c)) { sound_say("off"); return; }
+    if (!snd_in) {
+        if (!snd_checked) snd_checked = sound_known(exe) ? 1 : -1;
+        if (snd_checked < 0) { sound_say("unsupported"); return; }
+        if (!sound_running(exe)) return;                      /* not yet: look again */
+        if (!sound_hook(exe)) { snd_checked = -1; sound_say("unsupported"); return; }
+        snd_in = 1;
+    }
+    if (c.delay != snd_want_delay) { snd_want_delay = c.delay; snd_slow = 0; InterlockedExchange(&snd_empty, 0); sound_delay(exe, c.delay); }
+    else if (InterlockedExchange(&snd_empty, 0) && snd_have_delay) { snd_slow = 1; hlog("sound: the queue ran empty too often at %d ms", snd_have_delay); sound_delay(exe, sound_slower(snd_have_delay)); }
+    if (c.hrtf && c.profile != snd_profile) {
+        static uint8_t f[1 << 18]; int i = !(snd_ears_i & 1); snd_profile = c.profile; snd_profile_ok = ears_load(&snd_ears[i], f, sound_file(L"sc6hook_ears.mhr", f, sizeof(f))); MemoryBarrier(); if (snd_profile_ok) InterlockedExchange(&snd_ears_i, i); hlog("sound: ear profile %d %s", c.profile, snd_profile_ok ? "loaded" : "NOT readable"); }
+    int wide = *(volatile uint16_t *)(exe + RVA_SND_CHANNELS) > 2, lost = c.hrtf && !snd_profile_ok; if (!c.hrtf) snd_profile = -1;
+    if (wide || lost) c.hrtf = 0;
+    if (memcmp(&c, &snd_cfg[snd_cfg_i & 1], sizeof(c))) { int i = !(snd_cfg_i & 1); snd_cfg[i] = c; MemoryBarrier(); InterlockedExchange(&snd_cfg_i, i); }
+    static int idle; idle = c.hrtf || sound_levels(&c) || snd_buffer ? 0 : idle + 1; InterlockedExchange(&snd_pass, idle > 1);      /* nothing to do: out of the way, once the last change has faded */
+    sound_say(!sound_active(&c) && !wide && !lost ? "off" : wide ? "surround" : lost ? "noprofile" : "ok");
+}
+static void sound_poll(void) { static ULONGLONG last; ULONGLONG now = GetTickCount64(); if (now - last < 250) return; last = now; sound_poll_at((uint8_t *)GetModuleHandleW(NULL)); }

@@ -61,6 +61,7 @@ test('what the DLL answers', () => {
   const w = t => fs.writeFileSync(path.join(mod, STATE_FILE), t);
   w('state=ok delay=33 slower=0\n'); assert.deepEqual(readSoundState(mod), { state: 'ok', delay: 33, slower: false });
   w('state=surround delay=67 slower=1\n'); assert.deepEqual(readSoundState(mod), { state: 'surround', delay: 67, slower: true });
+  for (const st of ['off', 'unsupported', 'noprofile']) { w(`state=${st} delay=67 slower=0\n`); assert.equal(readSoundState(mod).state, st); }
   w('state=evil delay=1'); assert.equal(readSoundState(mod), null); w(''); assert.equal(readSoundState(mod), null);
 });
 

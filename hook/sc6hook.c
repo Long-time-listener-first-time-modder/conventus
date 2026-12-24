@@ -975,6 +975,7 @@ static void read_ctl(void) {
 }
 
 #include "dlc.inc.c"
+#include "sound.inc.c"
 
 static DWORD WINAPI worker(LPVOID arg) {
     (void)arg;
@@ -1010,6 +1011,7 @@ static DWORD WINAPI worker(LPVOID arg) {
         dc_poll();
         dlc_poll();
         screens_poll();
+        sound_poll();
         if (g_inst == 0) {
             wchar_t lp1[MAX_PATH]; swprintf(lp1, MAX_PATH, L"%ls\\sc6hook_inst1.lock", g_dir);
             LONG two = GetFileAttributesW(lp1) != INVALID_FILE_ATTRIBUTES;
