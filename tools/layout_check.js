@@ -46,7 +46,7 @@ const CHECK = `const root = top(), bad = [], name = e => (e.id || e.getAttribute
     if (w > 6 * z && h > 6 * z) bad.push('overlap: ' + name(a.e) + ' / ' + name(d.e)); }
   return { screen: root.id || root.className, seen: els.length, bad: [...new Set(bad)] };`;
 
-const options = ['game', 'screen', 'lighting', 'controls', 'bars', 'launcher', 'help', 'account', 'advanced'];
+const options = ['game', 'screen', 'lighting', 'sound', 'controls', 'bars', 'launcher', 'help', 'account', 'advanced'];
 const STEPS = [
   ['main menu', ''],
   ['announce a tournament', `B('Announce').click()`],

@@ -205,6 +205,7 @@
         <button type="button" role="tab" class="tab is-on" data-tab="game" aria-selected="true">Game</button>
         <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
         <button type="button" role="tab" class="tab" data-tab="lighting" aria-selected="false">Lighting</button>
+        <button type="button" role="tab" class="tab" data-tab="sound" aria-selected="false">Sound</button>
         <button type="button" role="tab" class="tab" data-tab="controls" aria-selected="false">Controls</button>
         <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
@@ -217,10 +218,9 @@
           <label class="opt-row">Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
           <label class="opt-row">Anti-aliasing<select id="gfx-aa"><option value="default">Game default</option><option value="steady">Steady TAA</option></select></label>
           <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
-          <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status">Anti-aliasing, render scale, game volume and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops. Music, effect and voice levels are in the game's own Options menu.</p>
+          <p class="hint" id="gfx-status">Anti-aliasing, render scale and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
         </div>
       </div>
       <div class="tab-panel" data-panel="screen" data-back-to="#screen-options .tab.is-on" hidden>
@@ -252,6 +252,24 @@
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
           <p class="hint">Every switch is off in the original game. They apply at once; if the frame rate drops, turn them off one by one.</p>
+        </div>
+      </div>
+      <!-- Sound: levels, presets, sound delay and headphone 3D sound in the game (ui/sound.js, hook/sound.inc.c). Only on this PC. -->
+      <div class="tab-panel" data-panel="sound" data-back-to="#screen-options .tab.is-on" hidden>
+        <div class="game-gfx" id="snd-gfx">
+          <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
+          <label class="opt-row">Preset<select id="snd-preset"><option value="game">Game default</option><option value="competitive">Competitive</option><option value="music">Music</option><option value="custom">Custom</option></select></label>
+          <label class="opt-row">Music <output id="snd-music-out"></output><input type="range" id="snd-music" min="0" max="150" step="5"></label>
+          <label class="opt-row">Effects <output id="snd-effects-out"></output><input type="range" id="snd-effects" min="0" max="150" step="5"></label>
+          <label class="opt-row">Voices <output id="snd-voices-out"></output><input type="range" id="snd-voices" min="0" max="150" step="5"></label>
+          <label class="opt-row">Announcer <output id="snd-announcer-out"></output><input type="range" id="snd-announcer" min="0" max="150" step="5"></label>
+          <label class="opt-row">Sound delay<select id="snd-delay"><option value="normal">Normal (67 ms)</option><option value="low">Low (33 ms)</option><option value="lowest">Lowest (25 ms, may crackle)</option></select></label>
+          <label class="opt-row">Ear profile<select id="snd-profile"><option value="">Not chosen</option></select></label>
+          <label class="toggle-row snd-half"><input type="checkbox" class="toggle" id="snd-hrtf"><span>Headphone 3D sound<small>Hits and voices come from where they happen.</small></span></label>
+          <button class="btn" type="button" id="snd-find">Find my ear profile</button>
+          <label class="opt-row">Spread <output id="snd-spread-out"></output><input type="range" id="snd-spread" min="0" max="200" step="5"></label>
+          <label class="opt-row">Distance <output id="snd-distance-out"></output><input type="range" id="snd-distance" min="0" max="100" step="5"></label>
+          <p class="hint" id="snd-status" role="status"></p>
         </div>
       </div>
       <!-- Controls: which game button each controller button presses in launcher fights (ui/binds.js, hook/binds.inc.c).

@@ -22,6 +22,7 @@ import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './s
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
+import { LEVELS, normalizeSound, withPreset, withLevel } from './sound.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
@@ -1455,6 +1456,7 @@ function onBridge(m) {
     }
     return;
   }
+  if (m.t === 'sound-state') { S.soundState = m; renderSound(); return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
   if (m.t === 'error' && !S.start) { if (S.screen === 'training') { go(S.hdrOpening ? 'options' : 'casual'); S.hdrOpening = false; } toast(m.text); return; }   // Training did not open: off the splash
@@ -1531,6 +1533,7 @@ function openLauncherBridge() {
       raw: b => ws.readyState === 1 && ws.bufferedAmount < 1 << 20 && ws.send(b) };   // binary: a commentator's voice (commentary.js)
     S.bridge.send({ t: 'update-check' });                             // a newer release? (once a day at most; the bridge asks GitHub)
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
+    S.bridge.send({ t: 'sound', sound: gameSound() });              // levels, delay and headphone 3D sound
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
@@ -1642,6 +1645,33 @@ function renderGameGfx(s) {
 }
 const gameVolume = () => Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.gameVolume') ?? 100)));
 function renderGameVolume() { $('#gfx-vol').value = gameVolume(); $('#gfx-vol-out').textContent = gameVolume() + '%'; }
+// Options > Sound: levels per kind of sound, presets, sound delay, headphone 3D sound (ui/sound.js); the DLL applies them at once
+let earList = [];                                          // the ear profiles that come with the launcher (ui/ears/index.json)
+function gameSound() { let v; try { v = JSON.parse(localStorage.getItem('sc6.sound') ?? 'null'); } catch {} return normalizeSound(v); }
+function saveSound(s) { s = normalizeSound(s); localStorage.setItem('sc6.sound', JSON.stringify(s)); S.bridge?.send?.({ t: 'sound', sound: s }); renderSound(); }
+function renderSound() {
+  const s = gameSound(), st = S.soundState;
+  for (const k of [...LEVELS, 'spread', 'distance']) { $('#snd-' + k).value = s[k]; $(`#snd-${k}-out`).textContent = s[k] + '%'; }
+  $('#snd-preset').value = s.preset; $('#snd-delay').value = s.delay; $('#snd-hrtf').checked = s.hrtf;
+  const pick = $('#snd-profile'), ids = s.profile && !earList.includes(s.profile) ? [s.profile, ...earList] : earList;
+  if (pick.options.length !== ids.length + 1) pick.innerHTML = '<option value="">Not chosen</option>' + ids.map(p => `<option value="${p}">${p.replace('irc_', 'IRC ')}</option>`).join('');
+  pick.value = s.profile ?? '';
+  for (const k of ['spread', 'distance']) $('#snd-' + k).disabled = !s.hrtf;
+  $('#snd-status').textContent = st?.state === 'unsupported' ? 'These settings do not work with this version of the game. Game volume still does.'
+    : s.hrtf && st?.state === 'surround' ? 'Turn off spatial sound in Windows to use headphone 3D sound. Two at once sound smeared.'
+    : s.hrtf && st?.state === 'noprofile' ? 'The ear profile could not be read. Choose another one.'
+    : st?.slower && s.delay !== 'normal' ? `The sound dropped out at that delay, so the game now uses ${st.delay} ms. Choose a delay again to retry.`
+    : 'Applies at once, also in a fight, and only on this PC. Use wired headphones: wireless ones add far more delay than this saves.';
+}
+for (const k of LEVELS) $('#snd-' + k).oninput = e => saveSound(withLevel(gameSound(), k, Number(e.target.value)));
+for (const k of ['spread', 'distance']) $('#snd-' + k).oninput = e => saveSound({ ...gameSound(), [k]: Number(e.target.value) });
+$('#snd-preset').onchange = e => saveSound(withPreset(gameSound(), e.target.value));
+$('#snd-delay').onchange = e => saveSound({ ...gameSound(), delay: e.target.value });
+$('#snd-profile').onchange = e => saveSound({ ...gameSound(), profile: e.target.value || null });
+$('#snd-hrtf').onchange = e => { if (e.target.checked && !gameSound().profile) { e.target.checked = false; openEarTest(); return; } saveSound({ ...gameSound(), hrtf: e.target.checked }); };
+$('#snd-find').onclick = () => openEarTest();
+fetch('ears/index.json').then(r => r.json()).then(x => { earList = x.profiles; renderSound(); }).catch(() => {});
+function openEarTest() { $('#snd-profile').focus(); toast('Choose an ear profile first.'); }
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
@@ -1847,10 +1877,10 @@ function renderOptions() {
   $('#screen-gfx').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="screen"]').hidden = !CONFIG?.launcher;
   $('#gfx-aa').value = gameAa();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
-  renderGameVolume();
+  renderGameVolume(); renderSound();
   $('#gfx-blur').checked = bgBlur();
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
-  $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher;
+  $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="sound"]').hidden = !CONFIG?.launcher;
   $('#screen-options .tab[data-tab="bars"]').hidden = !CONFIG?.launcher;
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
