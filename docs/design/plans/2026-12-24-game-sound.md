@@ -102,6 +102,12 @@ dropped profile back; all dropped starts the next six; no pair repeats; Cancel c
 
 ## Task 7: finish
 
+- README: why sound matters, from the owner's sources, each checked first and worded no stronger than it is: reaction to sound about 40-50 ms (2-3 frames)
+  faster than to light (BioNumbers 110800, 110801; Shelton, SDSU), and better placing of sounds in a shooter with HRTF made for the player's own ears than
+  with a generic one (TU Delft, 22 players). Ours is the closest of 50 profiles, not a measured ear. No claim that it wins matches.
+  Also from the owner: a hit, guard impact or startup sound can be noticed up to 2-3 frames before seeing it, and sound delay eats that lead (wireless headsets most of all);
+  with 3D sound, sounds at the same moment sit in different places, so a move is not buried under the music; a tournament can agree on one low-delay
+  setup. Say "up to", and that headphones and sound card add their own delay.
 - README (Sound tab, credits), pictures, MODLOG, all tests, layout check, installer with the Defender check.
 - The owner sets the default distance and the preset levels by ear, on a test installer.
 - **Two PCs, online with rollback**, 3D sound and Low delay on: no desync, no doubled or missing sounds, no crackling. No release before this passes.

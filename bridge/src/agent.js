@@ -39,6 +39,7 @@ import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile, writePadsFile } from './binds.js';
+import { writeSoundFile, readSoundState } from './sound.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
@@ -441,6 +442,7 @@ export class Agent {
       return;
     }
     this.game.scene = scene;
+    this.pollSoundState();
     const m = this.match;
     const stateChanged = state !== this.game.state, sceneChanged = scene !== this.game.lastScene;
     this.game.lastScene = scene;
@@ -820,6 +822,7 @@ export class Agent {
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));
       ws.send(JSON.stringify(this.musicMessage()));
+      this.soundStateSeen = null; this.pollSoundState();
       ws.send(JSON.stringify({ t: 'firstrun', needed: this.firstRunPending }));
       if (this.guard.state !== 'ok') ws.send(JSON.stringify({ t: 'version-guard', ...this.guard }));
       if (this.windowState) ws.send(JSON.stringify({ t: 'window', state: this.windowState }));
@@ -904,6 +907,7 @@ export class Agent {
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
     if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
     if (msg.t === 'binds') return this.setBinds(msg.binds);
+    if (msg.t === 'sound') return this.setSound(msg.sound);
     if (msg.t === 'pads') return this.setPads(msg.maps, msg.icons, msg.seen);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
@@ -1859,6 +1863,20 @@ export class Agent {
     const v = Math.round(Number(value));
     if (!(v >= 0 && v <= 100)) return;
     try { writeAtomic(path.join(this.modDir, 'sc6hook_volume.txt'), v + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the volume file: ' + e.message); }
+  }
+
+  /** Levels, delay and headphone 3D sound (Options > Sound) for the DLL, which applies them at once, also in a fight. */
+  setSound(sound) {
+    try {
+      const line = writeSoundFile(this.modDir, path.join(this.uiDir ?? '', 'ears'), sound);
+      if (line !== this.soundLine) { this.soundLine = line; this.log(`bridge: game sound ${line}`); }
+    } catch (e) { this.log('bridge: could not write the sound file: ' + e.message); }
+  }
+  /** What the DLL could do with them (sound.js readSoundState), to the launcher when it changed. */
+  pollSoundState() {
+    const st = readSoundState(this.modDir), text = JSON.stringify(st);
+    if (!st || text === this.soundStateSeen) return;
+    this.soundStateSeen = text; this.toUi({ t: 'sound-state', ...st });
   }
 
   /** Button bindings (Options > Controls) for the DLL, which applies them in launcher fights, also a running one. */

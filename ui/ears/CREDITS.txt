@@ -1,0 +1,10 @@
+Ear profiles for the headphone 3D sound (Options > Sound)
+
+The irc_*.mhr profiles come from the IRCAM Listen HRTF database (Olivier Warusfel, Room Acoustics Team, IRCAM, Paris, 2002):
+"The Listen database is public and available for any use. We would however appreciate an acknowledgment of the database somewhere
+in the description of your work (e.g. paper) or in your development."
+
+They were converted to OpenAL Soft's .mhr format by the OpenAL Soft community. Thank you to:
+  kcat            OpenAL Soft and DSOAL, https://github.com/kcat/openal-soft and https://github.com/kcat/dsoal
+  IDrinkLava      the DSOAL guide and the ear test video this launcher's test is based on, https://www.nexusmods.com/newvegas/mods/65094
+  Kittaywoman     updated DSOAL configs, https://www.nexusmods.com/newvegas/mods/88098
