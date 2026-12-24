@@ -2396,3 +2396,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   softening on the pixels, going round the tile's left and right edges. `bridge/test/sky.test.js` checks that the tile
   comes out the same wherever it is cut.
 - Step in the clouds at the join: 1.43 with the patch, 1.04 now, 0.93 before the patch. 144 frames a second as before.
+
+## 2026-12-23 - v0.3.16-alpha: the painted background
+
+- 0.3.15 plus the painted moon, sky and clouds. Installed over 0.3.15 and started from the installed starter with Defender on: no alert,
+  596 files as staged, game started.
+- Mad Catz TE2 (0738:8480): Share and Options sent nothing while the stick's tournament lock was on, so the setup had saved neither. With
+  the lock off both arrive as buttons 9 and 10. No code change; README says so.
+- `tools/layout_check.js` ignores real controllers: one in use on the PC opened its setup over the login.
