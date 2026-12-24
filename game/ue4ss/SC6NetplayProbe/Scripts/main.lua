@@ -1072,7 +1072,8 @@ local function hdrConsole(cmd)
 end
 gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); if not ok then log("hdr: poll error " .. tostring(err)) end end)
 -- Graphics (launcher Options > Game / Screen). sc6probe_gfx.txt holds "key value" lines: blur 0|1, aa default|steady,
--- scale 100|125|150|175|200; no file, unknown lines or values = the game's own look. Each key is applied when it changes.
+-- scale 100|125|150|175|200, filter default|trilinear|2|4|8|16 (r.MaxAnisotropy; the engine's samplers follow it at once;
+-- default only undoes our own, to the game's value at its texture quality); no file, unknown lines or values = the game's own look. Each key is applied when it changes.
 -- blur: r.DepthOfFieldQuality 0 (the game rewrites the camera's far blur every frame, so that value can't be held); 2,
 -- the Epic default, only undoes our own 0. aa steady: 16 TAA samples, 0.02 current-frame weight (owner 2026-12-18: less
 -- shimmer, no ghosting, 60 fps); default = the engine's 8 / 0.04, only to undo it. scale: r.ScreenPercentage; 100 only
@@ -1090,6 +1091,16 @@ local GFX = {
   scale = function(v, was)
     if v == "100" then return was and was ~= "100" and { "r.ScreenPercentage 100" } or {} end   -- untouched: a player's own sg.ResolutionQuality stays
     if v == "125" or v == "150" or v == "175" or v == "200" then return { "r.ScreenPercentage " .. v } end
+  end,
+  filter = function(v, was)
+    if v == "default" then
+      if not was or was == "default" then return {} end
+      local q = safe(function() return FindFirstOf("GameUserSettings"):GetTextureQuality() end)
+      if type(q) ~= "number" then q = 3 end
+      return { "r.MaxAnisotropy " .. ({ 0, 2, 4, 8 })[math.max(0, math.min(3, math.floor(q))) + 1] }   -- BaseScalability.ini, TextureQuality 0-3
+    end
+    if v == "trilinear" then return { "r.MaxAnisotropy 0" } end
+    if v == "2" or v == "4" or v == "8" or v == "16" then return { "r.MaxAnisotropy " .. v } end
   end,
 }
 gameLoop(1000, function()
@@ -1298,6 +1309,64 @@ do
       end
     end)
     if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("light: error " .. lastError) end
+  end)
+end
+
+-- Ground detail (launcher Options > Lighting): "ground off|medium|strong" in sc6probe_gfx.txt. The stages' floor materials have
+-- their own bump strengths ("... Normal Intensity"); medium doubles them, strong gives 3.5 times, never past the caps. The floor of
+-- the Shrine of Eurydice also has a parallax height, nearly off in the game (0.001; above about 0.02 its lines double). Only
+-- numbers are kept, never a material (see grass() above): each component's material is looked up again every time, and
+-- a floor gets its own dynamic instance the first time. Off puts the game's numbers back. Searched when the setting
+-- changes and once after a stage load.
+do
+  local LEVEL = { off = { 1, 0, nil }, medium = { 2, 8, 0.006 }, strong = { 3.5, 12, 0.012 } }
+  local BUMP = { "Base Normal Intensity", "Detail Normal Intensity", "Ditail Normal Intensity", "Blend R Normal Intensity", "Blend G Normal Intensity", "Blend B Normal Intensity" }   -- (the game's spelling)
+  local FLOOR = { "ground", "floor", "road", "soil" }
+  local level, dirtyAt, hooked, own, lastError = "off", nil, false, {}, nil
+  local function isFloor(name) name = name:lower(); for _, w in ipairs(FLOOR) do if name:find(w, 1, true) then return true end end return false end
+  local function pass()
+    local L, seen, floors = LEVEL[level], {}, 0
+    for _, c in ipairs(FindAllOf("StaticMeshComponent") or {}) do
+      if valid(c) then
+        local num = safe(function() return c:GetNumMaterials() end) or 0
+        for i = 0, num - 1 do
+          local m = c:GetMaterial(i)
+          if valid(m) then
+            local made = safe(function() return m:GetClass():GetFName():ToString() end) == "MaterialInstanceDynamic"
+            local name = safe(function() return (made and m.Parent or m):GetFName():ToString() end) or ""
+            if isFloor(name) then
+              local key = tostring(c:GetAddress()) .. " " .. i .. " " .. name; local b = own[key]
+              if not made and level ~= "off" then m = c:CreateDynamicMaterialInstance(i, m); made = valid(m); b = nil end
+              if made then
+                if not b and level ~= "off" then                       -- the game's own numbers, before the first change
+                  b = {}; for _, p in ipairs(BUMP) do b[p] = safe(function() return m:K2_GetScalarParameterValue(FName(p)) end) or 0 end
+                  b.HeightRatio = safe(function() return m:K2_GetScalarParameterValue(FName("HeightRatio")) end) or 0
+                end
+                if b then
+                  for _, p in ipairs(BUMP) do local v = b[p]; if v > 0 then m:SetScalarParameterValue(FName(p), math.max(v, math.min(v * L[1], L[2]))) end end
+                  if b.HeightRatio > 0 then m:SetScalarParameterValue(FName("HeightRatio"), L[3] or b.HeightRatio) end
+                  own[key] = b; seen[key] = true; floors = floors + 1
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    for k in pairs(own) do if not seen[k] then own[k] = nil end end      -- gone with its stage
+    return floors
+  end
+  gameLoop(1000, function()
+    local ok, err = pcall(function()
+      local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
+      local v = t and ("\n" .. t):match("\nground (%a+)")
+      if v and LEVEL[v] and v ~= level then
+        level = v; dirtyAt = os.time()
+        if not hooked then hooked = true; pcall(NotifyOnNewObject, "/Script/Engine.DirectionalLightComponent", function() if level ~= "off" then dirtyAt = os.time() + 2 end end) end
+      end
+      if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; local n = pass(); log("ground: " .. level .. " - " .. n .. " floor parts") end
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("ground: error " .. lastError) end
   end)
 end
 

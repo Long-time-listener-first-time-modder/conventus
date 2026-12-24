@@ -488,7 +488,7 @@ test('Options > Lighting: five switches, all off by default, sent on change and 
   }
   assert.match(app, /const gameLight = k => localStorage\.getItem\('sc6\.light\.' \+ k\) === '1';/, 'off unless switched on');
   const at = app.indexOf("t: 'game-volume', value: gameVolume()");
-  assert.match(app.slice(at, at + 500), /for \(const k of LIGHT_KEYS\) S\.bridge\.send\(\{ t: 'game-light', key: k, on: gameLight\(k\) \}\)/, 'sent when the launcher connects');
+  assert.match(app.slice(at, at + 900), /for \(const k of LIGHT_KEYS\) S\.bridge\.send\(\{ t: 'game-light', key: k, on: gameLight\(k\) \}\)/, 'sent when the launcher connects');
   assert.match(app, /\$\('#lit-' \+ k\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.light\.' \+ k[^\n]*t: 'game-light', key: k/, 'sent on change');
   assert.match(app, /data-tab="lighting"\]'\)\.hidden = !CONFIG\?\.launcher/, 'only in the launcher');
 });

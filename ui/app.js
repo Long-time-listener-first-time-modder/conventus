@@ -1538,6 +1538,8 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'sound', sound: gameSound() });              // levels, delay and headphone 3D sound
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
+    S.bridge.send({ t: 'game-filter', value: gameFilter() });
+    S.bridge.send({ t: 'game-ground', value: gameGround() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
     sendPads();
     S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
@@ -1739,6 +1741,11 @@ $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.v
 function gfxStatus(text) { $('#gfx-status').textContent = text; $('#gfx-status-screen').textContent = text; }
 const gameAa = () => (localStorage.getItem('sc6.aa') === 'steady' ? 'steady' : 'default');
 $('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S.bridge?.send?.({ t: 'game-aa', mode: gameAa() }); };
+const pickOf = (key, values) => { const v = localStorage.getItem(key); return values.includes(v) ? v : values[0]; };
+const gameFilter = () => pickOf('sc6.filter', ['default', 'trilinear', '2', '4', '8', '16']);
+$('#gfx-filter').onchange = e => { localStorage.setItem('sc6.filter', e.target.value); S.bridge?.send?.({ t: 'game-filter', value: gameFilter() }); };
+const gameGround = () => pickOf('sc6.ground', ['off', 'medium', 'strong']);
+$('#gfx-ground').onchange = e => { localStorage.setItem('sc6.ground', e.target.value); S.bridge?.send?.({ t: 'game-ground', value: gameGround() }); };
 // Options > Lighting: five switches, off = the base game's own lighting
 const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
@@ -1935,7 +1942,7 @@ function renderOptions() {
   $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
   $('#screen-gfx').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="screen"]').hidden = !CONFIG?.launcher;
-  $('#gfx-aa').value = gameAa();
+  $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter(); $('#gfx-ground').value = gameGround();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume(); renderSound();
   $('#gfx-blur').checked = bgBlur();

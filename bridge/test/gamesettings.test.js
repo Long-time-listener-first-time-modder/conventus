@@ -135,3 +135,26 @@ test('forceBorderless: 0 -> 1 in all three mode keys, windowed and other keys ke
   assert.equal(fs.readFileSync(w, 'utf8'), INI);
   assert.equal(forceBorderless(path.join(os.tmpdir(), 'sc6-none', 'x.ini')), false, 'no file: nothing to do');
 });
+
+test('Agent: texture filter and ground detail are written for the mod (known values only)', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6tex-'));
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
+  a.setGameAa('steady');
+  for (const v of ['default', 'trilinear', '2', '4', '8', '16']) { await a.onUi({ t: 'game-filter', value: v }); assert.match(read(), new RegExp(`^filter ${v}$`, 'm')); }
+  for (const v of ['bilinear', 16, '32', null, 'default\nblur 0']) a.setGameFilter(v);
+  assert.match(read(), /^filter 16$/m, 'others: unchanged'); assert.match(read(), /^aa steady$/m, 'the other settings stay');
+  for (const v of ['off', 'medium', 'strong']) { await a.onUi({ t: 'game-ground', value: v }); assert.match(read(), new RegExp(`^ground ${v}$`, 'm')); }
+  a.setGameGround('max'); assert.match(read(), /^ground strong$/m);
+});
+test('Options: texture filter on the Game tab, ground detail with the lighting; both sent on connect and on change', () => {
+  const html = fs.readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  const panel = n => { const i = html.indexOf(`data-panel="${n}"`); return html.slice(i, html.indexOf('class="tab-panel"', i + 10)); };
+  const values = (p, id) => [...p.slice(p.indexOf(`id="${id}"`), p.indexOf('</select>', p.indexOf(`id="${id}"`))).matchAll(/value="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(values(panel('game'), 'gfx-filter'), ['default', 'trilinear', '2', '4', '8', '16']);
+  assert.deepEqual(values(panel('lighting'), 'gfx-ground'), ['off', 'medium', 'strong']);
+  for (const [t, f] of [['game-filter', 'gameFilter'], ['game-ground', 'gameGround']]) {
+    assert.match(app, new RegExp(`S\\.bridge\\.send\\(\\{ t: '${t}', value: ${f}\\(\\) \\}\\)`), t + ' on connect');
+    assert.match(app, new RegExp(`onchange = [^\\n]*S\\.bridge\\?\\.send\\?\\.\\(\\{ t: '${t}'`), t + ' on change'); }
+});

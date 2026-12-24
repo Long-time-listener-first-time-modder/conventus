@@ -217,10 +217,11 @@
         <div class="game-gfx" id="game-gfx">
           <label class="opt-row">Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
           <label class="opt-row">Anti-aliasing<select id="gfx-aa"><option value="default">Game default</option><option value="steady">Steady TAA</option></select></label>
+          <label class="opt-row">Texture filter<select id="gfx-filter"><option value="default">Game default</option><option value="trilinear">Trilinear</option><option value="2">Anisotropic 2x</option><option value="4">Anisotropic 4x</option><option value="8">Anisotropic 8x</option><option value="16">Anisotropic 16x</option></select></label>
           <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status">Anti-aliasing, render scale and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
+          <p class="hint" id="gfx-status">Anti-aliasing, texture filter, render scale and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
         </div>
       </div>
       <div class="tab-panel" data-panel="screen" data-back-to="#screen-options .tab.is-on" hidden>
@@ -251,7 +252,8 @@
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-distant"><span>Distant shadows<small>Far grass and small objects keep their shadows.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
-          <p class="hint">Every switch is off in the original game. They apply at once; if the frame rate drops, turn them off one by one.</p>
+          <label class="opt-row">Ground detail<select id="gfx-ground"><option value="off">Off</option><option value="medium">Medium</option><option value="strong">Strong</option></select></label>
+          <p class="hint">Ground detail makes stones, cracks and soil on the stage floor stand out more. Everything here is off in the original game and applies at once; if the frame rate drops, turn things off one by one.</p>
         </div>
       </div>
       <!-- Sound: levels, presets, sound delay and headphone 3D sound in the game (ui/sound.js, hook/sound.inc.c). Only on this PC. -->

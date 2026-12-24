@@ -905,6 +905,8 @@ export class Agent {
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
+    if (msg.t === 'game-filter') return this.setGameFilter(msg.value);
+    if (msg.t === 'game-ground') return this.setGameGround(msg.value);
     if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
     if (msg.t === 'binds') return this.setBinds(msg.binds);
     if (msg.t === 'sound') return this.setSound(msg.sound);
@@ -1908,6 +1910,20 @@ export class Agent {
     this.gfxWrite();
   }
 
+  /** Texture filter: trilinear, or anisotropic 2x-16x; default = what the game's Quality gives (8x at Epic). */
+  setGameFilter(v) {
+    if (!['default', 'trilinear', '2', '4', '8', '16'].includes(v)) return;
+    (this.gfx ??= {}).filter = v;
+    this.gfxWrite();
+  }
+
+  /** Ground detail: how strong the bump maps of the stages' floors and ground are. */
+  setGameGround(v) {
+    if (!['off', 'medium', 'strong'].includes(v)) return;
+    (this.gfx ??= {}).ground = v;
+    this.gfxWrite();
+  }
+
   /** One lighting switch (LIGHT_KEYS); all off = the base game's own lighting. */
   setGameLight(key, on) {
     if (!LIGHT_KEYS.includes(key) || typeof on !== 'boolean') return;
@@ -1915,12 +1931,14 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, LIGHT_KEYS); the mod applies each when it changes. */
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, ground, LIGHT_KEYS); the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
     if (g.aa) lines.push('aa ' + g.aa);
     if (g.scale) lines.push('scale ' + g.scale);
+    if (g.filter) lines.push('filter ' + g.filter);
+    if (g.ground) lines.push('ground ' + g.ground);
     for (const k of LIGHT_KEYS) if (g[k] !== undefined) lines.push(k + ' ' + g[k]);
     if (!lines.length) return;
     try { writeAtomic(path.join(this.modDir, 'sc6probe_gfx.txt'), lines.join(String.fromCharCode(10)) + String.fromCharCode(10)); } catch (e) { this.log('bridge: could not write the graphics file: ' + e.message); }
