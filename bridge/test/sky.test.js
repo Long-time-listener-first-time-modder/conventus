@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emberPlan, meteorPath, rng, EMBER_STEPS } from '../../ui/sky.js';
+import * as paint from '../../ui/paint.js';
+const { kuwahara } = paint;
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
 const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
@@ -139,7 +141,11 @@ test('moon: a full-moon photo, a 1024 px see-through WebP that scene.js draws at
   assert.equal(buf.readUIntLE(24, 3) + 1, 1024); assert.equal(buf.readUIntLE(27, 3) + 1, 1024);
   assert.ok(buf.length < 400 << 10, `small (${buf.length} bytes)`);
   const scene = fs.readFileSync(path.join(UI, 'scene.js'), 'utf8');
-  assert.match(scene, /MOON\.src = 'moon\.webp'/);
+  assert.match(scene, /MOON\.src = 'moon-painted\.webp'/, 'drawn with the stage pictures\' brushwork');
+  const painted = fs.readFileSync(path.join(UI, 'moon-painted.webp'));     // tools/art/paint_moon.py, from moon.webp
+  assert.equal(painted.toString('ascii', 8, 16), 'WEBPVP8X'); assert.ok(painted[20] & 0x10, 'painted moon has alpha');
+  assert.equal(painted.readUIntLE(24, 3) + 1, 1024); assert.equal(painted.readUIntLE(27, 3) + 1, 1024);
+  assert.ok(painted.length < 400 << 10, `painted moon small (${painted.length} bytes)`);
   assert.match(scene, /MOON_R = 504 \/ 1024/);
   assert.match(scene, /moonReady\.then\(\(\) => \{ window\.__sceneMs = paintScene\(\); \}\)/, 'the first paint waits for the picture');
 });
@@ -153,4 +159,46 @@ test('clouds: a moonlit copy that drifts with them and shows only around the moo
   assert.match(css, /prefers-reduced-motion: reduce\)[^\n]*body \.crimson-cloudlit canvas/);
   const scene = fs.readFileSync(path.join(UI, 'scene.js'), 'utf8');
   assert.match(scene, /paintCrimsonClouds\(document\.getElementById\('bg-clouds'\), document\.getElementById\('bg-cloudlit'\)\)/);
+});
+
+test('painterly finish: the stage pictures\' brushwork, worked out once when the scene is painted, never per frame', () => {
+  // Kuwahara strokes: a noisy patch turns into flat paint, a hard edge stays where it was, see-through stays see-through
+  const w = 24, h = 8, data = new Uint8ClampedArray(w * h * 4), r = rng(5);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4, v = x < 12 ? 60 + r() * 40 : 200;
+    data[o] = data[o + 1] = data[o + 2] = v; data[o + 3] = x < 20 ? 255 : 0;
+  }
+  const spread = (d, x0, x1) => { let lo = 255, hi = 0; for (let y = 2; y < h - 2; y++) for (let x = x0; x < x1; x++) { const v = d[(y * w + x) * 4]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
+  const before = spread(data, 2, 9);
+  kuwahara({ width: w, height: h, data }, 2);
+  assert.ok(spread(data, 2, 9) < before / 2, 'detail flattened into strokes');
+  for (let y = 0; y < h; y++) { assert.ok(data[(y * w + 10) * 4] < 110, 'dark side of the edge stays dark'); assert.equal(data[(y * w + 14) * 4], 200, 'light side stays light'); }
+  for (let y = 0; y < h; y++) assert.equal(data[(y * w + 23) * 4 + 3], 0, 'see-through stays see-through');
+  const scene = fs.readFileSync(path.join(UI, 'scene.js'), 'utf8'), src = fs.readFileSync(path.join(UI, 'paint.js'), 'utf8');
+  assert.match(scene, /finish\(ctx, W, H, W \/ 1920, \{ seed: 7, strength: PAINT \}\)/, 'on the sky and moon');
+  assert.match(scene, /strokeTile\(img, 2, 0\.4\)/, 'the clouds as soft strokes, still wispy');
+  assert.match(scene, /atop: true/, 'streaks and weave on the clouds keep their shape');
+  assert.doesNotMatch(css, /crimson[^{]*\{[^}]*filter:/, 'no CSS filter on the moving crimson layers');
+  assert.match(src, /let cached = null;/, 'sky and clouds share one finish layer per size');
+  // the fire glow: a still brushwork mask under the drifting colours (tools/art/make_glow_paint.py)
+  assert.match(css, /\.crimson-glow \{[^}]*[^-]mask-image: linear-gradient\(to top[^;]*\), url\(glow-paint\.webp\);/);
+  assert.match(css, /\.crimson-glow \{[^}]*[^-]mask-size: auto, 100% 100%;[^}]*[^-]mask-composite: intersect;/);
+  const glow = fs.readFileSync(path.join(UI, 'glow-paint.webp'));
+  assert.equal(glow.toString('ascii', 8, 16), 'WEBPVP8X'); assert.ok(glow[20] & 0x10, 'mask has alpha');
+  assert.ok(glow.length < 300 << 10, `glow mask small (${glow.length} bytes)`);
+});
+
+test('painted clouds loop without a line: the strokes and their softening go round the tile\'s left and right edges', () => {
+  const w = 40, h = 12, r = rng(9), a = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = 80 + r() * 150; a[i * 4 + 3] = 60 + r() * 80; }
+  const by = 17, turn = (d, n) => { const o = new Uint8ClampedArray(d.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) o[(y * w + (x + n) % w) * 4 + c] = d[(y * w + x) * 4 + c]; return o; };
+  const b = turn(a, by);                                              // the same clouds, drifted: its edges are elsewhere
+  paint.strokeTile({ width: w, height: h, data: a }, 2, 0.4);
+  paint.strokeTile({ width: w, height: h, data: b }, 2, 0.4);
+  assert.deepEqual(b, turn(a, by), 'painted the same wherever the tile is cut');
+  // an even cloud stays even right up to every edge (a blur that fades there shows as a dark line)
+  const flat = new Uint8ClampedArray(w * h * 4).fill(120);
+  paint.strokeTile({ width: w, height: h, data: flat }, 2, 0.4);
+  assert.ok(flat.every(v => Math.abs(v - 120) <= 1), 'no fading at the edges');
+  assert.doesNotMatch(fs.readFileSync(path.join(UI, 'scene.js'), 'utf8'), /tc\.filter/, 'no canvas blur on the cloud tile');
 });

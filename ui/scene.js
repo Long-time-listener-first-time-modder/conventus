@@ -3,6 +3,7 @@
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
 import { emberPlan, meteorPath } from './sky.js';
 import { fillEmbers, motionOk } from './embers.js';
+import { strokeTile, finish } from './paint.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -304,8 +305,8 @@ function placeEmbers() {
 }
 
 // ---------- crimson moon: starry sky, a large moon, drifting clouds; the red glow and embers are CSS (GPU) ----------
-const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/art/make_moon.py
-MOON.src = 'moon.webp';
+const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/art/make_moon.py and given the
+MOON.src = 'moon-painted.webp';                         // stage pictures' brushwork by tools/art/paint_moon.py
 const moonReady = MOON.decode().catch(() => {});       // the first paint waits for it (a moment), so the moon never pops in
 function paintCrimsonSky(canvas) {
   const g = setup(canvas), { ctx, W, H } = g, r = rng(777);
@@ -336,8 +337,10 @@ function paintCrimsonSky(canvas) {
     ctx.filter = `blur(${(mr * 0.006).toFixed(2)}px) brightness(0.9)`;
     ctx.drawImage(MOON, mx - s / 2, my - s / 2, s, s); ctx.restore();
   }
-  noiseOverlay(g, 18);
+  noiseOverlay(g, 10);                                 // a little grain against banding in the dark gradient
+  finish(ctx, W, H, W / 1920, { seed: 7, strength: PAINT });  // the stage pictures' brush streaks, dabs and canvas weave
 }
+const PAINT = 1;                                       // how strong the painterly finish is (ui/paint.js)
 // clouds: wispy, smoke-like fog in separate banks with dark sky between them (not a band across the screen). A
 // domain-warped fractal noise, tileable across x, is painted once at low resolution and drawn twice side by side on a
 // canvas twice the screen width, so the CSS drift loops without a seam.
@@ -388,9 +391,12 @@ function paintCrimsonClouds(canvas, litCanvas) {
     for (let c = 0; c < 3; c++) px[o + c] = base[c] + (tint[c] - base[c]) * Math.min(1, shade * 1.1);
     px[o + 3] = Math.round(Math.min(1, d ** 1.6 * (0.8 + 0.25 * lit)) * 140);
   }
+  strokeTile(img, 2, 0.4);           // the wisps as soft brush strokes, like the stage pictures (part strength keeps them wispy)
   const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
   ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(tile, 0, 0, W, H); ctx.drawImage(tile, W, 0, W, H);
+  ctx.drawImage(tile, 0, 0, W, H);
+  finish(ctx, W, H, W / 1920, { seed: 7, strength: PAINT, atop: true, over: 0.5 });   // streaks and weave on the clouds only
+  ctx.drawImage(canvas, 0, 0, W, H, W, 0, W, H);                          // the same again beside it: the drift loops without a seam
   if (litCanvas) {                   // the same clouds, moonlit silver: style.css shows them only around the moon, drifting
     litCanvas.width = w * 2; litCanvas.height = h;   // with the clouds, so a cloud brightens as it crosses the moon
     const lc = litCanvas.getContext('2d');
