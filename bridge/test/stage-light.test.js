@@ -1,0 +1,42 @@
+// Options > Lighting > Fighter lighting per stage: the numbers, the file for the mod, the pictures and the screen's wiring.
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from '../../ui/stage-light.js';
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+
+test('stage light: the game\'s own look is 100 / 100 and is never stored; numbers are kept in range', () => {
+  assert.deepEqual(OWN, { fighters: 100, stage: 100 });
+  const s = normalizeStageLight({ STG002: { fighters: 25, stage: 160 }, STG004: { fighters: 100, stage: 100 }, STG005: { fighters: -5, stage: 999 }, STG006: { fighters: 'x' }, nope: { fighters: 20, stage: 100 }, STG099: { fighters: 20 } });
+  assert.deepEqual(s, { STG002: { fighters: 25, stage: 160 }, STG005: { fighters: 0, stage: 200 } });
+  for (const bad of [null, undefined, [], 'x', 4]) assert.deepEqual(normalizeStageLight(bad), {});
+  assert.deepEqual(stageLightOf(s, 'STG002'), { fighters: 25, stage: 160 }); assert.deepEqual(stageLightOf(s, 'STG001'), OWN);
+  const t = withStageLight(s, 'STG002', { fighters: 100, stage: 100 });
+  assert.deepEqual(t, { STG005: { fighters: 0, stage: 200 } }); assert.ok(s.STG002, 'the old one is not changed');
+});
+test('stage light: every stage has a suggestion and its two pictures, together under 6 MB', () => {
+  assert.equal(STAGE_CODES.length, 23); assert.deepEqual(Object.keys(STAGE_NAMES).sort(), [...STAGE_CODES].sort(), 'every stage has a name'); let bytes = 0;
+  for (const c of STAGE_CODES) { const v = SUGGESTED[c]; assert.ok(v && v.fighters >= 0 && v.fighters <= 100 && v.stage >= 100 && v.stage <= 200, c);
+    for (const p of picsOf(c)) bytes += fs.statSync(new URL('../../ui/' + p, import.meta.url)).size; }
+  assert.ok(bytes < 6e6, bytes + ' bytes');
+});
+test('Agent: stage light goes to the mod\'s file, known stages and numbers only; a reset takes the lines out', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6sl-')), a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const file = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
+  a.setGameAa('steady');
+  await a.onUi({ t: 'stage-light', stages: { STG002: { fighters: 25, stage: 160 }, STG017_V: { fighters: 50, stage: 100 }, 'STG001\nblur 0': { fighters: 1, stage: 100 }, STG004: { fighters: '5\nblur 0', stage: 100 }, STG005: { fighters: 400, stage: 100 } } });
+  assert.match(file(), /^fit STG002 25 160$/m); assert.match(file(), /^fit STG017_V 50 100$/m); assert.match(file(), /^aa steady$/m);
+  assert.doesNotMatch(file(), /blur|STG001|STG004|STG005/);
+  await a.onUi({ t: 'stage-light', stages: null }); assert.match(file(), /^fit STG002/m, 'not an object: unchanged');
+  await a.onUi({ t: 'stage-light', stages: {} }); assert.doesNotMatch(file(), /^fit/m);
+  const b = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  await b.onUi({ t: 'stage-light', stages: { STG002: { fighters: 25, stage: 100 } } }); await b.onUi({ t: 'stage-light', stages: {} });
+  assert.doesNotMatch(file(), /^fit/m, 'the last line goes too');
+});
+test('stage light screen: opened from Lighting, sent on connect and on change, back to its button', () => {
+  const html = read('../../ui/index.html'), app = read('../../ui/app.js');
+  const p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="sound"')); assert.match(p, /id="stage-light-open"/);
+  const d = html.slice(html.indexOf('id="stage-light"'), html.indexOf('</dialog>', html.indexOf('id="stage-light"')));
+  for (const id of ['sl-stage', 'sl-own', 'sl-sug', 'sl-fighters', 'sl-light', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
+  assert.match(app, /S\.bridge\.send\(\{ t: 'stage-light', stages: stageLight\(\) \}\)/, 'on connect'); assert.match(app, /S\.bridge\?\.send\?\.\(\{ t: 'stage-light'/, 'on change');
+  assert.match(app, /slDlg\.addEventListener\('close', [^\n]*#stage-light-open/);
+});

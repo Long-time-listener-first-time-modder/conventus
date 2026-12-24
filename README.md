@@ -564,6 +564,15 @@ Five switches for better shadows and shading: soft shadows, contact shadows, dis
 brighter bounce light. All are off in the original game. They apply at once; if the frame rate drops, turn them off one
 by one.
 
+**Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
+pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders:
+
+- **Fighter lights**: how strong those extra lights are, from 0 to 100% of the game's own.
+- **Stage light**: the stage's sun, moon or window light, from 100 to 200%. It falls on the fighters too.
+
+**Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
+also in a fight, and only on your screen.
+
 **Ground detail** (Medium or Strong) deepens the bump maps of the stage floors, so stones, cracks and soil stand out more. It shows most
 on stone and earth floors and hardly at all on polished marble.
 

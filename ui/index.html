@@ -253,6 +253,7 @@
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
           <label class="opt-row">Ground detail<select id="gfx-ground"><option value="off">Off</option><option value="medium">Medium</option><option value="strong">Strong</option></select></label>
+          <div class="opt-row"><span>Fighter lighting per stage</span><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
           <p class="hint">Ground detail makes stones, cracks and soil on the stage floor stand out more. Everything here is off in the original game and applies at once; if the frame rate drops, turn things off one by one.</p>
         </div>
       </div>
@@ -668,6 +669,20 @@
     <p class="et-text" id="et-text"></p>
     <div class="row et-hear"><button class="btn" type="button" id="et-a"></button><button class="btn" type="button" id="et-b"></button></div>
     <div class="row et-btns"><button class="btn btn-gilt" type="button" id="et-ok"></button><button class="btn" type="button" id="et-other"></button><button class="btn" type="button" id="et-cancel">Cancel</button></div>
+  </dialog>
+  <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders -->
+  <dialog class="frame training-card stage-light" id="stage-light" aria-labelledby="sl-title">
+    <h2 id="sl-title">Fighter lighting per stage</h2>
+    <label class="opt-row sl-pick">Stage<select id="sl-stage"></select></label>
+    <div class="sl-pics">
+      <figure><img id="sl-own" alt="The stage with the game's own light" width="880" height="495"><figcaption>Game default</figcaption></figure>
+      <figure><img id="sl-sug" alt="The stage with the suggested light" width="880" height="495"><figcaption id="sl-sug-cap"></figcaption></figure>
+    </div>
+    <div class="sl-sliders">
+      <label class="opt-row">Fighter lights <output id="sl-fighters-out"></output><input type="range" id="sl-fighters" min="0" max="100" step="5"></label>
+      <label class="opt-row">Stage light <output id="sl-light-out"></output><input type="range" id="sl-light" min="100" max="200" step="10"></label>
+    </div>
+    <div class="row sl-btns"><button class="btn btn-gilt" type="button" id="sl-suggested">Use suggested</button><button class="btn" type="button" id="sl-reset">Reset stage</button><button class="btn" type="button" id="sl-reset-all">Reset all</button><button class="btn" type="button" id="sl-done">Done</button></div>
   </dialog>
   <dialog class="frame" id="report-dialog">
     <h3>Send report</h3>

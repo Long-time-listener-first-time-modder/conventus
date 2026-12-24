@@ -1370,6 +1370,59 @@ do
   end)
 end
 
+-- Fighter lighting per stage (launcher Options > Lighting): "fit <stage code> <fighter lights %> <stage light %>" in
+-- sc6probe_gfx.txt. A stage lights its fighters with directional lights of their own (lighting channel 1 only) beside its
+-- real light (channel 0, casts shadows), which reaches them too but is drowned out on dark stages. Only the Intensity is
+-- set, from the game's own number each time; stages without a line are left alone or put back. Looks only, this PC only.
+do
+  local want, own, dirtyAt, hooked, lastError = "", {}, nil, false, nil
+  local function stageCode()
+    local l = FindFirstOf("LuxUIBattleLauncher")
+    if not valid(l) then return nil end
+    local s = l:GetBattleStageCode()
+    return type(s) == "string" and s or safe(function() return s:ToString() end)
+  end
+  local function pass()
+    local code = stageCode()
+    local f, g = 100, 100
+    for c, a, b in want:gmatch("fit (%S+) (%d+) (%d+)") do if c == code then f, g = tonumber(a), tonumber(b) end end
+    local seen, n, m = {}, 0, 0
+    for _, o in ipairs(FindAllOf("DirectionalLightComponent") or {}) do
+      local name = valid(o) and o:GetFullName() or ""
+      if name:find("/Stage/STG", 1, true) then
+        local key = tostring(o:GetAddress()) .. " " .. name; seen[key] = true
+        local ch, p = o.LightingChannels, nil
+        if ch.bChannel1 and not ch.bChannel0 then p = f; n = n + 1 elseif ch.bChannel0 and o.CastShadows then p = g; m = m + 1 end
+        if p and (p ~= 100 or own[key]) then
+          own[key] = own[key] or o.Intensity
+          local v = own[key] * p / 100
+          if math.abs(o.Intensity - v) > 1e-4 then
+            o.Intensity = v
+            if o.bVisible then o:SetVisibility(false, false); o:SetVisibility(true, false) end
+          end
+        end
+      end
+    end
+    for k in pairs(own) do if not seen[k] then own[k] = nil end end      -- gone with its stage
+    log(string.format("stage light: %s fighters %d%% (%d lights), stage %d%% (%d)", tostring(code), f, n, g, m))
+  end
+  gameLoop(500, function()
+    local ok, err = pcall(function()
+      local t, l = readAll(MOD_DIR .. "sc6probe_gfx.txt"), {}
+      if t then
+        for x in ("\n" .. t):gmatch("\n(fit STG[%w_]+ %d+ %d+)") do l[#l + 1] = x end
+        local now = table.concat(l, "\n")
+        if now ~= want then
+          want = now; dirtyAt = os.time()
+          if not hooked then hooked = true; pcall(NotifyOnNewObject, "/Script/Engine.DirectionalLightComponent", function() if want ~= "" then dirtyAt = os.time() + 2 end end) end
+        end
+      end
+      if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; pass() end
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("stage light: error " .. lastError) end
+  end)
+end
+
 -- Faraway Meadow (STG015) always starts on full grass (owner 2026-12-19). The game deals this stage's tiles at random on
 -- each load (STG015_InfinitySetting); some start tiles have little or no grass. The tile placed in the map itself is a
 -- full one and is always loaded, hidden at the start position when unused, with the same ground as every tile: it is shown

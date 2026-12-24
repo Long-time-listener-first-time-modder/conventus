@@ -24,6 +24,7 @@ import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
 import { LEVELS, normalizeSound, withPreset, withLevel } from './sound.js';
 import { parseMhr, RATE } from './ears.js';
+import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from './stage-light.js';
 import { createEarTest, renderPath, renderFight, madeClash } from './eartest.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
@@ -1540,6 +1541,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     S.bridge.send({ t: 'game-filter', value: gameFilter() });
     S.bridge.send({ t: 'game-ground', value: gameGround() });
+    S.bridge.send({ t: 'stage-light', stages: stageLight() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
     sendPads();
     S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
@@ -1746,6 +1748,29 @@ const gameFilter = () => pickOf('sc6.filter', ['default', 'trilinear', '2', '4',
 $('#gfx-filter').onchange = e => { localStorage.setItem('sc6.filter', e.target.value); S.bridge?.send?.({ t: 'game-filter', value: gameFilter() }); };
 const gameGround = () => pickOf('sc6.ground', ['off', 'medium', 'strong']);
 $('#gfx-ground').onchange = e => { localStorage.setItem('sc6.ground', e.target.value); S.bridge?.send?.({ t: 'game-ground', value: gameGround() }); };
+// Options > Lighting > Fighter lighting per stage (ui/stage-light.js): applies at once in the running fight
+const slDlg = $('#stage-light');
+function stageLight() { let v; try { v = JSON.parse(localStorage.getItem('sc6.stageLight') ?? 'null'); } catch {} return normalizeStageLight(v); }
+function saveStageLight(all) { localStorage.setItem('sc6.stageLight', JSON.stringify(all)); S.bridge?.send?.({ t: 'stage-light', stages: all }); renderStageLight(); }
+function renderStageLight() {
+  const code = $('#sl-stage').value, all = stageLight(), v = stageLightOf(all, code), sug = SUGGESTED[code], [own, pic] = picsOf(code);
+  $('#sl-fighters').value = v.fighters; $('#sl-fighters-out').textContent = v.fighters + '%'; $('#sl-light').value = v.stage; $('#sl-light-out').textContent = v.stage + '%';
+  if ($('#sl-own').getAttribute('src') !== own) { $('#sl-own').src = own; $('#sl-sug').src = pic; }
+  $('#sl-sug-cap').textContent = `Suggested: fighters ${sug.fighters}%, stage ${sug.stage}%`;
+}
+function openStageLight() {
+  const name = c => S.stages?.find(s => s.code === c && s.name !== c)?.name ?? STAGE_NAMES[c], pick = $('#sl-stage'), was = pick.value;
+  pick.innerHTML = STAGE_CODES.map(c => `<option value="${c}">${esc(name(c))}</option>`).join(''); pick.value = was || STAGE_CODES[0];
+  renderStageLight(); slDlg.showModal(); pick.focus();
+}
+$('#stage-light-open').onclick = openStageLight;
+$('#sl-stage').onchange = renderStageLight;
+for (const [id, k] of [['#sl-fighters', 'fighters'], ['#sl-light', 'stage']]) $(id).oninput = e => { const c = $('#sl-stage').value, all = stageLight(); saveStageLight(withStageLight(all, c, { ...stageLightOf(all, c), [k]: Number(e.target.value) })); };
+$('#sl-suggested').onclick = () => { const c = $('#sl-stage').value; saveStageLight(withStageLight(stageLight(), c, SUGGESTED[c])); };
+$('#sl-reset').onclick = () => saveStageLight(withStageLight(stageLight(), $('#sl-stage').value, OWN));
+$('#sl-reset-all').onclick = () => { saveStageLight({}); toast('Every stage has the game\'s own lighting again.'); };
+$('#sl-done').onclick = () => slDlg.close();
+slDlg.addEventListener('close', () => { if (S.screen === 'options') $('#stage-light-open').focus(); });
 // Options > Lighting: five switches, off = the base game's own lighting
 const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
@@ -2095,7 +2120,7 @@ function renderHints() {
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
-    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, 'Cancel']); }
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, dlg.id === 'stage-light' ? 'Close' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads

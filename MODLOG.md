@@ -2425,3 +2425,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Fighters: lit by the stage's lights (channel 0) and by 2 to 3 directional "CharaLight" lights per stage or round (channel 1 only, 3 to 5 strong).
   Those cause the pasted-on look on dark stages. At 35 % the fighters sit in Ostrheinsburg Castle, Astral Chaos and Cursed Moonlit Woods much
   better; at 0 they are nearly black on Astral Chaos. Black `MeshRimColor` / `RimLightColor` made no clear difference there (not read back).
+
+## 2026-12-24 - Fighter lighting per stage: how the lights are told apart (branch textures, offline Practice)
+
+- Ostrheinsburg's window light on the floor is the stage's `MainLight_R1` (directional, 2.5, casts shadows, channel 0): switched off, the pattern is gone.
+  It reaches the fighters too; with their own lights at 25 % it shows on skirt and legs, more so with the main light at 160 %.
+- Pictures without the game's HUD: every widget with `IsInViewport` set to render scale 0 (no opacity call in this engine), 16 widgets in Practice.
+- One game session can go through many stages with the Practice menu's stage change: about 50 s a stage.
+- Checked in the real game with the finished menu: saved values apply when the stage loads (Ostrheinsburg 25/160, Murakumo Night 0/200), live changes and going back to 100/100 match the pictures; a stage without a line is untouched.
