@@ -2413,3 +2413,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Offline Practice, six settings of 9 s with attacks, output level of the PC: default 0.111 usual / 0.246 loud; music 0: 0.023 / 0.270; effects and voices
   0: 0.119 / 0.148; back to default 0.120 / 0.258. Never silent, buffer 67 -> 33 -> 25 -> 67 ms, no "queue ran empty". One PC, not online yet.
 - 10 minutes offline Practice at 33 ms with 3D sound (irc_1002), 404 attacks while the launcher's window check ran beside it: no "queue ran empty".
+
+## 2026-12-24 - Texture filter, ground detail, and where the fighters' light comes from (branch textures, offline Practice, 1440p, scale 100)
+
+- `r.MaxAnisotropy` applies live: 0 blurs the ground, 16 looked the same as the game's 8 on the Shrine. The game's textures use a sharp step between
+  sizes only with anisotropy; no separate bilinear look was found, so Options has no Bilinear.
+- Ground detail: bump strengths ("... Normal Intensity") of floor materials x2 (cap 8) or x3.5 (cap 12) on dynamic material instances. Ground detail
+  measure in the Cave: 17.4 off, 28.1 strong with filter 16, 17.5 after switching off. Clear in the Cave, slight on Windswept Plains, not visible on
+  the marble of Ostrheinsburg Castle. Saved as Strong before a stage loads it is applied after the load. 14 to 201 floor parts, 20 to 42 ms per search.
+- `HeightRatio` (Shrine of Eurydice floor): 0.02 begins to double the lines, 0.08 smears them.
+- Fighters: lit by the stage's lights (channel 0) and by 2 to 3 directional "CharaLight" lights per stage or round (channel 1 only, 3 to 5 strong).
+  Those cause the pasted-on look on dark stages. At 35 % the fighters sit in Ostrheinsburg Castle, Astral Chaos and Cursed Moonlit Woods much
+  better; at 0 they are nearly black on Astral Chaos. Black `MeshRimColor` / `RimLightColor` made no clear difference there (not read back).

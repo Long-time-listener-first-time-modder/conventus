@@ -532,6 +532,7 @@ arrows.
 
 - **Quality** is the game's own graphics level. Changing it restarts the game; **Apply** does it for you.
 - **Anti-aliasing**: **Steady TAA** keeps thin lines calmer than the game's default.
+- **Texture filter**: Trilinear, or Anisotropic 2x to 16x. Higher keeps the floor sharp further away. The game's own is 8x at Epic texture quality.
 - **Render scale** draws the game at up to 200 % of your resolution for a cleaner picture. It is kept per screen. Lower
   it if the frame rate drops. Very high settings can also run the graphics card out of memory and crash its driver, and
   that depends on your screen: 200 % draws 4K on a 1080p screen, 5120 x 2880 on a 1440p screen and 8K on a 4K screen.
@@ -562,6 +563,9 @@ Everything but Quality applies at once.
 Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
 brighter bounce light. All are off in the original game. They apply at once; if the frame rate drops, turn them off one
 by one.
+
+**Ground detail** (Medium or Strong) deepens the bump maps of the stage floors, so stones, cracks and soil stand out more. It shows most
+on stone and earth floors and hardly at all on polished marble.
 
 ### Sound
 
