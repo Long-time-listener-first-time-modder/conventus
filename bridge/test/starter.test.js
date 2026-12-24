@@ -20,5 +20,7 @@ test('starter: says what it is, and carries no release number that would change 
 test('starter: the build checks the file is the known one and that Defender passes the package', () => {
   assert.match(read('starter.sha256'), /^[0-9A-F]{64}\r?\n?$/);
   const b = read('build.ps1');
-  assert.match(b, /starter\.sha256/); assert.match(b, /-DisableRemediation/);
+  assert.match(b, /starter\.sha256/); assert.match(b, /check-defender\.ps1/);
+  const c = read('check-defender.ps1');
+  assert.match(c, /-DisableRemediation/); assert.match(c, /out\\stage/);   // the installed files, not only the setup program
 });

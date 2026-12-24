@@ -2333,3 +2333,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   on a find (checked: it does flag the 0.3.12 starter). A verdict from Microsoft now holds for later releases too.
 - Checked: two builds give the same file; double-click through Explorer with Defender's cloud on: ran, no alert; silent install over
   0.3.12: shortcuts back, settings kept. Not proof for later: Defender's cloud can still flag the new file, so submit it to Microsoft.
+- Owner: check this before every release. `installer/check-defender.ps1` (run by `build.ps1`, and again by hand right before publishing)
+  updates the definitions, then scans the staged files, the setup program and the server downloads; anything not passed stops it.
+- Same evening, definitions 1.467.146.0: the 0.3.12 starter is no longer flagged (it was with 1.467.143.0), so the block was
+  Microsoft's mistake and lasts only on PCs with the older definitions.

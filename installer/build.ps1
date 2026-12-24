@@ -97,11 +97,5 @@ if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found; install it or use -N
 & $iscc "/DAppVersion=$version" "/DStage=$stage" "/O$out" (Join-Path $PSScriptRoot 'sc6netplay.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 
-# ---- Defender: scan what a player gets, report only (its cloud can still change its mind later) ----
-$mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
-if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
-foreach ($f in $stage, (Join-Path $out "Conventus-Setup-$version.exe")) {
-  $o = & $mp -Scan -ScanType 3 -File $f -DisableRemediation 2>&1 | Out-String
-  if ($o -notmatch 'found no threats') { throw "Defender did not pass ${f}:`n$o" }
-  Write-Host "Defender: no threats in $f"
-}
+# ---- Defender: stops here if anything a player gets is flagged. Run the same script again right before publishing ----
+& (Join-Path $PSScriptRoot 'check-defender.ps1') -Version $version
