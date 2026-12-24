@@ -34,8 +34,14 @@ New-Item -ItemType Directory -Force $app, $game | Out-Null
 # ---- starter exe (no console window) ----
 $vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
 $exe = Join-Path $app 'Conventus.exe'
-cmd /c "`"$vcvars`" >nul && rc /nologo /fo `"$out\conventus.res`" `"$PSScriptRoot\conventus.rc`" && cl /nologo /W4 /O2 /MT /DUNICODE /D_UNICODE `"$PSScriptRoot\starter.c`" `"$out\conventus.res`" /Fe:`"$exe`" /Fo:`"$out\\`" /link /NOLOGO /SUBSYSTEM:WINDOWS user32.lib"
+cmd /c "`"$vcvars`" >nul && rc /nologo /fo `"$out\conventus.res`" `"$PSScriptRoot\conventus.rc`" && cl /nologo /W4 /O2 /MT /Brepro /DUNICODE /D_UNICODE `"$PSScriptRoot\starter.c`" `"$out\conventus.res`" /Fe:`"$exe`" /Fo:`"$out\\`" /link /NOLOGO /Brepro /SUBSYSTEM:WINDOWS user32.lib"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw 'starter build failed' }
+
+# The same file in every release (no time stamps, no release number): Defender and SmartScreen judge the exact file, so
+# one that Microsoft has cleared stays cleared. A new hash (starter changed, other compiler) needs a new submission.
+$want = (Get-Content (Join-Path $PSScriptRoot 'starter.sha256') -Raw).Trim()
+$got = (Get-FileHash $exe).Hash
+if ($got -ne $want) { throw "Conventus.exe is not the known starter: $got. If that is meant, put it in installer\starter.sha256 and submit the file to Microsoft." }
 
 # ---- app: node runtime + launcher ----
 New-Item -ItemType Directory -Force (Join-Path $app 'node') | Out-Null
@@ -90,3 +96,12 @@ $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\I
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found; install it or use -NoSetup' }
 & $iscc "/DAppVersion=$version" "/DStage=$stage" "/O$out" (Join-Path $PSScriptRoot 'sc6netplay.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+
+# ---- Defender: scan what a player gets, report only (its cloud can still change its mind later) ----
+$mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+foreach ($f in $stage, (Join-Path $out "Conventus-Setup-$version.exe")) {
+  $o = & $mp -Scan -ScanType 3 -File $f -DisableRemediation 2>&1 | Out-String
+  if ($o -notmatch 'found no threats') { throw "Defender did not pass ${f}:`n$o" }
+  Write-Host "Defender: no threats in $f"
+}
