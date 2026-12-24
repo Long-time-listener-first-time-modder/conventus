@@ -102,6 +102,7 @@ async function main() {
   await sleep(3000);
   const size = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(1920, 1080);
+  await run(`navigator.getGamepads = () => []; QA('dialog[open]').forEach(d => d.close())`);   // a controller in use on this PC must not open its setup here
   await run(`key('Enter'); await W(3500); const t = QA('#screen-login .tab').find(x => /new|register|create/i.test(x.textContent)); t.click(); await W(300);
     const f = Q('#login-form'); f.elements.username.value = 'Layout_Test'; for (const i of f.querySelectorAll('input[type=password]')) i.value = 'layout-check-1'; Q('#login-submit').click(); await W(2500);
     if (document.body.dataset.screen !== 'home') throw new Error('not logged in: ' + Q('#login-err').textContent)`);

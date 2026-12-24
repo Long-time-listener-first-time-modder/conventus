@@ -694,6 +694,8 @@ controller the launcher does not know opens **Set up controller** at its first p
 Button icons follow the controller you use (Xbox, PlayStation, Switch, or the button's position when its labels are unknown);
 **Options > Controls > Button icons** fixes one set.
 
+If Share / View and Options / Menu do nothing on a fightstick, switch off its tournament lock, then run **Set up controller** again.
+
 Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad**:
 
 | Action | Keyboard | Pad |
