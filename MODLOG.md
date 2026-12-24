@@ -2351,3 +2351,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   Options, Circle) and an unknown stick 1209:5c60 (the mod's own reader: guard, attack, menu); icons right for both.
 - Not checked: real hardware; Bluetooth PS4 / PS5 / Switch reports (unit tests only); a PS4 pad with Steam Input off in the game;
   Switch icons in the game.
+
+## 2026-12-23 - Launcher music: the Soul Edge track
+
+- Menu music is `309_Gallery_BGM_SoulEdge` (first of its two recordings, 82.6 s, looped at the game's own points), decoded on the
+  player's PC from their game files as before; nothing is shipped. It came with DLC3 (Character Creation Set A, app 874341): players
+  without it, or before the mod has read the owned DLC once, hear the main menu theme.
+- Checked: the launcher page loads the decoded track from a real game folder. Not listened to.

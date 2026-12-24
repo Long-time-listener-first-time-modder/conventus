@@ -31,7 +31,7 @@ import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as 
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
-import { readOwned, pickable, ownedChange } from './dlc.js';
+import { MUSIC_DLC, ownsDlc, readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, STYLES, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
@@ -447,7 +447,7 @@ export class Agent {
     // the launcher's boot progress follows the scenes (launching -> engine -> logos -> title -> main menu)
     if (stateChanged || sceneChanged) this.toUi(this.gameMessage(state, scene));
     const owned = ownedChange(this.modDir, ROSTER, this.ownedSeen ??= { text: null });   // the DLL writes it once Steam is up
-    if (owned) this.toUi(owned);
+    if (owned) { this.toUi(owned); this.ensureMusic(); }      // the menu track depends on the DLC
     if (stateChanged) {
       this.game.state = state;
       // while the game starts, the launcher window covers it (the game shows its window a moment before its mod loads)
@@ -1158,21 +1158,25 @@ export class Agent {
 
   setMusic(state, extra = {}) { this.music = { ...this.music, state, text: undefined, ...extra }; this.toUi(this.musicMessage()); }
 
-  /** At launcher start: use the music cache if it matches the game's files, else decode it on a worker thread. Once per run. */
+  /** At launcher start, and when the owned DLC are read: the Soul Edge track for owners of the DLC it came with, else the main menu
+   *  theme. Uses the cache if it matches the game's files, else decodes it on a worker thread. Once per run and track. */
   ensureMusic() {
-    if (!this.musicOn || this.music.job || this.music.state !== 'preparing') return;
+    const track = ownsDlc(this.modDir, MUSIC_DLC) ? 'soulEdge' : 'main';
+    if (!this.musicOn || this.music.job || this.music.track === track) return;
+    this.music.track = track;
     let stamp;
-    try { stamp = this.musicStampFn(this.gameDir); } catch (e) { return this.musicFailed(e); }
+    try { stamp = this.musicStampFn(this.gameDir, track); } catch (e) { return this.musicFailed(e); }
     try {
       const have = JSON.parse(fs.readFileSync(path.join(this.musicDir, 'index.json'), 'utf8'));
       if (have.stamp === stamp && fs.existsSync(path.join(this.musicDir, 'menu.wav'))) return this.setMusic('ready', { manifest: have });
     } catch {}
     this.log('bridge: decoding the menu music from the game files');
     this.music.job = true;
-    Promise.resolve().then(() => this.extractMusicFn({ gameDir: this.gameDir, outDir: this.musicDir })).then(manifest => {
+    Promise.resolve().then(() => this.extractMusicFn({ gameDir: this.gameDir, outDir: this.musicDir, track })).then(manifest => {
       this.music.job = false;
       this.log(`bridge: menu music ready (${manifest.cue}, loop ${manifest.loopStart.toFixed(2)}-${manifest.loopEnd.toFixed(2)} s)`);
       this.setMusic('ready', { manifest });
+      this.ensureMusic();                                      // the DLC list may have come meanwhile
     }, e => { this.music.job = false; this.musicFailed(e); });
   }
 

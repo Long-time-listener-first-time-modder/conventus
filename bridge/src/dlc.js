@@ -25,6 +25,13 @@ export function parseDlc(text, roster) {
   return roster.filter(c => ids.has(c.id)).map(c => c.id);
 }
 
+/** The DLC the launcher's menu track came with (DLC3: Character Creation Set A, with the Soul Edge music). */
+export const MUSIC_DLC = '874341';
+/** Does this player own the DLC with this Steam app id? Unknown (the game has not run with the mod yet) = no. */
+export function ownsDlc(modDir, appid) {
+  try { return fs.readFileSync(path.join(modDir, 'sc6hook_dlc.txt'), 'utf8').split(/\r?\n/).some(l => l.startsWith(appid + '\t1\t')); } catch { return false; }
+}
+
 /** { fighterId: Steam app id } of every DLC fighter in the list, owned or not: the launcher's Buy pop-up opens that
  *  store page (steam://store/<appid>). */
 export function storeIds(text, roster) {

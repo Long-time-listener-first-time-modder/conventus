@@ -19,7 +19,7 @@ const settle = () => new Promise(r => setTimeout(r, 10));
 test('menu music: loops at the manifest points, fades over FADE s, out while the game is shown, in when hidden', async () => {
   const a = fakeAudio();
   const m = createMusic({ on: true, volume: 50 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
-  m.setReady({ file: 'menu.wav', loopStart: 6.3, loopEnd: 200 });
+  m.setReady({ file: 'menu.wav', loopStart: 6.3, loopEnd: 200 });   // (another track in the same file: ?cue makes it a new address)
   await settle();
   assert.deepEqual(a.log.fetched, ['/music/menu.wav']); assert.equal(a.log.started, 1);
   assert.deepEqual(a.log.ramps.at(-1), [0.25, 10 + FADE]);
