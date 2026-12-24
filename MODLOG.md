@@ -2358,3 +2358,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   player's PC from their game files as before; nothing is shipped. It came with DLC3 (Character Creation Set A, app 874341): players
   without it, or before the mod has read the owned DLC once, hear the main menu theme.
 - Checked: the launcher page loads the decoded track from a real game folder. Not listened to.
+
+## 2026-12-23 - v0.3.15-alpha release checks
+
+- `installer/build.ps1` ships only UE4SS's own mods and SC6NetplayProbe (a lab mod, SC6ReplayProbe, switched off, had been in the package).
+- Final build installed over 0.3.15, started through Explorer from the installed starter with Defender on: no alert, 593 files as staged,
+  game started, launcher music = the Soul Edge track. Owner confirmed music and own controllers on the build before (same code).

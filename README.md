@@ -567,11 +567,17 @@ by one.
 
 ![Options: Controls](docs/images/45-options-controls.jpg)
 
+- **Set up controller** asks for each button once. It opens by itself for a controller the launcher does not know; use it here to
+  set one up again.
+- **Button icons**: *Match my controller* shows Xbox, PlayStation or Switch buttons, or the button's position when the labels are
+  unknown. Pick a set to keep it, for example when a driver makes a PlayStation controller look like an Xbox one.
 - **X, Y, A, B, LB, RB, LT, RT** each press a game button (A, B, K, G), a combination such as A+B, or nothing.
 - **Use these buttons in fights** turns itself on when you change one. While it is off, the buttons you set in the game's own
   Options count.
 - **Left stick moves your fighter**: turn it off to move with the d-pad only, so a drifting stick can't move you.
 - Changes apply at once, in Practice and in online matches. The keyboard keeps its own keys. Your opponent needs nothing.
+
+![Set up your controller](docs/images/61-controller-setup.jpg)
 
 ### Health bars tab
 
