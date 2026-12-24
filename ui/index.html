@@ -257,6 +257,8 @@
       <!-- Controls: which game button each controller button presses in launcher fights (ui/binds.js, hook/binds.inc.c).
            The rows sit as on an Xbox-layout fightstick: top X Y RB LB, bottom A B RT LT (app.js renderBinds). -->
       <div class="tab-panel" data-panel="controls" data-back-to="#screen-options .tab.is-on" hidden>
+        <div class="row pad-row"><button class="btn" type="button" id="pad-setup">Set up controller</button><span class="hint" id="pad-status" role="status"></span></div>
+        <label class="opt-row">Button icons<select id="pad-icons-pick"><option value="auto">Match my controller</option><option value="xbox">Xbox</option><option value="ps">PlayStation</option><option value="ns">Switch</option><option value="any">By position</option></select></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-on"><span>Use these buttons in fights<small>Off: the buttons you set in the game's own Options.</small></span></label>
         <div class="bind-grid" id="bind-grid"></div>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
@@ -628,6 +630,15 @@
     <div class="bc-body" id="bc-body"></div>
     <p class="hint bc-hint" aria-live="polite"></p>
     <div class="row end"><button class="btn btn-gilt" type="button" id="bc-close">Close</button></div>
+  </dialog>
+  <!-- A controller the launcher does not know: press each button once (ui/pads.js createSetup) -->
+  <dialog class="frame training-card padsetup" id="padsetup-dialog" aria-labelledby="ps-title">
+    <svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg>
+    <h2 id="ps-title">Set up your controller</h2>
+    <p class="ts-fighters" id="ps-ask" aria-live="polite"></p>
+    <p class="ps-where" id="ps-where"></p>
+    <p class="hint ps-note" id="ps-note" aria-live="polite"></p>
+    <div class="row ps-btns"><button class="btn" type="button" id="ps-skip">Skip</button><button class="btn" type="button" id="ps-again">Start again</button><button class="btn" type="button" id="ps-cancel">Cancel</button></div>
   </dialog>
   <dialog class="frame" id="report-dialog">
     <h3>Send report</h3>

@@ -9,6 +9,7 @@
 //   that mix to the lobby server as sp.au, which passes it to listening viewers of the set on stream.
 // Viewer: the bridge hands over each sp.au packet when the replay reaches its frame (spec-au); it is decoded and played
 //   beside the game's own sound, with a volume slider and a mute in the watch column (on at 70 % by default).
+import { gamepads } from './pads.js';
 import { commentaryRole, listenDefault, volumeFrom, assignSlots, stampFor, parseReport, MixPacker, toB64, fromB64,
   voicePacket, opusVoice, talkSetting, voicePages, meterPct } from './commentary-view.js';
 
@@ -116,7 +117,7 @@ export function installCommentary({ S, $, esc, toast, send, srvRendezvous }) {
     clearInterval(air.padTimer);
     if (!air.on || talk().mode !== 'pad') return;
     air.padTimer = setInterval(() => {
-      const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean), b = talk().pad;
+      const pads = gamepads(), b = talk().pad;
       const down = pads.some(p => p.buttons[b]?.pressed);
       if (down !== air.held) { air.held = down; applyTalk(); render(); }
     }, 30);
@@ -124,7 +125,7 @@ export function installCommentary({ S, $, esc, toast, send, srvRendezvous }) {
   function bindPad() {                                       // the next pad button pressed becomes push to talk
     const t0 = Date.now();
     const look = setInterval(() => {
-      for (const p of [...(navigator.getGamepads?.() ?? [])].filter(Boolean)) {
+      for (const p of gamepads()) {
         const i = p.buttons.findIndex(x => x.pressed);
         if (i >= 0) { lsSet(LS.pad, i); clearInterval(look); air.binding = false; padWatch(); render(); return; }
       }

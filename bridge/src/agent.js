@@ -38,7 +38,7 @@ import { hdrMethods } from './hdr-agent.js';
 import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
-import { writeBindsFile } from './binds.js';
+import { writeBindsFile, writePadsFile } from './binds.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
@@ -904,6 +904,7 @@ export class Agent {
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
     if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
     if (msg.t === 'binds') return this.setBinds(msg.binds);
+    if (msg.t === 'pads') return this.setPads(msg.maps, msg.icons, msg.seen);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
     if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
@@ -1863,6 +1864,12 @@ export class Agent {
       const line = writeBindsFile(this.modDir, binds);
       if (line !== this.bindsLine) { this.bindsLine = line; this.log(`bridge: button bindings ${line}`); }
     } catch (e) { this.log('bridge: could not write the bindings file: ' + e.message); }
+  }
+
+  /** Controllers that are not Xbox-type: what each of their buttons is, for the DLL, which reads them for the game. */
+  setPads(maps, icons, seen) {
+    try { if (writePadsFile(this.modDir, maps, icons, seen)) this.log('bridge: controller file written'); }
+    catch (e) { this.log('bridge: could not write the controller file: ' + e.message); }
   }
 
   /** Background blur on/off for the mod; it applies it in the running game. */

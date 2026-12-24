@@ -21,6 +21,7 @@ static void hlog(const char *fmt, ...) { va_list a; va_start(a, fmt); vprintf(fm
 typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } XPad;
 typedef struct { DWORD dwPacketNumber; XPad Gamepad; } XState;
 static HWND ov_find_game(void) { return NULL; }
+static int g_family; static int ov_pad_family(void) { return g_family; }
 static DWORD ov_read_pad(XState *st) { (void)st; return ERROR_DEVICE_NOT_CONNECTED; }
 typedef DWORD (WINAPI *XGetStateFn)(DWORD, XState *);
 static XGetStateFn g_xget_real;                           /* device filter: off without a hooked XInput */
@@ -161,8 +162,8 @@ int main(void) {
     CHECK((ov_px_alpha(OV_PX(OV_PANEL)) >> 24) == (uint32_t)g_oa[OC_PANEL], "panel: its alpha");
     {   /* the controller icons (ui/icons/pad, compiled by tools/art/gen_pad_icons.py): solid in the corner-less middle, empty corners */
         CHECK(OV_PI_COUNT == 10 && OV_PI_SIZE == 64, "ten icons, 64 px");
-        CHECK((g_padicon[OV_PI_A][0] >> 4) == 0 && (g_padicon[OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");
-        CHECK((g_padicon[OV_PI_A][20 * 64 + 30] & 15) > 8, "A: the letter is marked (drawn dark)");
+        CHECK((g_padicon[ov_pad_family()][OV_PI_A][0] >> 4) == 0 && (g_padicon[ov_pad_family()][OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");
+        CHECK((g_padicon[ov_pad_family()][OV_PI_A][20 * 64 + 30] & 15) > 8, "A: the letter is marked (drawn dark)");
         /* drawn in the prompts: the text colour fill and the dark letter, straight into the frame */
         OvWatch pd = w; pd.pad = 1;
         ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &pd); GdiFlush();

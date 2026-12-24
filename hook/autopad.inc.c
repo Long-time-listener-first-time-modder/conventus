@@ -62,8 +62,18 @@ static DWORD xget_read(DWORD idx, XState *st) {
         st->Gamepad.bRightTrigger = (g_pad_trig[idx] & 2) ? 255 : 0;
         return ERROR_SUCCESS;
     }
-    return g_xget_real ? g_xget_real(idx, st) : ERROR_DEVICE_NOT_CONNECTED;
+    { PadX p; DWORD n;                                   /* a controller that is not Xbox-type, in this slot (padsdev.inc.c) */
+      if (st && pd_get(idx, &p, &n)) {
+          memset(st, 0, sizeof(*st));
+          st->dwPacketNumber = n; st->Gamepad.wButtons = p.buttons; st->Gamepad.bLeftTrigger = p.lt; st->Gamepad.bRightTrigger = p.rt;
+          st->Gamepad.sThumbLX = p.lx; st->Gamepad.sThumbLY = p.ly; st->Gamepad.sThumbRX = p.rx; st->Gamepad.sThumbRY = p.ry;
+          return ERROR_SUCCESS;
+      } }
+    { DWORD r = g_xget_real ? g_xget_real(idx, st) : ERROR_DEVICE_NOT_CONNECTED;
+      if (r == ERROR_SUCCESS && st && st->Gamepad.wButtons) pd_real_used();       /* the overlay's icons follow the pad in use */
+      return r; }
 }
+static int pd_real(DWORD slot) { XState st; return g_xget_real && g_xget_real(slot, &st) == ERROR_SUCCESS; }
 
 static int pad_patch_iat(void) {
     uint8_t *base = (uint8_t *)GetModuleHandleW(NULL);
@@ -200,7 +210,9 @@ static DWORD WINAPI pad_thread(LPVOID arg) {
 static void pad_init(void) {
     if (pad_patch_iat()) {
         hlog("autopad: XInputGetState import patched (slot %p, real %p)", (void *)g_xget_slot, (void *)g_xget_real);
-        HANDLE t = CreateThread(NULL, 0, pad_thread, NULL, 0, NULL);
+        HANDLE t = CreateThread(NULL, 0, pads_thread, NULL, 0, NULL); if (t) CloseHandle(t);
+        di_patch();
+        t = CreateThread(NULL, 0, pad_thread, NULL, 0, NULL);
         if (t) CloseHandle(t);
     } else hlog("autopad: XInputGetState import not found; autopilot unavailable");
 }
