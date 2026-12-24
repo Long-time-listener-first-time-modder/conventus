@@ -2412,3 +2412,4 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   buffer length exe+0x4438268, "device changed" exe+0x4438264, output channels exe+0x4438272). Four pieces of game code are compared first.
 - Offline Practice, six settings of 9 s with attacks, output level of the PC: default 0.111 usual / 0.246 loud; music 0: 0.023 / 0.270; effects and voices
   0: 0.119 / 0.148; back to default 0.120 / 0.258. Never silent, buffer 67 -> 33 -> 25 -> 67 ms, no "queue ran empty". One PC, not online yet.
+- 10 minutes offline Practice at 33 ms with 3D sound (irc_1002), 404 attacks while the launcher's window check ran beside it: no "queue ran empty".
