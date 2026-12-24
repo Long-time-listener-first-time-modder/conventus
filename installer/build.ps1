@@ -80,8 +80,8 @@ $ini = Join-Path $gue 'UE4SS-settings.ini'
 [IO.File]::WriteAllLines($ini, [string[]]((Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible)\s*=.*$', '$1 = 0'), $utf8)
 $mods = Join-Path $gue 'Mods'
 New-Item -ItemType Directory -Force $mods | Out-Null
-Get-ChildItem (Join-Path $ue 'Mods') -Directory | Where-Object Name -ne 'SC6NetplayProbe' | ForEach-Object { Copy-Item $_.FullName $mods -Recurse }
-Copy-Item (Join-Path $ue 'Mods\mods.txt') $mods
+Get-ChildItem (Join-Path $ue 'Mods') -Directory | Where-Object Name -notlike 'SC6*' | ForEach-Object { Copy-Item $_.FullName $mods -Recurse }
+[IO.File]::WriteAllLines((Join-Path $mods 'mods.txt'), [string[]](Get-Content (Join-Path $ue 'Mods\mods.txt') | Where-Object { $_ -notmatch '^SC6' -or $_ -match '^SC6NetplayProbe\b' }), $utf8)   # lab mods stay on this PC
 $probe = Join-Path $mods 'SC6NetplayProbe'
 New-Item -ItemType Directory -Force (Join-Path $probe 'Scripts') | Out-Null
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-Path $probe 'Scripts')
