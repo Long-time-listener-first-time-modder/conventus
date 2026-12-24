@@ -561,7 +561,7 @@ Everything but Quality applies at once.
 ![Options: Lighting](docs/images/21-options-lighting.jpg)
 
 Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
-brighter bounce light. A sixth, **Glowing eyes and weapons**, gives the parts of a fighter that shine, like Nightmare's eyes, a soft glow.
+brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of a fighter that shine, like Nightmare's eyes, glow brighter.
 All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
 
 **Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
