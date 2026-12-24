@@ -2364,3 +2364,35 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - `installer/build.ps1` ships only UE4SS's own mods and SC6NetplayProbe (a lab mod, SC6ReplayProbe, switched off, had been in the package).
 - Final build installed over 0.3.15, started through Explorer from the installed starter with Defender on: no alert, 593 files as staged,
   game started, launcher music = the Soul Edge track. Owner confirmed music and own controllers on the build before (same code).
+
+## 2026-12-23 - Crimson moon: the stage pictures' painterly look (built, not run in the launcher)
+- The moon, the sky and the clouds get the brushwork of the stage pictures (and the rank icons): flat brush strokes,
+  streaks, colour dabs, a faint warm / cool drift and the canvas weave lit from the upper left. All of it is worked out
+  once when the scene is painted (start, theme change, resize); nothing new moves or is filtered per frame.
+- `ui/moon-painted.webp` is the moon photo with the strokes baked in (`tools/art/paint_moon.py` from `ui/moon.webp`,
+  which stays as the source). scene.js draws it as before: dimmed, gently blurred, in its halo.
+- `ui/paint.js`: `kuwahara()` (the strokes) and `finish()` (streaks, dabs, drift, weave as one layer). The sky takes the
+  layer in soft light, so the dark sky stays dark; the clouds take it atop, so they keep their shape. The clouds' strokes
+  are at 40 % at the noise's own resolution, so the wisps stay. One layer per screen size, shared by sky and clouds.
+- Kept: the wispy smoke clouds, the dimmer blurred moon in its halo, the clouds brightening only over the moon.
+- Cost: about 0.3 to 0.5 s more for the one-time paint (measured in node at 1920 x 1080 and 3840 x 2160), nothing per frame.
+  `PAINT` in scene.js sets the strength (1 = as on the stage pictures, 0 = off).
+
+## 2026-12-23 - The painterly look on the fire glow and on Crest: Amber's page (built, not run in the launcher)
+- `tools/art/painterly.py`: the stage pictures' brushwork for pictures made ahead of time (the rank icons' painterly(),
+  with dabs, drift and weave lighter and darker in proportion so dark pictures stay dark). `paint_moon.py` uses it now;
+  `ui/moon-painted.webp` rebuilt with it.
+- Crimson moon fire glow: `ui/glow-paint.webp` (960 x 297, `tools/art/make_glow_paint.py`) is a still mask of brush
+  dabs and strokes on `.crimson-glow`, intersected with its fade from the bottom. The colours drift beneath it as before.
+  A mask goes with the layer on the graphics card: nothing more is painted per frame. 60-100 % (mostly 80-100 %), so the
+  glow keeps its strength.
+- Profile theme Crest: Amber (number 7): its page background gets the brushwork (`paint=True` in
+  `tools/art/profile_themes/build.py`, nearly half the original kept so the crest stays clear). The other 15 themes
+  rebuild to the same pixels; only `crest-amber/background.jpg` changed. The banner and plate are as before.
+
+## 2026-12-23 - Painted clouds: no line where the drifting copies meet (checked in the launcher page in hidden Edge, 3840 x 2160)
+- The painterly patch blurred the cloud tile on a canvas, which fades the tile's own edges, so a dark vertical line showed
+  where its two copies meet and drifted across the sky. `strokeTile()` in `ui/paint.js` now does the strokes and the 0.5 px
+  softening on the pixels, going round the tile's left and right edges. `bridge/test/sky.test.js` checks that the tile
+  comes out the same wherever it is cut.
+- Step in the clouds at the join: 1.43 with the patch, 1.04 now, 0.93 before the patch. 144 frames a second as before.

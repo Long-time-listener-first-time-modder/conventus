@@ -1,5 +1,5 @@
 # Release check: does Windows Defender pass everything a player gets? Report only, nothing is quarantined.
-#   .\installer\check-defender.ps1 [-Version 0.3.15-alpha]
+#   .\installer\check-defender.ps1 [-Version 0.3.16-alpha]
 # build.ps1 runs it. Run it AGAIN right before publishing: Defender's cloud can flag a file later (0.3.12's starter was
 # quarantined 37 minutes after installing). It scans the staged files (what gets installed, not only the setup program),
 # the setup program and the server downloads, with today's definitions, and lists any Conventus alert on this PC.
