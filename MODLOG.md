@@ -2446,3 +2446,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - The arena floor is `STG003_BattleGround` with the material `MI_STG003_RockWall`: soil `Soil2_BC` + `Soil_NRM` (8 repeats), grass `Ground2_BC` +
   `Ground_NRM` (16 repeats), rock. `MI_STG003_Ground` (gravel and moss, 256) is only the land outside: new textures there changed nothing under the fighters.
 - Which layer shows where: give each "Custom ... Color" of a dynamic material instance its own colour and take a picture.
+
+## 2026-12-24 - Glowing eyes and weapons (offline Practice, 1440p, scale 100)
+
+- Fighter and weapon materials carry glow colours (EmissionColor1 to 4, IrisEmission, EvilIrisEmission, ...). Three times the game's own number gives a
+  soft bloom, 20 times is a blob. Set on a dynamic instance; put back exactly when switched off.
+- Whole roster, one costume each, on Cursed Moonlit Woods: applied by itself to every newly loaded pair, off and on again without errors. Easy to see on
+  Nightmare and Yoshimitsu (eyes), smaller on Cervantes (chest) and Inferno. Taki, Kilik, Groh, Zasalamel, Azwel, Geralt, Haohmaru and Hwangseo have glow
+  colours too, but look the same in their normal stance. Not seen yet: Soul Charge and other forms (the simulated input did not start one).
+- Windswept Plains: 4096 soil colour (BC1) and bump (BC5) load fine in the arena's soil slot (13 mips, 33 MB together).

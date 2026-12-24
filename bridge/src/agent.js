@@ -41,7 +41,7 @@ import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile, writePadsFile } from './binds.js';
 import { writeSoundFile, readSoundState } from './sound.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
-export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
+export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo, gameCrashes } from './report.js';
@@ -1933,14 +1933,13 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, ground, LIGHT_KEYS) and one "fit stage fighters% stage%" per changed stage; the mod applies each when it changes. */
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, LIGHT_KEYS) and one "fit stage fighters% stage%" per changed stage; the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
     if (g.aa) lines.push('aa ' + g.aa);
     if (g.scale) lines.push('scale ' + g.scale);
     if (g.filter) lines.push('filter ' + g.filter);
-    if (g.ground) lines.push('ground ' + g.ground);
     for (const k of LIGHT_KEYS) if (g[k] !== undefined) lines.push(k + ' ' + g[k]);
     if (g.fit) lines.push(...g.fit);
     if (!lines.length && !g.fit) return;

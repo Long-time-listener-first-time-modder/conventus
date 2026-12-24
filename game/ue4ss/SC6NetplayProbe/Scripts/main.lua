@@ -1365,6 +1365,59 @@ do
   end)
 end
 
+-- Glowing eyes and weapons (launcher Options > Lighting): "glow 0|1" in sc6probe_gfx.txt. The fighters' materials have glow
+-- colours of their own; three times as bright, the stage's own bloom gives them a soft glow. Always from the game's own
+-- colour: a value that is not the one set here last is the game's (another fighter, or changed by the game). Only names and
+-- numbers are kept, never a material. Done when the switch changes and once after new fighters load. Looks only, this PC only.
+do
+  local SOFT = 3
+  local GLOW = { "EmissionColor1", "EmissionColor2", "EmissionColor3", "EmissionColor4", "EmissiveColor", "IrisEmission", "EvilIrisEmission", "EvilScleraEmission" }
+  local on, dirtyAt, hooked, own, lastError = false, nil, false, {}, nil
+  local function same(a, b) return math.abs(a - b) <= 1e-3 * math.max(1, math.abs(b)) end
+  local function pass()
+    local seen, names, n = {}, {}, 0
+    for _, c in ipairs(FindAllOf("SkeletalMeshComponent") or {}) do
+      if valid(c) and not c:GetFullName():find("Default__", 1, true) then
+        for i = 0, (safe(function() return c:GetNumMaterials() end) or 0) - 1 do
+          local m = c:GetMaterial(i)
+          if valid(m) then
+            local made = safe(function() return m:GetClass():GetFName():ToString() end) == "MaterialInstanceDynamic"
+            local name = safe(function() return (made and m.Parent or m):GetFName():ToString() end) or ""
+            for _, p in ipairs(GLOW) do
+              local v = safe(function() return m:K2_GetVectorParameterValue(FName(p)) end)
+              if v and (v.R > 0 or v.G > 0 or v.B > 0) then
+                local key = tostring(c:GetAddress()) .. " " .. i .. " " .. name .. " " .. p; local o = own[key]
+                if not (o and same(v.R, o.r * o.x) and same(v.G, o.g * o.x) and same(v.B, o.b * o.x)) then o = { r = v.R, g = v.G, b = v.B, x = 1 } end
+                local x = on and SOFT or 1
+                if o.x ~= x then
+                  if not made then m = c:CreateDynamicMaterialInstance(i, m); made = true end
+                  if valid(m) then m:SetVectorParameterValue(FName(p), { R = o.r * x, G = o.g * x, B = o.b * x, A = v.A }); o.x = x; n = n + 1; names[name] = true end
+                end
+                own[key] = o; seen[key] = true
+              end
+            end
+          end
+        end
+      end
+    end
+    for k in pairs(own) do if not seen[k] then own[k] = nil end end      -- gone with its fighter
+    local l = {}; for k in pairs(names) do l[#l + 1] = k end; table.sort(l)
+    log(string.format("glow: %s, %d colours set: %s", on and "on" or "off", n, table.concat(l, " "):sub(1, 400)))
+  end
+  gameLoop(500, function()
+    local ok, err = pcall(function()
+      local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
+      local v = t and ("\n" .. t):match("\nglow ([01])")
+      if v and (v == "1") ~= on then
+        on = v == "1"; dirtyAt = os.time()
+        if not hooked then hooked = true; pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleChara", function() if on then dirtyAt = os.time() + 2 end end) end
+      end
+      if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; pass() end
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("glow: error " .. lastError) end
+  end)
+end
+
 -- Faraway Meadow (STG015) always starts on full grass (owner 2026-12-19). The game deals this stage's tiles at random on
 -- each load (STG015_InfinitySetting); some start tiles have little or no grass. The tile placed in the map itself is a
 -- full one and is always loaded, hidden at the start position when unused, with the same ground as every tile: it is shown

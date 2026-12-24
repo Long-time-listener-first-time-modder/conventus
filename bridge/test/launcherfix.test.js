@@ -477,13 +477,13 @@ test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Gam
   assert.match(app, /scale: Number\(\$\('#gfx-scale'\)\.value\)/, 'render scale saved with the screen profile');
 });
 
-test('Options > Lighting: five switches, all off by default, sent on change and on connect', () => {
+test('Options > Lighting: six switches, all off by default, sent on change and on connect', () => {
   const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const i = html.indexOf('data-panel="lighting"');
   assert.ok(i > 0, 'the panel is there');
   const panel = html.slice(i, html.indexOf('<div class="tab-panel"', i + 10));
-  for (const [k, name] of [['soft', 'Soft shadows'], ['contact', 'Contact shadows'], ['distant', 'Distant shadows'], ['ambient', 'Deeper ambient shading'], ['bounce', 'Brighter bounce light']]) {
+  for (const [k, name] of [['soft', 'Soft shadows'], ['contact', 'Contact shadows'], ['distant', 'Distant shadows'], ['ambient', 'Deeper ambient shading'], ['bounce', 'Brighter bounce light'], ['glow', 'Glowing eyes and weapons']]) {
     assert.match(panel, new RegExp(`<label class="toggle-row"><input type="checkbox" class="toggle" id="lit-${k}"><span>${name}<small>`), name);
   }
   assert.match(app, /const gameLight = k => localStorage\.getItem\('sc6\.light\.' \+ k\) === '1';/, 'off unless switched on');

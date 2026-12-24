@@ -40,3 +40,10 @@ test('stage light screen: opened from Lighting, sent on connect and on change, b
   assert.match(app, /S\.bridge\.send\(\{ t: 'stage-light', stages: stageLight\(\) \}\)/, 'on connect'); assert.match(app, /S\.bridge\?\.send\?\.\(\{ t: 'stage-light'/, 'on change');
   assert.match(app, /slDlg\.addEventListener\('close', [^\n]*#stage-light-open/);
 });
+test('glow: the mod makes glowing parts three times as bright, again for every new fighter, and puts the game\'s own colours back', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Glowing eyes and weapons (launcher Options > Lighting)'); assert.ok(at > 0);
+  const b = lua.slice(at, lua.indexOf('\n-- Faraway Meadow (STG015)', at));
+  assert.match(b, /local SOFT = 3\b/); assert.match(b, /\\nglow \(\[01\]\)/); assert.match(b, /NotifyOnNewObject, "\/Script\/LuxorGame\.LuxBattleChara"/);
+  for (const p of ['EmissionColor1', 'EmissionColor4', 'IrisEmission', 'EvilIrisEmission']) assert.ok(b.includes(`"${p}"`), p);
+  assert.doesNotMatch(read('../src/agent.js'), /g\.ground/, 'nothing left of Ground detail');
+});

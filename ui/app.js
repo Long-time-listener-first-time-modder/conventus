@@ -1769,7 +1769,7 @@ $('#sl-reset-all').onclick = () => { saveStageLight({}); toast('Every stage has 
 $('#sl-done').onclick = () => slDlg.close();
 slDlg.addEventListener('close', () => { if (S.screen === 'options') $('#stage-light-open').focus(); });
 // Options > Lighting: five switches, off = the base game's own lighting
-const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce'];
+const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
 for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
 // Options > Controls: which game button each controller button presses in launcher fights (ui/binds.js). One set per PC,
