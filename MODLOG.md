@@ -2438,3 +2438,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 - Raising the floors' bump strengths made the ground look muddy, so the option is gone. Better ground needs better textures, not stronger bumps.
   The owner's worst case is the bare earth of Windswept Plains (`MI_STG003_Ground`).
+
+## 2026-12-24 - Swapping a stage texture works; which floor is which on Windswept Plains (offline Practice, 1440p, scale 100)
+
+- A plain pak in `~mods` with a cooked texture (.uasset, .uexp, .ubulk) replaces the game's, also at a larger size: 1024 to 2048 with 12 mips, the five
+  largest in the .ubulk. Besides the sizes, the skip offset and the lengths in the .uasset need the new values. PF_DXT1 and PF_BC5 tried.
+- The arena floor is `STG003_BattleGround` with the material `MI_STG003_RockWall`: soil `Soil2_BC` + `Soil_NRM` (8 repeats), grass `Ground2_BC` +
+  `Ground_NRM` (16 repeats), rock. `MI_STG003_Ground` (gravel and moss, 256) is only the land outside: new textures there changed nothing under the fighters.
+- Which layer shows where: give each "Custom ... Color" of a dynamic material instance its own colour and take a picture.
