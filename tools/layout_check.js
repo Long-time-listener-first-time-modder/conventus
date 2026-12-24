@@ -2,7 +2,7 @@
 // the window or sit under the button legend, and pages that scroll. Runs on this PC only: its own lobby server, launcher
 // and hidden Edge, a stand-in game, and a temp folder it removes. The real game, your account and your settings are not used.
 //   cd rust-server && cargo build --release      (once)
-//   node tools/layout_check.js [--shots <folder>] [--size 1280x720[,1920x1080]] [--port 7680]
+//   node tools/layout_check.js [--shots <folder>] [--size 1280x720[,1920x1080]] [--port 7680] [--app installer/out/stage/app]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : proc
 const SIZES = arg('--size') ? arg('--size').split(',').map(x => x.split('x').map(Number))
   : [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1600, 900], [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [3440, 1440], [3840, 2160]];
 const SHOTS = arg('--shots');
+const APP = arg('--app') && path.resolve(arg('--app'));     // a packaged launcher (installer/out/stage/app) instead of this checkout
 const P = Number(arg('--port') ?? 7680);                                              // ports P..P+5
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'conventus-layout-'));
@@ -90,7 +91,7 @@ async function main() {
   if (!edge) throw new Error('Microsoft Edge was not found');
   const mod = path.join(tmp, 'game', 'Mods', 'SC6NetplayProbe'); fs.mkdirSync(mod, { recursive: true });
   start(server, ['--port', P, '--udp-port', P + 1].map(String), { SC6_DATA: path.join(tmp, 'accounts.json') });
-  start(process.execPath, ['bridge/src/launcher.js'], { LOCALAPPDATA: path.join(tmp, 'app'), SC6_FAKE_GAME: '1', SC6_MOD_DIR: mod, SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1',
+  start(APP ? path.join(APP, 'node', 'node.exe') : process.execPath, [path.join(APP ?? ROOT, 'bridge', 'src', 'launcher.js')], { LOCALAPPDATA: path.join(tmp, 'app'), SC6_FAKE_GAME: '1', SC6_MOD_DIR: mod, SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1',
     SC6_BRIDGE_PORT: P + 2, SC6_DLL_PORT: P + 3, SC6_GGPO_PORT: P + 4, SC6_LOBBY: `ws://127.0.0.1:${P}/ws`, SC6_PROFILE: path.join(tmp, 'profile'), SC6_LOGS: path.join(tmp, 'logs') });
   await sleep(4000);
   start(edge, ['--headless=new', `--remote-debugging-port=${P + 5}`, `--user-data-dir=${path.join(tmp, 'edge')}`, '--no-first-run', '--disable-extensions', '--mute-audio', '--hide-scrollbars', `http://127.0.0.1:${P + 2}/`]);
