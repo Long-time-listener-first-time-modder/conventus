@@ -62,6 +62,12 @@ const STEPS = [
   ['friends', `back(); await W(400); Q('[data-go=friends]').click()`],
   ...options.map((t, i) => [`options, ${t}`, (i ? '' : `back(); await W(400); Q('[data-go=options]').click(); await W(500); `) + `Q('#screen-options [data-tab=${t}]').click()`]),
   // a stand-in controller the launcher does not know: its first press opens the setup; the buttons answer it, one is taken twice
+  ['ear test, start', `{ const p = Q('#snd-profile'); p.value = ''; p.dispatchEvent(new Event('change')); } Q('#screen-options [data-tab=sound]').click(); await W(200); const h = Q('#snd-hrtf'); h.focus(); h.click(); await W(700); if (!Q('#eartest-dialog').open || h.checked) throw new Error('3D sound without a profile did not open the ear test');`],
+  ['ear test, compare', `Q('#et-ok').click(); await W(900); Q('#et-b').click(); await W(100); if (Q('#et-ok').textContent !== 'Choose B' || Q('#et-b').getAttribute('aria-pressed') !== 'true') throw new Error('B is not the one heard')`],
+  ['ear test, result', `const x = await (await fetch('ears/index.json')).json(), r = p => p === 'irc_1002' ? -1 : x.near.irc_1002.indexOf(p); let n = 0;
+    while (/^Comparison/.test(Q('#et-ask').textContent) && n++ < 20) { const [a, b] = Q('#eartest-dialog').dataset.pair.split(' '); Q(r(a) < r(b) ? '#et-a' : '#et-b').click(); Q('#et-ok').click(); await W(350); }
+    if (n !== 11 || !/^IRC 1002 fits/.test(Q('#et-ask').textContent)) throw new Error('after ' + n + ': ' + Q('#et-ask').textContent)`],
+  ['ear test, saved', `Q('#et-ok').click(); await W(400); const v = JSON.parse(localStorage.getItem('sc6.sound')); if (Q('#eartest-dialog').open || !v.hrtf || v.profile !== 'irc_1002' || !Q('#snd-hrtf').checked || Q('#snd-profile').value !== 'irc_1002' || document.activeElement?.id !== 'snd-hrtf') throw new Error('not saved: ' + JSON.stringify(v) + ' focus ' + document.activeElement?.id)`],
   ['controller setup', `Q('#screen-options [data-tab=controls]').click(); localStorage.removeItem('sc6.pads'); const rest = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29];
     const pad = window.standIn = { index: 0, id: 'Stand-in Stick (Vendor: 1209 Product: ' + (0x5000 + innerWidth * 3 + innerHeight).toString(16) + ')', mapping: '', connected: true, buttons: [], axes: rest };
     window.press = async (b, ax) => { pad.buttons = Array.from({ length: 14 }, (_, i) => ({ pressed: i === b, value: i === b ? 1 : 0 })); if (ax) pad.axes = rest.with(...ax); await W(120); pad.buttons = pad.buttons.map(() => ({ pressed: false, value: 0 })); pad.axes = rest; await W(120); };

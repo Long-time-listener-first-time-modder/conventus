@@ -14,17 +14,19 @@ const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
 const PAKS = path.join('Content', 'Paks');
 const BGM = /\/Content\/Sound\/_resource\/BGM\/BGM\.acb$/i;
 const SYSTEM = /\/Content\/Sound\/_resource\/SE\/System\/System\.acb$/i;
+const WEAPON = /\/Content\/Sound\/_resource\/SE\/Weapon\/CS_001_0\.acb$/i;   // a guarded sword blow for the ear test (ui/eartest.js)
+const CLASH_CUE = 'CS_Guard_1_Strong';
 const MENU_CUE = /(^|_)Main_Menu$/;
 // the launcher's track for owners of the DLC it came with (dlc.js MUSIC_DLC): the first of the cue's two recordings
 const SOUL_EDGE = /\/309_Gallery_BGM_SoulEdge\.acb$/i;
 // the launcher's interface sounds: the game's own menu sound effects (cue names in System.acb)
 export const SFX_CUES = { move: 'Menu_General_Select_V', decide: 'Menu_General_Decide', cancel: 'Menu_General_Cancel',
   tab: 'Menu_CHR_Select_H', tick: 'Menu_CharaSelect_TimeCount' };
-/** Cache stamp: the game files' stamp plus this cache's layout version (v2: + sound effects). */
-export const musicStamp = (gameDir, track = 'main') => artStamp(gameDir) + '|v2' + (track === 'main' ? '' : '|' + track);
+/** Cache stamp: the game files' stamp plus this cache's layout version (v2: + sound effects, v3: + the clash). */
+export const musicStamp = (gameDir, track = 'main') => artStamp(gameDir) + '|v3' + (track === 'main' ? '' : '|' + track);
 
 /** Decodes the menu music (track 'main': the game's main menu theme, 'soulEdge': the Soul Edge track) into outDir/menu.wav and the menu sound effects into outDir/sfx/*.wav, + index.json
- *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names] }). */
+ *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names], clash: 'sfx/clash.wav' or null }). */
 export function extractMusic({ gameDir, outDir, track = 'main' }) {
   const paks = fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort().map(f => path.join(gameDir, PAKS, f));
   if (!paks.length) throw new Error('no pak files in ' + path.join(gameDir, PAKS));
@@ -33,17 +35,17 @@ export function extractMusic({ gameDir, outDir, track = 'main' }) {
   for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
   const key = head && findKey(exe, head);
   if (!key) throw new Error('pak key not found in the game exe');
-  const found = { bgm: null, system: null }, bgm = track === 'soulEdge' ? SOUL_EDGE : BGM;
+  const found = { bgm: null, system: null, weapon: null }, bgm = track === 'soulEdge' ? SOUL_EDGE : BGM;
   try {
     for (const p of [...paks].reverse()) {                // a later (patch) pak wins
       let pk; try { pk = openPak(p, key); } catch { continue; }
       try {
-        for (const [k, re] of [['bgm', bgm], ['system', SYSTEM]]) {
+        for (const [k, re] of [['bgm', bgm], ['system', SYSTEM], ['weapon', WEAPON]]) {
           if (found[k]) continue;
           const name = [...pk.entries.keys()].find(n => re.test(n)); if (name) found[k] = pk.read(name);
         }
       } finally { pk.close(); }
-      if (found.bgm && found.system) break;
+      if (found.bgm && found.system && found.weapon) break;
     }
   } finally { key.fill(0); }
   if (!found.bgm) throw new Error(`the game files have no ${track === 'soulEdge' ? '309_Gallery_BGM_SoulEdge' : 'BGM'}.acb`);
@@ -66,9 +68,14 @@ export function extractMusic({ gameDir, outDir, track = 'main' }) {
       sfx[name] = `sfx/${name}.wav`;
     } catch { sfxMissing.push(name); }
   }
+  let clash = null;
+  try {
+    const w = parseAcb(found.weapon).cues.get(CLASH_CUE)?.find(x => x.data && x.encodeType === 2);
+    fs.writeFileSync(path.join(outDir, 'sfx', 'clash.wav'), encodeWav(decodeHca(w.data, { window }))); clash = 'sfx/clash.wav';
+  } catch {}                                             // the launcher makes one itself
   const manifest = { stamp: musicStamp(gameDir, track), file: 'menu.wav', cue: cue[0], sampleRate: r.sampleRate,
     loopStart: r.loop ? r.loop.start / r.sampleRate : 0, loopEnd: r.loop ? r.loop.end / r.sampleRate : r.pcm.length / r.channels / r.sampleRate,
-    sfx, sfxMissing };
+    sfx, sfxMissing, clash };
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(manifest, null, 1));
   return manifest;
 }

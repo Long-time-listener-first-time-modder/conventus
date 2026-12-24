@@ -23,6 +23,8 @@ import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
 import { LEVELS, normalizeSound, withPreset, withLevel } from './sound.js';
+import { parseMhr, RATE } from './ears.js';
+import { createEarTest, renderPath, renderFight, madeClash } from './eartest.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
@@ -1671,7 +1673,65 @@ $('#snd-profile').onchange = e => saveSound({ ...gameSound(), profile: e.target.
 $('#snd-hrtf').onchange = e => { if (e.target.checked && !gameSound().profile) { e.target.checked = false; openEarTest(); return; } saveSound({ ...gameSound(), hrtf: e.target.checked }); };
 $('#snd-find').onclick = () => openEarTest();
 fetch('ears/index.json').then(r => r.json()).then(x => { earList = x.profiles; renderSound(); }).catch(() => {});
-function openEarTest() { $('#snd-profile').focus(); toast('Choose an ear profile first.'); }
+// Find my ear profile (ui/eartest.js): listen to A and B in turn, keep the better one; about 11 times, then hear the winner in a short fight
+const earDlg = $('#eartest-dialog');
+let ear = null;                                            // { stage, test, index, clash, ctx, hear, play, from }
+const earFiles = new Map();
+async function earProfile(id) { if (!earFiles.has(id)) earFiles.set(id, parseMhr(await (await fetch(`ears/${id}.mhr`)).arrayBuffer())); return earFiles.get(id); }
+async function earClash(ctx) {                             // the game's own guard clash (the bridge's sound cache), or one made here
+  try {
+    const m = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); if (!m.clash) throw 0;
+    const b = await ctx.decodeAudioData(await (await fetch('/music/' + m.clash)).arrayBuffer()), o = Float32Array.from(b.getChannelData(0)); let top = 0; for (const v of o) top = Math.max(top, Math.abs(v));
+    if (!(top > 0.01)) throw 0; return o.map(v => v / top * 0.9);
+  } catch { return madeClash(); }
+}
+function earStop() { for (const s of ear?.play ?? []) { try { s.src.stop(); } catch {} } if (ear) ear.play = []; }
+/** Two sounds in step, looping; `ear.hear` is the one you hear. */
+function earLoop(sounds) {
+  earStop(); const at = ear.ctx.currentTime + 0.05;
+  ear.play = sounds.map((s, i) => { const b = ear.ctx.createBuffer(2, s.left.length, RATE); b.copyToChannel(s.left, 0); b.copyToChannel(s.right, 1);
+    const src = ear.ctx.createBufferSource(), gain = ear.ctx.createGain(); src.buffer = b; src.loop = true; gain.gain.value = i === ear.hear ? 1 : 0; src.connect(gain).connect(ear.ctx.destination); src.start(at); return { src, gain }; });
+}
+function earHear(i) { ear.hear = i; ear.play.forEach((p, k) => p.gain.gain.setTargetAtTime(k === i ? 1 : 0, ear.ctx.currentTime, 0.015)); paintEarHear(); }
+function paintEarHear() { $('#et-a').setAttribute('aria-pressed', String(ear.stage !== 'ready' && ear.hear === 0)); $('#et-b').setAttribute('aria-pressed', String(ear.stage !== 'ready' && ear.hear === 1)); }
+function earText(ask, text, a, b, ok, other) { for (const [id, t] of [['et-ask', ask], ['et-text', text], ['et-a', a], ['et-b', b], ['et-ok', ok], ['et-other', other]]) { $('#' + id).textContent = t ?? ''; if (/^et-(a|b|ok|other)$/.test(id)) $('#' + id).hidden = !t; } paintEarHear(); }
+function earReady() {
+  ear.stage = 'ready'; earStop();
+  earText('Put on your headphones', 'Turn off spatial sound in Windows. Check that left is left and right is right; if not, turn your headphones round. It takes about two minutes.', 'Left', 'Right', 'Start', null);
+  $('#et-ok').focus();
+}
+function earSide(side) { const c = ear.ctx, b = c.createBuffer(2, ear.clash.length, RATE); b.copyToChannel(ear.clash, side); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); }
+async function earPair() {
+  const run = ear, p = run.test.pair(); if (!p) return earResult();
+  run.stage = 'pair'; run.hear = 0; earDlg.dataset.pair = p.join(' ');
+  earText(`Comparison ${run.test.step()} of ${run.test.total()}`, 'The clash passes behind your head, then crosses in front of you. Which one passes behind you, not through your head, and stays in front when it is in front?', 'Listen to A', 'Listen to B', 'Choose A', 'Neither is good');
+  $('#et-a').focus();
+  const s = await Promise.all(p.map(earProfile)); if (ear !== run || run.test.pair() !== p) return;
+  earLoop(s.map(e => renderPath(e, run.clash)));
+}
+async function earResult() {
+  const run = ear, id = run.test.winner(); run.stage = 'result'; run.hear = 0; earStop();
+  if (!id) { earText('No profile fits', 'You turned all of them down. Try again, or keep the game\'s own sound.', null, null, 'Try again', null); $('#et-ok').focus(); return; }
+  earText(id.replace('irc_', 'IRC ') + ' fits you best', 'Hear it in a short fight, and without 3D sound. Save switches headphone 3D sound on.', 'With 3D sound', 'Without', 'Save', 'Try again');
+  $('#et-ok').focus(); const e = await earProfile(id); if (ear !== run || run.stage !== 'result') return; earLoop([renderFight(e, run.clash), renderFight(null, run.clash)]);
+}
+async function openEarTest() {
+  if (ear) return;
+  let index, ctx; try { index = await (await fetch('ears/index.json')).json(); ctx = new AudioContext({ sampleRate: RATE }); } catch { toast('The ear test could not start.'); return; }
+  music.setGameShown(true);                                // the menu music fades out meanwhile
+  ear = { index, ctx, clash: madeClash(), play: [], hear: 0, test: createEarTest(index), from: document.activeElement?.id };
+  earReady(); earDlg.showModal(); $('#et-ok').focus(); const run = ear, c = await earClash(ctx); if (ear === run) ear.clash = c;
+}
+for (const [i, id] of [[0, '#et-a'], [1, '#et-b']]) $(id).onclick = () => { if (ear.stage === 'ready') { earSide(i); return; } earHear(i); if (ear.stage === 'pair') $('#et-ok').textContent = i ? 'Choose B' : 'Choose A'; };
+$('#et-ok').onclick = () => {
+  if (ear.stage === 'ready') { ear.ctx.resume(); earPair(); }
+  else if (ear.stage === 'pair') { ear.test.pick(ear.hear ? 'b' : 'a'); earPair(); }
+  else if (!ear.test.winner()) { ear.test = createEarTest(ear.index); earPair(); }
+  else { saveSound({ ...gameSound(), profile: ear.test.winner(), hrtf: true }); sfx.play('decide'); toast('Ear profile saved. Headphone 3D sound is on.'); earDlg.close(); }
+};
+$('#et-other').onclick = () => { if (ear.stage === 'pair') { ear.test.pick('none'); earPair(); } else { ear.test = createEarTest(ear.index); earPair(); } };
+$('#et-cancel').onclick = () => { sfx.play('cancel'); earDlg.close(); };
+earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameShown); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
