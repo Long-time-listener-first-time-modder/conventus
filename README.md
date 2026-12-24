@@ -2,7 +2,8 @@
 
 An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
 casual and ranked matchmaking, lobbies, tournaments for up to 500 players, live spectating, friends, HDR and graphics
-settings, its own Practice menu, custom health bars, themes and peer-to-peer rollback. It never touches Bandai Namco's official online.
+settings, its own Practice menu, custom health bars, themes and peer-to-peer rollback. It never touches Bandai Namco's official online
+so is future proof if servers go down one day.
 
 **The netcode is an updated hybrid of GGPO**, with modern improvements and designed with 3D fighting games in mind. It
 blends rollback with a small input delay that adapts to your connection. See [The netcode](#the-netcode).
