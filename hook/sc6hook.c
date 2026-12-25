@@ -57,6 +57,16 @@ static wchar_t g_dir[MAX_PATH];
 static int g_inst;              /* 0 = first game process using this mod folder; 1 = a second one (files in inst1\) */
 static HANDLE g_inst_lock;
 static void scene_hook_init(void);
+/* frame interpolation (interp.inc.c): when the pad was read [0] and the input fetched [1]; nothing until it is asked for */
+static volatile LONG g_fi_started;
+static volatile double g_fi_t[2];
+static double fi_qpc(void) {
+    static LARGE_INTEGER f; LARGE_INTEGER t;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / (double)f.QuadPart;
+}
+static void fi_mark(int i) { if (g_fi_started) g_fi_t[i] = fi_qpc(); }
 /* Build stamp (version guard, docs/design/specs/2026-12-10-version-guard-design.md). Bump SC6_NETCODE together with
  * NETCODE in bridge/src/config.js, MOD_NETCODE in main.lua and NETCODE in rust-server hub/mod.rs whenever the netcode,
  * the input format, a control file format or the bridge protocol changes: builds with different numbers never play
@@ -336,6 +346,7 @@ static int g_rb_scripted;
 
 static uint8_t hook_fetch(void *src, int idx, uint32_t *out) {
     uint8_t r = ((FetchFn)g_tramp)(src, idx, out);
+    if (idx == 0) fi_mark(1);
     if (idx == 0 || idx == 1) InterlockedIncrement64(&g_calls[idx]);
     if (!out) return r;
     /* Practice is the game's own Training mode: no netplay frame below, so the bindings go on the game's word right here */
@@ -561,6 +572,8 @@ static int install(void) {
     return 1;
 }
 
+/* frame interpolation: pictures at the screen's rate, the fight at 60 (off unless sc6hook_interp.txt asks for it) */
+#include "interp.inc.c"
 #include "ticktime.inc.c"
 #include "events.inc.c"
 
@@ -1007,6 +1020,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     while (g_installed) {
         read_ctl();
         binds_poll();
+        fi_poll();
         window_poll();
         dc_poll();
         dlc_poll();

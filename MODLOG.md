@@ -2546,3 +2546,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   start (byte 169) and its one export's length.
 - All 16 paks together in `~mods`, each with our own .json note inside, load in the real game (offline Practice, seen on Gairyu Isle and
   Ostrheinsburg Castle). Not tried there: a pak switched off by its name (`.pak.off`).
+
+## 2026-12-25 - Frame interpolation (built, not run in the real game)
+- Pictures at the screen's rate, the fight at 60: `hook/interp.inc.c`, `tools/interp_run.py`, design in `docs/design/specs/2026-12-25-frame-interpolation-design.md`.
+  Off unless `sc6hook_interp.txt` is in the mod folder; offline only.
+- Stand-in engine (`hook/test_interp_engine.c`): 120, 144 and 240 pictures a second with 60.0 fight frames, the same movement in every picture;
+  camera, bones and component place put back; cuts shown as cuts; online, another battle's list and a lost component leave the game at its own pace;
+  the probe finds the slots, the offsets (also with two bone arrays in turn) and the one-frame input wait.
+- Still to be measured in the game: every [unproven] mark in the design.

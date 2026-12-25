@@ -2283,3 +2283,84 @@ creation.sync = function(o)
   local f = io.open(MOD_DIR .. "sc6probe_creation_status.txt", "w")
   if f then f:write("token " .. tok .. "\n" .. table.concat(status, "\n") .. "\n"); f:close() end
 end
+
+-- ---------- Frame interpolation (hook/interp.inc.c): the objects the DLL needs, once per battle ----------
+-- Only while sc6hook_interp.txt asks for something: the engine, the camera, and every skinned component of the running
+-- fight go to sc6probe_interp_map.txt; the file goes when the battle does. The one search per battle runs about a second
+-- into the fight, when everything exists ("never search during a fight" is about repeated searches). Nothing is changed.
+-- Only offline: not while Conventus is linked or replays, only in a Versus or Training battle, and only with the game's
+-- offline input log class (its own online modes use another one, MODLOG "Hook map from SDK dump").
+-- "parts=1" in the file adds the fighters' own unskinned parts (weapons that are plain meshes).
+do
+  local FI, FM = MOD_DIR .. "sc6hook_interp.txt", MOD_DIR .. "sc6probe_interp_map.txt"
+  local doneFor, since = nil, 0
+  os.remove(FM)                                    -- a crash may have left one with dead addresses
+  local function drop() if doneFor then os.remove(FM); doneFor = nil; log("interp: map removed") end since = 0 end
+  local function word(s) return (tostring(s or "?"):gsub("%s", "_"):sub(1, 60)) end
+  local function cls(o) return word(safe(function() return o:GetClass():GetFName():ToString() end)) end
+  local function owner(c) return safe(function() return c:GetOwner() end) end
+  gameLoop(500, function()
+    local ok, err = pcall(function()
+      local want = readAll(FI)
+      if not want or not want:find("mode=%a") or want:find("mode=off") then drop() return end
+      local bm = battleManager()
+      if not valid(bm) then drop() return end
+      local il = safe(function() return bm.BattleFrameInputLog:GetAddress() end)
+      if not il then drop() return end
+      local class = safe(function() return bm.BattleFrameInputLog:GetClass():GetFName():ToString() end)
+      local link = (readAll(MOD_DIR .. "sc6hook_ctl.txt") or ""):match("^%s*mode=(%a+)")
+      local scene = tostring(lastScene)
+      if class ~= "LuxBattleFrameInputLog" or link == "ggpo" or link == "replay" or link == "netplay"
+        or (lastScene and not scene:find("Versus") and not scene:find("Training")) then drop() return end
+      local parts = want:find("parts=1") ~= nil
+      local key = string.format("%X/%X/%s", bm:GetAddress(), il, tostring(parts))
+      if doneFor == key then return end
+      if doneFor then drop() end
+      if bm.BattleMode ~= 2 then since = 0 return end   -- 2 = the fight runs (intro, KO and loading are others)
+      since = since + 1
+      if since < 2 then return end
+      doneFor = key                                      -- one try per battle, also when it fails
+      local engine, cam = FindFirstOf("GameEngine"), FindFirstOf("PlayerCameraManager")
+      if not valid(engine) then error("no GameEngine") end
+      local t = { string.format("engine %X %s", engine:GetAddress(), cls(engine)), string.format("manager %X", bm:GetAddress()), string.format("log %X", il) }
+      local camOff = 0                                   -- where the engine's own description puts the camera cache
+      safe(function() StaticFindObject("/Script/Engine.PlayerCameraManager"):ForEachProperty(function(p)
+        if p:GetFName():ToString():find("^CameraCache") then camOff = p:GetOffset_Internal() end end) end)
+      if valid(cam) then t[#t + 1] = string.format("cam %X %s %d", cam:GetAddress(), cls(cam), camOff) end
+      for k, path in pairs({ camloc = "/Script/Engine.PlayerCameraManager:GetCameraLocation", camrot = "/Script/Engine.PlayerCameraManager:GetCameraRotation",
+          c2w = "/Script/Engine.SceneComponent:K2_GetComponentToWorld" }) do
+        local f = StaticFindObject(path)
+        if valid(f) then t[#t + 1] = string.format("fn %s %X", k, f:GetAddress()) else log("interp: no " .. path) end
+      end
+      local owners, n = {}, 0
+      for _, c in ipairs(FindAllOf("SkinnedMeshComponent") or {}) do
+        local name = valid(c) and safe(function() return c:GetFullName() end) or "Default__"
+        if not name:find("Default__") and n < 60 then
+          local o = owner(c)
+          if valid(o) then
+            owners[o:GetAddress()] = true; n = n + 1
+            t[#t + 1] = string.format("skin %X %s %s", c:GetAddress(), cls(c), word(safe(function() return o:GetFName():ToString() end)))
+          end
+        end
+      end
+      if parts then
+        for _, c in ipairs(FindAllOf("StaticMeshComponent") or {}) do
+          local o = n < 60 and valid(c) and owner(c)
+          if o and valid(o) and owners[o:GetAddress()] then
+            n = n + 1; t[#t + 1] = string.format("part %X %s %s", c:GetAddress(), cls(c), word(safe(function() return o:GetFName():ToString() end)))
+          end
+        end
+      end
+      -- what the engine is set to: read only, for the probe's reader
+      for _, k in ipairs({ "bUseFixedFrameRate", "FixedFrameRate", "bSmoothFrameRate", "MinDesiredFrameRate" }) do
+        log("interp: GameEngine." .. k .. " = " .. tostring(safe(function() return engine[k] end)))
+      end
+      log("interp: InputDelay = " .. tostring(safe(function() return bm.BattleFrameInputLog.InputDelay end)) .. ", frame limit = "
+        .. tostring(safe(function() return FindFirstOf("GameUserSettings").FrameRateLimit end)))
+      t[#t + 1] = "end"
+      local f = io.open(FM, "w")
+      if f then f:write(table.concat(t, "\n") .. "\n"); f:close(); log("interp: map written, " .. n .. " components") end
+    end)
+    if not ok then log("interp: error " .. tostring(err)) end
+  end)
+end

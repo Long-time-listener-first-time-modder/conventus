@@ -39,6 +39,7 @@ static uint64_t tick_hook(void *mgr) {
             } else hlog("battle tick: manager %p, +0x478 = %p (battle file: input log %p)", mgr, (void *)lg, (void *)(uintptr_t)g_inputlog);
         }
     }
+    fi_before_battle_tick(mgr);                                             /* frame interpolation (interp.inc.c) */
     __try { f0 = *(int32_t *)((uint8_t *)mgr + 0x1490); } __except (EXCEPTION_EXECUTE_HANDLER) { f0 = 0; }
     LARGE_INTEGER a, b, fq;
     QueryPerformanceCounter(&a);
@@ -75,6 +76,7 @@ static uint64_t tick_hook(void *mgr) {
     g_tick_last_us = us;
     if (f1 - f0 == 1) { g_tick1_sum += us; g_tick1_n++; if (us > g_tick1_max) g_tick1_max = us; }
     gg_after_tick(g_tick_split_calls, us);
+    fi_after_battle_tick(mgr, f1 - f0);
     return r;
 }
 

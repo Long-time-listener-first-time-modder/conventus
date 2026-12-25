@@ -47,3 +47,4 @@ One row for each feature, oldest first. They describe the feature as it was plan
 | 2026-12-20 | Button bindings and Button check | [design](design/specs/2026-12-20-button-binds-design.md) |  |
 | 2026-12-20 | Health bar packs (Options > Health bars) | [design](design/specs/2026-12-20-health-bar-packs-design.md) |  |
 | 2026-12-20 | Commentary into OBS and into viewers' games | [design](design/specs/2026-12-20-obs-commentary-design.md) |  |
+| 2026-12-25 | Frame interpolation: pictures at the screen's rate, the fight at 60 (built, not run in the real game) | [design](design/specs/2026-12-25-frame-interpolation-design.md) |  |

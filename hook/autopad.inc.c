@@ -37,6 +37,7 @@ static volatile LONG64 g_reset_until;
 static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
+    if (idx == 0) fi_mark(0);
     if (r == ERROR_DEVICE_NOT_CONNECTED && idx < 4) InterlockedOr(&g_dc_lost, 1L << idx);
     static WORD stuck[4];
     if (r == ERROR_SUCCESS && idx < 4 && st) st->Gamepad.wButtons = pm_release(st->Gamepad.wButtons, g_ov_capture, &stuck[idx]);

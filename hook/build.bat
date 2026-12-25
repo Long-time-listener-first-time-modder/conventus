@@ -35,4 +35,9 @@ cl /nologo /W4 /O2 /MT test_pads.c /Fe:out\test_pads.exe /Fo:out\ /link /NOLOGO 
 out\test_pads.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_sound.c /Fe:out\test_sound.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_sound.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_interp.c /Fe:out\test_interp.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_interp.exe || exit /b 1
+rem takes about 95 s (real time: it watches a stand-in game run at 120, 144 and 240 pictures a second)
+cl /nologo /W4 /O2 /MT test_interp_engine.c /Fe:out\test_interp_engine.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_interp_engine.exe || exit /b 1
 echo BUILD OK
