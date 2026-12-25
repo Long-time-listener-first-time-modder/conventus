@@ -2592,3 +2592,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Left: in Practice the menu loop takes 4 to 7 ms once a second. Not the battle manager search in `writeState` (taken out as a test: no change). Suspected, not
   proven: the first read of `sc6probe_pm.txt` after the bridge writes its heartbeat.
 - Online, read in the code only: each PC sets its own GGPO delay from its own ping reading and changes it per round (`gadapt`), so the two sides can differ.
+
+## 2026-12-25 - Blended pictures in a GGPO match (real game against a scripted peer, one PC, scale 100, HDR off)
+
+- `mode=blend lead=1` with GGPO through a relay of 40 ms each way, 10 ms jitter, 2 % loss (ping 83 to 104 ms), delay 2, Azure Coast. 105 s, no crash, no fault.
+- 120: 119.9 to 120.1 pictures a second, gap 8.33 ms, usual blocks at most 8.6 to 9.9. 144: 144.0 pictures, gap 6.94, usual blocks at most 7.0 to 7.4, one 13.2.
+  99 to 100 % of the pictures blended. Switching on or changing the rate costs one gap of 17 ms.
+- 280 rollbacks (deepest 5), 10358 input checks good, 0 bad. The input wait stayed at the game's own two frames although `lead=1` was asked.
+- Two longer gaps: 50 ms at the first round change (the round barrier waited 47 ms for the peer; 47 ms without the feature too) and one of 41 ms about
+  8 s after the change to 144, cause not known.
+- Not shown: GGPO asked for no time-sync wait in the blended run (200 ms in the plain one), so losing time that way is proven by the stand-in only.
+  Per-frame checksums against a plain run say nothing: they differ from frame 0 on, before blending was on, so the two launches did not start alike.
+- Ranked's shared delay did not run here: the harness has no bridges.
