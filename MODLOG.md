@@ -2580,3 +2580,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - About once a second one engine tick takes 17 to 20 ms and a picture is late (4 to 7 a 5 s block). The untouched game has such ticks too (max 20 ms);
   at 60 it hardly shows. Cause not looked for.
 - Not proven yet: the look in motion, the unchanged fight (`proof`), 144 Hz, higher render scales, `lead`, Practice.
+
+## 2026-12-25 - The late picture every second was our own mod (real game, scale 100, HDR off)
+
+- Cause: the Faraway Meadow grass check ran `StaticFindObject` for its tile once a second on every stage. Where the tile does not exist the search
+  takes 16 to 20 ms on the game thread. Timed per loop: it matched the slow engine ticks one for one, with no input, with input and with window focus calls.
+- Fix: the check asks the launcher object for the stage code first and searches on STG015 only (never during the boot scenes).
+- Offline Practice after it, per 5 s block, after the first block of each mode (switching on costs one 17 ms gap): at 120, gap 8.33 ms, standard deviation
+  0.01 to 0.11 (before: about 1.1), largest 8.8 but for two of 10.1 and 10.2 on Faraway Meadow; 119.9 to 120.1 pictures, fight 60. At 144: 144.0 pictures, gap 6.94,
+  largest 9.3, no missed slot. All pictures blended. Faraway Meadow still gets its grass (start tile 00, 37 patches).
+- Left: in Practice the menu loop takes 4 to 7 ms once a second. Not the battle manager search in `writeState` (taken out as a test: no change). Suspected, not
+  proven: the first read of `sc6probe_pm.txt` after the bridge writes its heartbeat.
+- Online, read in the code only: each PC sets its own GGPO delay from its own ping reading and changes it per round (`gadapt`), so the two sides can differ.

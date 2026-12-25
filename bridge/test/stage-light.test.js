@@ -95,3 +95,9 @@ test('lighter shadows: whole percents only reach the mod, which uses them withou
   const b = lua.slice(at, lua.indexOf('\n-- Fighter lighting per stage', at));
   assert.match(b, /\\nshade \(%d\+\)/); assert.match(b, /hdr\.on\(\)/); for (const k of ['ColorContrastShadows', 'ColorCorrectionShadowsMax']) assert.ok(b.includes(k), k);
 });
+test('Faraway Meadow: its tile is searched for on that stage only (a failed search costs 17 ms, once a second in every fight)', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Faraway Meadow (STG015)'), b = lua.slice(at, lua.indexOf('-- Pad warm-up', at));
+  const gate = b.indexOf('if not onMeadow() then'), find = b.indexOf('StaticFindObject(SPARE)');
+  assert.ok(gate > 0 && gate < find, 'the stage is asked before the search');
+  assert.match(b, /== "STG015"/); assert.match(b, /InitScene/, 'never asked during the boot logos');
+});

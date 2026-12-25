@@ -1610,9 +1610,19 @@ do
     return n
   end
   local function reset() patches, free = {}, {} end
+  -- Looking for the tile where it does not exist takes 17 ms, a late picture every second: the stage is asked first. Not
+  -- before the main menu: a call to the launcher object during the boot logos crashed the game.
+  local BOOT = { "^none", "^InitScene", "^AdvertiseScene", "^TitleScene" }
+  local function onMeadow()
+    if not lastScene or not valid(flowLauncher) then return false end
+    for _, b in ipairs(BOOT) do if lastScene:find(b) then return false end end
+    local s = flowLauncher:GetBattleStageCode()
+    return (type(s) == "string" and s or safe(function() return s:ToString() end)) == "STG015"
+  end
   local doneFor, lastError, tries = nil, nil, 0     -- address of the spare tile already dealt with: once per stage load
   gameLoop(1000, function()
     local ok, err = pcall(function()
+      if not onMeadow() then doneFor, tries = nil, 0; reset(); return end
       local spare = StaticFindObject(SPARE)
       if not (spare and spare:IsValid()) then doneFor, tries = nil, 0; reset(); return end
       if tries >= 30 then return end                -- no known start tile, or errors: leave this stage load alone
