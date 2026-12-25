@@ -39,6 +39,7 @@ const CHECK = `const root = top(), bad = [], name = e => (e.id || e.getAttribute
   for (const { e, b } of els) if (b.r > innerWidth + 1 || b.b > innerHeight + 1 || b.l < -1 || b.t < -1) bad.push('outside the window: ' + name(e));
   const L = Q('#pad-hints'), lr = L && vis(L) && L.children.length ? L.getBoundingClientRect() : null;
   if (lr && root.tagName !== 'DIALOG') for (const { e, b } of els) if (b.b > lr.top + 2 && b.r > lr.left + 2 && b.l < lr.right) bad.push('under the button legend: ' + name(e));
+  if (root.tagName === 'DIALOG' && getComputedStyle(root).overflowY === 'visible') { const f = root.getBoundingClientRect(); for (const { e, b } of els) if (b.b > f.bottom + 1 || b.r > f.right + 1) bad.push('outside its frame: ' + name(e)); }
   const c = els.filter(x => !x.e.matches('.frame'));
   for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
     const a = c[i], d = c[j]; if (a.e.contains(d.e) || d.e.contains(a.e) || a.e.closest('label') && a.e.closest('label') === d.e.closest('label')) continue;
@@ -70,7 +71,9 @@ const STEPS = [
   ['ear test, saved', `Q('#et-ok').click(); await W(400); const v = JSON.parse(localStorage.getItem('sc6.sound')); if (Q('#eartest-dialog').open || !v.hrtf || v.profile !== 'irc_1002' || !Q('#snd-hrtf').checked || Q('#snd-profile').value !== 'irc_1002' || document.activeElement?.id !== 'snd-hrtf') throw new Error('not saved: ' + JSON.stringify(v) + ' focus ' + document.activeElement?.id)`],
   ['fighter lighting', `Q('#screen-options [data-tab=lighting]').click(); await W(200); localStorage.removeItem('sc6.stageLight'); Q('#stage-light-open').click(); await W(500);
     const v = () => localStorage.getItem('sc6.stageLight'), s = Q('#sl-stage'); s.value = 'STG002'; s.dispatchEvent(new Event('change')); await Promise.all([Q('#sl-own'), Q('#sl-sug')].map(i => i.decode())); Q('#sl-suggested').click();
-    if (!/"STG002"/.test(v())) throw new Error('suggested not saved: ' + v()); Q('#sl-reset').click(); if (v() !== '{}') throw new Error('not reset: ' + v());`],
+    if (!/"STG002".*"tint":true/.test(v()) || !Q('#sl-tint').checked) throw new Error('suggested not saved: ' + v()); Q('#sl-reset').click(); if (v() !== '{}' || Q('#sl-tint').checked) throw new Error('not reset: ' + v());
+    s.value = 'STG004'; s.dispatchEvent(new Event('change')); Q('#sl-tint').click(); if (localStorage.getItem('sc6.light.fire') !== '1' || !Q('#lit-fire').checked || v() !== '{}') throw new Error('Astral Chaos: not the Firelight switch');
+    Q('#sl-reset').click(); if (localStorage.getItem('sc6.light.fire') !== '0' || Q('#lit-fire').checked) throw new Error('Firelight not reset'); s.value = 'STG002'; s.dispatchEvent(new Event('change'));`],
   ['fighter lighting, closed', `Q('#sl-done').click(); await W(300); if (Q('#stage-light').open || document.activeElement?.id !== 'stage-light-open') throw new Error('focus ' + document.activeElement?.id)`],
   ['controller setup', `Q('#screen-options [data-tab=controls]').click(); localStorage.removeItem('sc6.pads'); const rest = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29];
     const pad = window.standIn = { index: 0, id: 'Stand-in Stick (Vendor: 1209 Product: ' + (0x5000 + innerWidth * 3 + innerHeight).toString(16) + ')', mapping: '', connected: true, buttons: [], axes: rest };

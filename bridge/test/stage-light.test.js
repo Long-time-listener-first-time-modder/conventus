@@ -12,6 +12,13 @@ test('stage light: the game\'s own look is 100 / 100 and is never stored; number
   const t = withStageLight(s, 'STG002', { fighters: 100, stage: 100 });
   assert.deepEqual(t, { STG005: { fighters: 0, stage: 200 } }); assert.ok(s.STG002, 'the old one is not changed');
 });
+test('stage light: the stage\'s colour is a third value: only true counts, kept at 100 / 100 too, and part of every suggestion', () => {
+  assert.deepEqual(normalizeStageLight({ STG002: { fighters: 100, stage: 100, tint: true }, STG005: { fighters: 100, stage: 100, tint: 'yes' }, STG006: { fighters: 50, stage: 100, tint: false } }),
+    { STG002: { fighters: 100, stage: 100, tint: true }, STG006: { fighters: 50, stage: 100 } });
+  for (const c of STAGE_CODES) assert.equal(SUGGESTED[c].tint, true, c);
+  assert.equal(OWN.tint, undefined, 'the default stays the game\'s own lighting');
+  assert.deepEqual(withStageLight({ STG002: SUGGESTED.STG002 }, 'STG002', OWN), {}, 'a reset takes the colour away too');
+});
 test('stage light: every stage has a suggestion and its two pictures, together under 6 MB', () => {
   assert.equal(STAGE_CODES.length, 23); assert.deepEqual(Object.keys(STAGE_NAMES).sort(), [...STAGE_CODES].sort(), 'every stage has a name'); let bytes = 0;
   for (const c of STAGE_CODES) { const v = SUGGESTED[c]; assert.ok(v && v.fighters >= 0 && v.fighters <= 100 && v.stage >= 100 && v.stage <= 200, c);
@@ -26,6 +33,8 @@ test('Agent: stage light goes to the mod\'s file, known stages and numbers only;
   await a.onUi({ t: 'stage-light', stages: { STG002: { fighters: 25, stage: 160 }, STG017_V: { fighters: 50, stage: 100 }, 'STG001\nblur 0': { fighters: 1, stage: 100 }, STG004: { fighters: '5\nblur 0', stage: 100 }, STG005: { fighters: 400, stage: 100 } } });
   assert.match(file(), /^fit STG002 25 160$/m); assert.match(file(), /^fit STG017_V 50 100$/m); assert.match(file(), /^aa steady$/m);
   assert.doesNotMatch(file(), /blur|STG001|STG004|STG005/);
+  await a.onUi({ t: 'stage-light', stages: { STG002: { fighters: 25, stage: 160, tint: true }, STG005: { fighters: 35, stage: 100, tint: 'x' } } });
+  assert.match(file(), /^fit STG002 25 160 tint$/m); assert.match(file(), /^fit STG005 35 100$/m);
   await a.onUi({ t: 'stage-light', stages: null }); assert.match(file(), /^fit STG002/m, 'not an object: unchanged');
   await a.onUi({ t: 'stage-light', stages: {} }); assert.doesNotMatch(file(), /^fit/m);
   const b = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
@@ -36,7 +45,7 @@ test('stage light screen: opened from Lighting, sent on connect and on change, b
   const html = read('../../ui/index.html'), app = read('../../ui/app.js');
   const p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="sound"')); assert.match(p, /id="stage-light-open"/);
   const d = html.slice(html.indexOf('id="stage-light"'), html.indexOf('</dialog>', html.indexOf('id="stage-light"')));
-  for (const id of ['sl-stage', 'sl-own', 'sl-sug', 'sl-fighters', 'sl-light', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
+  for (const id of ['sl-stage', 'sl-own', 'sl-sug', 'sl-fighters', 'sl-light', 'sl-tint', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
   assert.match(app, /S\.bridge\.send\(\{ t: 'stage-light', stages: stageLight\(\) \}\)/, 'on connect'); assert.match(app, /S\.bridge\?\.send\?\.\(\{ t: 'stage-light'/, 'on change');
   assert.match(app, /slDlg\.addEventListener\('close', [^\n]*#stage-light-open/);
 });
@@ -54,4 +63,13 @@ test('firelight: the mod turns Astral Chaos\' own lights to fire, on that stage 
   for (const l of ['MainLight', 'CharaLight01', 'CharaLight03']) assert.match(b, new RegExp(`${l} = \\{`), l);
   assert.match(b, /own\[key\] = own\[key\] or \{ i = o\.Intensity, r = o\.LightColor\.R/, 'the game\'s own colour is kept');
   assert.match(b, /if want ~= "" or fire then dirtyAt/, 'also set for a stage loaded later');
+});
+test('stage colours: the mod has two colours for every stage but Astral Chaos (firelight), sets them on the fighter lights only and evens out the brightness', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Lighting)');
+  const b = lua.slice(at, lua.indexOf('\n-- Glowing eyes and weapons', at)), t = b.slice(b.indexOf('local TINT = {'), b.indexOf('\n  }', b.indexOf('local TINT = {')));
+  for (const c of STAGE_CODES) assert.equal(new RegExp(`\\b${c} = \\{ \\{ \\d+, \\d+, \\d+ \\}, \\{ \\d+, \\d+, \\d+ \\} \\}`).test(t), c !== 'STG004', c);
+  assert.match(b, /lum\(w\.r, w\.g, w\.b\) \/ lum\(/, 'same brightness as the game\'s own colour');
+});
+test('stage colours: on Astral Chaos the switch in the menu is the Firelight switch', () => {
+  const app = read('../../ui/app.js'); assert.match(app, /FIRE_STAGE = 'STG004'/); assert.match(app, /setFirelight\(/);
 });

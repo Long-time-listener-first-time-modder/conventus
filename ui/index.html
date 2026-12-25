@@ -671,10 +671,13 @@
     <div class="row et-hear"><button class="btn" type="button" id="et-a"></button><button class="btn" type="button" id="et-b"></button></div>
     <div class="row et-btns"><button class="btn btn-gilt" type="button" id="et-ok"></button><button class="btn" type="button" id="et-other"></button><button class="btn" type="button" id="et-cancel">Cancel</button></div>
   </dialog>
-  <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders -->
+  <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders and the stage's colors -->
   <dialog class="frame training-card stage-light" id="stage-light" aria-labelledby="sl-title">
     <h2 id="sl-title">Fighter lighting per stage</h2>
-    <label class="opt-row sl-pick">Stage<select id="sl-stage"></select></label>
+    <div class="sl-top">
+      <label class="opt-row sl-pick">Stage<select id="sl-stage"></select></label>
+      <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors<small>The fighter lights take the colors of the stage around them.</small></span></label>
+    </div>
     <div class="sl-pics">
       <figure><img id="sl-own" alt="The stage with the game's own light" width="880" height="495"><figcaption>Game default</figcaption></figure>
       <figure><img id="sl-sug" alt="The stage with the suggested light" width="880" height="495"><figcaption id="sl-sug-cap"></figcaption></figure>

@@ -2516,3 +2516,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   floor and rock).
 - Round noise as "big shapes" looks like a golf ball on flat slabs, and stepped noise like a contour map. Long shallow creases, wide soft joints
   and worn patches that lie lower gave the slabs their shape back.
+
+## 2026-12-24 - Stage colors for the fighter lights; what makes Nightmare dark (offline Practice)
+- `fit <stage> <fighters %> <stage %> tint`: the strongest channel-1 light of each lighting set takes the stage's first color, the others the
+  second (table TINT in main.lua, chosen from pictures of all 23 stages; Astral Chaos keeps Firelight). Intensity is scaled by the luminance of
+  the old color over the new one. Read back on 5 stages (also the 3 sets of Ostrheinsburg and Wicked Depths): right colors, and the
+  game's exact numbers after a reset.
+- Nightmare stays dark with the main light's shadow off (`SetCastShadows(false)`) and with all our shading switches off: it is the dark metal,
+  not self-shadowing. The stages' sky lights are black below the horizon (`bLowerHemisphereIsBlack`), Stationary; writing LowerHemisphereColor +
+  `RecaptureSky()` changed nothing visible.
+- Lighter shadows without HDR work through the post-process grading: `ColorContrastShadows` 0.8 with `ColorCorrectionShadowsMax` 0.25 looks natural;
+  `ColorGammaShadows` 1.3 gets hazy, 1.6 flat grey. `FilmToe` 0.35 hardly shows. Not built.
+- `K2_SetWorldRotation` on a Stationary light does nothing; after writing `Mobility = 2` it turns. A fighter light turned up (pitch 65) as fake
+  bounce light is subtle at the suggested brightness. Not built.

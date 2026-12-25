@@ -1749,11 +1749,16 @@ $('#gfx-filter').onchange = e => { localStorage.setItem('sc6.filter', e.target.v
 const slDlg = $('#stage-light');
 function stageLight() { let v; try { v = JSON.parse(localStorage.getItem('sc6.stageLight') ?? 'null'); } catch {} return normalizeStageLight(v); }
 function saveStageLight(all) { localStorage.setItem('sc6.stageLight', JSON.stringify(all)); S.bridge?.send?.({ t: 'stage-light', stages: all }); renderStageLight(); }
+// Astral Chaos has its own colors, the Firelight switch: in this menu its color switch is that one
+const FIRE_STAGE = 'STG004';
+function setFirelight(on) { localStorage.setItem('sc6.light.fire', on ? '1' : '0'); $('#lit-fire').checked = on; S.bridge?.send?.({ t: 'game-light', key: 'fire', on }); }
+const slNow = c => ({ ...stageLightOf(stageLight(), c), tint: c === FIRE_STAGE ? gameLight('fire') : stageLightOf(stageLight(), c).tint === true });
+function slSet(c, v) { if (c === FIRE_STAGE) { if (gameLight('fire') !== !!v.tint) setFirelight(!!v.tint); v = { ...v, tint: false }; } saveStageLight(withStageLight(stageLight(), c, v)); }
 function renderStageLight() {
-  const code = $('#sl-stage').value, all = stageLight(), v = stageLightOf(all, code), sug = SUGGESTED[code], [own, pic] = picsOf(code);
-  $('#sl-fighters').value = v.fighters; $('#sl-fighters-out').textContent = v.fighters + '%'; $('#sl-light').value = v.stage; $('#sl-light-out').textContent = v.stage + '%';
+  const code = $('#sl-stage').value, v = slNow(code), sug = SUGGESTED[code], [own, pic] = picsOf(code);
+  $('#sl-fighters').value = v.fighters; $('#sl-fighters-out').textContent = v.fighters + '%'; $('#sl-light').value = v.stage; $('#sl-light-out').textContent = v.stage + '%'; $('#sl-tint').checked = v.tint;
   if ($('#sl-own').getAttribute('src') !== own) { $('#sl-own').src = own; $('#sl-sug').src = pic; }
-  $('#sl-sug-cap').textContent = `Suggested: fighters ${sug.fighters}%, stage ${sug.stage}%`;
+  $('#sl-sug-cap').textContent = `Suggested: fighters ${sug.fighters}%, stage ${sug.stage}%, stage colors`;
 }
 function openStageLight() {
   const name = c => S.stages?.find(s => s.code === c && s.name !== c)?.name ?? STAGE_NAMES[c], pick = $('#sl-stage'), was = pick.value;
@@ -1762,10 +1767,11 @@ function openStageLight() {
 }
 $('#stage-light-open').onclick = openStageLight;
 $('#sl-stage').onchange = renderStageLight;
-for (const [id, k] of [['#sl-fighters', 'fighters'], ['#sl-light', 'stage']]) $(id).oninput = e => { const c = $('#sl-stage').value, all = stageLight(); saveStageLight(withStageLight(all, c, { ...stageLightOf(all, c), [k]: Number(e.target.value) })); };
-$('#sl-suggested').onclick = () => { const c = $('#sl-stage').value; saveStageLight(withStageLight(stageLight(), c, SUGGESTED[c])); };
-$('#sl-reset').onclick = () => saveStageLight(withStageLight(stageLight(), $('#sl-stage').value, OWN));
-$('#sl-reset-all').onclick = () => { saveStageLight({}); toast('Every stage has the game\'s own lighting again.'); };
+for (const [id, k] of [['#sl-fighters', 'fighters'], ['#sl-light', 'stage']]) $(id).oninput = e => { const c = $('#sl-stage').value; slSet(c, { ...slNow(c), [k]: Number(e.target.value) }); };
+$('#sl-tint').onchange = e => { const c = $('#sl-stage').value; slSet(c, { ...slNow(c), tint: e.target.checked }); };
+$('#sl-suggested').onclick = () => { const c = $('#sl-stage').value; slSet(c, SUGGESTED[c]); };
+$('#sl-reset').onclick = () => slSet($('#sl-stage').value, OWN);
+$('#sl-reset-all').onclick = () => { if (gameLight('fire')) setFirelight(false); saveStageLight({}); toast('Every stage has the game\'s own lighting again.'); };
 $('#sl-done').onclick = () => slDlg.close();
 slDlg.addEventListener('close', () => { if (S.screen === 'options') $('#stage-light-open').focus(); });
 // Options > Lighting: the switches, off = the base game's own lighting

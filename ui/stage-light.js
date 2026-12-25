@@ -1,14 +1,15 @@
 // Options > Lighting > Fighter lighting per stage. Every stage lights its fighters with extra lights of their own, which make them look pasted
-// on in dark places. Two numbers a stage, in percent of the game's own: those fighter lights, and the stage's main light (sun, moon, window).
+// on in dark places. Two numbers a stage, in percent of the game's own: those fighter lights, and the stage's main light (sun, moon, window);
+// tint: the fighter lights take the stage's colors (the mod has them; on Astral Chaos this is the Firelight switch).
 export const OWN = Object.freeze({ fighters: 100, stage: 100 });
 /** Suggested values, chosen from pictures of every stage (ui/stage-light/, 2026-12-24). */
 export const SUGGESTED = {
-  STG001: { fighters: 50, stage: 100 }, STG002: { fighters: 25, stage: 160 }, STG003: { fighters: 50, stage: 100 }, STG004: { fighters: 50, stage: 100 },
-  STG005: { fighters: 35, stage: 100 }, STG006: { fighters: 50, stage: 100 }, STG008: { fighters: 35, stage: 100 }, STG009: { fighters: 50, stage: 100 },
-  STG010: { fighters: 50, stage: 100 }, STG011: { fighters: 25, stage: 100 }, STG012: { fighters: 35, stage: 100 }, STG014: { fighters: 35, stage: 100 },
-  STG015: { fighters: 50, stage: 100 }, STG016: { fighters: 50, stage: 100 }, STG017: { fighters: 50, stage: 100 }, STG018: { fighters: 35, stage: 100 },
-  STG006_R: { fighters: 50, stage: 100 }, STG011_R: { fighters: 35, stage: 100 }, STG015_R: { fighters: 35, stage: 100 }, STG001_V: { fighters: 50, stage: 100 },
-  STG006_V: { fighters: 50, stage: 100 }, STG011_R_V: { fighters: 50, stage: 100 }, STG017_V: { fighters: 25, stage: 100 },
+  STG001: { fighters: 50, stage: 100, tint: true }, STG002: { fighters: 25, stage: 160, tint: true }, STG003: { fighters: 50, stage: 100, tint: true }, STG004: { fighters: 50, stage: 100, tint: true },
+  STG005: { fighters: 35, stage: 100, tint: true }, STG006: { fighters: 50, stage: 100, tint: true }, STG008: { fighters: 35, stage: 100, tint: true }, STG009: { fighters: 50, stage: 100, tint: true },
+  STG010: { fighters: 50, stage: 100, tint: true }, STG011: { fighters: 25, stage: 100, tint: true }, STG012: { fighters: 35, stage: 100, tint: true }, STG014: { fighters: 35, stage: 100, tint: true },
+  STG015: { fighters: 50, stage: 100, tint: true }, STG016: { fighters: 50, stage: 100, tint: true }, STG017: { fighters: 50, stage: 100, tint: true }, STG018: { fighters: 35, stage: 100, tint: true },
+  STG006_R: { fighters: 50, stage: 100, tint: true }, STG011_R: { fighters: 35, stage: 100, tint: true }, STG015_R: { fighters: 35, stage: 100, tint: true }, STG001_V: { fighters: 50, stage: 100, tint: true },
+  STG006_V: { fighters: 50, stage: 100, tint: true }, STG011_R_V: { fighters: 50, stage: 100, tint: true }, STG017_V: { fighters: 25, stage: 100, tint: true },
 };
 /** Names for when the game has not sent its own list yet. */
 export const STAGE_NAMES = {
@@ -39,13 +40,13 @@ export const STAGE_NAMES = {
 export const STAGE_CODES = Object.keys(SUGGESTED);
 const within = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
 
-/** What is saved: { code: { fighters 0-100, stage 100-200 } }, only stages that differ from the game's own look. */
+/** What is saved: { code: { fighters 0-100, stage 100-200, tint? true } }, only stages that differ from the game's own look. */
 export function normalizeStageLight(v) {
   const out = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
   for (const c of STAGE_CODES) {
-    const fighters = within(v[c]?.fighters, 0, 100), stage = within(v[c]?.stage, 100, 200);
-    if (fighters !== null && stage !== null && (fighters !== 100 || stage !== 100)) out[c] = { fighters, stage };
+    const fighters = within(v[c]?.fighters, 0, 100), stage = within(v[c]?.stage, 100, 200), tint = v[c]?.tint === true;
+    if (fighters !== null && stage !== null && (fighters !== 100 || stage !== 100 || tint)) out[c] = tint ? { fighters, stage, tint } : { fighters, stage };
   }
   return out;
 }

@@ -1312,15 +1312,43 @@ do
   end)
 end
 
--- Fighter lighting per stage (launcher Options > Lighting): "fit <stage code> <fighter lights %> <stage light %>" in
+-- Fighter lighting per stage (launcher Options > Lighting): "fit <stage code> <fighter lights %> <stage light %> [tint]" in
 -- sc6probe_gfx.txt. A stage lights its fighters with directional lights of their own (lighting channel 1 only) beside its
 -- real light (channel 0, casts shadows), which reaches them too but is drowned out on dark stages. Only the Intensity is
 -- set, from the game's own number each time; stages without a line are left alone or put back. Looks only, this PC only.
+-- tint = the fighter lights take the stage's colours (TINT, chosen from pictures): the strongest light of a set the first, the
+-- others the second; a stage has one set per time of day or round. Each Intensity is evened out, so only the colour changes.
 -- Firelight on Astral Chaos (same tab): "fire 0|1". The stage's real light already shines from the giant eye, in pale beige:
 -- it turns fire orange and stronger, and one of the two blue fighter lights turns with it. x = times the game's own
 -- Intensity, most = the highest share of the fighter lights slider; the slider can still make the fighters darker.
 do
   local FIRE = { MainLight = { x = 10 / 3, r = 255, g = 88, b = 14 }, CharaLight01 = { most = 0.75 }, CharaLight03 = { r = 255, g = 95, b = 30 } }
+  local TINT = {
+    STG001 = { { 255, 222, 235 }, { 225, 205, 255 } },
+    STG002 = { { 255, 190, 120 }, { 190, 215, 205 } },
+    STG003 = { { 255, 235, 185 }, { 200, 225, 255 } },
+    STG005 = { { 150, 240, 165 }, { 255, 205, 130 } },
+    STG006 = { { 255, 225, 185 }, { 175, 205, 255 } },
+    STG008 = { { 130, 165, 255 }, { 160, 185, 255 } },
+    STG009 = { { 205, 225, 255 }, { 255, 235, 215 } },
+    STG010 = { { 255, 205, 150 }, { 255, 225, 195 } },
+    STG011 = { { 110, 165, 255 }, { 150, 200, 255 } },
+    STG012 = { { 255, 222, 190 }, { 200, 205, 210 } },
+    STG014 = { { 150, 225, 240 }, { 235, 245, 235 } },
+    STG015 = { { 255, 250, 225 }, { 195, 225, 255 } },
+    STG016 = { { 255, 225, 190 }, { 195, 225, 240 } },
+    STG017 = { { 255, 220, 150 }, { 190, 225, 150 } },
+    STG018 = { { 175, 190, 235 }, { 190, 212, 212 } },
+    STG006_R = { { 255, 165, 95 }, { 150, 175, 235 } },
+    STG011_R = { { 140, 205, 190 }, { 170, 215, 175 } },
+    STG015_R = { { 225, 235, 235 }, { 200, 220, 215 } },
+    STG001_V = { { 255, 175, 100 }, { 255, 190, 140 } },
+    STG006_V = { { 255, 175, 95 }, { 235, 165, 165 } },
+    STG011_R_V = { { 255, 235, 160 }, { 190, 215, 150 } },
+    STG017_V = { { 130, 185, 240 }, { 255, 185, 110 } },
+  }
+  local function lin(v) v = v / 255; return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
+  local function lum(r, g, b) return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) end
   local want, fire, own, dirtyAt, hooked, lastError = "", false, {}, nil, false, nil
   local function stageCode()
     local l = FindFirstOf("LuxUIBattleLauncher")
@@ -1330,10 +1358,21 @@ do
   end
   local function pass()
     local code = stageCode()
-    local f, g = 100, 100
-    for c, a, b in want:gmatch("fit (%S+) (%d+) (%d+)") do if c == code then f, g = tonumber(a), tonumber(b) end end
+    local f, g, tint = 100, 100, nil
+    for c, a, b, more in want:gmatch("fit (%S+) (%d+) (%d+)([^\n]*)") do if c == code then f, g = tonumber(a), tonumber(b); tint = more:find("tint", 1, true) and TINT[c] or nil end end
     local lit = fire and code == "STG004"
     local seen, n, m = {}, 0, 0
+    local first = {}                                                      -- set of lights -> its strongest fighter light
+    local function setOf(name) return (name:match("^(.-):PersistentLevel") or "") .. (name:match("_(R%d)[_%.]") or "") end
+    if tint then
+      for _, o in ipairs(FindAllOf("DirectionalLightComponent") or {}) do
+        local name = valid(o) and o:GetFullName() or ""
+        if name:find("/Stage/STG", 1, true) and o.LightingChannels.bChannel1 and not o.LightingChannels.bChannel0 then
+          local w, set = own[tostring(o:GetAddress()) .. " " .. name], setOf(name); local i, was = w and w.i or o.Intensity, first[set]
+          if not was or i > was.i or (i == was.i and name < was.name) then first[set] = { i = i, name = name } end
+        end
+      end
+    end
     for _, o in ipairs(FindAllOf("DirectionalLightComponent") or {}) do
       local name = valid(o) and o:GetFullName() or ""
       if name:find("/Stage/STG", 1, true) then
@@ -1341,9 +1380,12 @@ do
         local ch, p = o.LightingChannels, nil
         if ch.bChannel1 and not ch.bChannel0 then p = f; n = n + 1 elseif ch.bChannel0 and o.CastShadows then p = g; m = m + 1 end
         local a = lit and FIRE[name:match("PersistentLevel%.([%w_]+)%.") or ""] or nil
-        if p and (p ~= 100 or a or own[key]) then
+        local t = tint and p and ch.bChannel1 and not ch.bChannel0 and tint[first[setOf(name)].name == name and 1 or 2] or nil
+        if p and (p ~= 100 or a or t or own[key]) then
           own[key] = own[key] or { i = o.Intensity, r = o.LightColor.R, g = o.LightColor.G, b = o.LightColor.B }
-          local w, col = own[key], o.LightColor; local c = a and a.r and a or w
+          local w, col = own[key], o.LightColor
+          if t then a = { r = t[1], g = t[2], b = t[3], x = lum(w.r, w.g, w.b) / lum(t[1], t[2], t[3]) } end
+          local c = a and a.r and a or w
           local v = w.i * math.min(p / 100, a and a.most or 2) * (a and a.x or 1)
           if math.abs(o.Intensity - v) > 1e-4 or col.R ~= c.r or col.G ~= c.g or col.B ~= c.b then
             o.Intensity = v; col.R = c.r; col.G = c.g; col.B = c.b
@@ -1353,13 +1395,13 @@ do
       end
     end
     for k in pairs(own) do if not seen[k] then own[k] = nil end end      -- gone with its stage
-    log(string.format("stage light: %s fighters %d%% (%d lights), stage %d%% (%d)%s", tostring(code), f, n, g, m, lit and ", firelight" or ""))
+    log(string.format("stage light: %s fighters %d%% (%d lights), stage %d%% (%d)%s", tostring(code), f, n, g, m, lit and ", firelight" or tint and ", stage colours" or ""))
   end
   gameLoop(500, function()
     local ok, err = pcall(function()
       local t, l = readAll(MOD_DIR .. "sc6probe_gfx.txt"), {}
       if t then
-        for x in ("\n" .. t):gmatch("\n(fit STG[%w_]+ %d+ %d+)") do l[#l + 1] = x end
+        for x in ("\n" .. t):gmatch("\n(fit STG[%w_]+ %d+ %d+[^\n]*)") do l[#l + 1] = x end
         local now, burn = table.concat(l, "\n"), ("\n" .. t):match("\nfire ([01])") == "1"
         if now ~= want or burn ~= fire then
           want = now; fire = burn; dirtyAt = os.time()

@@ -566,10 +566,12 @@ A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that
 All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
 
 **Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
-pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders:
+pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders and a switch:
 
 - **Fighter lights**: how strong those extra lights are, from 0 to 100% of the game's own.
 - **Stage light**: the stage's sun, moon or window light, from 100 to 200%. It falls on the fighters too.
+- **Stage colors**: gives those extra lights the colors of the stage, like orange at sunset or blue under the moon. On Astral Chaos this is the
+  Firelight switch.
 
 **Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
 also in a fight, and only on your screen.

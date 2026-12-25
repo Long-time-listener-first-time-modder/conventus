@@ -1917,12 +1917,12 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** Fighter lighting per stage (ui/stage-light.js): { code: { fighters, stage } } in percent; stages left out keep the game's own light. */
+  /** Fighter lighting per stage (ui/stage-light.js): { code: { fighters, stage, tint? } }, percent and the stage's colors; stages left out keep the game's own light. */
   setStageLight(stages) {
     if (!stages || typeof stages !== 'object' || Array.isArray(stages)) return;
     const ok = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
     (this.gfx ??= {}).fit = Object.entries(stages).filter(([c, v]) => /^STG\d{3}(_[A-Z])*$/.test(c) && ok(v?.fighters, 0, 100) && ok(v?.stage, 100, 200))
-      .map(([c, v]) => `fit ${c} ${v.fighters} ${v.stage}`);
+      .map(([c, v]) => `fit ${c} ${v.fighters} ${v.stage}${v.tint === true ? ' tint' : ''}`);
     this.gfxWrite();
   }
 
@@ -1933,7 +1933,7 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, LIGHT_KEYS) and one "fit stage fighters% stage%" per changed stage; the mod applies each when it changes. */
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, LIGHT_KEYS) and one "fit stage fighters% stage% [tint]" per changed stage; the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
