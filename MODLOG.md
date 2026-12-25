@@ -2568,3 +2568,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   trails). The other fighter was not in it and would stay at 60 while the first is blended.
 - `hook/test_interp_engine.c` line 154 fails on Windows only because the report has CRLF line ends; with CRLF in the test everything passes.
 - Pacing, by simulation and stand-in: pictures that take 14 to 16.6 ms slow the fight to 54 to 60 a second at 144 and 165 Hz; 120 and 240 stay at 60.
+
+## 2026-12-25 - Frame interpolation works in the real game (offline Versus, 1440p, scale 100, HDR off, 120 asked)
+
+- Fixed since the entry above: the fixed-rate switch (engine+0x648 bit 0x40) is off from our GetMaxTickRate answer to the start of the next tick, then back
+  (the Lua read `true` each time); weapon trails are not listed, so both fighters are (24 + 23 parts); one late fight frame is caught up
+  instead of dropped; a changed input wait is forgotten when another log lies at that address; the judge looks at every block and at blended pictures.
+- **The fight counts frames, not time**: engine at 120 gave 120.7 fight steps a second. So Tick must stay at 60 a second, as this feature does.
+- 120 without blending, and blending of camera, bones and everything: 118.1 to 119.5 pictures and 59.6 to 60.1 fight steps a second, 99 to 100 % blended, no fault, no
+  crash. An extra picture costs the game thread 0.23 ms. One block fell to 36 steps: a round ended and the next one's intro ran.
+- About once a second one engine tick takes 17 to 20 ms and a picture is late (4 to 7 a 5 s block). The untouched game has such ticks too (max 20 ms);
+  at 60 it hardly shows. Cause not looked for.
+- Not proven yet: the look in motion, the unchanged fight (`proof`), 144 Hz, higher render scales, `lead`, Practice.

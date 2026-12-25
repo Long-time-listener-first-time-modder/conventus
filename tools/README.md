@@ -22,6 +22,7 @@ Scripts for testing and maintaining Conventus. Each one explains its options in 
 | `boot_test.js`, `training_test.js`, `training_to_match_test.js` | First start, Practice, Practice to match |
 | `rematch_test.py`, `rematch_ggpo_test.py`, `restart_check.py` | Rematches and restarts in place |
 | `interp_run.py` | Frame interpolation: probe, extra pictures, blending, the proof that the fight is unchanged |
+| `interp_run_test.py` | Checks that script's judge on made-up logs; starts no game |
 | `keys.py`, `keys_check.py` | Keyboard to the in-game overlay |
 | `fakepeer.js` | A scripted opponent for the hook alone |
 | `focus_probe.py`, `cover_probe.py`, `game_onscreen.py`, `grid_map.py`, `hud_dump.js` | Which window is in front, the fighter grid, the fight HUD's files |
