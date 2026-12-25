@@ -41,7 +41,7 @@ import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile, writePadsFile } from './binds.js';
 import { writeSoundFile, readSoundState } from './sound.js';
 /** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
-export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow'];
+export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow', 'fire'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
 import { collectReport, systemInfo, gameCrashes } from './report.js';

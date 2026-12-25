@@ -47,3 +47,11 @@ test('glow: the mod makes glowing parts three times as bright, again for every n
   for (const p of ['EmissionColor1', 'EmissionColor4', 'IrisEmission', 'EvilIrisEmission']) assert.ok(b.includes(`"${p}"`), p);
   assert.doesNotMatch(read('../src/agent.js'), /g\.ground/, 'nothing left of Ground detail');
 });
+test('firelight: the mod turns Astral Chaos\' own lights to fire, on that stage only, together with the per-stage numbers, and puts the colours back', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Lighting)'); assert.ok(at > 0);
+  const b = lua.slice(at, lua.indexOf('\n-- Glowing eyes and weapons', at));
+  assert.match(b, /\\nfire \(\[01\]\)/); assert.match(b, /fire and code == "STG004"/);
+  for (const l of ['MainLight', 'CharaLight01', 'CharaLight03']) assert.match(b, new RegExp(`${l} = \\{`), l);
+  assert.match(b, /own\[key\] = own\[key\] or \{ i = o\.Intensity, r = o\.LightColor\.R/, 'the game\'s own colour is kept');
+  assert.match(b, /if want ~= "" or fire then dirtyAt/, 'also set for a stage loaded later');
+});

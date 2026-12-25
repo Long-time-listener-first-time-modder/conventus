@@ -2499,3 +2499,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Kaer Morhen's fight floor is `T_STG012_BrickB`, City Ruins' is `stg014_concreteD`: a "wall" or "concrete" name can be
   the floor. Compare the layout and stone size with the original, not only average color and spread.
 - Fine grain on stone faces looks noisy in a fight; keep it low and put the detail in shapes, joints and stains.
+
+## 2026-12-24 - Firelight on Astral Chaos (offline Practice)
+
+- The stage's real light (`MainLight`, directional, intensity 3, pale beige) already shines from the giant eye toward the fight camera. Turned
+  fire orange (255,88,14) and 3.3 times as strong, it colours the floor and the ruins; the fighters hardly show it.
+- The fighters are lit by `CharaLight01` and `CharaLight03` (lilac and blue). With 03 orange and 01 at 75 % they look lit by the fire.
+- Colours change by writing R, G and B of `LightColor`, then `SetVisibility` off and on, as for the intensity. Checked: on, off (the game's own
+  colours come back), a second camera angle, another stage in between, and the stage loaded again with the switch on.
+- The stage's own `SpotLight_eye_red` lights are baked (static) and were not touched. A spawned light was not made to work: `SetMobility` is
+  not callable from the mod.
+
+## 2026-12-24 - Stage floors 12 and 13 in the game
+
+- Grand Labyrinth and Indian Port load with the new floor textures in offline Practice (Grand Labyrinth together with the City Ruins pack: shared
+  floor and rock).
+- Round noise as "big shapes" looks like a golf ball on flat slabs, and stepped noise like a contour map. Long shallow creases, wide soft joints
+  and worn patches that lie lower gave the slabs their shape back.

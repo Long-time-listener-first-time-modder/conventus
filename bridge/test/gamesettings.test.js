@@ -91,13 +91,13 @@ test('Agent: anti-aliasing is written for the mod (default/steady, others refuse
   assert.match(read(), /^aa default$/m, 'sent from the launcher');
 });
 
-test('Agent: lighting switches are written for the mod (six known keys, booleans only)', async () => {
+test('Agent: lighting switches are written for the mod (seven known keys, booleans only)', async () => {
   const { Agent } = await import('../src/agent.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6light-'));
   const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
   const read = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
   a.setGameAa('steady');
-  for (const k of ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow']) {
+  for (const k of ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow', 'fire']) {
     a.setGameLight(k, true);
     assert.match(read(), new RegExp(`^${k} 1$`, 'm'));
   }

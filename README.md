@@ -562,6 +562,7 @@ Everything but Quality applies at once.
 
 Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
 brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of a fighter that shine, like Nightmare's eyes, glow brighter.
+A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that stage light up the floor and the fighters.
 All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
 
 **Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look

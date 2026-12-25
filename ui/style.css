@@ -553,7 +553,7 @@ body:has(.searching:not([hidden]) .offer:not([hidden])) .pad-hints { bottom: 156
 .options .game-gfx { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); align-items: end; }
 .options .game-gfx .hint, .options .game-gfx #gfx-apply, .options .game-gfx .toggle-row { grid-column: 1 / -1; }
 /* Sound tab: two of everything per row, also the 3D switch beside its button */
-.options .game-gfx .toggle-row.snd-half { grid-column: auto; }
+.options .game-gfx .toggle-row.snd-half, .options #light-gfx .toggle-row { grid-column: auto; }
 .options #snd-find { width: 100%; }
 /* Screen tab: screen, resolution, display and V-Sync in one row; HDR below it, settings left and sliders right */
 .options .screen-gfx { display: grid; gap: var(--s3); }

@@ -1316,8 +1316,12 @@ end
 -- sc6probe_gfx.txt. A stage lights its fighters with directional lights of their own (lighting channel 1 only) beside its
 -- real light (channel 0, casts shadows), which reaches them too but is drowned out on dark stages. Only the Intensity is
 -- set, from the game's own number each time; stages without a line are left alone or put back. Looks only, this PC only.
+-- Firelight on Astral Chaos (same tab): "fire 0|1". The stage's real light already shines from the giant eye, in pale beige:
+-- it turns fire orange and stronger, and one of the two blue fighter lights turns with it. x = times the game's own
+-- Intensity, most = the highest share of the fighter lights slider; the slider can still make the fighters darker.
 do
-  local want, own, dirtyAt, hooked, lastError = "", {}, nil, false, nil
+  local FIRE = { MainLight = { x = 10 / 3, r = 255, g = 88, b = 14 }, CharaLight01 = { most = 0.75 }, CharaLight03 = { r = 255, g = 95, b = 30 } }
+  local want, fire, own, dirtyAt, hooked, lastError = "", false, {}, nil, false, nil
   local function stageCode()
     local l = FindFirstOf("LuxUIBattleLauncher")
     if not valid(l) then return nil end
@@ -1328,6 +1332,7 @@ do
     local code = stageCode()
     local f, g = 100, 100
     for c, a, b in want:gmatch("fit (%S+) (%d+) (%d+)") do if c == code then f, g = tonumber(a), tonumber(b) end end
+    local lit = fire and code == "STG004"
     local seen, n, m = {}, 0, 0
     for _, o in ipairs(FindAllOf("DirectionalLightComponent") or {}) do
       local name = valid(o) and o:GetFullName() or ""
@@ -1335,28 +1340,30 @@ do
         local key = tostring(o:GetAddress()) .. " " .. name; seen[key] = true
         local ch, p = o.LightingChannels, nil
         if ch.bChannel1 and not ch.bChannel0 then p = f; n = n + 1 elseif ch.bChannel0 and o.CastShadows then p = g; m = m + 1 end
-        if p and (p ~= 100 or own[key]) then
-          own[key] = own[key] or o.Intensity
-          local v = own[key] * p / 100
-          if math.abs(o.Intensity - v) > 1e-4 then
-            o.Intensity = v
+        local a = lit and FIRE[name:match("PersistentLevel%.([%w_]+)%.") or ""] or nil
+        if p and (p ~= 100 or a or own[key]) then
+          own[key] = own[key] or { i = o.Intensity, r = o.LightColor.R, g = o.LightColor.G, b = o.LightColor.B }
+          local w, col = own[key], o.LightColor; local c = a and a.r and a or w
+          local v = w.i * math.min(p / 100, a and a.most or 2) * (a and a.x or 1)
+          if math.abs(o.Intensity - v) > 1e-4 or col.R ~= c.r or col.G ~= c.g or col.B ~= c.b then
+            o.Intensity = v; col.R = c.r; col.G = c.g; col.B = c.b
             if o.bVisible then o:SetVisibility(false, false); o:SetVisibility(true, false) end
           end
         end
       end
     end
     for k in pairs(own) do if not seen[k] then own[k] = nil end end      -- gone with its stage
-    log(string.format("stage light: %s fighters %d%% (%d lights), stage %d%% (%d)", tostring(code), f, n, g, m))
+    log(string.format("stage light: %s fighters %d%% (%d lights), stage %d%% (%d)%s", tostring(code), f, n, g, m, lit and ", firelight" or ""))
   end
   gameLoop(500, function()
     local ok, err = pcall(function()
       local t, l = readAll(MOD_DIR .. "sc6probe_gfx.txt"), {}
       if t then
         for x in ("\n" .. t):gmatch("\n(fit STG[%w_]+ %d+ %d+)") do l[#l + 1] = x end
-        local now = table.concat(l, "\n")
-        if now ~= want then
-          want = now; dirtyAt = os.time()
-          if not hooked then hooked = true; pcall(NotifyOnNewObject, "/Script/Engine.DirectionalLightComponent", function() if want ~= "" then dirtyAt = os.time() + 2 end end) end
+        local now, burn = table.concat(l, "\n"), ("\n" .. t):match("\nfire ([01])") == "1"
+        if now ~= want or burn ~= fire then
+          want = now; fire = burn; dirtyAt = os.time()
+          if not hooked then hooked = true; pcall(NotifyOnNewObject, "/Script/Engine.DirectionalLightComponent", function() if want ~= "" or fire then dirtyAt = os.time() + 2 end end) end
         end
       end
       if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; pass() end
