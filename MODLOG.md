@@ -2554,3 +2554,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   camera, bones and component place put back; cuts shown as cuts; online, another battle's list and a lost component leave the game at its own pace;
   the probe finds the slots, the offsets (also with two bone arrays in turn) and the one-frame input wait.
 - Still to be measured in the game: every [unproven] mark in the design.
+
+## 2026-12-25 - Frame interpolation: first run in the real game (offline Versus, scale 100, HDR off)
+
+- Off means off: without `sc6hook_interp.txt` no `interp:` line in sc6hook.log.
+- Probe: Tick 77, GetMaxTickRate 78, RedrawViewports 130 confirmed (60 calls a second each). cam=410 bones=920 bidx=944 c2w=270; two bone arrays
+  written in turn. A press waits one fight frame (GameTime-2), no second hidden wait (fetch to battle tick 0.00 ms).
+- xf=84 (+0x1DA9FF0) and dyn=85 (+0x1DD56A0) of USkeletalMeshComponent, picked from 16 candidates by reading the exe.
+- **"Engine at 120" stayed at 60.7**: `bUseFixedFrameRate` is true and `FixedFrameRate` 60, and the engine's limiter (exe+0x2189221) then ignores what
+  GetMaxTickRate returns (bit 0x40 at engine+0x648, value at +0x64C). As built, the feature can't show more than 60 pictures a second. Whether the
+  fight counts frames or time is therefore still open.
+- **The list of parts holds only one fighter**: main.lua stops at 60, and those were 24 parts of LuxBattleChara_0 and 36 LuxTraceMeshActor (weapon
+  trails). The other fighter was not in it and would stay at 60 while the first is blended.
+- `hook/test_interp_engine.c` line 154 fails on Windows only because the report has CRLF line ends; with CRLF in the test everything passes.
+- Pacing, by simulation and stand-in: pictures that take 14 to 16.6 ms slow the fight to 54 to 60 a second at 144 and 165 Hz; 120 and 240 stay at 60.
