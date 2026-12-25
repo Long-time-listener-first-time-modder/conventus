@@ -908,6 +908,7 @@ export class Agent {
     if (msg.t === 'game-filter') return this.setGameFilter(msg.value);
     if (msg.t === 'stage-light') return this.setStageLight(msg.stages);
     if (msg.t === 'game-light') return this.setGameLight(msg.key, msg.on);
+    if (msg.t === 'game-shade') return this.setGameShade(msg.value);
     if (msg.t === 'binds') return this.setBinds(msg.binds);
     if (msg.t === 'sound') return this.setSound(msg.sound);
     if (msg.t === 'pads') return this.setPads(msg.maps, msg.icons, msg.seen);
@@ -1933,13 +1934,21 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, LIGHT_KEYS) and one "fit stage fighters% stage% [tint]" per changed stage; the mod applies each when it changes. */
+  /** Lighter shadows, percent; 0 = the game's own. The mod leaves it out while HDR is on. */
+  setGameShade(v) {
+    if (!Number.isInteger(v) || v < 0 || v > 100) return;
+    (this.gfx ??= {}).shade = v;
+    this.gfxWrite();
+  }
+
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, shade, LIGHT_KEYS) and one "fit stage fighters% stage% [tint]" per changed stage; the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
     if (g.aa) lines.push('aa ' + g.aa);
     if (g.scale) lines.push('scale ' + g.scale);
     if (g.filter) lines.push('filter ' + g.filter);
+    if (g.shade !== undefined) lines.push('shade ' + g.shade);
     for (const k of LIGHT_KEYS) if (g[k] !== undefined) lines.push(k + ' ' + g[k]);
     if (g.fit) lines.push(...g.fit);
     if (!lines.length && !g.fit) return;

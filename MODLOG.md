@@ -2529,3 +2529,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   `ColorGammaShadows` 1.3 gets hazy, 1.6 flat grey. `FilmToe` 0.35 hardly shows. Not built.
 - `K2_SetWorldRotation` on a Stationary light does nothing; after writing `Mobility = 2` it turns. A fighter light turned up (pitch 65) as fake
   bounce light is subtle at the suggested brightness. Not built.
+
+## 2026-12-25 - Floor light, Lighter shadows, stage floors 14 to 16 (offline Practice)
+- Built into Stage colors: the weaker fighter light takes the floor's color, doubled, and is turned up to pitch 65 (`Mobility = 2` first, then
+  `K2_SetWorldRotation`). Putting rotation and Mobility back gives the exact old numbers (read back on 4 stages). 4 times as strong adds little.
+- Built as a slider in Options > Lighting, off by default: Lighter shadows, `ColorContrastShadows` 1 down to 0.7 with `ColorCorrectionShadowsMax`
+  0.25 on every post-process volume and camera. It does nothing while the HDR grade is on. At 100 % dark stages turn slightly grey.
+- Ostrheinsburg Castle, Shrine of Eurydice and Faraway Meadow load with the new floor textures.
+- Shapes traced from a worn picture take the scratches in with them and look like blobs in the game (Ostrheinsburg's center medallion). Inlays
+  have to be drawn from straight lines and arcs, with the wear painted on top afterwards.

@@ -1542,6 +1542,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-filter', value: gameFilter() });
     S.bridge.send({ t: 'stage-light', stages: stageLight() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
+    S.bridge.send({ t: 'game-shade', value: gameShade() });
     sendPads();
     S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
     renderGame();
@@ -1778,6 +1779,10 @@ slDlg.addEventListener('close', () => { if (S.screen === 'options') $('#stage-li
 const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow', 'fire'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
 for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
+// Lighter shadows, 0-100 in tens: only without HDR, which has its own sliders (the mod leaves it out while HDR is on)
+const gameShade = () => { const v = Number(localStorage.getItem('sc6.shade')); return Number.isInteger(v) && v >= 0 && v <= 100 ? v : 0; };
+function renderShade() { $('#lit-shade').value = gameShade(); $('#lit-shade-out').textContent = gameShade() ? gameShade() + '%' : 'Off'; }
+$('#lit-shade').oninput = e => { localStorage.setItem('sc6.shade', e.target.value); renderShade(); S.bridge?.send?.({ t: 'game-shade', value: gameShade() }); };
 // Options > Controls: which game button each controller button presses in launcher fights (ui/binds.js). One set per PC,
 // for every controller on it (the DLL reads them all, one player per PC); sent to the DLL at once, also mid-fight.
 function gameBinds() { let v; try { v = JSON.parse(localStorage.getItem('sc6.binds') ?? 'null'); } catch {} return normalizeBinds(v); }
@@ -1975,6 +1980,7 @@ function renderOptions() {
   renderGameVolume(); renderSound();
   $('#gfx-blur').checked = bgBlur();
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
+  renderShade();
   $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="sound"]').hidden = !CONFIG?.launcher;
   $('#screen-options .tab[data-tab="bars"]').hidden = !CONFIG?.launcher;
   renderMusicOptions();

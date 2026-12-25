@@ -1013,6 +1013,7 @@ local hdr = (function()
   end
 
   -- console(cmd) -> true when the command ran (needs a PlayerController)
+  function M.on() return grade ~= nil end
   function M.poll(modDir, console)
     local f = io.open(modDir .. "sc6probe_hdr.txt", "r")
     local text = nil
@@ -1312,41 +1313,97 @@ do
   end)
 end
 
+-- Lighter shadows (launcher Options > Lighting): "shade 0-100" in sc6probe_gfx.txt, for the picture without HDR only (HDR has a
+-- colour grade of its own above). Less contrast in the dark parts of the picture, through the engine's own grading of every
+-- PostProcessVolume and camera; 0 puts back what each had. Looks only, this PC only.
+do
+  local want, used, own, dirtyAt, hooked, lastError = 0, 0, {}, nil, false, nil
+  local function pass()
+    local seen, n = {}, 0
+    for _, cls in ipairs({ "PostProcessVolume", "CameraComponent" }) do
+      for _, o in ipairs(FindAllOf(cls) or {}) do
+        local name = valid(o) and o:GetFullName() or "Default__"
+        if not name:find("Default__", 1, true) then
+          local key = tostring(o:GetAddress()) .. " " .. name; seen[key] = true
+          if used > 0 or own[key] then
+            local s = cls == "PostProcessVolume" and o.Settings or o.PostProcessSettings
+            local v = s.ColorContrastShadows
+            own[key] = own[key] or { x = v.X, y = v.Y, z = v.Z, w = v.W, on = s.bOverride_ColorContrastShadows, max = s.ColorCorrectionShadowsMax, maxOn = s.bOverride_ColorCorrectionShadowsMax }
+            local w = own[key]
+            if used > 0 then
+              v.X, v.Y, v.Z, v.W = 1, 1, 1, 1 - 0.3 * used / 100; s.bOverride_ColorContrastShadows = true
+              s.ColorCorrectionShadowsMax = 0.25; s.bOverride_ColorCorrectionShadowsMax = true
+            else
+              v.X, v.Y, v.Z, v.W = w.x, w.y, w.z, w.w; s.bOverride_ColorContrastShadows = w.on
+              s.ColorCorrectionShadowsMax = w.max; s.bOverride_ColorCorrectionShadowsMax = w.maxOn
+            end
+            n = n + 1
+          end
+        end
+      end
+    end
+    if used > 0 then for k in pairs(own) do if not seen[k] then own[k] = nil end end else own = {} end
+    log(string.format("lighter shadows: %d%%, %d objects", used, n))
+  end
+  gameLoop(500, function()
+    local ok, err = pcall(function()
+      local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
+      local v = t and ("\n" .. t):match("\nshade (%d+)")
+      if v then want = math.min(100, tonumber(v)) end
+      local now = hdr.on() and 0 or want
+      if now ~= used then
+        used = now; dirtyAt = os.time()
+        if not hooked then
+          hooked = true
+          for _, cls in ipairs({ "/Script/Engine.PostProcessVolume", "/Script/Engine.CameraComponent" }) do
+            pcall(NotifyOnNewObject, cls, function() if used > 0 then dirtyAt = os.time() + 2 end end)
+          end
+        end
+      end
+      if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; pass() end
+    end)
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("lighter shadows: error " .. lastError) end
+  end)
+end
+
 -- Fighter lighting per stage (launcher Options > Lighting): "fit <stage code> <fighter lights %> <stage light %> [tint]" in
 -- sc6probe_gfx.txt. A stage lights its fighters with directional lights of their own (lighting channel 1 only) beside its
 -- real light (channel 0, casts shadows), which reaches them too but is drowned out on dark stages. Only the Intensity is
 -- set, from the game's own number each time; stages without a line are left alone or put back. Looks only, this PC only.
--- tint = the fighter lights take the stage's colours (TINT, chosen from pictures): the strongest light of a set the first, the
--- others the second; a stage has one set per time of day or round. Each Intensity is evened out, so only the colour changes.
+-- tint = the fighter lights take the stage's colours (TINT, chosen from pictures): the strongest light of a set the first; the
+-- others the floor's colour, turned to shine up like light thrown back by the ground (UP times as strong: from below it reaches
+-- little). A stage has one set per time of day or round. Each Intensity is evened out for its colour. The game's lights are
+-- Stationary, which ignores a rotation: they are made movable first, and put back with the game's own direction.
 -- Firelight on Astral Chaos (same tab): "fire 0|1". The stage's real light already shines from the giant eye, in pale beige:
 -- it turns fire orange and stronger, and one of the two blue fighter lights turns with it. x = times the game's own
 -- Intensity, most = the highest share of the fighter lights slider; the slider can still make the fighters darker.
 do
   local FIRE = { MainLight = { x = 10 / 3, r = 255, g = 88, b = 14 }, CharaLight01 = { most = 0.75 }, CharaLight03 = { r = 255, g = 95, b = 30 } }
   local TINT = {
-    STG001 = { { 255, 222, 235 }, { 225, 205, 255 } },
-    STG002 = { { 255, 190, 120 }, { 190, 215, 205 } },
-    STG003 = { { 255, 235, 185 }, { 200, 225, 255 } },
-    STG005 = { { 150, 240, 165 }, { 255, 205, 130 } },
-    STG006 = { { 255, 225, 185 }, { 175, 205, 255 } },
-    STG008 = { { 130, 165, 255 }, { 160, 185, 255 } },
-    STG009 = { { 205, 225, 255 }, { 255, 235, 215 } },
-    STG010 = { { 255, 205, 150 }, { 255, 225, 195 } },
-    STG011 = { { 110, 165, 255 }, { 150, 200, 255 } },
-    STG012 = { { 255, 222, 190 }, { 200, 205, 210 } },
-    STG014 = { { 150, 225, 240 }, { 235, 245, 235 } },
-    STG015 = { { 255, 250, 225 }, { 195, 225, 255 } },
-    STG016 = { { 255, 225, 190 }, { 195, 225, 240 } },
-    STG017 = { { 255, 220, 150 }, { 190, 225, 150 } },
-    STG018 = { { 175, 190, 235 }, { 190, 212, 212 } },
-    STG006_R = { { 255, 165, 95 }, { 150, 175, 235 } },
-    STG011_R = { { 140, 205, 190 }, { 170, 215, 175 } },
-    STG015_R = { { 225, 235, 235 }, { 200, 220, 215 } },
-    STG001_V = { { 255, 175, 100 }, { 255, 190, 140 } },
-    STG006_V = { { 255, 175, 95 }, { 235, 165, 165 } },
-    STG011_R_V = { { 255, 235, 160 }, { 190, 215, 150 } },
-    STG017_V = { { 130, 185, 240 }, { 255, 185, 110 } },
+    STG001 = { { 255, 222, 235 }, { 244, 228, 250 } },
+    STG002 = { { 255, 190, 120 }, { 230, 240, 215 } },
+    STG003 = { { 255, 235, 185 }, { 255, 240, 165 } },
+    STG005 = { { 150, 240, 165 }, { 195, 240, 170 } },
+    STG006 = { { 255, 225, 185 }, { 255, 243, 220 } },
+    STG008 = { { 130, 165, 255 }, { 200, 220, 255 } },
+    STG009 = { { 205, 225, 255 }, { 255, 248, 245 } },
+    STG010 = { { 255, 205, 150 }, { 255, 220, 185 } },
+    STG011 = { { 110, 165, 255 }, { 145, 200, 255 } },
+    STG012 = { { 255, 222, 190 }, { 248, 250, 228 } },
+    STG014 = { { 150, 225, 240 }, { 215, 240, 250 } },
+    STG015 = { { 255, 250, 225 }, { 222, 250, 155 } },
+    STG016 = { { 255, 225, 190 }, { 255, 236, 200 } },
+    STG017 = { { 255, 220, 150 }, { 255, 223, 165 } },
+    STG018 = { { 175, 190, 235 }, { 228, 233, 255 } },
+    STG006_R = { { 255, 165, 95 }, { 200, 220, 255 } },
+    STG011_R = { { 140, 205, 190 }, { 225, 250, 220 } },
+    STG015_R = { { 225, 235, 235 }, { 250, 252, 248 } },
+    STG001_V = { { 255, 175, 100 }, { 255, 212, 165 } },
+    STG006_V = { { 255, 175, 95 }, { 255, 198, 145 } },
+    STG011_R_V = { { 255, 235, 160 }, { 255, 243, 160 } },
+    STG017_V = { { 130, 185, 240 }, { 248, 250, 235 } },
   }
+  local UP, PITCH = 2, 65
   local function lin(v) v = v / 255; return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
   local function lum(r, g, b) return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) end
   local want, fire, own, dirtyAt, hooked, lastError = "", false, {}, nil, false, nil
@@ -1380,14 +1437,22 @@ do
         local ch, p = o.LightingChannels, nil
         if ch.bChannel1 and not ch.bChannel0 then p = f; n = n + 1 elseif ch.bChannel0 and o.CastShadows then p = g; m = m + 1 end
         local a = lit and FIRE[name:match("PersistentLevel%.([%w_]+)%.") or ""] or nil
-        local t = tint and p and ch.bChannel1 and not ch.bChannel0 and tint[first[setOf(name)].name == name and 1 or 2] or nil
+        local nr = tint and p and ch.bChannel1 and not ch.bChannel0 and (first[setOf(name)].name == name and 1 or 2) or nil
+        local t = nr and tint[nr]
         if p and (p ~= 100 or a or t or own[key]) then
           own[key] = own[key] or { i = o.Intensity, r = o.LightColor.R, g = o.LightColor.G, b = o.LightColor.B }
           local w, col = own[key], o.LightColor
-          if t then a = { r = t[1], g = t[2], b = t[3], x = lum(w.r, w.g, w.b) / lum(t[1], t[2], t[3]) } end
+          if t then a = { r = t[1], g = t[2], b = t[3], x = lum(w.r, w.g, w.b) / lum(t[1], t[2], t[3]) * (nr == 2 and UP or 1) } end
+          local turn = (nr == 2) ~= (w.mob ~= nil)
+          if turn and nr == 2 then
+            local r = o:K2_GetComponentRotation(); w.mob = o.Mobility; w.rot = { Pitch = r.Pitch, Yaw = r.Yaw, Roll = r.Roll }
+            o.Mobility = 2; o:K2_SetWorldRotation({ Pitch = PITCH, Yaw = r.Yaw, Roll = 0 }, false, {}, true)
+          elseif turn then
+            o:K2_SetWorldRotation(w.rot, false, {}, true); o.Mobility = w.mob; w.mob = nil
+          end
           local c = a and a.r and a or w
           local v = w.i * math.min(p / 100, a and a.most or 2) * (a and a.x or 1)
-          if math.abs(o.Intensity - v) > 1e-4 or col.R ~= c.r or col.G ~= c.g or col.B ~= c.b then
+          if turn or math.abs(o.Intensity - v) > 1e-4 or col.R ~= c.r or col.G ~= c.g or col.B ~= c.b then
             o.Intensity = v; col.R = c.r; col.G = c.g; col.B = c.b
             if o.bVisible then o:SetVisibility(false, false); o:SetVisibility(true, false) end
           end

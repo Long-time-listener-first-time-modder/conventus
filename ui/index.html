@@ -254,6 +254,7 @@
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-glow"><span>Glowing eyes and weapons<small>Parts that shine, like Nightmare's eyes, glow brighter.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-fire"><span>Firelight on Astral Chaos<small>The giant burning eye lights up the floor and the fighters.</small></span></label>
+          <label class="opt-row">Lighter shadows <output id="lit-shade-out"></output><small>Only for players without HDR. It does nothing while HDR output is on.</small><input type="range" id="lit-shade" min="0" max="100" step="10"></label>
           <div class="opt-row"><span>Fighter lighting per stage</span><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
           <p class="hint">Everything here is off in the original game and applies at once; if the frame rate drops, turn things off one by one.</p>
         </div>
@@ -676,7 +677,7 @@
     <h2 id="sl-title">Fighter lighting per stage</h2>
     <div class="sl-top">
       <label class="opt-row sl-pick">Stage<select id="sl-stage"></select></label>
-      <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors<small>The fighter lights take the colors of the stage around them.</small></span></label>
+      <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors<small>The fighter lights take the colors of the stage around them, and one shines up from the floor.</small></span></label>
     </div>
     <div class="sl-pics">
       <figure><img id="sl-own" alt="The stage with the game's own light" width="880" height="495"><figcaption>Game default</figcaption></figure>

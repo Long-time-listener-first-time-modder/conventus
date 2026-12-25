@@ -1424,7 +1424,7 @@ body[data-look="game"] { font-kerning: var(--t-kerning, auto); }                
 /* Options: a setting's value beside its name, and a page taller than the screen scrolls inside its own frame, above the pad hints */
 .options label.opt-row:has(> output) { grid-template-columns: auto 1fr; }
 .options label.opt-row > output { text-align: right; color: var(--vellum); }
-.options label.opt-row > output ~ input { grid-column: 1 / -1; }
+.options label.opt-row > output ~ input, .options label.opt-row > output ~ small { grid-column: 1 / -1; }
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s4); }
 .filters .menu-item.filter b { font-size: 18px; white-space: nowrap; }
 .filters > :is(h3, .hint) { grid-column: 1 / -1; margin-bottom: 0; }
