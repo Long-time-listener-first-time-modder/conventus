@@ -56,7 +56,9 @@ static int fi_sched_begin(FiSched *s, double now, double *alpha) {
     double pos = (double)(s->slot + 1) * s->ratio - s->shift;
     int64_t need = (int64_t)ceil(pos - FI_EPS);
     int64_t due = need - s->step;
-    if (due > 1) { s->shift += (double)(due - 1); s->held += (double)(due - 1); pos -= (double)(due - 1); due = 1; }
+    /* one step behind (a picture of 14 to 16 ms at 144 Hz spans up to 1.25 steps): the next picture catches up, or the fight
+     * would run slow. More than that was a real hitch: given up, no burst afterwards */
+    if (due > 2) { s->shift += (double)(due - 1); s->held += (double)(due - 1); pos -= (double)(due - 1); due = 1; }
     if (due > 0) s->step++;
     s->slot++;
     double a = pos - (double)(s->step - 1);

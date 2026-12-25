@@ -2332,12 +2332,15 @@ do
         local f = StaticFindObject(path)
         if valid(f) then t[#t + 1] = string.format("fn %s %X", k, f:GetAddress()) else log("interp: no " .. path) end
       end
-      local owners, n = {}, 0
+      -- not the weapon trails (36 of them would push the second fighter off the list); 120: the DLL takes 128
+      local owners, n, left = {}, 0, 0
       for _, c in ipairs(FindAllOf("SkinnedMeshComponent") or {}) do
         local name = valid(c) and safe(function() return c:GetFullName() end) or "Default__"
-        if not name:find("Default__") and n < 60 then
+        if not name:find("Default__") then
           local o = owner(c)
-          if valid(o) then
+          if valid(o) and cls(o):find("^LuxTraceMeshActor") then -- a trail
+          elseif valid(o) and n >= 120 then left = left + 1
+          elseif valid(o) then
             owners[o:GetAddress()] = true; n = n + 1
             t[#t + 1] = string.format("skin %X %s %s", c:GetAddress(), cls(c), word(safe(function() return o:GetFName():ToString() end)))
           end
@@ -2345,7 +2348,7 @@ do
       end
       if parts then
         for _, c in ipairs(FindAllOf("StaticMeshComponent") or {}) do
-          local o = n < 60 and valid(c) and owner(c)
+          local o = n < 120 and valid(c) and owner(c)
           if o and valid(o) and owners[o:GetAddress()] then
             n = n + 1; t[#t + 1] = string.format("part %X %s %s", c:GetAddress(), cls(c), word(safe(function() return o:GetFName():ToString() end)))
           end
@@ -2359,7 +2362,7 @@ do
         .. tostring(safe(function() return FindFirstOf("GameUserSettings").FrameRateLimit end)))
       t[#t + 1] = "end"
       local f = io.open(FM, "w")
-      if f then f:write(table.concat(t, "\n") .. "\n"); f:close(); log("interp: map written, " .. n .. " components") end
+      if f then f:write(table.concat(t, "\n") .. "\n"); f:close(); log("interp: map written, " .. n .. " components, " .. left .. " left out") end
     end)
     if not ok then log("interp: error " .. tostring(err)) end
   end)

@@ -30,7 +30,9 @@
 #pragma comment(lib, "winmm.lib")
 #define FI_RVA_PROCESS_EVENT 0xF71540         /* UObject::ProcessEvent, as in direct.inc.c */
 enum { FI_OFF = 0, FI_PROBE, FI_GATE, FI_BLEND };
-#define FI_COMPS 64
+#define FI_COMPS 128
+#define FI_FIXED_BITS 0x648                    /* UEngine: bit 0x40 = bUseFixedFrameRate (on in this game) */
+#define FI_FIXED_RATE 0x64C                    /* FixedFrameRate (60). The limiter, exe+0x2189221, takes it instead of GetMaxTickRate's answer */
 #define FI_BONES 1024
 #define FI_VT 512
 
@@ -75,7 +77,7 @@ static volatile LONG g_fi_force_hz;            /* probe: GetMaxTickRate answer d
 typedef struct {
     volatile LONG64 eticks, bticks, bsteps, draws, extra;           /* engine ticks, battle ticks, sim steps, pictures, pictures without a tick */
     volatile LONG64 us_tick, us_draw, us_max_tick, us_max_draw;
-    volatile LONG64 odd, lab;                                       /* battle ticks that ran other than one step; blended pictures in the lab's second run */
+    volatile LONG64 odd, lab, blended;                              /* battle ticks that ran other than one step; blended pictures in the lab's second run; all blended pictures */
     double pad_fetch, fetch_tick; int npf, nft;
     float rate_min, rate_max, dt_min, dt_max;
     FiLag lag[2];
@@ -87,7 +89,13 @@ static FiStat g_fs;
 
 /* ------------------------------------------------------------------ battle tick (called from ticktime.inc.c, every tick) */
 static uint8_t *g_fi_lead_il;                  /* the log whose InputDelay we changed */
-static int32_t g_fi_lead_was;
+static int32_t g_fi_lead_was, g_fi_lead_r, g_fi_lead_g; static double g_fi_lead_at;      /* round, GameTime and moment of the last tick with the wait out */
+/* Is `il` still the log we changed? Its address may have been given to a later battle's log (an online one's, say): then
+ * some time has passed and its round and GameTime do not go on from where ours stood. A pause alone changes neither. */
+static int fi_lead_ours(uint8_t *il) {
+    int32_t r = *(int32_t *)(il + 0x3A0), g = *(int32_t *)(il + 0x3A4);
+    return fi_qpc() - g_fi_lead_at < 2 || r == g_fi_lead_r + 1 || (r == g_fi_lead_r && g >= g_fi_lead_g && g - g_fi_lead_g < 60);
+}
 static int fi_offline(void) { return g_mode == MODE_OFF || g_mode == MODE_TEST; }
 static int fi_may_draw(void) {
     if (g_fc.alt) return g_mode == MODE_RBLAB && g_rb_state == RB_RUN2;
@@ -121,15 +129,16 @@ static void fi_before_battle_tick(void *mgr) {
         int want = g_fc.lead && g_fc.mode >= FI_GATE && !g_fi_fault && fi_listed(mgr, il) && (fi_offline() || (g_fc.lead == 2 && g_mode == MODE_RBLAB));
         int32_t *d = (int32_t *)(il + 0x390);
         /* another log object: the old one's battle is over and its memory may be gone */
-        if (g_fi_lead_il && g_fi_lead_il != il) g_fi_lead_il = NULL;
+        if (g_fi_lead_il && (g_fi_lead_il != il || !fi_lead_ours(il))) g_fi_lead_il = NULL;
         if (want && *d == 1 && fi_calm(il)) {
             if (g_fi_lead_il != il) hlog("interp: input wait 1 -> 0 (offline)");
             g_fi_lead_was = 1; g_fi_lead_il = il; *d = 0;
         } else if (!want && g_fi_lead_il) {
-            if (*d == 0 && fi_offline() && !fi_calm(il)) return;
+            if (*d == 0 && fi_offline() && !fi_calm(il)) { g_fi_lead_r = *(int32_t *)(il + 0x3A0); g_fi_lead_g = *(int32_t *)(il + 0x3A4); g_fi_lead_at = fi_qpc(); return; }
             if (*d == 0) { *d = g_fi_lead_was; hlog("interp: input wait back to %d", g_fi_lead_was); }
             g_fi_lead_il = NULL;
         }
+        if (g_fi_lead_il) { g_fi_lead_r = *(int32_t *)(il + 0x3A0); g_fi_lead_g = *(int32_t *)(il + 0x3A4); g_fi_lead_at = fi_qpc(); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_fi_lead_il = NULL; }
 }
 static void fi_after_battle_tick(void *mgr, int steps) {
@@ -356,13 +365,27 @@ static void fi_wait(double until) {
         if (left > 0.0022) Sleep(1); else if (left > 0.0002) SwitchToThread(); else YieldProcessor();
     }
 }
+/* The game runs with a fixed rate of 60, and then the engine ignores what GetMaxTickRate answers. The switch is off only
+ * from our answer to the start of the tick it leads to: nothing else ever sees it changed. */
+static uint8_t *g_fi_fixed;                    /* the engine whose switch we turned off */
+static void fi_fixed_off(void *e) {
+    __try {
+        uint8_t *b = (uint8_t *)e + FI_FIXED_BITS; float r = *(float *)((uint8_t *)e + FI_FIXED_RATE);
+        if (e == g_fm.engine && (*b & 0x40) && r >= 10 && r <= 1000) { *b &= (uint8_t)~0x40; g_fi_fixed = (uint8_t *)e; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static void fi_fixed_back(void) {
+    if (!g_fi_fixed) return;
+    __try { g_fi_fixed[FI_FIXED_BITS] |= 0x40; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    g_fi_fixed = NULL;
+}
 static float fi_rate(void *e, float dt, uint8_t smooth) {
     float r = g_fi_orate(e, dt, smooth);
     if (r < g_fs.rate_min) g_fs.rate_min = r;
     if (r > g_fs.rate_max) g_fs.rate_max = r;
     if (g_fi_in_tick) return r;
-    fi_refresh();
-    if (g_fi_force_hz && fi_offline() && g_fi_live) return (float)g_fi_force_hz;
+    fi_fixed_back(); fi_refresh();
+    if (g_fi_force_hz && fi_offline() && g_fi_live) { fi_fixed_off(e); return (float)g_fi_force_hz; }
     if (!fi_eligible()) return r;
     if (!g_fi_on) {
         double t = fi_now(), nx = g_fi_tickat + FI_STEP;      /* the first fight frame comes one step after the last one, not sooner */
@@ -370,6 +393,7 @@ static float fi_rate(void *e, float dt, uint8_t smooth) {
     /* the engine asks this right before it reads the controllers: wait here, so the buttons are as fresh as they can be */
     if (g_fc.sync && g_fi_vb_ok) fi_sched_sync(&g_fi_s, g_fi_vb, g_fc.phase / 1000);
     if (!g_fi_waited) { fi_wait(fi_sched_target(&g_fi_s)); g_fi_waited = 1; }
+    fi_fixed_off(e);
     return 0;                                  /* no limit of the engine's own */
 }
 static void fi_draw(void *e, uint8_t present) {
@@ -385,7 +409,7 @@ static void fi_draw(void *e, uint8_t present) {
         if (g_fi_fault) { fi_put_back(); out = 0; hlog("interp: a fault while setting poses - blending is off until the game restarts"); }
     }
     g_fi_odraw(e, present);
-    if (out) { fi_put_back(); if (g_mode == MODE_RBLAB && g_rb_state == RB_RUN2) g_fs.lab++; }
+    if (out) { fi_put_back(); g_fs.blended++; if (g_mode == MODE_RBLAB && g_rb_state == RB_RUN2) g_fs.lab++; }
     double t1 = fi_now(), us = (t1 - t0) * 1e6;
     g_fs.draws++; g_fs.us_draw += (LONG64)us; if (us > (double)g_fs.us_max_draw) g_fs.us_max_draw = (LONG64)us;
     fi_split(0);
@@ -400,7 +424,7 @@ static void fi_pass(void *e, float dt, uint8_t idle) {
     g_fs.eticks++; g_fs.us_tick += (LONG64)us; if (us > (double)g_fs.us_max_tick) g_fs.us_max_tick = (LONG64)us;
 }
 static void fi_tick(void *e, float dt, uint8_t idle) {
-    double now = fi_now();
+    double now = fi_now(); fi_fixed_back();
     if (g_fs.last > 0 && g_fs.niv < 8192) { g_fs.iv[g_fs.niv] = now - g_fs.last; g_fs.niv++; }
     g_fs.last = now;
     if (!g_fi_waited) fi_refresh();           /* after the wait the slot is settled: new settings count from the next one */
@@ -520,6 +544,7 @@ static void fi_stat_out(const char *tag, double secs) {
     fi_out("%s: frame start gap ms: mean=%.3f stdev=%.3f p1=%.3f p99=%.3f max=%.3f (n=%d) missed_slots=%lld fight_held_back=%.0f", tag, m * 1000, n ? sqrt(sq / n) * 1000 : 0,
            n ? v[n / 100] * 1000 : 0, n ? v[n - 1 - n / 100] * 1000 : 0, n ? v[n - 1] * 1000 : 0, n, (long long)g_fi_s.missed, g_fi_s.held);
     fi_out("%s: game thread ms: whole_tick avg=%.2f max=%.2f | picture avg=%.2f max=%.2f", tag, g_fs.us_tick / 1000.0 / et, g_fs.us_max_tick / 1000.0, g_fs.us_draw / 1000.0 / dr, g_fs.us_max_draw / 1000.0);
+    if (!strcmp(tag, "blend")) fi_out("%s: pictures blended: %lld of %lld", tag, (long long)g_fs.blended, (long long)g_fs.draws);
     if (g_fs.odd) fi_out("%s: battle ticks that ran other than one step: %lld", tag, (long long)g_fs.odd);
     if (g_fs.lab) fi_out("%s: blended pictures in the lab's second run: %lld", tag, (long long)g_fs.lab);
     fi_out("%s: pad read to input fetch %.2f ms, fetch to battle tick %.2f ms", tag, g_fs.npf ? g_fs.pad_fetch * 1000 / g_fs.npf : -1.0, g_fs.nft ? g_fs.fetch_tick * 1000 / g_fs.nft : -1.0);
@@ -636,7 +661,7 @@ static int fi_confirm(void **vt, const FiCfg *c, int say) {
 static void fi_probe(FiCfg *c, const FiMap *m) {
     wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_interp_report.txt", g_dir);
     uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL); int n;
-    g_fi_rf = _wfopen(p, L"w");
+    g_fi_rf = _wfopen(p, L"wb");
     fi_out("report seq=%d screen_hz=%.3f components=%d", c->seq, fi_screen_hz(), m->n);
     for (int i = 0; i < m->n; i++) fi_out("component %d: %s %s owner %s vtable +0x%llX", i, m->c[i].skinned ? "skin" : "part", m->c[i].cls, m->c[i].owner, (unsigned long long)((uint8_t *)m->c[i].vt - exe));
 

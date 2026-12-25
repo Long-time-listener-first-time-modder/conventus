@@ -57,7 +57,7 @@ def read(p):
 
 
 def judge(text, tag, hz):
-    """The last complete 5 s block for tag ("gate" / "blend") -> list of (ok, sentence)."""
+    """Every 5 s block for tag ("gate" / "blend") after the first, the worst of them -> list of (ok, sentence)."""
     per = re.findall(rf"interp: {tag}: per second: engine_ticks=([\d.]+) battle_ticks=([\d.]+) fight_steps=([\d.]+) pictures=([\d.]+)", text)
     gap = re.findall(rf"interp: {tag}: frame start gap ms: mean=([\d.]+) stdev=([\d.]+) p1=([\d.]+) p99=([\d.]+) max=([\d.]+) \(n=\d+\) missed_slots=(\d+)", text)
     if "interp: REFUSED" in text:
@@ -65,14 +65,18 @@ def judge(text, tag, hz):
     if len(per) < 2 or not gap:
         return [(False, "no numbers in sc6hook.log: is a fight running past its intro, and was a map written (UE4SS.log: 'interp: map written')?")]
     odd = re.findall(rf"interp: {tag}: battle ticks that ran other than one step: (\d+)", text)
-    e, b, s, p = map(float, per[-1])
-    m, sd, p1, p99, mx, missed = map(float, gap[-1])
+    rows, gaps = [list(map(float, x)) for x in per[1:]], [list(map(float, x)) for x in gap[1:] or gap]
+    e, b, s, p = max(rows, key=lambda r: abs(r[2] - 60) + abs(r[1] - r[2]) + (abs(r[3] - hz) if hz else 0))
+    m, sd, p1, p99, mx, missed = max(gaps, key=lambda g: g[3] - g[2])
+    seen = [(int(x), int(y)) for x, y in re.findall(rf"interp: {tag}: pictures blended: (\d+) of (\d+)", text)][1:]
+    share = min((100 * x / max(y, 1) for x, y in seen), default=0)
     want = 1000 / hz if hz else m
     return [(abs(s - 60) < 0.7, f"fight steps {s:.1f} a second (60 wanted; a round that ended in between spoils it: repeat)"), (abs(b - s) < 0.7, f"battle ticks {b:.1f} a second"),
             (not hz or abs(p - hz) < hz * 0.02, f"pictures {p:.1f} a second ({hz or 'screen rate'} wanted)"),
             (p99 - p1 < want * 0.25, f"frame gap {m:.2f} ms, 98 % within {p1:.2f} to {p99:.2f}, worst {mx:.2f}"),
+            (tag != "blend" or share >= 80, f"pictures really blended: {share:.0f} %" if tag == "blend" else "nothing to blend in this mode"),
             (not odd, f"battle ticks with 0 or 2 steps: {odd[-1] if odd else 0} (a round ending can cause one: repeat)"),
-            (True, f"refreshes missed since it was switched on: {missed:.0f}")]
+            (True, f"refreshes missed since it was switched on: {gaps[-1][5]:.0f}")]
 
 
 def main():

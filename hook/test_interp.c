@@ -106,6 +106,8 @@ int main(int argc, char **argv) {
         CHECK(r.steps > 1750 && r.steps <= 1801);
         r = play(144, 30, 0, 1, 0.025);                                  /* 40 fps: one step per picture, as today */
         CHECK(r.steps == r.frames);
+        static const double HZ[] = { 120, 144, 165, 240, 360 }, MS[] = { 14, 15, 16, 16.6 };      /* a PC that just holds 60 today: no slow motion */
+        for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) { r = play(HZ[i], 30, 0, 1, MS[k] / 1000); CHECK(r.steps >= 1797 && r.steps <= 1802); }
     }
 
     FiXf A = { { 0, 0, 0, 1 }, { 0, 0, 0, 0 }, { 1, 1, 1, 0 } }, B = { { 0, 0, 0.70710678f, 0.70710678f }, { 10, -4, 2, 0 }, { 1, 1, 1, 0 } }, C;

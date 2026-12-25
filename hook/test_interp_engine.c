@@ -32,7 +32,9 @@ static int g_fail;
 enum { NB = 40, VT_LEN = 200, SLOT_CREATE = 90, OFF_BONES = 0x7A0, OFF_C2W = 0x1C0, OFF_CAM = 0x3F0,
        PE = 63, TICK = 77, RATE = 78, DRAW = 130,                        /* as in UE 4.17: 70 slots of UObject, ProcessEvent the 64th */
        OFF_IDX = 0x820 };
-static void *g_evt[VT_LEN + 1], *g_cvt_[VT_LEN + 1]; static struct { void *vt; uint8_t b[0x100]; } g_engine;
+static void *g_evt[VT_LEN + 1], *g_cvt_[VT_LEN + 1]; static struct { void *vt; uint8_t b[0x700]; } g_engine;
+#define ENG_BITS (*(uint32_t *)((uint8_t *)&g_engine + 0x648))          /* bit 0x40: bUseFixedFrameRate, on in SOULCALIBUR VI */
+#define ENG_FIXED (*(float *)((uint8_t *)&g_engine + 0x64C))
 __declspec(align(16)) static uint8_t g_comp[0x1400];
 __declspec(align(16)) static uint8_t g_camobj[0x2100];
 __declspec(align(16)) static FiXf g_bone2[2][NB];
@@ -86,6 +88,7 @@ static DWORD WINAPI engine_loop(LPVOID a) {
     (void)a; double last = fi_now();
     while (!g_stop) {
         void *e = &g_engine; float r = (*(FiRateFn **)e)[RATE](e, 0.016f, 1);
+        if (ENG_BITS & 0x40) r = ENG_FIXED;                              /* the engine's limiter: a fixed rate replaces the answer */
         double now = fi_now();
         if (r > 0) { while (now - last < 1.0 / r) { if (1.0 / r - (now - last) > 0.002) Sleep(1); now = fi_now(); } }
         float dt = (float)(now - last); last = now;
@@ -131,11 +134,12 @@ int main(int argc, char **argv) {
     *(uint8_t **)(g_mgr + 0x478) = g_log; *(int32_t *)(g_log + 0x390) = 1; *(uint64_t **)(g_mgr + 0x14A8) = g_held; *(int32_t *)(g_mgr + 0x14B0) = 2;
     char map[800]; snprintf(map, sizeof(map), "engine %llX\nmanager %llX\nlog %llX\ncam %llX CameraManager 992\nfn camloc 1\nfn camrot 2\nfn c2w 3\nskin %llX FighterMesh P1\nend\n",
                             (unsigned long long)(uintptr_t)&g_engine, (unsigned long long)(uintptr_t)g_mgr, (unsigned long long)(uintptr_t)g_log, (unsigned long long)(uintptr_t)g_camobj, (unsigned long long)(uintptr_t)g_comp);
+    ENG_BITS = 0xA5 | 0x40; ENG_FIXED = 60;
     g_gt = 10;
     CreateThread(NULL, 0, engine_loop, NULL, 0, NULL);
 
     fi_poll(); Sleep(300);                                               /* no file: nothing at all */
-    CHECK(!g_fi_started && !memcmp(evt0, g_evt, sizeof(evt0)));
+    CHECK(!g_fi_started && !memcmp(evt0, g_evt, sizeof(evt0)) && ENG_BITS == (0xA5 | 0x40));
     put(L"sc6hook_interp.txt", "mode=off\n"); fi_poll(); put(L"sc6probe_interp_map.txt", map); Sleep(700);
     CHECK(g_fi_started && !memcmp(evt0, g_evt, sizeof(evt0)));
     Meas m = watch(1000); CHECK(fabs(m.pics - 60) < 3 && fabs(m.ticks - 60) < 3);
@@ -176,6 +180,7 @@ int main(int argc, char **argv) {
         else printf("  (this PC missed %d refreshes: evenness not judged)\n", (int)g_fi_s.missed);
     }
     CHECK(!g_fi_fault);
+    fi_stat_reset(); Sleep(1000); CHECK(g_fs.blended > 200 && g_fs.blended * 10 > g_fs.draws * 9);       /* the judge's proof that something was blended */
 
     /* stopping at 144: the last picture before the stop is not at the end yet, the renderer must still get the true place */
     snprintf(line, sizeof(line), "mode=blend hz=144 %s\n", on); cfg(line);
@@ -224,7 +229,16 @@ int main(int argc, char **argv) {
     g_mode = MODE_OFF; Sleep(4000); CHECK(watch(500).pics > 100);
     snprintf(line, sizeof(line), "mode=blend lead=1 hz=120 %s\n", on); cfg(line); CHECK(*(int32_t *)(g_log + 0x390) == 0);
     g_installed = 0; Sleep(900); CHECK(!memcmp(evt0, g_evt, sizeof(evt0)) && *(int32_t *)(g_log + 0x390) == 1);        /* mode=unhook */
+    CHECK(ENG_BITS == (0xA5 | 0x40) && ENG_FIXED == 60);                   /* the game's fixed rate is back */
     g_stop = 1; Sleep(100);
+    /* the fight was left while the wait was out; a new log (an online match's, say) lies at the same address with its own 0: hands off */
+    { int32_t *d = (int32_t *)(g_log + 0x390), *rd = (int32_t *)(g_log + 0x3A0), *gt = (int32_t *)(g_log + 0x3A4);
+      memset(g_log, 0, sizeof(g_log)); *d = 1; *gt = 500; g_fi_fault = 0; g_fc.lead = 1; g_fc.mode = FI_GATE; g_fc.alt = 0; g_fm.mgr = g_mgr; g_fm.log = g_log; g_fver = g_fi_ver; g_fi_vt = g_evt;
+      fi_before_battle_tick(g_mgr); CHECK(*d == 0);
+      g_fm.log = NULL; Sleep(2300); *gt = 0; *rd = 0; fi_before_battle_tick(g_mgr); CHECK(*d == 0);
+      g_fm.log = g_log; *d = 1; *gt = 700; fi_before_battle_tick(g_mgr); CHECK(*d == 0);                  /* a long pause of the same fight: the wait still goes back */
+      g_fm.log = NULL; Sleep(2300); *gt = 701; fi_before_battle_tick(g_mgr); CHECK(*d == 1);
+      g_fi_vt = NULL; }
     printf(g_fail ? "interp engine: FAILED\n" : "interp engine: all checks passed\n");
     return g_fail;
 }
