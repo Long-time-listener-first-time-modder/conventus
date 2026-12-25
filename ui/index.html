@@ -220,6 +220,7 @@
           <label class="opt-row">Texture filter<select id="gfx-filter"><option value="default">Game default</option><option value="trilinear">Trilinear</option><option value="2">Anisotropic 2x</option><option value="4">Anisotropic 4x</option><option value="8">Anisotropic 8x</option><option value="16">Anisotropic 16x</option></select></label>
           <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
+          <div class="opt-row"><span>Ground textures</span><button class="btn" type="button" id="ground-open">Download</button></div>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
           <p class="hint" id="gfx-status">Anti-aliasing, texture filter, render scale and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
         </div>
@@ -294,6 +295,7 @@
         <label class="opt-row">Health bars<select id="bars-pick"></select></label>
         <div class="row bars-btns">
           <button class="btn btn-gilt" type="button" id="bars-apply">Apply</button>
+          <button class="btn" type="button" id="bars-more">Get more</button>
           <button class="btn" type="button" id="bars-install">Install pack</button>
           <button class="btn" type="button" id="bars-starter">Make your own</button>
           <button class="btn" type="button" id="bars-export" hidden>Export</button>
@@ -309,6 +311,7 @@
         <div class="theme-row">
           <label class="opt-row">Theme<select id="opt-theme"></select></label>
           <div class="theme-btns">
+            <button class="btn" type="button" id="theme-more">Get more</button>
             <button class="btn" type="button" id="theme-install">Install theme</button>
             <button class="btn" type="button" id="theme-edit">Theme editor</button>
             <button class="btn" type="button" id="theme-export" hidden>Export</button>
@@ -688,6 +691,17 @@
       <label class="opt-row">Stage light <output id="sl-light-out"></output><input type="range" id="sl-light" min="100" max="200" step="10"></label>
     </div>
     <div class="row sl-btns"><button class="btn btn-gilt" type="button" id="sl-suggested">Use suggested</button><button class="btn" type="button" id="sl-reset">Reset stage</button><button class="btn" type="button" id="sl-reset-all">Reset all</button><button class="btn" type="button" id="sl-done">Done</button></div>
+  </dialog>
+  <!-- Downloads (ui/downloads.js): extra ground textures, themes and health bars. The question comes first in the page:
+       the keys and the pad go to the first open dialog, and it opens over the window -->
+  <dialog class="frame" id="downloads-ask"><p id="dl-ask-text"></p><div class="row end"><button class="btn" type="button" id="dl-ask-no">Cancel</button><button class="btn btn-gilt" type="button" id="dl-ask-yes">Download</button></div></dialog>
+  <dialog class="frame training-card downloads" id="downloads" aria-labelledby="dl-title">
+    <h2 id="dl-title">Downloads</h2>
+    <div class="te-tabs" role="tablist"><button type="button" role="tab" class="tab" data-tab="ground">Ground textures</button><button type="button" role="tab" class="tab" data-tab="theme">Themes</button><button type="button" role="tab" class="tab" data-tab="bars">Health bars</button></div>
+    <div class="dl-list" id="dl-list"></div>
+    <div class="dl-job" id="dl-job" hidden><svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg><div><p id="dl-job-text"></p><progress id="dl-bar" max="1" value="0"></progress></div><button class="btn" type="button" id="dl-cancel">Cancel</button></div>
+    <p class="hint" id="dl-status" role="status"></p>
+    <div class="row"><button class="btn" type="button" id="dl-again" hidden>Try again</button><button class="btn" type="button" id="dl-done">Done</button></div>
   </dialog>
   <dialog class="frame" id="report-dialog">
     <h3>Send report</h3>

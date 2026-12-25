@@ -30,8 +30,9 @@ export function writeZip(entries) {
   return Buffer.concat([...locals, cd, end]);
 }
 
-/** A zip -> [{ name, data }]. Flat files with plain names only; stored or deflated; at most maxTotal bytes unpacked. */
-export function readZip(buf, { maxTotal = LIMITS.total } = {}) {
+/** A zip -> [{ name, data }]. Flat files with plain names only; stored or deflated; at most maxTotal bytes unpacked.
+ *  lazy: [{ name, size, read() }] instead, for files too big to unpack all at once (ground textures). */
+export function readZip(buf, { maxTotal = LIMITS.total, lazy = false } = {}) {
   let e = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (buf.readUInt32LE(i) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new Error('not a theme file (no zip directory)');
@@ -48,10 +49,13 @@ export function readZip(buf, { maxTotal = LIMITS.total } = {}) {
     total += size; if (total > maxTotal) throw new Error('theme file is too big');
     if (lho + 30 > buf.length || buf.readUInt32LE(lho) !== 0x04034b50) throw new Error('damaged theme file');
     const start = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28), raw = buf.subarray(start, start + csize);
-    const data = method === 0 ? Buffer.from(raw) : method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, size) }) : null;
-    if (!data) throw new Error('theme file uses an unsupported compression');
-    if (data.length !== size) throw new Error('damaged theme file');
-    out.push({ name, data });
+    if (method !== 0 && method !== 8) throw new Error('theme file uses an unsupported compression');
+    const read = () => {
+      const data = method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, size) });
+      if (data.length !== size) throw new Error('damaged theme file');
+      return data;
+    };
+    out.push(lazy ? { name, size, read } : { name, data: read() });
   }
   return out;
 }

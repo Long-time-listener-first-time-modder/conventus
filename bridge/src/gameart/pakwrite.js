@@ -30,6 +30,24 @@ export function buildPak(files, mount = '../../../') {
   return Buffer.concat([...parts, ix, footer]);
 }
 
+/** The same pak written file by file, for paks too big to hold in memory: files is any (async) iterable, asked for one
+ *  file at a time, and the launcher stays alive in between. `out` is complete or missing. */
+export async function writePakFiles(out, files, mount = '../../../') {
+  const fd = await fs.promises.open(out + '.tmp', 'w'), index = []; let pos = 0, n = 0;
+  try {
+    for await (const { name, data } of files) {
+      const hash = sha1(data), head = entry(0, data, hash);
+      await fd.writeFile(head); await fd.writeFile(data);
+      index.push(fstr(name), entry(pos, data, hash)); pos += head.length + data.length; n++;
+    }
+    const ix = Buffer.concat([fstr(mount), i32(n), ...index]);
+    await fd.writeFile(ix); await fd.writeFile(Buffer.concat([Buffer.from([0]), i32(MAGIC), i32(VERSION), i64(pos), i64(ix.length), sha1(ix)]));
+    await fd.close();
+  } catch (e) { await fd.close().catch(() => {}); fs.rmSync(out + '.tmp', { force: true }); throw e; }
+  fs.renameSync(out + '.tmp', out);
+  return pos;
+}
+
 /** Writes the pak next to `out` and moves it into place (a half-written pak never sits where the game looks). */
 export function writePak(out, files, mount) {
   fs.writeFileSync(out + '.tmp', buildPak(files, mount));

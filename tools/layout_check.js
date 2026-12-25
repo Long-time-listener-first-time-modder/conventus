@@ -6,6 +6,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +19,7 @@ const SIZES = arg('--size') ? arg('--size').split(',').map(x => x.split('x').map
   : [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1600, 900], [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [3440, 1440], [3840, 2160]];
 const SHOTS = arg('--shots');
 const APP = arg('--app') && path.resolve(arg('--app'));     // a packaged launcher (installer/out/stage/app) instead of this checkout
-const P = Number(arg('--port') ?? 7680);                                              // ports P..P+5
+const P = Number(arg('--port') ?? 7680);                                              // ports P..P+6
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'conventus-layout-'));
 const kids = [];
@@ -75,6 +77,14 @@ const STEPS = [
     s.value = 'STG004'; s.dispatchEvent(new Event('change')); Q('#sl-tint').click(); if (localStorage.getItem('sc6.light.fire') !== '1' || !Q('#lit-fire').checked || v() !== '{}') throw new Error('Astral Chaos: not the Firelight switch');
     Q('#sl-reset').click(); if (localStorage.getItem('sc6.light.fire') !== '0' || Q('#lit-fire').checked) throw new Error('Firelight not reset'); s.value = 'STG002'; s.dispatchEvent(new Event('change'));`],
   ['fighter lighting, closed', `Q('#sl-done').click(); await W(300); if (Q('#stage-light').open || document.activeElement?.id !== 'stage-light-open') throw new Error('focus ' + document.activeElement?.id)`],
+  ['downloads, ground textures', `Q('#screen-options [data-tab=game]').click(); await W(200); Q('#ground-open').focus(); Q('#ground-open').click(); await W(1500);
+    if (document.activeElement?.dataset.dl !== 'ground' || !/Download [(]/.test(document.activeElement.textContent)) throw new Error('focus ' + document.activeElement?.outerHTML)`],
+  ['downloads, question', `document.activeElement.click(); await W(300)`],
+  ['downloads, health bars', `Q('#dl-ask-no').click(); await W(200); key('TabNext'); key('TabNext'); await W(600); const b = Q('#dl-list [data-dl]'); if (b !== document.activeElement) throw new Error('the first pack is not highlighted');
+    if (b.textContent === 'Download') { b.click(); for (let i = 0; i < 40 && !/^Conventus Gilt is installed/.test(Q('#dl-status').textContent); i++) await W(200); }
+    if (document.activeElement.textContent !== 'Installed') throw new Error('not installed: ' + Q('#dl-status').textContent); key('ArrowDown'); await W(300); if (document.activeElement.dataset.dl !== 'bars/pack-2') throw new Error('down: ' + document.activeElement?.outerHTML)`],
+  ['downloads, running', `Q('#dl-job').hidden = false; Q('#dl-job-text').textContent = 'Ground textures: 222 MB of 1.6 GB (46.8 MB/s)'; Q('#dl-bar').value = .3`],
+  ['downloads, closed', `Q('#dl-job').hidden = true; key('Escape'); await W(300); if (Q('#downloads').open || document.activeElement?.id !== 'ground-open') throw new Error('focus ' + document.activeElement?.id)`],
   ['controller setup', `Q('#screen-options [data-tab=controls]').click(); localStorage.removeItem('sc6.pads'); const rest = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29];
     const pad = window.standIn = { index: 0, id: 'Stand-in Stick (Vendor: 1209 Product: ' + (0x5000 + innerWidth * 3 + innerHeight).toString(16) + ')', mapping: '', connected: true, buttons: [], axes: rest };
     window.press = async (b, ax) => { pad.buttons = Array.from({ length: 14 }, (_, i) => ({ pressed: i === b, value: i === b ? 1 : 0 })); if (ax) pad.axes = rest.with(...ax); await W(120); pad.buttons = pad.buttons.map(() => ({ pressed: false, value: 0 })); pad.axes = rest; await W(120); };
@@ -102,10 +112,15 @@ async function main() {
   if (!fs.existsSync(server)) throw new Error('Build the lobby server first: cd rust-server && cargo build --release');
   const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map(d => path.join(d ?? '', 'Microsoft/Edge/Application/msedge.exe')).find(f => fs.existsSync(f));
   if (!edge) throw new Error('Microsoft Edge was not found');
-  const mod = path.join(tmp, 'game', 'Mods', 'SC6NetplayProbe'); fs.mkdirSync(mod, { recursive: true });
+  const mod = path.join(tmp, 'game', 'Binaries', 'Win64', 'ue4ss', 'Mods', 'SC6NetplayProbe'); fs.mkdirSync(mod, { recursive: true });
   start(server, ['--port', P, '--udp-port', P + 1].map(String), { SC6_DATA: path.join(tmp, 'accounts.json') });
+  // a stand-in for the release page behind the Downloads window: the launcher's own health bar pack under several names
+  const pack = fs.readFileSync(path.join(ROOT, 'bridge', 'src', 'healthbars-packs', 'conventus-gilt.sc6bars')), sha256 = crypto.createHash('sha256').update(pack).digest('hex');
+  const packs = [{ type: 'ground', id: 'stage', name: 'Stage', version: 1, size: 9e7, disk: 1e8, sha256, file: 'stage.sc6ground' },
+    ...Array.from({ length: 12 }, (_, i) => ({ type: 'bars', id: `pack-${i + 1}`, name: i ? `Health bars with quite a long name ${i + 1}` : 'Conventus Gilt', author: 'Ember_Vale', version: 1, size: pack.length, sha256, file: 'pack.sc6bars' }))];
+  http.createServer((q, r) => r.end(q.url.endsWith('/packs.json') ? JSON.stringify({ format: 1, packs }) : pack)).listen(P + 6, '127.0.0.1').unref();
   start(APP ? path.join(APP, 'node', 'node.exe') : process.execPath, [path.join(APP ?? ROOT, 'bridge', 'src', 'launcher.js')], { LOCALAPPDATA: path.join(tmp, 'app'), SC6_FAKE_GAME: '1', SC6_MOD_DIR: mod, SC6_NO_EDGE: '1', SC6_NO_UPDATE_CHECK: '1',
-    SC6_BRIDGE_PORT: P + 2, SC6_DLL_PORT: P + 3, SC6_GGPO_PORT: P + 4, SC6_LOBBY: `ws://127.0.0.1:${P}/ws`, SC6_PROFILE: path.join(tmp, 'profile'), SC6_LOGS: path.join(tmp, 'logs') });
+    SC6_BRIDGE_PORT: P + 2, SC6_DLL_PORT: P + 3, SC6_GGPO_PORT: P + 4, SC6_LOBBY: `ws://127.0.0.1:${P}/ws`, SC6_PROFILE: path.join(tmp, 'profile'), SC6_LOGS: path.join(tmp, 'logs'), SC6_DOWNLOADS: `http://127.0.0.1:${P + 6}` });
   await sleep(4000);
   start(edge, ['--headless=new', `--remote-debugging-port=${P + 5}`, `--user-data-dir=${path.join(tmp, 'edge')}`, '--no-first-run', '--disable-extensions', '--mute-audio', '--hide-scrollbars', `http://127.0.0.1:${P + 2}/`]);
   let page; for (let i = 0; i < 40 && !page; i++) { await sleep(500); try { page = (await (await fetch(`http://127.0.0.1:${P + 5}/json`)).json()).find(p => p.type === 'page' && p.url.includes(String(P + 2))); } catch {} }

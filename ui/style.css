@@ -1343,6 +1343,31 @@ dialog.stage-light { width: 1180px; max-width: 94vw; max-height: 92vh; padding: 
 .stage-light .toggle-row { text-align: left; }
 .stage-light .sl-btns { justify-content: center; }
 .stage-light .btn { white-space: nowrap; }
+/* Downloads (ui/downloads.js): the same card; only the list inside scrolls, and it ends above the button legend */
+dialog.downloads:not([open]) { display: none; }
+dialog.downloads { width: 860px; max-width: 92vw; padding: var(--s4) var(--s5); }
+.downloads .te-tabs { width: 100%; margin: 0; }
+.downloads .te-tabs .tab { font-size: 16px; padding: var(--s2); }
+.downloads .dl-list { width: 100%; height: calc(var(--vh) * 100 - 440px); min-height: 170px; max-height: 480px; overflow-y: auto; }
+.downloads:has(.dl-job:not([hidden])) .dl-list { height: calc(var(--vh) * 100 - 508px); min-height: 102px; max-height: 412px; }   /* the window keeps its size */
+.downloads .dl-item { display: grid; grid-template-columns: 168px minmax(0, 1fr) auto; gap: var(--s4); align-items: center; padding: var(--s3) var(--s2); border-bottom: 1px solid rgba(184,145,74,.35); }
+.downloads .dl-item img, .downloads .dl-nopic { display: block; width: 168px; height: 94px; object-fit: cover; border: 1px solid var(--bronze); }
+.downloads .dl-item b, .downloads .dl-item small { display: block; }
+.downloads .dl-item b { font-family: var(--display); font-weight: normal; font-size: 19px; color: var(--gilt); overflow-wrap: anywhere; }
+.downloads .dl-item small { color: var(--vellum-dim); margin-top: 4px; }
+.downloads .btn { white-space: nowrap; }
+.downloads .dl-here { opacity: .6; cursor: default; }
+.downloads .dl-ground { display: grid; gap: var(--s4); justify-items: center; align-content: center; min-height: 100%; text-align: center; padding: 0 var(--s4); }
+.downloads .dl-ground p { margin: 0; }
+.downloads .dl-ground .toggle-row { text-align: left; width: min(460px, 100%); }
+.downloads .dl-none { text-align: center; margin: var(--s6) 0; }
+.downloads .dl-job { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s4); align-items: center; }
+.downloads .dl-job[hidden] { display: none; }
+.downloads .dl-job p { margin: 0 0 6px; }
+.downloads progress { display: block; width: 100%; height: 10px; appearance: none; background: rgba(0,0,0,.45); border: 1px solid var(--bronze); }
+.downloads progress::-webkit-progress-bar { background: transparent; }
+.downloads progress::-webkit-progress-value { background: var(--gilt); }
+.downloads #dl-status { margin: 0; min-height: 2.7em; text-align: center; }
 dialog.eartest:not([open]) { display: none; }
 dialog.eartest { width: 720px; max-width: 92vw; text-align: center; }
 .eartest .et-text { min-height: 4.2em; max-width: 34em; margin-inline: auto; }

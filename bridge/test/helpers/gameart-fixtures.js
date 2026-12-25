@@ -52,3 +52,14 @@ export function makeUexp(format, w, h, data) {
 export function dxt5Block(a0, a1, c0, c1) {
   const b = Buffer.alloc(16); b[0] = a0; b[1] = a1; b.writeUInt16LE(c0, 8); b.writeUInt16LE(c1, 10); return b;
 }
+
+/** A stage texture package as the game ships it ({ uasset, uexp }): the header fields ground.js moves, the imported size
+ *  among the properties, one inline mip. pad: a longer header, as another build of the game would have. */
+export function gameTexture(format, size, name = 'T_Tex', pad = 0) {
+  const pix = Buffer.alloc(Math.max(1, size / 4) ** 2 * (format === 'PF_DXT1' ? 8 : 16), 5), uasset = Buffer.alloc(440 + pad, 0x20); uasset.write(name, 416 + pad, 'latin1');
+  const uexp = Buffer.concat([Buffer.alloc(8, 0x11), i32(size), i32(size), Buffer.alloc(8 + pad, 0x11), i64(0), i32(size), i32(size), i32(1), fstr(format), i32(0), i32(1), i32(1),
+    i32(0x48), i32(pix.length), i32(pix.length), i64(0), pix, i32(size), i32(size), Buffer.alloc(12, 7)]);
+  uexp.writeInt32LE(uasset.length + uexp.length - 12, uexp.indexOf('PF_') - 20);
+  uasset.writeInt32LE(uasset.length + uexp.length - 4, 169); uasset.writeInt32LE(uexp.length - 4, 404);
+  return { uasset, uexp };
+}

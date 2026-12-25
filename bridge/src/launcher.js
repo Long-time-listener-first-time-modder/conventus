@@ -87,7 +87,7 @@ const agent = new Agent({
 });
 if (!fake && !noGame) agent.barsDefault = DEFAULT_PACK;   // the in-game look this launcher ships with (healthbars-agent.js)
 // a fake-game launcher keeps the game's settings and hdr.json in its own mod folder: never this PC's real files
-if (fake) Object.assign(agent, fake.settingsFiles());
+if (fake) Object.assign(agent, fake.settingsFiles(), { downloadsDir: path.join(modDir, 'downloads'), downloadsNet: process.env.SC6_DOWNLOADS ? { base: process.env.SC6_DOWNLOADS } : undefined });   // SC6_DOWNLOADS: a test server instead of the release page
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs
 sessionLog.write(`launcher: version ${VERSION}`);                   // a report holds two sessions: each names its own version
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the

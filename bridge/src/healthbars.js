@@ -129,12 +129,19 @@ export function openGame(gameDir) {
     list.push({ pak: pk, entry: n }); byName.set(base, list);
   }
   const stem = e => e.entry.slice(0, -5);
+  let all = null;
   return {
     byName,
     /** the texture's files: { uasset, uexp, ubulk } (ubulk null when it has none), from the pak that holds it */
     files(e) {
       const s = stem(e), get = ext => e.pak.read(s + ext);
       return { uasset: get('.uasset'), uexp: e.pak.read(e.entry), ubulk: get('.ubulk') };
+    },
+    /** any package by the path the game knows it by, without ending: { uasset, uexp } or null (a later pak wins) */
+    package(p) {
+      if (!all) { all = new Map(); for (const pk of opened) for (const n of pk.entries.keys()) if (/\.uexp$/i.test(n)) all.set((pk.mount.replace(/^(\.\.\/)+/, '') + n).replace(/^\/+/, '').slice(0, -5).toLowerCase(), { pak: pk, entry: n }); }
+      const e = all.get(p.toLowerCase()); if (!e) return null;
+      return { uasset: e.pak.read(stem(e) + '.uasset'), uexp: e.pak.read(e.entry) };
     },
     /** the path the game knows the file by, under ../../../ (the pak's mount point plus its entry name) */
     gamePath(e, ext) { return (e.pak.mount.replace(/^(\.\.\/)+/, '') + stem(e) + ext).replace(/^\/+/, ''); },

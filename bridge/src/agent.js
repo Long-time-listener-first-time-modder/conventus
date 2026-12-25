@@ -36,6 +36,7 @@ import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, S
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
+import { downloadMethods } from './downloads-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile, writePadsFile } from './binds.js';
@@ -399,6 +400,7 @@ export class Agent {
     this.hdrPrepare();                                     // HDR output: Engine.ini read at the start (hdr-agent.js)
     await this.barsFirstUse();                             // the launcher's own health bars until the player chooses
     this.barsPrepare();                                    // health bar pak in line with the game files (healthbars-agent.js)
+    await this.groundPrepare();                            // the ground texture paks too, when they are on (downloads-agent.js)
     await this.launch(this.log);
     return true;
   }
@@ -607,6 +609,7 @@ export class Agent {
     if (url.pathname.startsWith('/art/')) { res.writeHead(404); return res.end(); }
     if (url.pathname.startsWith('/themes/')) return this.serveThemes(req, res, url);
     if (url.pathname.startsWith('/healthbars/')) return this.serveBars(req, res, url);
+    if (url.pathname.startsWith('/downloads/')) return this.serveDownloads(req, res, url);
     if (url.pathname === '/fonts.json' || url.pathname === '/fonts/file') return void serveFonts(res, url);   // this PC's fonts, for the theme editor
     if (url.pathname === '/obs/state.json') {            // the OBS overlay page (obs.html) polls this
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.obs ?? { live: false }));
@@ -2183,7 +2186,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods, barsMethods, practiceMethods, commentaryMethods);
+Object.assign(Agent.prototype, hdrMethods, barsMethods, downloadMethods, practiceMethods, commentaryMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

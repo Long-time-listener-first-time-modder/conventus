@@ -2538,3 +2538,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Ostrheinsburg Castle, Shrine of Eurydice and Faraway Meadow load with the new floor textures.
 - Shapes traced from a worn picture take the scratches in with them and look like blobs in the game (Ostrheinsburg's center medallion). Inlays
   have to be drawn from straight lines and arcs, with the wear painted on top afterwards.
+
+## 2026-12-25 - Ground textures built on the player's PC (Downloads window)
+- `bridge/src/ground.js` puts a larger picture into the game's own texture package. All 16 stages come out byte for byte like the packs approved
+  in the game (553 files). 1617 MB to download, 1863 MB installed.
+- What moves in a bigger cooked Texture2D: the imported size, the platform data's size and end offset, every mip header, the .uasset's bulk data
+  start (byte 169) and its one export's length.
+- All 16 paks together in `~mods`, each with our own .json note inside, load in the real game (offline Practice, seen on Gairyu Isle and
+  Ostrheinsburg Castle). Not tried there: a pak switched off by its name (`.pak.off`).

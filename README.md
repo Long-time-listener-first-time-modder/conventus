@@ -538,8 +538,9 @@ arrows.
   that depends on your screen: 200 % draws 4K on a 1080p screen, 5120 x 2880 on a 1440p screen and 8K on a 4K screen.
   5120 x 2880 can need more than 10 GB of graphics memory. If the game crashes, choose a lower scale.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
+- **Ground textures** opens [Downloads](#downloads), where you get sharper ground for 16 stages. The button then shows whether they are on or off.
 
-Everything but Quality applies at once.
+Everything but Quality and Ground textures applies at once.
 
 ### Screen
 
@@ -654,11 +655,10 @@ Each has its own life bars, timer, soul gauge, fight lettering and win and lose 
 
 ![The 19 health bar packs](docs/images/60-health-bar-packs.jpg)
 
-1. Download the `.sc6bars` files you want, or the zip with all of them and unzip it once.
-2. In **Options > Health bars**, press **Install pack** and pick a file, or press **Open folder** and copy the files in.
-3. Pick the pack in the list and press **Apply**.
+1. In **Options > Health bars**, press **Get more** and then **Download** on the packs you want.
+2. Press **Done**, pick the pack in the list and press **Apply**.
 
-To update a pack you already have, press **Delete** on it first, then add the new file.
+A file you have already: press **Install pack** and pick it, or press **Open folder** and copy it in.
 
 How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
 `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
@@ -671,6 +671,7 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
 - **Theme**: **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
   earlier see-through gold look, and **Dark** is the crimson-moon look: a softly glowing full moon whose light catches
   the drifting clouds as they pass in front of it.
+- **Get more** opens [Downloads](#downloads) with the themes to download.
 - **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
 - **Theme editor** makes a new theme or opens one you have installed. Every change shows at once behind the editor;
   nothing is kept until you save. Its settings are on tabs (**LB / RB**, or **Page Up / Page Down**):
@@ -711,6 +712,22 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
   lobby.
 - **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC.
+
+### Downloads
+
+Extra ground textures, themes and health bars, straight from this project's release page. The window opens with **Ground
+textures** in Options > Game, and with **Get more** in Options > Launcher and Options > Health bars.
+
+- **Ground textures** are sharper ground pictures for 16 stages, drawn new for Conventus: about 1.6 GB to download and 1.9 GB on your
+  drive. They stay off until you switch them on, and switching restarts the game. **Remove** frees the space again.
+- **Themes** and **health bars** are installed as soon as they are downloaded. You then pick them in Options.
+- **Cancel** stops a download. It goes on where it stopped when you start it again, also after a lost connection.
+- During a match nothing is downloaded or installed: a running download waits until the match is over.
+- Only your game shows any of this. Your opponent needs nothing.
+
+The launcher takes files only from this project's GitHub releases and checks each one against the list's SHA-256 before opening it.
+It sends nothing about you. The ground files hold only our own pictures: the launcher joins them with your copy of the game into
+`Content\Paks\~mods\zzz_ConventusGround_*.pak`, checks them again after a game update, and the uninstaller deletes them.
 
 ### Help
 

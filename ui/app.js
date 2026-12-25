@@ -17,6 +17,7 @@ import { drawChar, burnName } from './vs-char.js';
 import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
 import { createHealthBars } from './healthbars.js';
+import { createDownloads } from './downloads.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
@@ -358,7 +359,7 @@ function go(name) {
   if (name === 'leaderboard') send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
-  if (name === 'options') { renderOptions(); if (CONFIG?.launcher) healthBars.render(); }   // once per visit: a redraw would drop its message
+  if (name === 'options') { renderOptions(); if (CONFIG?.launcher) { healthBars.render(); downloads.render(); } }   // once per visit: a redraw would drop its message
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
@@ -1223,6 +1224,8 @@ const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m
 look.start();
 // health bar packs (healthbars.js): Options > Health bars, launcher only
 const healthBars = createHealthBars({ toast: t => toast(t) });
+// extra ground textures, themes and health bars from the release page (downloads.js), launcher only
+const downloads = createDownloads({ toast: t => toast(t), onInstalled: type => { if (type === 'theme') look.refresh(); else if (type === 'bars') healthBars.render(); } });
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
 // the on-screen keyboard (osk.js): A on a text field opens it
 const osk = createOsk({ onSound: k => sfx.play(k) });
@@ -2128,8 +2131,8 @@ function renderHints() {
   else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
-  else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor') h.push([HINT.LBRB, 'Tabs']);
-    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : 'Confirm'], [HINT.B, dlg.id === 'stage-light' ? 'Close' : 'Cancel']); }
+  else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads'].includes(dlg.id) ? 'Close' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
@@ -2227,8 +2230,8 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
-  if ((dlg?.id === 'theme-editor' || dlg?.id === 'arrange') && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
-    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
+  if (['theme-editor', 'arrange', 'downloads'].includes(dlg?.id) && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
+    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : dlg.id === 'downloads' ? downloads.stepTab : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
   }
   if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }

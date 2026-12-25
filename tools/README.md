@@ -11,6 +11,7 @@ Scripts for testing and maintaining Conventus. Each one explains its options in 
 | `netrelay.js` | Adds delay, jitter and loss between two hooks |
 | `ggposums.py` | Compares the two sides' checksums after a match (finds a desync) |
 | `luacheck_strings.py` | Quick check of the Lua mod before copying it into the game |
+| `make_packs_list.js` | Writes `packs.json` and the pictures for the launcher's Downloads window from a folder of packs |
 | `make_theme_template.js` | Rewrites `docs/theme-template/` from the launcher's theme values |
 
 ## Start or use the real game
