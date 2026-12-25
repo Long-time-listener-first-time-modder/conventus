@@ -12,7 +12,7 @@
 #include <wchar.h>
 #pragma comment(lib, "user32.lib")
 static wchar_t g_dir[MAX_PATH];
-enum { MODE_OFF = 0, MODE_TEST = 1, MODE_RBLAB = 3, MODE_GGPO = 4 };
+enum { MODE_OFF = 0, MODE_TEST = 1, MODE_RBLAB = 3, MODE_GGPO = 4, MODE_REPLAY = 5 };
 enum { RB_RUN1 = 2, RB_RUN2 = 3 };
 static int g_rb_state;
 static volatile LONG g_mode = MODE_OFF, g_installed = 1;
@@ -42,7 +42,7 @@ __declspec(align(16)) static FiXf g_local[NB];
 static uint8_t g_log[0x4400], g_mgr[0x1600]; static uint64_t g_held[2];
 static int g_two = 0, g_still = 0, g_x = 0;                             /* two bone arrays in turn; the fighter stands still */
 #define g_bones (g_bone2[*(int32_t *)(g_comp + OFF_IDX) & g_two])
-static int g_gt, g_fight = 1, g_jump, g_dirty;
+static int g_gt, g_fight = 1, g_jump, g_dirty; static volatile int g_lose;
 static float g_r_bone, g_r_cam, g_r_c2w;                         /* what the renderer holds */
 static float g_pic[200000], g_picc[200000], g_picw[200000]; static double g_pict[200000]; static volatile LONG g_npic;
 static volatile int g_stop, g_engine_cap = 60;
@@ -73,6 +73,7 @@ static void pose(void) {
 }
 static void battle_tick(void) {
     fi_mark(0); fi_mark(1);
+    if (g_lose && fi_lose(g_lose * FI_STEP)) g_lose = 0;                 /* GGPO's time sync, in the input fetch */
     fi_before_battle_tick(g_mgr);
     int wait = 1 + *(int32_t *)(g_log + 0x390);
     for (int p = 0; p < 2; p++) {                                       /* the fetch wrote GameTime's record before the tick */
@@ -144,8 +145,8 @@ int main(int argc, char **argv) {
     CHECK(g_fi_started && !memcmp(evt0, g_evt, sizeof(evt0)));
     Meas m = watch(1000); CHECK(fabs(m.pics - 60) < 3 && fabs(m.ticks - 60) < 3);
 
-    /* armed while online: the probe waits, nothing is hooked, the fight stays at 60 */
-    g_mode = MODE_GGPO; cfg("mode=probe uncap=1 seq=1\n"); CHECK(!memcmp(evt0, g_evt, sizeof(evt0))); m = watch(700); CHECK(fabs(m.ticks - 60) < 3);
+    /* armed while spectating or in the lockstep mode: the probe waits, nothing is hooked, the fight stays at 60 */
+    g_mode = MODE_REPLAY; cfg("mode=probe uncap=1 seq=1\n"); CHECK(!memcmp(evt0, g_evt, sizeof(evt0))); m = watch(700); CHECK(fabs(m.ticks - 60) < 3);
     cfg("mode=gate hz=120\n"); Sleep(2300); CHECK(!memcmp(evt0, g_evt, sizeof(evt0))); g_mode = MODE_OFF; cfg("mode=off\n");
     /* a list for another battle, or another log: hooked, but never active */
     { char other[800]; strcpy(other, map); char *q = strstr(other, "\nlog "); q[5] = q[5] == '1' ? '2' : '1'; put(L"sc6probe_interp_map.txt", other); cfg("mode=gate lead=1 hz=120\n"); Sleep(2500);
@@ -198,7 +199,13 @@ int main(int argc, char **argv) {
     snprintf(line, sizeof(line), "mode=blend hz=120 lead=1 %s\n", on); cfg(line);
     CHECK(*(int32_t *)(g_log + 0x390) == 0);
     fi_stat_reset(); Sleep(1500); CHECK(fi_lag_best(&g_fs.lag[0]) == 1);          /* one frame sooner */
-    g_mode = MODE_GGPO; Sleep(300);                                               /* an online match: everything as without the feature */
+    /* an online match: still blended, but the game's own input wait is back at once: no advantage from `lead` */
+    g_mode = MODE_GGPO; Sleep(300); m = watch(1000);
+    CHECK(*(int32_t *)(g_log + 0x390) == 1 && fabs(m.pics - 120) < 5 && fabs(m.ticks - 60) < 2.5); if (!g_fi_s.missed) CHECK(m.dev < 0.15);
+    fi_stat_reset(); Sleep(1000); CHECK(fi_lag_best(&g_fs.lag[0]) == 2);
+    { g_lose = 6; int g0 = g_gt; Sleep(3000); int ran = g_gt - g0; CHECK(ran > 170 && ran < 178); CHECK(!g_lose); }           /* 6 frames ahead: loses them */
+    put(L"sc6hook_interp_report.txt", "none\n"); cfg("mode=probe seq=50\n"); { char *r = fi_file2(L"sc6hook_interp_report.txt"); CHECK(r && !strcmp(r, "none\n")); } snprintf(line, sizeof(line), "mode=blend hz=120 lead=1 %s\n", on); cfg(line);      /* never measured online */
+    g_mode = MODE_REPLAY; Sleep(300);                                             /* spectating: everything as without the feature */
     m = watch(1000); CHECK(*(int32_t *)(g_log + 0x390) == 1 && fabs(m.pics - 60) < 3 && fabs(m.ticks - 60) < 3 && m.dev < 0.6 + 3);
     g_mode = MODE_OFF; Sleep(300); CHECK(watch(500).pics > 100);
 
@@ -223,10 +230,11 @@ int main(int argc, char **argv) {
     /* a probe that has to stop leaves no engine hooks: `lead` must go back all the same */
     g_fight = 0; Sleep(300); cfg("mode=probe seq=77\n"); Sleep(3000); g_fight = 1; cfg("mode=off\n"); Sleep(300);
     CHECK(*(int32_t *)(g_log + 0x390) == 1 && !memcmp(evt0, g_evt, sizeof(evt0)));
-    /* paused or online while the calls are counted: not refused, only later; and never hooked while online */
+    /* paused or spectating while the calls are counted: not refused, only later; and never hooked while spectating */
     g_fi_confirmed = 0; g_fight = 0; cfg("mode=gate hz=120\n"); Sleep(2500); g_fight = 1; Sleep(4000); CHECK(watch(500).pics > 100);
-    cfg("mode=off\n"); Sleep(500); g_fi_confirmed = 0; cfg("mode=gate hz=120\n"); g_mode = MODE_GGPO; Sleep(3000); CHECK(!memcmp(evt0, g_evt, sizeof(evt0)));
-    g_mode = MODE_OFF; Sleep(4000); CHECK(watch(500).pics > 100);
+    cfg("mode=off\n"); Sleep(500); g_fi_confirmed = 0; cfg("mode=gate hz=120\n"); g_mode = MODE_REPLAY; Sleep(3000); CHECK(!memcmp(evt0, g_evt, sizeof(evt0)));
+    g_mode = MODE_GGPO; Sleep(4000); CHECK(watch(500).pics > 100);         /* a match against another player: switched on during the fight */
+    g_mode = MODE_OFF; Sleep(300); CHECK(watch(500).pics > 100);
     snprintf(line, sizeof(line), "mode=blend lead=1 hz=120 %s\n", on); cfg(line); CHECK(*(int32_t *)(g_log + 0x390) == 0);
     g_installed = 0; Sleep(900); CHECK(!memcmp(evt0, g_evt, sizeof(evt0)) && *(int32_t *)(g_log + 0x390) == 1);        /* mode=unhook */
     CHECK(ENG_BITS == (0xA5 | 0x40) && ENG_FIXED == 60);                   /* the game's fixed rate is back */

@@ -11,7 +11,7 @@ at 60fps", "with as little input lag as possible".
 - The fight runs exactly 60 steps a second, from the same inputs, with the same result. Rollback, snapshots, checksums and
   the network are not touched. Picture only.
 - Off by default. Without `sc6hook_interp.txt` no hook is installed and no pointer of the game changes.
-- Online modes: the DLL steps aside by itself (the game's own 60) until the owner asks for that stage.
+- Conventus matches (GGPO): pictures only, `lead` and the probe stay out. The game's own online modes, watching, replays and lockstep: untouched, at 60.
 
 ## What the repo already shows
 | Fact | Where in MODLOG |
@@ -98,7 +98,7 @@ Not measured yet; FrameView or PresentMon on the PC gives it. Each to be tested 
 - Every picture is a full render: 120 needs about twice the graphics power of 60. Far Away Meadows above 4K already drops frames at 60.
 
 ## Safety
-- Works only while: the log is `LuxBattleFrameInputLog` (the game's own online modes use another class), Conventus is not linked, the scene is Versus or
+- Works only while: the log is `LuxBattleFrameInputLog` (the game's own online modes use another class), Conventus is not in replay, watch or lockstep mode, the scene is Versus or
   Training, and manager and log are the listed ones on every tick. Two games in one folder: off.
 - Blended values exist only inside `RedrawViewports`. Snapshots are taken in the input fetch, so they never see them.
 - `lead` writes one value. It is put back before the first step after linking, and only switched while no button changes.
@@ -111,7 +111,17 @@ Not measured yet; FrameView or PresentMon on the PC gives it. Each to be tested 
   count pictures, a half-tilted stick reading too strong (polled twice per tick).
 - `lead`: against the CPU the player gains one fight frame; offline and online feel one frame further apart; dummy recordings and replays made with
   it may shift by a frame [unproven].
-- Online, spectating and replays: untouched, at 60. No launcher switch yet.
+- Spectating and replays: untouched, at 60. No launcher switch yet.
+
+## Online (owner's request, 2026-12-25; stand-in tests only, not yet run in the real game or on two PCs)
+- Ranked: the two bridges each take the median of 7 pings after linking, exchange it until both have it, and use
+  `ggpoDelayFor(higher)` on both sides, without `gadapt`, for the match and its rematches. `SC6_DELAY` is ignored there. Against
+  a launcher without this the match starts as before. Casual, lobby and tournament matches are unchanged.
+- Blending moves the picture, not the input: a player who uses it sees motion about 8 ms later at 120 and 15 ms at 144
+  (simulated); a press counts at the same frame.
+- GGPO's time sync asks the PC that is ahead to sleep up to 4 ms per tick. The schedule would make that up again, and the sync
+  would never work. `fi_sched_lose` runs the fight 5 % slower until the time is lost; the pictures keep their slots.
+- Time spent waiting for the other player's input is given up too (`fi_sched_stalled`).
 
 ## Files
 `hook/interp_core.h` (sums), `hook/interp.inc.c` (hooks, blend, probe), `hook/test_interp.c`, `hook/test_interp_engine.c`,

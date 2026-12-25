@@ -353,6 +353,7 @@ static void gg_adapt_delay(void) {
 
 /* After the GGPO calls of this fetch: load the newest usable snapshot at or before the oldest requested frame and arm
  * the split re-sim for this frame's battle tick. */
+static int fi_lose(double seconds); static void fi_stalled(double seconds);      /* interp.inc.c: extra pictures keep their pace */
 static void gg_commit(void) {
     if (g_gg_req == INT_MAX) { g_gg_replaying = 0; return; }
     int req = g_gg_req;
@@ -510,7 +511,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         ggpo_advance_frame(g_gg);                         /* end of the previous frame: saves this one, may roll back */
     }
     uint16_t li = g_gg_test ? gg_script((int)g_side, g_gg_F) : (uint16_t)(local & 0xFFFF);
-    ULONGLONG t0 = GetTickCount64(); int stalled = 0;
+    ULONGLONG t0 = GetTickCount64(); int stalled = 0; double w = fi_qpc();
     LONG limit = g_gg_F < 300 ? g_gg_wait : (g_timeout_ms > 0 ? g_timeout_ms : 5000);
     for (;;) {
         GGPOErrorCode e = ggpo_add_local_input(g_gg, g_gg_local, &li, sizeof(li));
@@ -546,6 +547,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
         gg_adapt_delay();
         hlog("ggpo: round barrier at frame %d: waited %llu ms", g_gg_F, (unsigned long long)(GetTickCount64() - w0));
     }
+    if (stalled || g_gg_F == g_gg_rf0) fi_stalled(fi_qpc() - w);
     uint16_t in[2] = { 0, 0 }; int disc = 0;
     if (!g_gg_dead && GGPO_SUCCEEDED(ggpo_synchronize_input(g_gg, in, sizeof(in), &disc))) { g_out[0] = in[0]; g_out[1] = in[1]; gg_spec_store(g_gg_F, in); }
     else g_out[g_side - 1] = li;
@@ -563,6 +565,7 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
             g_gg_lbehind = ns.timesync.local_frames_behind; g_gg_rbehind = ns.timesync.remote_frames_behind;
         }
     }
+    if (g_gg_sleep_ms > 0 && fi_lose(g_gg_sleep_ms / 1000.0)) g_gg_sleep_ms = 0;
     if (g_gg_sleep_ms > 0) { int s = g_gg_sleep_ms > 4 ? 4 : g_gg_sleep_ms; Sleep((DWORD)s); g_gg_sleep_ms -= s; }
 }
 

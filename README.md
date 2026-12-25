@@ -267,6 +267,8 @@ replays them, without stopping the fight.
   rewinds stay short: about 3 frames at most on a steady connection.
 - At the start of every round the delay follows the ping measured in the fight. It changes only between rounds, so you
   never feel it move while fighting.
+- **Ranked** is stricter: both PCs measure the ping, agree on one delay for the slower reading, and keep it for the whole
+  match and its rematches. Neither player gets less input delay than the other.
 - If inputs arrive too late even for rollback, the game waits for them instead of guessing further ahead.
 
 **Made for a 3D fighter**

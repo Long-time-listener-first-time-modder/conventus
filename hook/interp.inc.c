@@ -8,8 +8,9 @@
  * written (only "lead=1" writes one value, InputLog.InputDelay, and only outside online modes).
  *
  * Nothing here runs, and no pointer of the game is changed, until <mod>/sc6hook_interp.txt exists and asks for it, and
- * then only in a fight whose input log is the game's offline class while Conventus is not linked (the Lua lists nothing
- * else, and every tick is compared with that list):
+ * then only in a fight whose input log is the game's offline class (the Lua lists nothing else, and every tick is compared
+ * with that list). A Conventus match against another player is such a fight: there only pictures are added, `lead` and the
+ * probe stay out, so nobody's buttons count sooner. The game's own online modes, spectating and replays are never touched:
  *   mode=off|probe|gate|blend   probe: measure only. gate: extra pictures without blending. blend: the feature
  *   hz=<n>        pictures per second; 0 = the screen's own rate
  *   style=hold|ahead            between the last two poses, or past the newest one (a guess)
@@ -96,10 +97,11 @@ static int fi_lead_ours(uint8_t *il) {
     int32_t r = *(int32_t *)(il + 0x3A0), g = *(int32_t *)(il + 0x3A4);
     return fi_qpc() - g_fi_lead_at < 2 || r == g_fi_lead_r + 1 || (r == g_fi_lead_r && g >= g_fi_lead_g && g - g_fi_lead_g < 60);
 }
-static int fi_offline(void) { return g_mode == MODE_OFF || g_mode == MODE_TEST; }
+static int fi_offline(void) { return g_mode == MODE_OFF || g_mode == MODE_TEST; }      /* may the fight's input wait be touched? */
+static int fi_pictures(void) { return fi_offline() || g_mode == MODE_RBLAB || g_mode == MODE_GGPO; }      /* may pictures be added? */
 static int fi_may_draw(void) {
     if (g_fc.alt) return g_mode == MODE_RBLAB && g_rb_state == RB_RUN2;
-    return fi_offline() || g_mode == MODE_RBLAB;
+    return fi_pictures();
 }
 /* the running battle is the one the Lua listed: same manager, same (offline) input log */
 static int fi_listed(void *mgr, uint8_t *il) { return g_fm.mgr && g_fm.log && (uint8_t *)mgr == g_fm.mgr && il == g_fm.log; }
@@ -379,6 +381,10 @@ static void fi_fixed_back(void) {
     __try { g_fi_fixed[FI_FIXED_BITS] |= 0x40; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_fi_fixed = NULL;
 }
+/* from the GGPO session, inside the tick's input fetch: time to lose, or time just spent waiting for the other player.
+ * 0 = the feature is not running: the session sleeps as it always did */
+static int fi_lose(double seconds) { if (!g_fi_on || !g_fi_in_tick) return 0; fi_sched_lose(&g_fi_s, seconds); return 1; }
+static void fi_stalled(double seconds) { if (g_fi_on && g_fi_in_tick) fi_sched_stalled(&g_fi_s, seconds); }
 static float fi_rate(void *e, float dt, uint8_t smooth) {
     float r = g_fi_orate(e, dt, smooth);
     if (r < g_fs.rate_min) g_fs.rate_min = r;
@@ -629,12 +635,12 @@ static int fi_read_map(const char *s, FiMap *m) {
 static int g_fi_confirmed;
 static char g_fi_lastc[512];
 static char *fi_file(const wchar_t *name);
-/* waits; 0 = stop: the fight is over, the PC went online, the settings changed or the mod is leaving. lab: the rollback lab is fine too */
+/* waits; 0 = stop: the fight is over, the PC went online, the settings changed or the mod is leaving. lab: anywhere pictures may be added */
 static int fi_hold(int ms, int live, int lab) {
     for (; ms > 0; ms -= 50) {
         Sleep(50);
         char *f = fi_file(L"sc6hook_interp.txt");
-        if (!g_installed || strncmp(f ? f : "", g_fi_lastc, sizeof(g_fi_lastc) - 1) || !(fi_offline() || (lab && g_mode == MODE_RBLAB)) || (live && g_fi_vt && !g_fi_live)) { InterlockedExchange(&g_fi_aborted, 1); return 0; }
+        if (!g_installed || strncmp(f ? f : "", g_fi_lastc, sizeof(g_fi_lastc) - 1) || !(lab ? fi_pictures() : fi_offline()) || (live && g_fi_vt && !g_fi_live)) { InterlockedExchange(&g_fi_aborted, 1); return 0; }
     }
     return 1;
 }
@@ -777,10 +783,10 @@ static DWORD WINAPI fi_thread(LPVOID arg) {
             fi_stat_reset(); rep = fi_now(); g_fi_s.missed = 0; g_fi_s.held = 0;
         }
         if (have && c.mode == FI_PROBE && probed != c.seq + 1 && fi_offline()) { FiCfg pc = c; probed = c.seq + 1; fi_probe(&pc, &m); }
-        else if (have && c.mode >= FI_GATE && !g_fi_vt && !refused && g_fs.bticks > seen && (fi_offline() || g_mode == MODE_RBLAB)) {
+        else if (have && c.mode >= FI_GATE && !g_fi_vt && !refused && g_fs.bticks > seen && fi_pictures()) {
             void **vt = fi_engine_vt(&m); FiCfg pc = c;
             int ok = vt && fi_slots(vt, &pc) ? fi_confirm(vt, &pc, 0) : 0;
-            if (ok > 0 && !(fi_offline() || g_mode == MODE_RBLAB)) ok = -1;
+            if (ok > 0 && !fi_pictures()) ok = -1;
             if (ok >= 0 && (!ok || !fi_hook(vt, &pc))) { refused = 1; hlog("interp: REFUSED - the engine's functions are not where they should be; run the probe"); }
             fi_stat_reset(); rep = fi_now();
         } else if (c.mode == FI_OFF && g_fi_vt && g_fver == g_fi_ver) { Sleep(100); fi_unhook(); }   /* after the game thread has put the true poses back */

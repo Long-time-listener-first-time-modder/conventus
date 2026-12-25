@@ -98,6 +98,8 @@ export const chatPacket = obj => Buffer.concat([Buffer.from([0x53, 0x36, 1, 10])
 const SPEC_TAIL_MS = 3000;         // a replay that played out stays this long (the win pose) before the next fight
 const SPEC_LEFTOVER = 60;         // frames that may stay unplayed at the end of a fight
 const GGPO_ADAPT = 'gadapt=50,95,140';   // per-round frame delay from GGPO's ping (hook/ggposess.inc.c)
+const AGREE_PINGS = 6;           // ranked: pings measured after linking, before the two PCs agree on one input delay
+const AGREE_MS = 1500;           // ... and how long to wait for their answers
 const SUM_FRESH_MS = 20000;      // desync check: a checksum waits this long for the opponent's of the same frame
 const SUM_KEEP = 64;             // ... and at most this many wait per side
 const SPEC_FROZEN_MS = 45000;     // a started replay that stands still this long is frozen (round breaks are shorter)
@@ -2132,7 +2134,7 @@ export class Agent {
     if (pkt.matchId !== m.id || !m.peer || pkt.from !== m.peer.id) return;
     if (pkt.t === 'punch') {                                 // answered to the peer's known IPs only (any port: NAT)
       if (![m.peer.address, m.peer.local?.address].includes(rinfo.address)) return;
-      this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts })), rinfo.port, rinfo.address);
+      this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch-ack', matchId: m.id, from: m.me, ts: pkt.ts, ad: 1 })), rinfo.port, rinfo.address);
       return;
     }
     // everything else only from the opponent: once linked its exact addresses, before that one of its known IPs
@@ -2145,6 +2147,7 @@ export class Agent {
       if (Array.isArray(pkt.sl)) m.peerStages = pkt.sl.filter(x => typeof x === 'string');
       return;
     }
+    if (pkt.t === 'delay') return this.peerDelay(m, pkt);
     if (pkt.t === 'pb') return this.recvPb(m, pkt);
     if (pkt.t === 'sum') return this.peerSum(m, pkt);
     if (pkt.t === 'pb-ack') { if (pkt.r === m.round && pkt.seq > (m.pbAcked ?? 0)) m.pbAcked = pkt.seq; return; }
@@ -2172,16 +2175,70 @@ export class Agent {
       m.kaCount = 0;
       m.timers.push(ka);
       const ping = Date.now() - pkt.ts;
-      const side = m.side === 2 ? 2 : 1;
-      const ggpo = this.netcode === 'ggpo';
-      const delay = this.fixedDelay ?? (ggpo ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping));
-      m.netplay = { delay, netcode: this.netcode };
-      this.writeCtl(ggpo
-        ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1 ${GGPO_ADAPT}${m.spec ? ' gspec=1' : ''} timeout=5000 mid=${m.id}\n`
-        : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
-      this.log(`bridge: linked with ${m.peer.id} via ${rinfo.address}:${rinfo.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames)`);
-      this.toUi({ t: 'linked', ping, delay });
+      if (m.mode === 'ranked' && this.netcode === 'ggpo' && pkt.ad === 1) this.agreeDelay(m, ping);
+      else this.netplayOn(m, ping, this.fixedDelay ?? (this.netcode === 'ggpo' ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping)), false);
+      return;
     }
+    if (pkt.t === 'punch-ack' && m.agree?.samples) m.agree.samples.push(Date.now() - pkt.ts);
+  }
+
+  /** Switches the DLL to netplay with this input delay. locked: the same on both PCs, and it stays for the whole match. */
+  netplayOn(m, ping, delay, locked) {
+    const side = m.side === 2 ? 2 : 1, ggpo = this.netcode === 'ggpo';
+    m.netplay = { delay, netcode: this.netcode };
+    this.writeCtl(ggpo
+      ? `mode=ggpo side=${side} gport=${this.ggpoPort} gremote=${this.dllPort} gdelay=${delay} gpdelay=${delay} gsums=1${locked ? '' : ' ' + GGPO_ADAPT}${m.spec ? ' gspec=1' : ''} timeout=5000 mid=${m.id}\n`
+      : `mode=netplay side=${side} delay=${delay} bridge=${this.dllPort} timeout=5000\n`);
+    this.log(`bridge: linked with ${m.peer.id} via ${m.peerAddr.address}:${m.peerAddr.port}, ping ${ping} ms; ${ggpo ? 'GGPO rollback' : 'netplay'} on (side ${m.side}, delay ${delay} frames${locked ? ', agreed and locked' : ''})`);
+    this.toUi({ t: 'linked', ping, delay });
+  }
+
+  /** Ranked: neither player may have less input delay than the other. Each PC measures the link (the median of a few
+   *  pings: one slow answer must not count for a whole match), tells the other, and both take the step for the higher
+   *  value. Sent until the other PC says it has it, so a lost packet cannot leave the two with different delays. */
+  agreeDelay(m, first) {
+    const a = m.agree = { theirs: m.agree?.theirs, samples: [first] };
+    const t0 = Date.now();
+    let asked = 0;
+    const tick = setInterval(() => {
+      if (this.match !== m || !m.udp) return clearInterval(tick);
+      if (a.mine === undefined) {
+        if (asked < AGREE_PINGS) {
+          asked++;
+          this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch', matchId: m.id, from: m.me, ts: Date.now() })), m.peerAddr.port, m.peerAddr.address);
+        }
+        if (a.samples.length <= AGREE_PINGS && Date.now() - t0 < AGREE_MS) return;
+        a.mine = a.samples.sort((x, y) => x - y)[a.samples.length >> 1];
+        a.samples = null;
+      }
+      if (a.done && a.acked) return clearInterval(tick);
+      this.sendDelay(m);
+      this.settleDelay(m);
+    }, 60);
+    m.timers.push(tick);
+  }
+
+  sendDelay(m) {
+    const a = m.agree;
+    this.netUdp(m, Buffer.from(JSON.stringify({ t: 'delay', matchId: m.id, from: m.me, ping: a.mine, got: a.theirs !== undefined })), m.peerAddr.port, m.peerAddr.address);
+  }
+
+  settleDelay(m) {
+    const a = m.agree;
+    if (a.done || a.mine === undefined || a.theirs === undefined) return;
+    a.done = true;
+    this.netplayOn(m, a.mine, Agent.ggpoDelayFor(Math.max(a.mine, a.theirs)), true);
+  }
+
+  /** The opponent's ping reading. It can come before our own link is up. */
+  peerDelay(m, pkt) {
+    if (m.mode !== 'ranked' || !Number.isFinite(pkt.ping) || pkt.ping < 0) return;
+    const a = m.agree ??= {};
+    a.theirs ??= pkt.ping;                                   // the first one counts: it is what they use themselves
+    if (pkt.got) a.acked = true;
+    if (!m.linked || a.mine === undefined) return;
+    this.settleDelay(m);
+    if (!pkt.got) this.sendDelay(m);
   }
 }
 

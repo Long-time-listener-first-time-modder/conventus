@@ -21,6 +21,7 @@ typedef struct {
     double shift;           /* steps given up because the PC was too slow (the fight slows down, as it does today) */
     int64_t missed;         /* slots that were skipped because the frame came late */
     double held;            /* steps given up in total (report only) */
+    double lose; int left;  /* steps still to be lost for the other player's PC; pictures left of the part being lost now */
 } FiSched;
 
 static void fi_sched_start(FiSched *s, double hz, double now) {
@@ -44,6 +45,17 @@ static void fi_sched_sync(FiSched *s, double vblank, double phase) {
     e *= 0.05; s->t0 += e > 5e-5 ? 5e-5 : e < -5e-5 ? -5e-5 : e;
 }
 
+/* Online, GGPO asks the PC that is ahead to lose time (as a Sleep that would be a late picture, and the schedule would make
+ * it up again). Here the slots stay where they are and the fight runs 5 % slower for a moment, a whole slot's worth at a
+ * time, so that steps and slots meet in the same clean pattern afterwards. */
+#define FI_LOSE_OVER 20
+static void fi_sched_lose(FiSched *s, double seconds) { s->lose += seconds / FI_STEP; if (s->lose > 15) s->lose = 15; }
+/* The tick waited this long for the other player's input: that time is not made up for, as without the feature. */
+static void fi_sched_stalled(FiSched *s, double seconds) {
+    double n = floor(seconds / s->period + FI_EPS) * s->ratio;
+    if (n > 0) { s->shift += n; s->held += n; }
+}
+
 /* Starts the next slot. Returns 1 when a fight frame must run before the picture is drawn, and never asks for two.
  * *alpha (0..1]: where the picture stands between the last two steps, 1 = the newest. A step runs in the first slot
  * whose position lies beyond the newest one, so positions advance by exactly period*60 per slot, whatever the ratio. */
@@ -53,6 +65,8 @@ static int fi_sched_begin(FiSched *s, double now, double *alpha) {
         int64_t n = (int64_t)(late / s->period);
         s->slot += n; s->missed += n;
     }
+    if (!s->left && s->lose > s->ratio - FI_EPS) { s->lose -= s->ratio; s->left = FI_LOSE_OVER; }
+    if (s->left) { s->left--; s->shift += s->ratio / FI_LOSE_OVER; s->held += s->ratio / FI_LOSE_OVER; }
     double pos = (double)(s->slot + 1) * s->ratio - s->shift;
     int64_t need = (int64_t)ceil(pos - FI_EPS);
     int64_t due = need - s->step;

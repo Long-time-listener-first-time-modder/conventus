@@ -16,7 +16,7 @@ Options: --launch  use the running fight, or start the game and an offline Versu
          --secs N  how long to watch (gate, blend; default 15). --keep leaves it on afterwards. --mod DIR another mod folder
          --sync --phase MS   fixed-refresh screens: tie each picture to the screen's refresh. --parts also unskinned weapons
          --set "..." for this run only, wins over the kept values
-Everything goes to _lab/interp-<time>/. Offline only: the DLL itself steps aside in every online mode.
+Everything goes to _lab/interp-<time>/. For offline fights; in Conventus matches the DLL only adds pictures (no lead, no probe).
 """
 import argparse
 import datetime

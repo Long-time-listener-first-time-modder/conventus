@@ -2298,8 +2298,9 @@ end
 -- Only while sc6hook_interp.txt asks for something: the engine, the camera, and every skinned component of the running
 -- fight go to sc6probe_interp_map.txt; the file goes when the battle does. The one search per battle runs about a second
 -- into the fight, when everything exists ("never search during a fight" is about repeated searches). Nothing is changed.
--- Only offline: not while Conventus is linked or replays, only in a Versus or Training battle, and only with the game's
--- offline input log class (its own online modes use another one, MODLOG "Hook map from SDK dump").
+-- Offline and in Conventus matches (mode=ggpo), which are offline Versus fights to the game. Not for replays, watching or
+-- the lockstep mode, only in a Versus or Training battle, and only with the game's offline input log class (its own online
+-- modes use another one, MODLOG "Hook map from SDK dump").
 -- "parts=1" in the file adds the fighters' own unskinned parts (weapons that are plain meshes).
 do
   local FI, FM = MOD_DIR .. "sc6hook_interp.txt", MOD_DIR .. "sc6probe_interp_map.txt"
@@ -2320,7 +2321,7 @@ do
       local class = safe(function() return bm.BattleFrameInputLog:GetClass():GetFName():ToString() end)
       local link = (readAll(MOD_DIR .. "sc6hook_ctl.txt") or ""):match("^%s*mode=(%a+)")
       local scene = tostring(lastScene)
-      if class ~= "LuxBattleFrameInputLog" or link == "ggpo" or link == "replay" or link == "netplay"
+      if class ~= "LuxBattleFrameInputLog" or link == "replay" or link == "netplay"
         or (lastScene and not scene:find("Versus") and not scene:find("Training")) then drop() return end
       local parts = want:find("parts=1") ~= nil
       local key = string.format("%X/%X/%s", bm:GetAddress(), il, tostring(parts))

@@ -93,6 +93,28 @@ int main(int argc, char **argv) {
         CHECK(r.motion_dev < 1e-6 && r.steps >= 3599 && r.steps <= 3601);
     }
     {   /* a hitch: no burst of catch-up fight frames, at most one per picture; the fight pauses as it does today */
+        /* online: GGPO asks the PC that is ahead to lose time. The pictures stay at their slots, the fight loses exactly that
+         * much and never gets it back, no picture stands still or goes back, and the clean pattern returns */
+        static const double R[] = { 120, 144, 165, 240 };
+        for (int i = 0; i < 4; i++) {
+            FiSched s, q; double a, b, last = -1, lo = 9; fi_sched_start(&s, R[i], 0); fi_sched_start(&q, R[i], 0);
+            for (int n = 0; n < 4000; n++) {
+                if (n == 500) fi_sched_lose(&s, 2 * FI_STEP);
+                fi_sched_begin(&s, fi_sched_target(&s), &a); fi_sched_begin(&q, fi_sched_target(&q), &b);
+                double pos = (double)(s.step - 1) + a; if (n && pos - last < lo) lo = pos - last; last = pos;
+            }
+            double lost = (double)(q.step - 1) + b - last;
+            CHECK(s.slot == q.slot && !s.missed && lost > 2 - s.ratio - 1e-6 && lost < 2 + 1e-6 && lo > s.ratio * 0.9);
+            double u = lost / s.ratio; CHECK(fabs(u - floor(u + 0.5)) < 1e-6);
+        }
+        /* a wait for the opponent's input inside a tick: that time is not made up for either, not even a single step of it */
+        for (int k = 1; k <= 6; k++) {
+            FiSched s; double a, now = 0; fi_sched_start(&s, 120, 0);
+            for (int n = 0; n < 100; n++) { now = fi_sched_target(&s); fi_sched_begin(&s, now, &a); }
+            int64_t before = s.step; double T = k * s.period; now += T + 0.004; fi_sched_stalled(&s, T); int64_t s0 = s.slot;
+            for (int n = 0; n < 100; n++) { fi_sched_begin(&s, now, &a); now = fi_sched_target(&s); }
+            CHECK(llabs((s.step - before) - (int64_t)((double)(s.slot - s0 - k) / 2)) <= 1);
+        }
         FiSched s; double a; fi_sched_start(&s, 120, 0); int n = 0;
         for (int i = 0; i < 10; i++) n += fi_sched_begin(&s, fi_sched_target(&s), &a);
         CHECK(n == 5);
