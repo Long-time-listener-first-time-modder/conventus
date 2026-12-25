@@ -2491,3 +2491,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   2048 covers most of the arena at the fight camera, 1024 the far edge. Floors that repeat less often should use the 4096 mip more (not measured).
 - Bump maps made mostly of fine grain look flat at the fight camera. Comparing the contrast after shrinking old and new to
   512/256/128 finds them before a game run; adding a blurred copy of the height brings the shapes back.
+
+## 2026-12-24 - Stage floors 8 to 11 in the game
+
+- Astral Chaos, Murakumo (day and night), Kaer Morhen and City Ruins load with the new floor textures in offline
+  Practice. Murakumo's night version ships only a map file and picks up the new floor by itself.
+- Kaer Morhen's fight floor is `T_STG012_BrickB`, City Ruins' is `stg014_concreteD`: a "wall" or "concrete" name can be
+  the floor. Compare the layout and stone size with the original, not only average color and spread.
+- Fine grain on stone faces looks noisy in a fight; keep it low and put the detail in shapes, joints and stains.
