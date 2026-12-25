@@ -2604,3 +2604,25 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Not shown: GGPO asked for no time-sync wait in the blended run (200 ms in the plain one), so losing time that way is proven by the stand-in only.
   Per-frame checksums against a plain run say nothing: they differ from frame 0 on, before blending was on, so the two launches did not start alike.
 - Ranked's shared delay did not run here: the harness has no bridges.
+
+## 2026-12-25 - Frame interpolation: the open points of the GGPO test (real game, one PC, scale 100, HDR off)
+
+- **The game did not close after an online match: our overlay took the request.** `taskkill` asks the topmost visible window only; with the connection
+  HUD or a menu up that is the DLL's overlay window, which closed itself, and the game never heard of it (seen in the window's messages: nothing on the
+  first request, WM_CLOSE on the second). Not the interpolation: also without it. Now the overlay and the fade window pass WM_CLOSE on to the game and
+  stay. `test_overlay` failed before, passes now. Real game: closed 2 s after the request on the win screen (before: still open after 66 s).
+- **The gap at a round change**: the wait for the peer's input sat inside the engine tick. Now the schedule asks first (`gg_hold`, through the new
+  `ggpo_get_received_frame`, which receives but does not act), draws more pictures meanwhile and gives the time up. 144 with a scripted peer: held for 2 slots at
+  round 0 -> 1, the barrier then waited 0 ms, longest gap 8.6 ms. The same at the prediction limit. At most 1 s, then the old wait with its time limits.
+- **The 17 ms gap on switching on or changing the rate**: the schedule goes on from the last tick. Rate change 120 to 144 in a match: longest gap 8.8 ms.
+- **The late picture around a KO** (25 to 27 ms): the engine tick that starts the KO replay, 1.4 to 2.8 s after the KO. Every sample of the game thread was in the
+  game's own code; the battle step took 0.3 ms, no wait for the peer; the same without the feature. Left alone. One in the ranked run came at the KO itself
+  (tick 26.7 ms, battle step 2.2, no wait) and was not sampled; nor was the 41 ms one of the earlier run. Late pictures are now logged with their parts
+  (`interp: LATE picture`, at most 60 a session).
+- **The fight stays the same**: `interp_run.py proof --hz 120`: 3 replays, 301 of 301 checksums equal each, 1788 blended pictures during them. PASS.
+- **Ranked, whole path** (`two_launchers.js --auto --mode ranked --netsim 40,10,2`, own lobby, two bridges, blending 120 then 144): PASS. Ping 93, both control
+  files `gdelay=3`, "agreed and locked" on both sides, result reported the same by both.
+- **Time sync in the real game**: the peer paused 150 ms every 600 frames (`SC6_PEER_PAUSE`, new in `test_ggpo peer`). GGPO asked for 300 ms in all; the fight ran at
+  57.6 to 59.8 steps a second for it, longest gap 8.9 ms but for one of 13.0 and the KO one.
+- The feature needs a rate above 61: a `gate hz=60` run measures the game without it.
+- Still open: two real PCs, and how it looks and feels to a player.

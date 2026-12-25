@@ -229,6 +229,8 @@ static int run_peer(int argc, char **argv) {
     ULONGLONG t0 = GetTickCount64(), lastp = t0;
     LARGE_INTEGER next = { 0 };
     int f = 0, stalls = 0, started = 0;
+    /* SC6_PEER_PAUSE=ms: a PC that hitches every 10 s, so the other side runs ahead and has to give time back */
+    int hang = getenv("SC6_PEER_PAUSE") ? atoi(getenv("SC6_PEER_PAUSE")) : 0, hung = 0;
     while (GetTickCount64() - t0 < (ULONGLONG)secs * 1000) {
         ggpo_idle(g_p, 0);
         if (g_p_running) {
@@ -254,6 +256,7 @@ static int run_peer(int argc, char **argv) {
             printf("peer: frame %d stalls %d ping %d behind %d/%d\n", f, stalls, ns.network.ping, ns.timesync.local_frames_behind, ns.timesync.remote_frames_behind);
             fflush(stdout);
         }
+        if (hang > 0 && f > 0 && f % 600 == 0 && f != hung) { hung = f; Sleep((DWORD)hang); printf("peer: paused %d ms at frame %d\n", hang, f); fflush(stdout); }
         pace(&next, 1.0 / 60.0);
     }
     printf("peer: done at frame %d, stalls %d\n", f, stalls);

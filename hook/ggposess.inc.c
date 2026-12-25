@@ -569,6 +569,19 @@ static void ggpo_frame(uint32_t local, int32_t r, int32_t gt) {
     if (g_gg_sleep_ms > 0) { int s = g_gg_sleep_ms > 4 ? 4 : g_gg_sleep_ms; Sleep((DWORD)s); g_gg_sleep_ms -= s; }
 }
 
+/* Frame interpolation asks before the tick that runs the next frame: would its input fetch block for the other player (a
+ * round's first frame, or the prediction limit)? Then more pictures come first instead of one long gap. Only receives and
+ * looks: GGPO itself goes on in the fetch, whose first call must be ggpo_advance_frame. After a second the fetch waits, with
+ * its own time limits. */
+static int gg_hold(void) {
+    static ULONGLONG since; int32_t r, gt; int got = -1;
+    if (g_mode != MODE_GGPO || !g_gg || g_gg_dead || !g_gg_started || g_gg_close_req || !read_key(&r, &gt)
+        || !GGPO_SUCCEEDED(ggpo_get_received_frame(g_gg, g_gg_remote, &got)) || got >= (r != g_gg_r ? g_gg_F + 1 : g_gg_F + 2 - GGPO_MAX_PREDICTION_FRAMES)) { since = 0; return 0; }
+    ULONGLONG t = GetTickCount64();
+    if (!since) { since = t; InterlockedIncrement64(&g_gg_stalls); }
+    return t - since < 1000;
+}
+
 static void gg_report(void) {
     if (!g_gg_started) return;
     hlog("ggpo: frame=%d rollbacks=%lld resim_frames=%lld (avg %.1f, max %lld) load avg %.0f us max %.0f us, resim tick max %.2f ms;"

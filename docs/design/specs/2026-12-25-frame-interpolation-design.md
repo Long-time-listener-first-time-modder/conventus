@@ -113,7 +113,7 @@ Not measured yet; FrameView or PresentMon on the PC gives it. Each to be tested 
   it may shift by a frame [unproven].
 - Spectating and replays: untouched, at 60. No launcher switch yet.
 
-## Online (owner's request, 2026-12-25; stand-in tests only, not yet run in the real game or on two PCs)
+## Online (owner's request, 2026-12-25; run in the real game on one PC, not yet on two PCs)
 - Ranked: the two bridges each take the median of 7 pings after linking, exchange it until both have it, and use
   `ggpoDelayFor(higher)` on both sides, without `gadapt`, for the match and its rematches. `SC6_DELAY` is ignored there. Against
   a launcher without this the match starts as before. Casual, lobby and tournament matches are unchanged.
@@ -122,6 +122,8 @@ Not measured yet; FrameView or PresentMon on the PC gives it. Each to be tested 
 - GGPO's time sync asks the PC that is ahead to sleep up to 4 ms per tick. The schedule would make that up again, and the sync
   would never work. `fi_sched_lose` runs the fight 5 % slower until the time is lost; the pictures keep their slots.
 - Time spent waiting for the other player's input is given up too (`fi_sched_stalled`).
+- Before a tick whose input fetch would block (a round's first frame, the prediction limit) the schedule draws more pictures
+  instead (`gg_hold`, `fi_sched_hold`), for at most a second.
 
 ## Files
 `hook/interp_core.h` (sums), `hook/interp.inc.c` (hooks, blend, probe), `hook/test_interp.c`, `hook/test_interp_engine.c`,

@@ -513,6 +513,10 @@ GGPO_API GGPOErrorCode __cdecl ggpo_advance_frame(GGPOSession *);
 /* sc6-netplay: newest frame whose input has been received (remote player) or added (local player); -1 = none yet. */
 GGPO_API GGPOErrorCode __cdecl ggpo_get_last_frame(GGPOSession *ggpo, GGPOPlayerHandle player, int *frame);
 
+/* sc6-netplay: reads what has arrived on the socket and says up to which frame the remote player's input is here. The
+ * session does not act on it yet (no rollback, no event callback): that is left to the next ggpo call. */
+GGPO_API GGPOErrorCode __cdecl ggpo_get_received_frame(GGPOSession *ggpo, GGPOPlayerHandle player, int *frame);
+
 GGPO_API GGPOErrorCode __cdecl ggpo_get_network_stats(GGPOSession *,
                                                       GGPOPlayerHandle player,
                                                       GGPONetworkStats *stats);

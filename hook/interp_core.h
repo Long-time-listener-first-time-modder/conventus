@@ -35,6 +35,12 @@ static void fi_sched_start(FiSched *s, double hz, double now) {
     for (int i = 0; i < (int)(sizeof(USUAL) / sizeof(USUAL[0])); i++) if (fabs(hz - USUAL[i]) < USUAL[i] * 0.0025) s->ratio = 60.0 / USUAL[i];
     s->t0 = now;
 }
+/* The last fight frame ran at `tick`, moments ago: go on from there. Its slot was number 0; the next picture takes the first
+ * slot that is still to come. */
+static void fi_sched_go_on(FiSched *s, double hz, double tick, double now) {
+    if (now < tick || now - tick > 0.02) { fi_sched_start(s, hz, now); return; }
+    fi_sched_start(s, hz, tick); s->step = 1; s->slot = (int64_t)ceil((now - tick) / s->period - FI_EPS); if (s->slot < 1) s->slot = 1;
+}
 /* when the next slot begins: the caller waits until then, then reads the controllers */
 static double fi_sched_target(const FiSched *s) { return s->t0 + (double)s->slot * s->period; }
 
@@ -55,6 +61,10 @@ static void fi_sched_stalled(FiSched *s, double seconds) {
     double n = floor(seconds / s->period + FI_EPS) * s->ratio;
     if (n > 0) { s->shift += n; s->held += n; }
 }
+
+/* Would the next slot run a fight frame? And if that frame cannot run yet: a slot that shows the last picture's pose again. */
+static int fi_sched_due(const FiSched *s) { return ceil((double)(s->slot + 1) * s->ratio - s->shift - FI_EPS) > (double)s->step; }
+static void fi_sched_hold(FiSched *s) { s->slot++; s->shift += s->ratio; s->held += s->ratio; }
 
 /* Starts the next slot. Returns 1 when a fight frame must run before the picture is drawn, and never asks for two.
  * *alpha (0..1]: where the picture stands between the last two steps, 1 = the newest. A step runs in the first slot

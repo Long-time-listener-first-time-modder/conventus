@@ -15,6 +15,7 @@ static HWND volatile g_fade_game;
 
 static LRESULT CALLBACK fade_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_ERASEBKGND) { RECT r; GetClientRect(w, &r); FillRect((HDC)wp, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); return 1; }
+    if (m == WM_CLOSE) { if (g_fade_game) PostMessageW(g_fade_game, WM_CLOSE, 0, 0); return 0; }     /* meant for the game (see ov_wndproc) */
     return DefWindowProcW(w, m, wp, lp);
 }
 

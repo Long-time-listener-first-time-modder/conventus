@@ -30,6 +30,7 @@ public:
    virtual GGPOErrorCode IncrementFrame(void);
    virtual GGPOErrorCode DisconnectPlayer(GGPOPlayerHandle handle);
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle);
+   virtual GGPOErrorCode GetReceivedFrame(GGPOPlayerHandle handle, int *frame);   /* sc6-netplay */
    virtual GGPOErrorCode GetLastFrame(GGPOPlayerHandle handle, int *frame);   /* sc6-netplay */
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay);
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);

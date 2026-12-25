@@ -78,6 +78,7 @@ public:
   
    void GetNetworkStats(struct GGPONetworkStats *stats);
    bool GetEvent(UdpProtocol::Event &e);
+   int GetReceivedFrame() { return _last_received_input.frame; }   /* sc6-netplay */
    void GGPONetworkStats(Stats *stats);
    void SetLocalFrameNumber(int num);
    int RecommendFrameDelay();

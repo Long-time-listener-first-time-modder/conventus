@@ -23,6 +23,7 @@ static int g_inst; static volatile LONG g_two_inst;
 static volatile LONG g_fi_started; static volatile double g_fi_t[2];
 static double fi_qpc(void) { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart / (double)f.QuadPart; }
 static void fi_mark(int i) { if (g_fi_started) g_fi_t[i] = fi_qpc(); }
+static volatile int g_hold; static int gg_hold(void) { if (!g_hold) return 0; g_hold--; return 1; }     /* the other player's input is not here yet */
 static void fake_pe(void *o, void *fn, void *out);
 #define FI_TEST_PE fake_pe
 #include "interp.inc.c"
@@ -204,6 +205,10 @@ int main(int argc, char **argv) {
     CHECK(*(int32_t *)(g_log + 0x390) == 1 && fabs(m.pics - 120) < 5 && fabs(m.ticks - 60) < 2.5); if (!g_fi_s.missed) CHECK(m.dev < 0.15);
     fi_stat_reset(); Sleep(1000); CHECK(fi_lag_best(&g_fs.lag[0]) == 2);
     { g_lose = 6; int g0 = g_gt; Sleep(3000); int ran = g_gt - g0; CHECK(ran > 170 && ran < 178); CHECK(!g_lose); }           /* 6 frames ahead: loses them */
+    /* the other player's input is 6 pictures late at a round change: the pictures keep coming, the fight waits */
+    { LONG a = g_npic; g_hold = 6; Sleep(500); LONG b = g_npic; double worst = 0; int same = 0; CHECK(!g_hold);
+      for (LONG i = a; i < b; i++) { double d = g_pict[i] - g_pict[i - 1]; if (d > worst) worst = d; if (fabs(g_pic[i] - g_pic[i - 1]) < 1e-3) same++; }
+      if (!g_fi_s.missed) CHECK(worst < 0.012); CHECK(same == 6); }
     put(L"sc6hook_interp_report.txt", "none\n"); cfg("mode=probe seq=50\n"); { char *r = fi_file2(L"sc6hook_interp_report.txt"); CHECK(r && !strcmp(r, "none\n")); } snprintf(line, sizeof(line), "mode=blend hz=120 lead=1 %s\n", on); cfg(line);      /* never measured online */
     g_mode = MODE_REPLAY; Sleep(300);                                             /* spectating: everything as without the feature */
     m = watch(1000); CHECK(*(int32_t *)(g_log + 0x390) == 1 && fabs(m.pics - 60) < 3 && fabs(m.ticks - 60) < 3 && m.dev < 0.6 + 3);

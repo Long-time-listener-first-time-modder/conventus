@@ -47,9 +47,11 @@ static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in 
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
 
 static int g_own_key, g_game_keys, g_game_clicks, g_pad_a, g_toggles, g_menu;                           /* keys the game saw; PAD 'A' packets the bridge got */
+static int g_closes;
 static LRESULT CALLBACK game_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_KEYDOWN && (!lp || g_own_key)) g_game_keys++;     /* the test's own keys: a real one typed meanwhile has a scan code in lp */
     if (m == WM_DEVICECHANGE) g_devchanges++;
+    if (m == WM_CLOSE) { g_closes++; return 0; }
     if (m == WM_LBUTTONDOWN) g_game_clicks++;
     if (m == WM_PAINT) {                                  /* a "fight scene": a gradient stand-in */
         PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps); RECT r; GetClientRect(w, &r);
@@ -212,6 +214,11 @@ int main(int argc, char **argv) {
     away_ok = away_ok && IsWindowVisible(g_ov_wnd) && OV_TOP;
     printf("clicked away: the overlay stays above the game only: %s\n", away_ok ? "ok" : "FAILED");
     ok &= away_ok;
+    /* taskkill (the launcher closing the game) asks the topmost visible window: the overlay passes it on and stays */
+    HWND ovw = g_ov_wnd; PostMessageW(ovw, WM_CLOSE, 0, 0); pump(400);
+    int close_ok = g_closes == 1 && IsWindow(ovw);
+    printf("asked to close: the game is asked (%d), the overlay stays: %s\n", g_closes, close_ok ? "ok" : "FAILED");
+    ok &= close_ok;
     /* review #6: while the overlay is up, Enter reaches the overlay (PAD A), not the game */
     send_pkt(4, view); pump(400);
     PostMessageW(g_game, WM_KEYDOWN, VK_RETURN, 0); pump(400);

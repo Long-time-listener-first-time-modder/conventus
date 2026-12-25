@@ -1123,7 +1123,10 @@ static void ov_bar_step(HWND w) {
     ov_show(w, &d);
 }
 
+static HWND g_ov_game_sub;
 static LRESULT CALLBACK ov_wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    /* a request to close the game (taskkill, so the launcher too) goes to the topmost visible window: that is this one */
+    if (msg == WM_CLOSE) { if (g_ov_game_sub) PostMessageW(g_ov_game_sub, WM_CLOSE, 0, 0); return 0; }
     if (msg == WM_NCHITTEST) return HTTRANSPARENT;
     if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
     if (msg == WM_ERASEBKGND) return 1;

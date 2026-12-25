@@ -143,6 +143,7 @@ static void fi_before_battle_tick(void *mgr) {
         if (g_fi_lead_il) { g_fi_lead_r = *(int32_t *)(il + 0x3A0); g_fi_lead_g = *(int32_t *)(il + 0x3A4); g_fi_lead_at = fi_qpc(); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_fi_lead_il = NULL; }
 }
+static double g_fi_step_us;
 static void fi_after_battle_tick(void *mgr, int steps) {
     if (!g_fi_started) return;
     g_fs.bticks++; if (steps > 0) g_fs.bsteps += steps;
@@ -348,6 +349,7 @@ static void fi_scan_tick(void) {               /* once per engine tick while g_f
 
 /* ------------------------------------------------------------------ the three engine hooks (game thread) */
 static double g_fi_tickat;                    /* when the last engine tick began */
+static double g_fi_waited_net, g_fi_lasttick, g_fi_lastdraw;             /* of the last tick: waiting for the other player, all of it; the last picture */
 static void fi_refresh(void) {
     if (g_fver == g_fi_ver) return;
     int was = g_fi_on;
@@ -384,7 +386,7 @@ static void fi_fixed_back(void) {
 /* from the GGPO session, inside the tick's input fetch: time to lose, or time just spent waiting for the other player.
  * 0 = the feature is not running: the session sleeps as it always did */
 static int fi_lose(double seconds) { if (!g_fi_on || !g_fi_in_tick) return 0; fi_sched_lose(&g_fi_s, seconds); return 1; }
-static void fi_stalled(double seconds) { if (g_fi_on && g_fi_in_tick) fi_sched_stalled(&g_fi_s, seconds); }
+static void fi_stalled(double seconds) { g_fi_waited_net += seconds; if (g_fi_on && g_fi_in_tick) fi_sched_stalled(&g_fi_s, seconds); }
 static float fi_rate(void *e, float dt, uint8_t smooth) {
     float r = g_fi_orate(e, dt, smooth);
     if (r < g_fs.rate_min) g_fs.rate_min = r;
@@ -394,8 +396,7 @@ static float fi_rate(void *e, float dt, uint8_t smooth) {
     if (g_fi_force_hz && fi_offline() && g_fi_live) { fi_fixed_off(e); return (float)g_fi_force_hz; }
     if (!fi_eligible()) return r;
     if (!g_fi_on) {
-        double t = fi_now(), nx = g_fi_tickat + FI_STEP;      /* the first fight frame comes one step after the last one, not sooner */
-        fi_sched_start(&g_fi_s, g_fc.hz, nx > t && nx < t + 0.02 ? nx : t); g_fi_on = 1; fi_forget(); }
+        fi_sched_go_on(&g_fi_s, g_fc.hz, g_fi_tickat, fi_now()); g_fi_on = 1; fi_forget(); }
     /* the engine asks this right before it reads the controllers: wait here, so the buttons are as fresh as they can be */
     if (g_fc.sync && g_fi_vb_ok) fi_sched_sync(&g_fi_s, g_fi_vb, g_fc.phase / 1000);
     if (!g_fi_waited) { fi_wait(fi_sched_target(&g_fi_s)); g_fi_waited = 1; }
@@ -416,21 +417,30 @@ static void fi_draw(void *e, uint8_t present) {
     }
     g_fi_odraw(e, present);
     if (out) { fi_put_back(); g_fs.blended++; if (g_mode == MODE_RBLAB && g_rb_state == RB_RUN2) g_fs.lab++; }
-    double t1 = fi_now(), us = (t1 - t0) * 1e6;
+    double t1 = fi_now(), us = (t1 - t0) * 1e6; g_fi_lastdraw = t1 - t0;
     g_fs.draws++; g_fs.us_draw += (LONG64)us; if (us > (double)g_fs.us_max_draw) g_fs.us_max_draw = (LONG64)us;
     fi_split(0);
 }
 static void fi_pass(void *e, float dt, uint8_t idle) {
     double t0 = fi_now(), us;
     if (g_fi_t[0] && g_fi_t[1] > g_fi_t[0] && g_fi_t[1] - g_fi_t[0] < 0.1) { g_fs.pad_fetch += g_fi_t[1] - g_fi_t[0]; g_fs.npf++; }
-    g_fi_battle = 0; g_fi_in_tick = 1; g_fi_tickat = t0;
+    g_fi_battle = 0; g_fi_in_tick = 1; g_fi_tickat = t0; g_fi_waited_net = 0;
     g_fi_otick(e, dt, idle);
     g_fi_in_tick = 0; g_fi_live = g_fi_battle;
-    us = (fi_now() - t0) * 1e6;
+    us = (fi_now() - t0) * 1e6; g_fi_lasttick = us / 1e6;
     g_fs.eticks++; g_fs.us_tick += (LONG64)us; if (us > (double)g_fs.us_max_tick) g_fs.us_max_tick = (LONG64)us;
+}
+/* A late picture: what took the time? A few lines per fight are enough to find it later. */
+static int g_fi_slows;
+static void fi_slow(double gap) {
+    if (!g_fi_on || gap < 2.2 * g_fi_s.period || gap < 0.012 || g_fi_slows >= 60) return;
+    g_fi_slows++;
+    hlog("interp: LATE picture, %.1f ms after the last: engine tick %.1f ms (waiting for the other player %.1f, battle step %.1f), picture %.1f ms",
+         gap * 1000, g_fi_lasttick * 1000, g_fi_waited_net * 1000, g_fi_step_us / 1000, g_fi_lastdraw * 1000);
 }
 static void fi_tick(void *e, float dt, uint8_t idle) {
     double now = fi_now(); fi_fixed_back();
+    if (g_fs.last > 0) fi_slow(now - g_fs.last);
     if (g_fs.last > 0 && g_fs.niv < 8192) { g_fs.iv[g_fs.niv] = now - g_fs.last; g_fs.niv++; }
     g_fs.last = now;
     if (!g_fi_waited) fi_refresh();           /* after the wait the slot is settled: new settings count from the next one */
@@ -438,6 +448,7 @@ static void fi_tick(void *e, float dt, uint8_t idle) {
     if (!g_fi_on) { g_fi_waited = 0; if (dt < g_fs.dt_min) g_fs.dt_min = dt; if (dt > g_fs.dt_max) g_fs.dt_max = dt; fi_pass(e, dt, idle); return; }
     if (!g_fi_waited) fi_wait(fi_sched_target(&g_fi_s));
     g_fi_waited = 0;
+    if (!idle && fi_sched_due(&g_fi_s) && gg_hold()) { fi_sched_hold(&g_fi_s); g_fs.extra++; fi_draw(e, 1); return; }      /* online: that frame would block for the other player's input */
     double a; int due = fi_sched_begin(&g_fi_s, fi_now(), &a);
     g_fi_alpha = (float)a;
     if (due) {

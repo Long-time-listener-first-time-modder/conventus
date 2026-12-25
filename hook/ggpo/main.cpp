@@ -227,3 +227,12 @@ ggpo_get_last_frame(GGPOSession *ggpo, GGPOPlayerHandle player, int *frame)
    }
    return ggpo->GetLastFrame(player, frame);
 }
+
+GGPOErrorCode
+ggpo_get_received_frame(GGPOSession *ggpo, GGPOPlayerHandle player, int *frame)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->GetReceivedFrame(player, frame);
+}

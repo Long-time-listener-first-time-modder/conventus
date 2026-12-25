@@ -76,7 +76,7 @@ static uint64_t tick_hook(void *mgr) {
     g_tick_last_us = us;
     if (f1 - f0 == 1) { g_tick1_sum += us; g_tick1_n++; if (us > g_tick1_max) g_tick1_max = us; }
     gg_after_tick(g_tick_split_calls, us);
-    fi_after_battle_tick(mgr, f1 - f0);
+    g_fi_step_us = us; fi_after_battle_tick(mgr, f1 - f0);
     return r;
 }
 

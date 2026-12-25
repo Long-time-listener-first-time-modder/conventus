@@ -654,6 +654,22 @@ Peer2PeerBackend::CheckInitialSync()
 
 /* sc6-netplay: newest frame whose input we have for this player (-1 = none yet) */
 GGPOErrorCode
+Peer2PeerBackend::GetReceivedFrame(GGPOPlayerHandle player, int *frame)
+{
+   int queue;
+   GGPOErrorCode result = PlayerHandleToQueue(player, &queue);
+   if (!GGPO_SUCCEEDED(result)) {
+      return result;
+   }
+   if (_sync.InRollback() || _synchronizing || _local_connect_status[queue].disconnected) {
+      return GGPO_ERRORCODE_NOT_SYNCHRONIZED;
+   }
+   _poll.Pump(0);                              // the events stay queued for the next DoPoll
+   *frame = _endpoints[queue].GetReceivedFrame();
+   return GGPO_OK;
+}
+
+GGPOErrorCode
 Peer2PeerBackend::GetLastFrame(GGPOPlayerHandle player, int *frame)
 {
    int queue;

@@ -39,3 +39,5 @@ Changes for sc6-netplay (inside a game process an assertion must never end the p
     (it starts at the peer's input delay, so never at 0 in a real match: `hook/test_ggpo_start.c`), and a peer
     more than `MAX_REMOTE_AHEAD` (64) frames ahead of us is disconnected. A far start frame or one message with
     thousands of frames ran the 128-frame input queue past its end (reads before the array).
+- `ggpo_get_received_frame` (ggponet.h, main.cpp, backend.h, p2p.*, udp_proto.h): receives and reports the newest remote frame that
+  is here, without acting on it (no rollback, no callback), so frame interpolation can draw instead of blocking in the fetch.

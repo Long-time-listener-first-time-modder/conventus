@@ -107,6 +107,23 @@ int main(int argc, char **argv) {
             CHECK(s.slot == q.slot && !s.missed && lost > 2 - s.ratio - 1e-6 && lost < 2 + 1e-6 && lo > s.ratio * 0.9);
             double u = lost / s.ratio; CHECK(fabs(u - floor(u + 0.5)) < 1e-6);
         }
+        /* the feature starts (or its rate changes) between two fight frames: the next picture comes one slot after the last
+         * one, not a whole fight frame, and the fight frames stay 1/60 s apart */
+        for (int i = 0; i < 4; i++) for (int w = 1; w < 12; w++) {
+            FiSched s; double a, tick = 100, now = tick + w * 0.001; fi_sched_go_on(&s, R[i], tick, now);
+            double t = fi_sched_target(&s); CHECK(t >= now - 1e-9 && t < now + s.period + 1e-9 && !s.missed);
+            while (!fi_sched_begin(&s, t, &a)) t = fi_sched_target(&s);
+            CHECK(fabs(t - tick - FI_STEP) <= s.period);
+        }
+        /* the next fight frame cannot run yet (the other player's input is not here): pictures go on, the pose rests, and
+         * nothing is made up for afterwards */
+        for (int i = 0; i < 4; i++) {
+            FiSched s; double a = 0, b; fi_sched_start(&s, R[i], 0); for (int n = 0; n < 101; n++) fi_sched_begin(&s, fi_sched_target(&s), &a);
+            while (!fi_sched_due(&s)) fi_sched_begin(&s, fi_sched_target(&s), &a);
+            int64_t st = s.step, sl = s.slot; for (int n = 0; n < 7; n++) { CHECK(fi_sched_due(&s)); fi_sched_hold(&s); }
+            CHECK(s.step == st && s.slot == sl + 7 && !s.missed);
+            CHECK(fi_sched_begin(&s, fi_sched_target(&s), &b) == 1 && fabs(((double)(s.step - 1) + b) - ((double)(st - 1) + a) - s.ratio) < 1e-6);
+        }
         /* a wait for the opponent's input inside a tick: that time is not made up for either, not even a single step of it */
         for (int k = 1; k <= 6; k++) {
             FiSched s; double a, now = 0; fi_sched_start(&s, 120, 0);

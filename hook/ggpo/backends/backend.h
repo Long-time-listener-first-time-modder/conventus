@@ -21,6 +21,7 @@ struct GGPOSession {
    virtual GGPOErrorCode Chat(char *text) { return GGPO_OK; }
    virtual GGPOErrorCode DisconnectPlayer(GGPOPlayerHandle handle) { return GGPO_OK; }
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle) { return GGPO_OK; }
+   virtual GGPOErrorCode GetReceivedFrame(GGPOPlayerHandle handle, int *frame) { return GGPO_ERRORCODE_UNSUPPORTED; }   /* sc6-netplay */
    virtual GGPOErrorCode GetLastFrame(GGPOPlayerHandle handle, int *frame) { return GGPO_ERRORCODE_UNSUPPORTED; }   /* sc6-netplay */
    virtual GGPOErrorCode Logv(const char *fmt, va_list list) { ::Logv(fmt, list); return GGPO_OK; }
 
