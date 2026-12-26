@@ -4,7 +4,8 @@
  * the launcher is gone). */
 enum { PM_ON = 1,      /* Practice is open: Start / Tab / Esc / Back+X are ours, the game's pause menu never opens */
        PM_REC = 2,     /* Command Record mode: Back+X changes the recording slot in the game, so it stays the game's */
-       PM_LIST = 4 };  /* one of the game's own lists is open: its keys and buttons are the game's, the menu stays shut */
+       PM_LIST = 4,    /* one of the game's own lists is open: its keys and buttons are the game's, the menu stays shut */
+       PM_SEARCH = 8 };  /* a ranked search runs: the overlay draws the turning compass; buttons and keys as without it */
 enum { PM_CODE_MENU = 9, PM_CODE_RESET = 10, PM_CODE_LB = 11, PM_CODE_RB = 12 };   /* PAD codes to the bridge (packet 3) */
 static volatile LONG g_pm_flags;
 static volatile LONG g_pm_hidden;                              /* the game window is hidden: the pad drives the launcher */

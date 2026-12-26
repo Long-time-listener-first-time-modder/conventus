@@ -940,6 +940,7 @@ export class Agent {
     if (msg.t === 'probe-end') return this.probeCtl?.cancel?.();
     if (msg.t === 'practice') return this.practice(msg);
     if (msg.t === 'training') return this.openTraining(msg);
+    if (msg.t === 'search-state') return this.searchState(msg);
     if (msg.t === 'creation') return this.openCreation();
     if (msg.t === 'store') return this.openStore(msg.id);
     if (msg.t === 'update-check') return this.checkUpdate();
@@ -956,7 +957,7 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false } = {}, again = null) {
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false, search = null } = {}, again = null) {
     if (!tune) this.hdrTuneEnd();                        // a Practice the player picked is never the HDR tuning one
     const st = this.gameState();
     if (st !== 'ready' && !(again && st === 'training')) throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
@@ -986,7 +987,9 @@ export class Agent {
     const file = path.join(this.modDir, 'sc6probe_practice.txt');
     writeAtomic(file, 'practice\n');
     // again: the Practice menu's new fighter or stage, from the running Practice fight (the mod goes over its main menu)
-    this.trainingMode = { since: Date.now(), open: false, again: !!again,
+    // search: a ranked search runs in it (practice-agent.js); started again from its menu it stays as the player left it
+    const ladder = again ? again.search?.ladder : ['purist', 'nhb'].includes(search) ? search : null;
+    this.trainingMode = { since: Date.now(), open: false, again: !!again, search: ladder ? { ladder, on: again?.search?.on ?? true, run: false } : null,
       setup: tune ? null : { left, right, stage: code, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } };
     const t = this.trainingMode;
     t.timer = setTimeout(() => {

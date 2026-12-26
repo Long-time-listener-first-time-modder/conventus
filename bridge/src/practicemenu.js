@@ -2,7 +2,7 @@
 // Main Menu leave the launcher's flow). It holds nothing new: every row is one of the game's menu, or the after-battle
 // menu's fighter and stage lists. Pure state machine like PostBattle: the agent feeds it buttons and the mod's state, and
 // gets back the view the DLL draws, the commands for the mod (sc6probe_pm.txt) and once an action:
-//   { do: 'resume' } | { do: 'reset' } | { do: 'change', left?, right?, stage? } | { do: 'exit' }
+//   { do: 'resume' } | { do: 'reset' } | { do: 'search' } | { do: 'change', left?, right?, stage? } | { do: 'exit' }
 // The game's ranked search page ("Standby Settings") is left out on purpose: official online is never touched.
 const LIST_ROWS = 10;
 const gauge = [[1, 'Always MAX'], [2, '5%'], [3, '10%'], [4, '20%'], [5, '30%'], [6, '50%'], [7, '100%']];
@@ -44,6 +44,7 @@ for (const [id, label, key, def, opts, help] of [
 
 const CMD = {   // rows that act: the game's own lists (page, name of the row in its menu; # = the settings slot), the pickers, and our own
   resume: { label: 'Resume', help: 'Back to practice' },
+  search: { label: 'Stop search', help: 'The search for a ranked match waits while this menu is open' },
   moves: { label: 'Move list', open: [0, 'commandList'], help: 'Your moves' },
   moves2: { label: "Dummy's move list", open: [0, 'commandList2'], help: "The dummy's moves" },
   lessons: { label: 'Combat lessons', open: [0, 'tacticsList'], help: 'Tactics for every fighter' },
@@ -113,10 +114,11 @@ export class PracticeMenu {
     this.page = 0; this.rows = PAGES.map(() => 0);
     this.list = null;                       // null | 'left' | 'right' | 'stage'
     this.pick = 0;
+    this.search = null;                     // a ranked search runs in this Practice: { on, note? } (practice-agent.js)
     this.game = { state: 'idle', m1: 1, m2: 0, replay: 1 };
   }
 
-  entries() { return PAGES[this.page][1](this.values); }
+  entries() { const r = PAGES[this.page][1](this.values); return this.page === 0 && this.search ? [r[0], 'search', ...r.slice(1)] : r; }
   _get(id) { return V[id].where === 's' ? this.values.slots[this.values.slot][id] : this.values[id]; }
   _set(id, value) { if (V[id].where === 's') this.values.slots[this.values.slot][id] = value; else this.values[id] = value; return setLine(id, value, this.values.slot); }
   _options(list) { return list === 'stage' ? this.stages.map(s => ({ v: s.code, label: s.name })) : this.fighters.map(f => ({ v: f.id, label: f.name })); }
@@ -191,10 +193,11 @@ export class PracticeMenu {
     const items = rows.map((id, i) => {
       const it = { sel: i === cur };
       if (V[id]) return { ...it, label: V[id].label, hint: V[id].opts.find(([v]) => v === this._get(id))?.[1] ?? '', val: true };
+      if (id === 'search') return { ...it, label: this.search.on ? 'Stop search' : 'Start search', hint: this.search.on ? 'Paused' : 'Off' };
       return { ...it, label: CMD[id].label, hint: hint[id]?.() ?? '', ...(CMD[id].sep ? { sep: true } : {}), ...(id === 'replay' && !this.game.replay ? { dim: true } : {}) };
     });
     const sel = rows[cur];
-    return { title: 'PRACTICE', menu: true, list: false, timer: 0, tabs: PAGES.map(p => p[0]), tab: this.page, items, lines: [(V[sel] ?? CMD[sel]).help],
+    return { title: 'PRACTICE', menu: true, list: false, timer: 0, tabs: PAGES.map(p => p[0]), tab: this.page, items, lines: [sel === 'search' && !this.search.on ? this.search.note ?? 'Search for a ranked match while you practice' : (V[sel] ?? CMD[sel]).help],
       keys: [...(V[sel] ? ['lr:Change'] : ['a:Select']), 'pages:Page', 'b:Resume'] };
   }
 }

@@ -297,6 +297,19 @@ int main(int argc, char **argv) {
     dc_ok = dc_ok && g_devchanges == 4;
     printf("device filter %s (notices reaching the game %d, want 4)\n", dc_ok ? "ok" : "FAILED", g_devchanges);
     /* Practice menu: Tab and Esc open it while the bridge keeps the flag alive, and the game never sees them */
+    /* a ranked search: the compass comes, turns, and goes under a menu and with the flag */
+    send_pkt(4, ""); send_pkt(19, "\x09"); pump(500);
+    ok &= save_bmp("out\\test_overlay_search.bmp", g_game);
+    RECT sr = g_ov_search_at; int sn = sr.right - sr.left, turned = 0, gold = 0; static uint32_t was[128 * 128];
+    int search_ok = g_ov_search && sn > 8 && sn <= 128 && g_ov_px;
+    for (int k = 0; search_ok && k < 2; k++, pump(400)) for (int y = 0; y < sn; y++) for (int x = 0; x < sn; x++) {
+        uint32_t c = g_ov_px[(size_t)(sr.top + y) * g_ov_sz.cx + sr.left + x];
+        if (k) turned += c != was[y * sn + x]; else gold += (c >> 24) == 255 && ((c >> 16) & 255) > (c & 255) + 40;
+        was[y * sn + x] = c;
+    }
+    send_pkt(19, "\x01"); pump(200);
+    search_ok = search_ok && turned > 20 && gold > 60 && !g_ov_search;
+    ok &= search_ok; printf("%s search compass: %d px, %d gold, %d changed while it turned\n", search_ok ? "ok  " : "FAIL", sn, gold, turned);
     keys0 = g_game_keys;
     send_pkt(19, "\x01"); pump(200);
     PostMessageW(g_game, WM_KEYDOWN, VK_TAB, 0); PostMessageW(g_game, WM_KEYDOWN, VK_ESCAPE, 0); pump(200);

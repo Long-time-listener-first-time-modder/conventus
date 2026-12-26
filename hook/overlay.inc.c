@@ -41,7 +41,7 @@ typedef struct {
     int shown, timer, left, hot, list, nitems, nlines, total, hold, menu, ntabs, tab, nkeys;   /* left: the countdown's exact ms (-1: only the seconds came); menu: the Practice menu (no countdown; page tabs and prompts) */
     int info, me_ready, opp_ready, act;                       /* info: the after-battle menu's own fields came (me, opp, stage, status); act: this player is waited for */
     wchar_t title[48], score[64], me[40], opp[40], stage[80], status[96];
-    OvItem items[12];
+    OvItem items[14];
     wchar_t lines[6][128];
     wchar_t tabs[6][20];
     OvKey keys[6];
@@ -232,7 +232,7 @@ static int ov_parse_view(const char *s, int n, OvView *v) {
                     else if (!wcscmp(k2, L"val")) it.val = js_bool(&j);
                     else js_skip(&j);
                 }
-                if (v->nitems < 12) v->items[v->nitems++] = it;
+                if (v->nitems < 14) v->items[v->nitems++] = it;
             }
         } else if (!wcscmp(key, L"lines")) {
             js_ws(&j);
@@ -865,6 +865,42 @@ static void ov_draw_perf(HDC dc, int H) {
     DeleteObject(f); SetRect(&g_ov_perf_at, px, py, px + w, py + ph);
 }
 
+/* a ranked search in Practice (PM_SEARCH): the launcher's gold compass (.training-card), small, turning slowly, with
+ * "Searching" beside it, at the bottom centre where a match has its connection bar */
+static int g_ov_search;                                       /* shown (overlay thread) */
+static RECT g_ov_search_at;                                   /* the compass alone: what turns */
+/* how much of the compass covers this point (0..1), from its centre, in parts of its radius */
+static int ov_compass_in(double x, double y) {
+    double r = sqrt(x * x + y * y), ax = fabs(x), ay = fabs(y);
+    if (r > 1) return 0;
+    if (r > 0.86 || (r > 0.52 && r < 0.62)) return 1;         /* the two rings */
+    return ax / 0.84 + ay / 0.17 < 1 || ay / 0.84 + ax / 0.17 < 1;   /* the four-pointed star */
+}
+static void ov_compass(HDC dc, int x, int y, int z, double turn) {
+    double c = cos(turn), s = sin(turn); COLORREF bg = OV_PANEL, fg = OV_GOLD;
+    for (int j = 0; j < z; j++) for (int i = 0; i < z; i++) {
+        int n = 0;
+        for (int k = 0; k < 16; k++) {
+            double u = (i + (k % 4 + 0.5) / 4) * 2 / z - 1, v = (j + (k / 4 + 0.5) / 4) * 2 / z - 1;
+            n += ov_compass_in(u * c + v * s, v * c - u * s);
+        }
+        if (n) SetPixelV(dc, x + i, y + j, ov_solid(RGB((GetRValue(bg) * (16 - n) + GetRValue(fg) * n) / 16, (GetGValue(bg) * (16 - n) + GetGValue(fg) * n) / 16, (GetBValue(bg) * (16 - n) + GetBValue(fg) * n) / 16)));
+    }
+}
+static double ov_ms(void);
+static double ov_search_turn(void) { return fmod(ov_ms(), 8000) / 8000 * 6.283185307; }   /* once round in 8 s */
+static void ov_draw_search(HDC dc, int W, int H) {
+    double s = H / 1080.0;
+    HFONT f = ov_font((int)(19 * s), 1);
+    int pad = (int)(12 * s), gap = (int)(9 * s), z = (int)(24 * s), ph = (int)(34 * s), tw = ov_text_w(dc, f, L"Searching") + 2;
+    int pw = pad + z + gap + tw + pad, px = (W - pw) / 2, py = H - ph - (int)(12 * s);
+    ov_panel(dc, px, py, pw, ph, s, 0);
+    SetRect(&g_ov_search_at, px + pad, py + (ph - z) / 2, px + pad + z, py + (ph - z) / 2 + z);
+    ov_compass(dc, g_ov_search_at.left, g_ov_search_at.top, z, ov_search_turn());
+    ov_text_sh(dc, f, L"Searching", px + pad + z + gap, py, tw, ph, OV_GOLD, DT_LEFT);
+    DeleteObject(f);
+}
+
 /* wrapped text in at most two rows: cut at a word with an ellipsis when longer; returns the rows' height */
 static int ov_fit2(HDC dc, HFONT f, const wchar_t *s, int w, wchar_t *out, int cap) {
     SelectObject(dc, f);
@@ -1128,6 +1164,7 @@ static void ov_present(HWND w, int W, int H) {
     else {
         if (g_ov_hud_on) ov_draw_hud(g_ov_mem, W, H);
         if (g_ov_perf.on) ov_draw_perf(g_ov_mem, H);
+        if (g_ov_search) ov_draw_search(g_ov_mem, W, H);
         if (wt.view == 2) ov_draw_watch(g_ov_mem, W, H, &wt);
     }
     GdiFlush();
@@ -1140,6 +1177,17 @@ static void ov_perf_step(HWND w) {
     if (!g_ov_px || !g_ov_perf.on || g_ov_view.shown || IsRectEmpty(&d) || d.right > g_ov_sz.cx || d.bottom > g_ov_sz.cy) return;
     ov_fill(g_ov_mem, d.left, d.top, d.right - d.left, d.bottom - d.top, OV_KEY);
     ov_draw_perf(g_ov_mem, g_ov_sz.cy);
+    GdiFlush();
+    for (int y = d.top; y < d.bottom; y++) for (int x = d.left; x < d.right; x++) { uint32_t *q = &g_ov_px[(size_t)y * g_ov_sz.cx + x]; *q = ov_px_alpha(*q); }
+    ov_show(w, &d);
+}
+/* the compass turns: its square only */
+static void ov_search_step(HWND w) {
+    RECT d = g_ov_search_at; static double at; double now = ov_ms();
+    if (!g_ov_px || !g_ov_search || g_ov_view.shown || now - at < 45 || IsRectEmpty(&d) || d.right > g_ov_sz.cx || d.bottom > g_ov_sz.cy) return;
+    at = now;
+    ov_fill(g_ov_mem, d.left, d.top, d.right - d.left, d.bottom - d.top, OV_PANEL);
+    ov_compass(g_ov_mem, d.left, d.top, d.right - d.left, ov_search_turn());
     GdiFlush();
     for (int y = d.top; y < d.bottom; y++) for (int x = d.left; x < d.right; x++) { uint32_t *q = &g_ov_px[(size_t)y * g_ov_sz.cx + x]; *q = ov_px_alpha(*q); }
     ov_show(w, &d);
@@ -1497,6 +1545,8 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             prev = b;
         } else { prev = 0; capturing = 0; }
         if (ov_hud_update()) dirty = 1;
+        int search = (g_pm_flags & PM_ON) && (g_pm_flags & PM_SEARCH);
+        if (search != g_ov_search) { g_ov_search = search; dirty = 1; }
         int perf_was = g_ov_perf.on, perf = ov_perf_update(now);
         if (perf_was != g_ov_perf.on) dirty = 1;             /* it comes, goes or shows other numbers: everything; new values: its corner only */
         if (now - place_at >= 100) {                          /* follow the game window; show over a visible game, also while another window has the focus */
@@ -1508,7 +1558,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 hlog("overlay: game window %p subclassed (old proc %p, err %lu)", (void *)g, (void *)g_ov_game_old, GetLastError());
             }
             RECT cr = { 0 }; POINT o = { 0, 0 };
-            int want = g && IsWindowVisible(g) && !IsIconic(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_perf.on || g_ov_watch.view == 2);
+            int want = g && IsWindowVisible(g) && !IsIconic(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_perf.on || g_ov_search || g_ov_watch.view == 2);
             if (want && GetClientRect(g, &cr) && ClientToScreen(g, &o) && cr.right > 0) {
                 RECT r = { o.x, o.y, o.x + cr.right, o.y + cr.bottom };
                 /* the game window is topmost too in the watch view (dock.inc.c): when the game gets raised (a click, a
@@ -1530,7 +1580,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; ov_surface_free(); }
         }
         if (dirty && shown) ov_present(g_ov_wnd, placed.right - placed.left, placed.bottom - placed.top);
-        else if (shown) { if (perf) ov_perf_step(g_ov_wnd); ov_bar_step(g_ov_wnd); }
+        else if (shown) { if (perf) ov_perf_step(g_ov_wnd); ov_search_step(g_ov_wnd); ov_bar_step(g_ov_wnd); }
         Sleep(16);
     }
     return 0;
