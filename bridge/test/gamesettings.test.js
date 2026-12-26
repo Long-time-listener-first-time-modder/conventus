@@ -171,6 +171,26 @@ test('Agent: Smoother motion writes the blending file for the DLL, and takes it 
   assert.equal(fs.readFileSync(f, 'utf8'), t, 'others: unchanged');
   await a.onUi({ t: 'game-smooth', on: false }); assert.equal(fs.existsSync(f), false);
 });
+test('Agent: the performance panel is a file the DLL looks for', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6perf-')), f = path.join(dir, 'sc6hook_perf.txt');
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  await a.onUi({ t: 'game-perf', on: false }); assert.equal(fs.existsSync(f), false);
+  await a.onUi({ t: 'game-perf', on: true }); assert.equal(fs.existsSync(f), true);
+  for (const bad of ['', 0, null]) await a.onUi({ t: 'game-perf', on: bad });
+  assert.equal(fs.existsSync(f), true, 'others: unchanged');
+  await a.onUi({ t: 'game-perf', on: false }); assert.equal(fs.existsSync(f), false);
+});
+test('Options: the performance panel under Advanced, Troubleshooting, off by default, sent on connect and on change', () => {
+  const html = fs.readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  const i = html.indexOf('data-panel="trouble"'), panel = html.slice(i, html.indexOf('</form>', i));
+  assert.match(panel, /<input type="checkbox" class="toggle" id="gfx-perf">/);
+  assert.match(app, /const gamePerf = \(\) => localStorage\.getItem\('sc6\.perf'\) === '1'/);
+  assert.match(app, /S\.bridge\.send\(\{ t: 'game-perf', on: gamePerf\(\) \}\)/, 'on connect');
+  assert.match(app, /\$\('#gfx-perf'\)\.onchange = [^\n]*t: 'game-perf'/, 'on change');
+  assert.match(app, /\$\('#gfx-perf'\)\.checked = gamePerf\(\)/, 'shown');
+  assert.match(app, /x\.matches\('\.toggle'\) && x\.closest\('\.toggle-row'\)/, 'Down from the tab above its right end lands on it');
+});
 test('Options: Smoother motion on the Game tab, off by default, sent on connect and on change', () => {
   const html = fs.readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../../ui/app.js', import.meta.url), 'utf8');
   const i = html.indexOf('data-panel="game"'), panel = html.slice(i, html.indexOf('class="tab-panel"', i));

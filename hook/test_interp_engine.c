@@ -26,6 +26,7 @@ static void fi_mark(int i) { if (g_fi_started) g_fi_t[i] = fi_qpc(); }
 static volatile int g_hold; static int gg_hold(void) { if (!g_hold) return 0; g_hold--; return 1; }     /* the other player's input is not here yet */
 static void fake_pe(void *o, void *fn, void *out);
 #define FI_TEST_PE fake_pe
+#include "perf.inc.c"
 #include "interp.inc.c"
 static int g_fail;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); g_fail = 1; } } while (0)

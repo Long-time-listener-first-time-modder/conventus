@@ -2686,3 +2686,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 ## 2026-12-26 - Smoother motion: look approved by the owner
 - The built `hook/out/sc6hook.dll` with frame interpolation is committed from here on. Still open: a two-PC online match.
+
+## 2026-12-26 - Performance panel in fights (Options > Advanced > Troubleshooting)
+- `hook/perf.inc.c` counts pictures at the battle tick, or at the engine tick while Smoother motion runs; no graphics function
+  is hooked. Off until `sc6hook_perf.txt` exists. It only reads. New numbers twice a second repaint only the panel's corner.
+- Input delay = InputLog.InputDelay (1 offline) + the GGPO delay in a match. Not in it: controller, graphics card, screen.
+- Real game, Practice, Astral Chaos, 100 % scale, HDR off: 60 FPS 16.7 ms max 21.2; with Smoother motion 144 FPS 6.9 ms max 7.2, and
+  `interp:` counted 144.0 a second and 6.944 ms by itself. Off: the panel went within 1.5 s.
+- Not seen yet: the panel in an online match, and Practice's network delay setting.
+- Launcher: d-pad / arrow keys measure a switch as its whole row; Down from the Troubleshooting tab used to skip the switches.

@@ -40,6 +40,12 @@ static uint64_t tick_hook(void *mgr) {
         }
     }
     fi_before_battle_tick(mgr);                                             /* frame interpolation (interp.inc.c) */
+    if (g_pf_on) {                                                          /* the performance panel (perf.inc.c): reads only */
+        uint8_t *lg = NULL;
+        __try { lg = *(uint8_t **)((uint8_t *)mgr + 0x478); } __except (EXCEPTION_EXECUTE_HANDLER) { lg = NULL; }
+        /* the wait: only for the battle the mod knows, and not for a replay or a watched match, where nobody here plays */
+        pf_battle_tick(fi_qpc(), g_fi_in_tick, g_mode != MODE_REPLAY && lg == (uint8_t *)(uintptr_t)g_inputlog ? lg : NULL, pf_extra());
+    }
     __try { f0 = *(int32_t *)((uint8_t *)mgr + 0x1490); } __except (EXCEPTION_EXECUTE_HANDLER) { f0 = 0; }
     LARGE_INTEGER a, b, fq;
     QueryPerformanceCounter(&a);

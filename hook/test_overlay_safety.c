@@ -36,6 +36,7 @@ static void rp_tick(ULONGLONG now) { (void)now; }
 #include "practice.inc.c"
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
+static void ov_perf(OvPerf *o) { memset(o, 0, sizeof(*o)); }     /* the performance panel: test_perf.c */
 
 static const char *g_bad[] = { "{\"items\":[}]}", "{\"lines\":[}]}", "{\"items\":[1,}]}", "{\"title\":\"x\",\"items\":[{\"label\":\"a\"},}" };
 static volatile LONG g_parsed;

@@ -340,6 +340,10 @@ static void ov_stats(OvStats *o) {
     o->ping = g_gg_ping; o->rollbacks = g_gg_rollbacks; o->rbframes = g_gg_rbframes; o->stalls = g_gg_stalls;
 }
 
+static void ov_perf(OvPerf *o) { pf_read(fi_qpc(), o); }
+/* what the session adds to a button's wait */
+static int pf_extra(void) { return g_mode == MODE_GGPO ? (g_gg && g_gg_running && !g_gg_dead ? (int)g_gg_delay : 0) : g_mode == MODE_NETPLAY ? (int)g_delay : 0; }
+
 static volatile LONG g_rb_reset_req;
 static uint32_t g_last_pad1;
 static int g_rb_scripted;
@@ -1021,6 +1025,10 @@ static DWORD WINAPI worker(LPVOID arg) {
         read_ctl();
         binds_poll();
         fi_poll();
+        {   /* the performance panel: on while its file is there (bridge/src/agent.js setGamePerf) */
+            wchar_t pp[MAX_PATH]; swprintf(pp, MAX_PATH, L"%ls\\sc6hook_perf.txt", g_dir);
+            pf_switch(GetFileAttributesW(pp) != INVALID_FILE_ATTRIBUTES);
+        }
         window_poll();
         dc_poll();
         dlc_poll();

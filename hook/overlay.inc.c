@@ -51,6 +51,8 @@ typedef struct { int running; int ping; LONG64 rollbacks, rbframes, stalls; } Ov
  * spectator hid it ("score":false); pad = the legend shows the pad's Y (else the keyboard's H) - set by the overlay thread */
 typedef struct { int view, unread, widget, bar, noscore, pad; wchar_t left[20], right[20]; int sl, sr, ft; } OvWatch;
 static void ov_stats(OvStats *o);                             /* provided by the includer */
+#include "perf.inc.c"
+static void ov_perf(OvPerf *o);                                /* the same: the performance panel's numbers */
 
 #ifndef OV_PACKS_DIR
 #define OV_PACKS_DIR L"%LOCALAPPDATA%\\SC6Netplay\\healthbars"   /* the bridge's packs folder (healthbars-agent.js) */
@@ -840,6 +842,27 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     DeleteObject(f); DeleteObject(ic); DeleteObject(nf);
 }
 
+/* the performance panel (perf.inc.c), bottom-left, level with the connection bar and as high: pictures a second, the time
+ * of one, the longest of the last second, and how long a button waits. The columns keep their width, so nothing jumps. */
+static OvPerf g_ov_perf;                                      /* what is shown (overlay thread) */
+static RECT g_ov_perf_at;
+static void ov_draw_perf(HDC dc, int H) {
+    double s = H / 1080.0; const OvPerf *p = &g_ov_perf;
+    HFONT f = ov_font((int)(19 * s), 1);
+    int pad = (int)(10 * s), gap = (int)(16 * s), sg = (int)(6 * s), ph = (int)(30 * s), px = (int)(12 * s), py = H - ph - (int)(12 * s);
+    wchar_t t[4][32]; static const wchar_t *WIDE[4] = { L"888 FPS", L"888.8 ms", L"888.8 ms", L"8 frames (888 ms)" }, *LAB[4] = { L"", L"", L"max", L"Input delay" };
+    swprintf(t[0], 32, L"%.0f FPS", p->fps > 999 ? 999.0 : p->fps); swprintf(t[1], 32, L"%.1f ms", p->ms > 999 ? 999.0 : p->ms); swprintf(t[2], 32, L"%.1f ms", p->max > 999 ? 999.0 : p->max);
+    if (p->wait < 0) wcscpy(t[3], L"-"); else swprintf(t[3], 32, L"%d frame%ls (%.0f ms)", p->wait, p->wait == 1 ? L"" : L"s", p->wait * 1000 / 60.0);
+    int lw[4], vw[4], w = 2 * pad + 3 * gap;
+    for (int i = 0; i < 4; i++) { lw[i] = LAB[i][0] ? ov_text_w(dc, f, LAB[i]) + sg : 0; vw[i] = ov_text_w(dc, f, WIDE[i]); w += lw[i] + vw[i]; }
+    ov_panel(dc, px, py, w, ph, s, 0);
+    for (int i = 0, x = px + pad; i < 4; x += lw[i] + vw[i] + gap, i++) {
+        if (lw[i]) ov_text_sh(dc, f, LAB[i], x, py, lw[i], ph, OV_GOLD, DT_LEFT);
+        ov_text_sh(dc, f, t[i], x + lw[i], py, vw[i] + 2, ph, OV_TEXT, DT_LEFT);
+    }
+    DeleteObject(f); SetRect(&g_ov_perf_at, px, py, px + w, py + ph);
+}
+
 /* wrapped text in at most two rows: cut at a word with an ellipsis when longer; returns the rows' height */
 static int ov_fit2(HDC dc, HFONT f, const wchar_t *s, int w, wchar_t *out, int cap) {
     SelectObject(dc, f);
@@ -1102,11 +1125,22 @@ static void ov_present(HWND w, int W, int H) {
     if (v.shown) { if (!v.hold) ov_draw_view(g_ov_mem, W, H, &v); }   /* hold: the pads are ours, nothing drawn */
     else {
         if (g_ov_hud_on) ov_draw_hud(g_ov_mem, W, H);
+        if (g_ov_perf.on) ov_draw_perf(g_ov_mem, H);
         if (wt.view == 2) ov_draw_watch(g_ov_mem, W, H, &wt);
     }
     GdiFlush();
     for (size_t i = 0, n = (size_t)W * H; i < n; i++) g_ov_px[i] = ov_px_alpha(g_ov_px[i]);
     ov_show(w, NULL);
+}
+/* new numbers in the performance panel: only that corner is painted and handed to Windows, not the whole screen */
+static void ov_perf_step(HWND w) {
+    RECT d = g_ov_perf_at;
+    if (!g_ov_px || !g_ov_perf.on || g_ov_view.shown || IsRectEmpty(&d) || d.right > g_ov_sz.cx || d.bottom > g_ov_sz.cy) return;
+    ov_fill(g_ov_mem, d.left, d.top, d.right - d.left, d.bottom - d.top, OV_KEY);
+    ov_draw_perf(g_ov_mem, g_ov_sz.cy);
+    GdiFlush();
+    for (int y = d.top; y < d.bottom; y++) for (int x = d.left; x < d.right; x++) { uint32_t *q = &g_ov_px[(size_t)y * g_ov_sz.cx + x]; *q = ov_px_alpha(*q); }
+    ov_show(w, &d);
 }
 /* between full redraws: the countdown bar's emptied columns only */
 static void ov_bar_step(HWND w) {
@@ -1337,6 +1371,16 @@ static int ov_hud_update(void) {
     return was != g_ov_hud_on || wp != g_ov_hud_ping || wb != g_ov_hud_bars || wr != g_ov_hud_rb;
 }
 
+/* twice a second: 1 = the panel's numbers are to be drawn again. It goes as soon as there is nothing to show */
+static int ov_perf_update(ULONGLONG now) {
+    static ULONGLONG at; OvPerf p;
+    ov_perf(&p);
+    if (!p.on) { int was = g_ov_perf.on; g_ov_perf = p; at = 0; return was; }
+    if (at && now - at < 500) return 0;
+    at = now; g_ov_perf = p;
+    return 1;
+}
+
 static DWORD WINAPI ov_thread(LPVOID arg) {
     (void)arg;
     ov_load_font();
@@ -1451,6 +1495,8 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             prev = b;
         } else { prev = 0; capturing = 0; }
         if (ov_hud_update()) dirty = 1;
+        int perf_was = g_ov_perf.on, perf = ov_perf_update(now);
+        if (perf_was != g_ov_perf.on) dirty = 1;             /* it comes or goes: everything; new numbers: its corner only */
         if (now - place_at >= 100) {                          /* follow the game window; show over a visible game, also while another window has the focus */
             place_at = now;
             HWND g = ov_find_game();
@@ -1460,7 +1506,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 hlog("overlay: game window %p subclassed (old proc %p, err %lu)", (void *)g, (void *)g_ov_game_old, GetLastError());
             }
             RECT cr = { 0 }; POINT o = { 0, 0 };
-            int want = g && IsWindowVisible(g) && !IsIconic(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_watch.view == 2);
+            int want = g && IsWindowVisible(g) && !IsIconic(g) && (g_ov_view.shown || g_ov_hud_on || g_ov_perf.on || g_ov_watch.view == 2);
             if (want && GetClientRect(g, &cr) && ClientToScreen(g, &o) && cr.right > 0) {
                 RECT r = { o.x, o.y, o.x + cr.right, o.y + cr.bottom };
                 /* the game window is topmost too in the watch view (dock.inc.c): when the game gets raised (a click, a
@@ -1482,7 +1528,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
             } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; ov_surface_free(); }
         }
         if (dirty && shown) ov_present(g_ov_wnd, placed.right - placed.left, placed.bottom - placed.top);
-        else if (shown) ov_bar_step(g_ov_wnd);
+        else if (shown) { if (perf) ov_perf_step(g_ov_wnd); ov_bar_step(g_ov_wnd); }
         Sleep(16);
     }
     return 0;

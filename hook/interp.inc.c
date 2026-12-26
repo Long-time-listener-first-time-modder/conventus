@@ -440,6 +440,7 @@ static void fi_slow(double gap) {
 }
 static void fi_tick(void *e, float dt, uint8_t idle) {
     double now = fi_now(); fi_fixed_back();
+    if (!idle) pf_engine_frame(now);          /* the performance panel counts every picture (perf.inc.c) */
     if (g_fs.last > 0) fi_slow(now - g_fs.last);
     if (g_fs.last > 0 && g_fs.niv < 8192) { g_fs.iv[g_fs.niv] = now - g_fs.last; g_fs.niv++; }
     g_fs.last = now;

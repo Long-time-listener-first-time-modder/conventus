@@ -45,6 +45,7 @@ static void rp_tick(ULONGLONG now) { (void)now; }   /* spectator replay: not in 
 #include "practice.inc.c"
 #include "overlay.inc.c"
 static void ov_stats(OvStats *o) { o->running = 1; o->ping = 84; o->rollbacks = 10; o->rbframes = 21; o->stalls = 0; }
+static void ov_perf(OvPerf *o) { memset(o, 0, sizeof(*o)); }     /* the performance panel: test_perf.c */
 
 static int g_own_key, g_game_keys, g_game_clicks, g_pad_a, g_toggles, g_menu;                           /* keys the game saw; PAD 'A' packets the bridge got */
 static int g_closes;
