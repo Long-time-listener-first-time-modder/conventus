@@ -2724,3 +2724,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   opens Training for a search; its `ranked-search` request was still sent and always failed (no fighters given).
 - Now the game shows the offer only when it is already on screen (the player is in Practice); otherwise the launcher's own
   offer box does. The leftover `ranked-search` request is gone. Unit tests only; not yet seen again in the real game.
+
+## 2026-12-26 - A Ranked search runs in Practice
+- Flow: Search filters window, fighter, stage, Practice (packet 19 flag 8 = searching: turning compass at the bottom edge). The search
+  starts when Practice is on the screen, pauses with the Practice menu, and has a Stop search / Start search row.
+- Accept locks the fighter and stage chosen before and goes from Practice to the fight through the main menu, behind the VS screen.
+  The announcer lines are taken from the game's own `VO_CMN.acb` (`NAR_CHANAME_*`, `NAR_STAGEINTRO_*`) at first start.
+- Checked in the real game against the test bots on the older lobby server code, render scale 100 %, HDR off: decline, then searching again;
+  pause, stop and start; two accepted matches fought to the end; Leave after a match; Exit to launcher after a decline. The same
+  game process all through (no restart), and back on Ranked with the focus on the mode that opened it.
+- Not checked: how the announcer sounds beside the music (the clips were started in order; nobody listened), the fair stage draw on
+  the real lobby server (it needs the server update), two PCs.
+- Owner report the same day, open: the camera jumps back and forth near a wall. Recorded the camera once per fight step in Practice on
+  Motien Pass Ruins, Grand Labyrinth and Shrine of Eurydice with Smoother motion's blending on and off: no back-and-forth in either. Motien Pass
+  Ruins and Grand Labyrinth showed no wall near the fighters, so this does not rule out a wall, another stage or an online match.
