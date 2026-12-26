@@ -162,8 +162,12 @@ impl Hub {
         let cr = if ch == "creation" { Some(self.creation_pick(&mid, &me, msg)?) } else { None };
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
-        // the first to lock in chooses the stage, if their launcher can (older ones send no `stages`); not in tournaments
-        if m["firstLock"] != true {
+        // a stage chosen before the search (`stage`): this player is not asked, the match draws one of the choices (to_connect)
+        let wish = msg["stage"].as_str().filter(|s| m["mode"] != "tournament" && (*s == "random" || STAGES.contains(s)));
+        if m.get("stageWish").map(Value::is_null).unwrap_or(true) { m["stageWish"] = json!({}); }
+        m["stageWish"][me.as_str()] = json!(wish);
+        // else the first to lock in chooses the stage, if their launcher can (older ones send no `stages`); not in tournaments
+        if wish.is_none() && m["firstLock"] != true {
             m["firstLock"] = json!(true);
             if msg["stages"] == true && m["mode"] != "tournament" { m["stagePicker"] = json!(me); }
         }
@@ -287,8 +291,13 @@ impl Hub {
             let r = self.resolve_random(mid, p, &cur);
             self.matches.get_mut(mid).unwrap()["picks"][p.as_str()] = r;
         }
-        if self.matches[mid]["stagePicker"].is_string() && self.matches[mid]["stageChosen"] != true {   // the picker ran out of time
-            let st = self.random_stage();
+        // the stage: one of the choices made before the search and the picker's, each as likely (a picker out of time: random)
+        let m = &self.matches[mid];
+        let mut choices: Vec<Value> = players.iter().filter_map(|p| m["stageWish"].get(p.as_str())).filter(|v| v.is_string()).cloned().collect();
+        if m["stagePicker"].is_string() { choices.push(if m["stageChosen"] == true { m["stage"].clone() } else { json!("random") }); }
+        if !choices.is_empty() {
+            let i = ((self.random() * choices.len() as f64).floor() as usize).min(choices.len() - 1);
+            let st = if choices[i] == "random" { self.random_stage() } else { choices[i].clone() };
             self.matches.get_mut(mid).unwrap()["stage"] = st;
         }
         let m = self.matches.get_mut(mid).unwrap();

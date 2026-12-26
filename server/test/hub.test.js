@@ -7,10 +7,10 @@ import { rateMatch, tierFor } from '../src/rating.js';
 const L = (hub, id, ladder = 'purist') => hub.accounts.get(id).ladders[ladder];
 const setRating = (hub, id, rating, ladder = 'purist') => { const r = hub.accounts.get(id); r.ladders = { ...r.ladders, [ladder]: { ...r.ladders[ladder], rating } }; };
 
-function setup() {
+function setup(rnd = 0.9) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: ms => { t += ms; } };
-  const hub = new Hub(new AccountStore(null), { now: clock.now, random: () => 0.9 });
+  const hub = new Hub(new AccountStore(null), { now: clock.now, random: () => rnd });
   const udpOut = [];
   hub.udpSend = (ep, obj) => udpOut.push({ ep, obj });
   let n = 0;
@@ -1277,4 +1277,43 @@ test('chat slow-down: 2 lines a second per lobby; slow mode and no join/leave li
   env2.clock.advance(4000);
   big[1].send({ t: 'lobby.chat', text: 'third' });
   assert.ok(big[0].all('lobby.chat').some(m => m.text === 'third'));
+});
+
+const wishMatch = rnd => {          // two players in character select, rnd: the server's dice fixed (null: real)
+  const { player } = setup(rnd);
+  const p = { STG003: player('WishA'), old: player('WishB') };
+  p.STG003.send({ t: 'mm.queue', mode: 'casual' }); p.old.send({ t: 'mm.queue', mode: 'casual' });
+  return { a: p.STG003, b: p.old, matchId: p.old.last('mm.found').matchId };
+};
+test('stage chosen before the search: nobody is asked, and the match draws one of the two choices', () => {
+  const seen = { STG003: 0, STG018: 0 };
+  for (let i = 0; i < 40; i++) {
+    const { a, b, matchId } = wishMatch(null);          // real dice
+    const locks = [() => a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true, stage: 'STG003' }), () => b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true, stage: 'STG018' })];
+    if (i % 2) locks.reverse();
+    locks[0]();
+    assert.equal(b.last('cs.state').stagePicker, undefined, 'no stage picker');
+    locks[1]();
+    assert.equal(b.last('match.start').stage, a.last('match.start').stage, 'the same for both, at once');
+    seen[a.last('match.start').stage]++;
+  }
+  assert.equal(seen.STG003 + seen.STG018, 40, 'only the two choices');
+  assert.ok(seen.STG003 >= 4 && seen.STG018 >= 4, `both come up: ${JSON.stringify(seen)}`);
+});
+
+test('stage chosen before the search against an older launcher: its pick is one of the choices; a bad code is ignored', () => {
+  const got = new Set();
+  for (const rnd of [0.1, 0.9]) for (const oldFirst of [true, false]) {
+    const { a, b, matchId } = wishMatch(rnd);
+    const locks = [() => b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true }), () => a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true, stage: 'STG003' })];
+    if (!oldFirst) locks.reverse();
+    locks.forEach(f => f());
+    assert.equal(a.last('match.start'), undefined, 'waits for the older launcher');
+    b.send({ t: 'cs.stage', matchId, stage: 'STG018' });
+    got.add(a.last('match.start').stage);
+  }
+  assert.deepEqual([...got].sort(), ['STG003', 'STG018']);
+  const { a, matchId } = wishMatch(0.9);
+  a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true, stage: 'STG999X' });
+  assert.equal(a.last('cs.state').stagePicker, a.player.id, 'a code nobody knows: the usual stage step');
 });
