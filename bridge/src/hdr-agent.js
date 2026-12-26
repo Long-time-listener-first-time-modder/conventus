@@ -148,7 +148,8 @@ export const hdrMethods = {
       }
       this.hdrTuning = true;
       await this.hdrAfterRestart();
-      try { await this.openTraining({ left: 'sophitia', right: 'siegfried', stage: 'STG015', tune: true }); }
+      // a dark stage with a dark fighter and a burning one: shadows and highlights show in the same picture (owner 2026-12-26)
+      try { await this.openTraining({ left: 'nightmare', right: 'inferno', stage: 'STG012', tune: true }); }
       catch (e) { this.hdrTuning = false; return this.toUi({ t: 'hdr-tune', on: false, error: e.message }); }
       return this.toUi({ t: 'hdr-tune', on: true });
     }

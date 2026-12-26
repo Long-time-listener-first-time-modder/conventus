@@ -560,7 +560,8 @@ Everything but Quality and Ground textures applies at once.
 - **HDR output** turns on the game's own HDR for that screen, if the screen supports it and HDR is on in Windows.
   Pick the curve that matches your screen, 1000 nits for most monitors or 2000 nits for bright TVs, then set saturation,
   contrast, mid-tones, brightness, highlights, shadows and the HUD. Each screen keeps its own settings.
-- **Adjust in Practice** shows the sliders beside the running game, so you see every change as you make it.
+- **Adjust in Practice** shows the sliders beside the running game, so you see every change as you make it. It opens on the
+  dark stage Replica Kaer Morhen with Nightmare and the burning Inferno, so you can judge shadows and highlights together.
 
 ![Adjusting HDR beside the game](docs/images/39-hdr-adjust.jpg)
 

@@ -146,7 +146,7 @@ test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher 
   r.a.openTraining = async o => { opened.push(o); r.a.trainingMode = { open: false }; };
   await r.a.handleHdr({ t: 'hdr-tune', on: true });
   assert.equal(opened.length, 1);
-  assert.equal(opened[0].stage, 'STG015');
+  assert.deepEqual([opened[0].left, opened[0].right, opened[0].stage], ['nightmare', 'inferno', 'STG012']);   // dark and bright in one picture
   assert.equal(r.a.hdrTuning, true);
   assert.equal(r.a.trainingWindow(), 'tune');
   r.a.trainingMode.open = true;
