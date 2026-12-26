@@ -1541,7 +1541,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'sound', sound: gameSound() });              // levels, delay and headphone 3D sound
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
     S.bridge.send({ t: 'game-smooth', on: gameSmooth() });
-    S.bridge.send({ t: 'game-perf', on: gamePerf() });
+    S.bridge.send({ t: 'game-perf', show: gamePerf() });
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     S.bridge.send({ t: 'game-filter', value: gameFilter() });
     S.bridge.send({ t: 'stage-light', stages: stageLight() });
@@ -1747,8 +1747,10 @@ $('#et-cancel').onclick = () => { sfx.play('cancel'); earDlg.close(); };
 earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameShown); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
-const gamePerf = () => localStorage.getItem('sc6.perf') === '1';      // the performance panel in fights (Advanced, Troubleshooting)
-$('#gfx-perf').onchange = e => { localStorage.setItem('sc6.perf', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-perf', on: e.target.checked }); };
+// the performance panel in fights (Advanced, Troubleshooting): a switch for each number, all off at first
+const PERF_KEYS = ['fps', 'ms', 'slow', 'delay'];
+const gamePerf = () => PERF_KEYS.filter(k => (localStorage.getItem('sc6.perf') ?? '').split(',').includes(k));
+for (const k of PERF_KEYS) $('#perf-' + k).onchange = () => { localStorage.setItem('sc6.perf', PERF_KEYS.filter(x => $('#perf-' + x).checked).join()); S.bridge?.send?.({ t: 'game-perf', show: gamePerf() }); };
 // Smoother motion: fights drawn at the screen's own rate, off unless the player asks for it
 const gameSmooth = () => localStorage.getItem('sc6.smooth') === '1';
 $('#gfx-smooth').onchange = e => { localStorage.setItem('sc6.smooth', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-smooth', on: e.target.checked }); };
@@ -1990,7 +1992,7 @@ function renderOptions() {
   $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume(); renderSound();
-  $('#gfx-blur').checked = bgBlur(); $('#gfx-smooth').checked = gameSmooth(); $('#gfx-perf').checked = gamePerf();
+  $('#gfx-blur').checked = bgBlur(); $('#gfx-smooth').checked = gameSmooth(); for (const k of PERF_KEYS) $('#perf-' + k).checked = gamePerf().includes(k);
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
   renderShade();
   for (const t of ['sound', 'lighting', 'bars']) $(`#screen-options .tab[data-tab="${t}"]`).hidden = !CONFIG?.launcher;

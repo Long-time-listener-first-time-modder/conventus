@@ -1025,9 +1025,11 @@ static DWORD WINAPI worker(LPVOID arg) {
         read_ctl();
         binds_poll();
         fi_poll();
-        {   /* the performance panel: on while its file is there (bridge/src/agent.js setGamePerf) */
+        {   /* the performance panel: the numbers its file names (bridge/src/agent.js setGamePerf) */
             wchar_t pp[MAX_PATH]; swprintf(pp, MAX_PATH, L"%ls\\sc6hook_perf.txt", g_dir);
-            pf_switch(GetFileAttributesW(pp) != INVALID_FILE_ATTRIBUTES);
+            char pw[64] = { 0 }; FILE *pf = GetFileAttributesW(pp) != INVALID_FILE_ATTRIBUTES ? _wfopen(pp, L"r") : NULL;
+            if (pf) { fread(pw, 1, sizeof(pw) - 1, pf); fclose(pf); }
+            pf_switch(pf_words(pw));
         }
         window_poll();
         dc_poll();

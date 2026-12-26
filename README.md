@@ -743,9 +743,9 @@ It sends nothing about you. The ground files hold only our own pictures: the lau
 
   ![Delete account](docs/images/56-delete-account.jpg)
 
-- **Advanced: troubleshooting**: **Show performance in fights** puts a small panel at the bottom left of a fight: pictures a second,
-  the average time per picture, the longest one of the last second (max), and the input delay. Input delay is how long a button waits
-  before the fight uses it: the game's own frame plus, in a match, the match's input delay. Your controller, graphics card and screen
+- **Advanced: troubleshooting**: a switch for each number of the small performance panel at the bottom left of a fight:
+  **FPS**, **Frame time** (average of the last second), **Slowest frame** (of the last second) and **Input delay**. Input delay is how
+  many frames a button waits before the fight uses it: the game's own frame plus, in a match, the match's input delay. Your controller, graphics card and screen
   add to it and are not counted. Also **Show the game window while it loads** (for troubleshooting), the game and mod folder, and the
   **lobby server** address. Only change the server to test another one; both players must use the same server.
 

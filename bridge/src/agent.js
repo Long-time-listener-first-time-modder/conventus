@@ -911,7 +911,7 @@ export class Agent {
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
     if (msg.t === 'game-smooth') return this.setGameSmooth(msg.on);
-    if (msg.t === 'game-perf') return this.setGamePerf(msg.on);
+    if (msg.t === 'game-perf') return this.setGamePerf(msg.show);
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
     if (msg.t === 'game-filter') return this.setGameFilter(msg.value);
     if (msg.t === 'stage-light') return this.setStageLight(msg.stages);
@@ -1921,11 +1921,11 @@ export class Agent {
     catch (e) { this.log('bridge: could not write the smooth motion file: ' + e.message); }
   }
 
-  /** The performance panel in fights (hook/perf.inc.c): on while its file is there. */
-  setGamePerf(on) {
-    if (typeof on !== 'boolean') return;
-    const f = path.join(this.modDir, 'sc6hook_perf.txt');
-    try { if (on) writeAtomic(f, 'on' + String.fromCharCode(10)); else fs.rmSync(f, { force: true }); }
+  /** The performance panel in fights (hook/perf.inc.c): its file names the numbers to show; none = no file. */
+  setGamePerf(show) {
+    if (!Array.isArray(show)) return;
+    const f = path.join(this.modDir, 'sc6hook_perf.txt'), words = ['fps', 'ms', 'slow', 'delay'].filter(k => show.includes(k));
+    try { if (words.length) writeAtomic(f, words.join(' ') + String.fromCharCode(10)); else fs.rmSync(f, { force: true }); }
     catch (e) { this.log('bridge: could not write the performance panel file: ' + e.message); }
   }
 

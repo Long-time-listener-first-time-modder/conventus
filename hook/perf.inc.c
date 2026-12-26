@@ -1,5 +1,6 @@
 /* perf.inc.c - the numbers for the overlay's performance panel (Options > Advanced > Troubleshooting), #included by
- * sc6hook.c before the overlay. Off until <mod>/sc6hook_perf.txt exists. It only looks: nothing of the game is written.
+ * sc6hook.c before the overlay. Off until <mod>/sc6hook_perf.txt names
+ * at least one number (fps, ms, slow, delay). It only looks: nothing of the game is written.
  *
  * A picture is counted where the game's main loop starts one: at the battle tick (ticktime.inc.c), or, while Smoother
  * motion runs, at the engine tick (interp.inc.c), which also passes for the pictures between two fight steps. No graphics
@@ -8,8 +9,9 @@
  * Input delay = the fight steps a button waits before the fight uses it: the game's own wait (InputLog.InputDelay) plus,
  * in a match, the session's input delay. The controller, the graphics card and the screen come on top and are not in it. */
 #define PF_N 2048                              /* a power of two: more than one second at 1000 pictures */
-typedef struct { int on, wait; double fps, ms, max; } OvPerf;       /* on: there is something to show; wait: steps, -1 unknown */
-static volatile LONG g_pf_on, g_pf_wait = -1;
+enum { PF_FPS = 1, PF_MS = 2, PF_SLOW = 4, PF_DELAY = 8 };         /* which numbers the player asked for */
+typedef struct { int on, wait; double fps, ms, max; } OvPerf;       /* on: the numbers to show, 0 = nothing; wait: steps, -1 unknown */
+static volatile LONG g_pf_on /* PF_... */, g_pf_wait = -1;
 static volatile LONG g_pf_n;                   /* pictures counted (game thread) */
 static volatile double g_pf_t[PF_N], g_pf_battle;
 
@@ -42,10 +44,14 @@ static void pf_read(double now, OvPerf *o) {
         prev = t; k++;
     }
     if (k < 5 || newest - prev < 0.1) return;
-    o->ms = (newest - prev) * 1000 / k; o->fps = 1000 / o->ms; o->max *= 1000; o->on = 1;
+    o->ms = (newest - prev) * 1000 / k; o->fps = 1000 / o->ms; o->max *= 1000; o->on = (int)g_pf_on;
 }
-static void pf_switch(int on) {                /* old times must not count when it comes back on */
-    if ((g_pf_on != 0) == (on != 0)) return;
-    if (on) { g_pf_battle = 0; InterlockedExchange(&g_pf_n, 0); InterlockedExchange(&g_pf_wait, -1); }
-    InterlockedExchange(&g_pf_on, on != 0);
+static void pf_switch(int show) {              /* old times must not count when it comes back on */
+    if (!g_pf_on && show) { g_pf_battle = 0; InterlockedExchange(&g_pf_n, 0); InterlockedExchange(&g_pf_wait, -1); }
+    InterlockedExchange(&g_pf_on, show);
+}
+static int pf_words(const char *s) {
+    static const char *W[4] = { "fps", "ms", "slow", "delay" }; char w[16]; int show = 0, n;
+    while (sscanf(s, "%15s%n", w, &n) == 1) { for (int i = 0; i < 4; i++) if (!strcmp(w, W[i])) show |= 1 << i; s += n; }
+    return show;
 }

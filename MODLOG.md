@@ -2695,3 +2695,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   `interp:` counted 144.0 a second and 6.944 ms by itself. Off: the panel went within 1.5 s.
 - Not seen yet: the panel in an online match, and Practice's network delay setting.
 - Launcher: d-pad / arrow keys measure a switch as its whole row; Down from the Troubleshooting tab used to skip the switches.
+
+## 2026-12-26 - Performance panel: a switch for each number, smaller, clearer labels
+- `sc6hook_perf.txt` now names the numbers (`fps ms slow delay`); no file or no name = no panel. Changes apply in mid-fight.
+- Real game, same setup as above: all four, only FPS and input delay, and off. 60 FPS slowest 21.1 ms; Smoother motion 144 FPS slowest 7.0 ms.

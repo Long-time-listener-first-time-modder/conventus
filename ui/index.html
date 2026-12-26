@@ -325,7 +325,13 @@
           <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so Apply restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up in this list.</p>
         </div>
         <div class="tab-panel" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-perf"><span>Show performance in fights<small>Pictures a second, time per picture and input delay, bottom left. Input delay is how long a button waits before the fight uses it; your controller and screen add a little more.</small></span></label>
+          <div class="perf-toggles">
+            <p class="hint">Show in fights, at the bottom left:</p>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-fps"><span>FPS<small>Frames per second.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-ms"><span>Frame time<small>The average of the last second.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-slow"><span>Slowest frame<small>Of the last second. Far above the average means stutter.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-delay"><span>Input delay<small>Frames a button waits before the fight uses it. Controller and screen not included.</small></span></label>
+          </div>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
           <p class="hint" id="opt-game"></p>
           <p class="hint" id="opt-server-cur"></p>

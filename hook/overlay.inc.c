@@ -842,23 +842,25 @@ static void ov_draw_hud(HDC dc, int W, int H) {
     DeleteObject(f); DeleteObject(ic); DeleteObject(nf);
 }
 
-/* the performance panel (perf.inc.c), bottom-left, level with the connection bar and as high: pictures a second, the time
- * of one, the longest of the last second, and how long a button waits. The columns keep their width, so nothing jumps. */
+/* the performance panel (perf.inc.c), bottom-left, smaller than the connection bar and on its base line: the numbers the
+ * player asked for. The columns keep their width, so nothing jumps. */
 static OvPerf g_ov_perf;                                      /* what is shown (overlay thread) */
 static RECT g_ov_perf_at;
 static void ov_draw_perf(HDC dc, int H) {
     double s = H / 1080.0; const OvPerf *p = &g_ov_perf;
-    HFONT f = ov_font((int)(19 * s), 1);
-    int pad = (int)(10 * s), gap = (int)(16 * s), sg = (int)(6 * s), ph = (int)(30 * s), px = (int)(12 * s), py = H - ph - (int)(12 * s);
-    wchar_t t[4][32]; static const wchar_t *WIDE[4] = { L"888 FPS", L"888.8 ms", L"888.8 ms", L"8 frames (888 ms)" }, *LAB[4] = { L"", L"", L"max", L"Input delay" };
-    swprintf(t[0], 32, L"%.0f FPS", p->fps > 999 ? 999.0 : p->fps); swprintf(t[1], 32, L"%.1f ms", p->ms > 999 ? 999.0 : p->ms); swprintf(t[2], 32, L"%.1f ms", p->max > 999 ? 999.0 : p->max);
-    if (p->wait < 0) wcscpy(t[3], L"-"); else swprintf(t[3], 32, L"%d frame%ls (%.0f ms)", p->wait, p->wait == 1 ? L"" : L"s", p->wait * 1000 / 60.0);
-    int lw[4], vw[4], w = 2 * pad + 3 * gap;
-    for (int i = 0; i < 4; i++) { lw[i] = LAB[i][0] ? ov_text_w(dc, f, LAB[i]) + sg : 0; vw[i] = ov_text_w(dc, f, WIDE[i]); w += lw[i] + vw[i]; }
+    HFONT f = ov_font((int)(15 * s), 1);
+    int pad = (int)(8 * s), gap = (int)(12 * s), sg = (int)(5 * s), ph = (int)(23 * s), px = (int)(12 * s), py = H - ph - (int)(12 * s);
+    wchar_t t[4][32]; static const wchar_t *WIDE[4] = { L"888 FPS", L"88.8 ms", L"88.8 ms", L"8F" }, *LAB[4] = { L"", L"Frame", L"Slowest", L"Input delay" };
+    swprintf(t[0], 32, L"%.0f FPS", p->fps > 999 ? 999.0 : p->fps); swprintf(t[1], 32, L"%.1f ms", p->ms > 999 ? 999.0 : p->ms);
+    if (p->max < 99.95) swprintf(t[2], 32, L"%.1f ms", p->max); else swprintf(t[2], 32, L"%.0f ms", p->max > 999 ? 999.0 : p->max);
+    if (p->wait < 0) wcscpy(t[3], L"-"); else swprintf(t[3], 32, L"%dF", p->wait);
+    int lw[4], vw[4], w = 2 * pad - gap;
+    for (int i = 0; i < 4; i++) if (p->on >> i & 1) { lw[i] = LAB[i][0] ? ov_text_w(dc, f, LAB[i]) + sg : 0; vw[i] = ov_text_w(dc, f, WIDE[i]); w += lw[i] + vw[i] + gap; }
     ov_panel(dc, px, py, w, ph, s, 0);
-    for (int i = 0, x = px + pad; i < 4; x += lw[i] + vw[i] + gap, i++) {
+    for (int i = 0, x = px + pad; i < 4; i++) if (p->on >> i & 1) {
         if (lw[i]) ov_text_sh(dc, f, LAB[i], x, py, lw[i], ph, OV_GOLD, DT_LEFT);
         ov_text_sh(dc, f, t[i], x + lw[i], py, vw[i] + 2, ph, OV_TEXT, DT_LEFT);
+        x += lw[i] + vw[i] + gap;
     }
     DeleteObject(f); SetRect(&g_ov_perf_at, px, py, px + w, py + ph);
 }
@@ -1375,8 +1377,8 @@ static int ov_hud_update(void) {
 static int ov_perf_update(ULONGLONG now) {
     static ULONGLONG at; OvPerf p;
     ov_perf(&p);
-    if (!p.on) { int was = g_ov_perf.on; g_ov_perf = p; at = 0; return was; }
-    if (at && now - at < 500) return 0;
+    if (!p.on) { int was = g_ov_perf.on != 0; g_ov_perf = p; at = 0; return was; }
+    if (at && now - at < 500 && p.on == g_ov_perf.on) return 0;
     at = now; g_ov_perf = p;
     return 1;
 }
@@ -1496,7 +1498,7 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
         } else { prev = 0; capturing = 0; }
         if (ov_hud_update()) dirty = 1;
         int perf_was = g_ov_perf.on, perf = ov_perf_update(now);
-        if (perf_was != g_ov_perf.on) dirty = 1;             /* it comes or goes: everything; new numbers: its corner only */
+        if (perf_was != g_ov_perf.on) dirty = 1;             /* it comes, goes or shows other numbers: everything; new values: its corner only */
         if (now - place_at >= 100) {                          /* follow the game window; show over a visible game, also while another window has the focus */
             place_at = now;
             HWND g = ov_find_game();

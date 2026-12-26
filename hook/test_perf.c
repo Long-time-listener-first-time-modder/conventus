@@ -40,7 +40,8 @@ static void numbers(void) {
     static uint8_t il[0x400]; *(int32_t *)(il + 0x390) = 1;
     OvPerf p; double t = 1000;
     pf_battle_tick(t, 0, il, 0); pf_read(t, &p); CHECK(!p.on && g_pf_n == 0);                    /* switched off: nothing is kept */
-    pf_switch(1);
+    CHECK(pf_words("") == 0 && pf_words("fps ms slow delay\n") == 15 && pf_words("delay  nonsense averyveryverylongword fps") == 9);
+    pf_switch(15);
     pf_read(t, &p); CHECK(!p.on);
     for (int i = 0; i < 120; i++) { t += 1 / 60.0; pf_battle_tick(t, 0, il, 0); }
     pf_read(t, &p); CHECK(p.on && near_(p.fps, 60, .1) && near_(p.ms, 16.67, .02) && near_(p.max, 16.67, .02) && p.wait == 1);
@@ -59,19 +60,20 @@ static void numbers(void) {
     pf_read(t, &p); CHECK(near_(p.fps, 1000, 1));
     *(int32_t *)(il + 0x390) = 0x7FFFFFFF; pf_battle_tick(t, 0, il, 0); CHECK(g_pf_wait == -1);
     pf_battle_tick(t, 0, (uint8_t *)16, 0); CHECK(g_pf_wait == -1);                              /* memory that is gone */
-    pf_switch(0); pf_switch(1); pf_read(t, &p); CHECK(!p.on);
+    pf_switch(5); pf_read(t, &p); CHECK(p.on == 5);                                           /* other numbers in mid-fight: nothing is lost */
+    pf_switch(0); pf_switch(15); pf_read(t, &p); CHECK(!p.on);
 }
 static void drawing(void) {
     enum { W = 1920, H = 1080 };
     ov_load_font(); InitializeCriticalSection(&g_ov_cs);
     wcscpy(g_ov_ct_me, L"Wired"); wcscpy(g_ov_ct_opp, L"Wi-Fi");
     ov_hud_update();
-    g_fake.on = 1; g_fake.fps = 143.9; g_fake.ms = 6.95; g_fake.max = 8.1; g_fake.wait = 3;
+    g_fake.on = 15; g_fake.fps = 143.9; g_fake.ms = 6.95; g_fake.max = 8.1; g_fake.wait = 3;
     CHECK(ov_perf_update(1000) == 1); CHECK(ov_perf_update(1100) == 0);                           /* twice a second at most */
     ov_present(NULL, W, H);
     int x0 = W, x1 = 0, y0 = H; RECT r = g_ov_perf_at;
     for (int y = 0; y < H; y++) for (int x = 0; x < 700; x++) if (g_ov_px[y * W + x]) { if (y > H / 2) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; } }
-    CHECK(x0 >= 8 && x0 == r.left && x1 == r.right - 1 && y0 == r.top && x1 < 690);               /* in its corner, clear of the connection bar */
+    CHECK(x0 >= 8 && x0 == r.left && x1 == r.right - 1 && y0 == r.top && x1 < 480);               /* in its corner, clear of the connection bar */
     static uint32_t part[W * H], full[W * H];
     g_fake.fps = 60; g_fake.ms = 16.67; g_fake.max = 117.4; g_fake.wait = 9;                     /* wider numbers: same panel, only that part is drawn again */
     CHECK(ov_perf_update(1600) == 1); ov_perf_step(NULL); memcpy(part, g_ov_px, sizeof(part)); CHECK(EqualRect(&r, &g_ov_perf_at));
@@ -84,7 +86,10 @@ static void drawing(void) {
         for (int i = 0; i < W * H; i++) { uint32_t c = full[i], a = 255 - (c >> 24), s = 70; full[i] = ((((c >> 16) & 255) + s * a / 255) << 16) | ((((c >> 8) & 255) + s * a / 255) << 8) | ((c & 255) + (s + 20) * a / 255); }
         fwrite(&fh, sizeof(fh), 1, f); fwrite(&bi, sizeof(bi), 1, f); fwrite(full, 1, sizeof(full), f); fclose(f);
     }
-    g_fake.wait = -1; CHECK(ov_perf_update(2200) == 1); ov_perf_step(NULL);
+    int w15 = r.right - r.left; g_fake.on = 9; CHECK(ov_perf_update(1650) == 1); ov_present(NULL, W, H);            /* two of the four: narrower, at once */
+    CHECK(g_ov_perf_at.right - g_ov_perf_at.left < w15 * 2 / 3 && g_ov_perf_at.left == r.left);
+    g_fake.on = 4; CHECK(ov_perf_update(1660) == 1); ov_present(NULL, W, H);
+    g_fake.wait = -1; g_fake.on = 15; CHECK(ov_perf_update(2200) == 1); ov_perf_step(NULL);
     g_fake.on = 0; CHECK(ov_perf_update(2250) == 1); g_run = 0; ov_hud_update();                    /* the fight ended: gone at once */
     ov_present(NULL, W, H); int left = 0; for (int i = 0; i < W * H; i++) left += g_ov_px[i] != 0; CHECK(left == 0);
     CHECK(ov_perf_update(9000) == 0);
