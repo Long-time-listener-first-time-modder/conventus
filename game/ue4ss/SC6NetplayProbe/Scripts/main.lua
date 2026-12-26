@@ -2316,9 +2316,11 @@ do
       if not want or not want:find("mode=%a") or want:find("mode=off") then drop() return end
       local bm = battleManager()
       if not valid(bm) then drop() return end
-      local il = safe(function() return bm.BattleFrameInputLog:GetAddress() end)
-      if not il then drop() return end
-      local class = safe(function() return bm.BattleFrameInputLog:GetClass():GetFName():ToString() end)
+      -- empty while a battle is taken down: such an object has address 0 (true in Lua), and asking it for its class crashes the game
+      local ilog = safe(function() return bm.BattleFrameInputLog end)
+      if not valid(ilog) then drop() return end
+      local il = ilog:GetAddress()
+      local class = safe(function() return ilog:GetClass():GetFName():ToString() end)
       local link = (readAll(MOD_DIR .. "sc6hook_ctl.txt") or ""):match("^%s*mode=(%a+)")
       local scene = tostring(lastScene)
       if class ~= "LuxBattleFrameInputLog" or link == "replay" or link == "netplay"

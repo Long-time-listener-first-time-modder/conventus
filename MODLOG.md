@@ -2643,3 +2643,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   game with the package's `mods.txt` and `UE4SS-settings.ini`: main menu, Practice on Astral Chaos, every graphics option and 144 pictures a second as before.
 - Uninstaller: also deletes the launcher's `downloads` folder (unfinished packs and pictures); installed themes and health bars stay.
 - `sc6probe_interp_map.txt`: names cut at 48 characters, so the longest list fits the DLL's 16 KB.
+
+## Smoother motion: "Fatal error!" when leaving a fight (2026-12-25, owner's report, real game)
+- Reproduced in offline Practice: leaving with Smoother motion on crashed the game about 2 s later; with it off, 2 exits without a crash. Memory
+  dump: access violation reading 0x10 in UE4SS.dll, called from our Lua on the game thread.
+- Cause: while a battle is taken down, `BattleFrameInputLog` is empty. UE4SS hands out an object with address 0 for it; 0 is true in Lua, so
+  `if not il` let it through and `:GetClass()` read address 0x10. `pcall` cannot catch that. main.lua now asks `IsValid` first.
+- After the fix: 4 exits in a row with Smoother motion on, no crash.
+- `two_launchers.js --overlay --mode ranked --netsim 40,8,1` with Smoother motion on: PASS (match, 4 rematches, stage change, fighter change,
+  countdown, back to the main menu), no crash.
+- Rule: never call `GetClass`, `GetFName`, ... on a property's object without `valid()`; an address is no check.
