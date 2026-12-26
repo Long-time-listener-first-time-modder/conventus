@@ -69,6 +69,7 @@ static uint64_t tick_hook(void *mgr) {
                 gg_after_inner_step(mgr);                                   /* GGPO: fill the re-simulated frame's slot */
             }
             InterlockedExchange(&g_ev_mute, 0);                             /* the real (newest) step runs normally */
+            if (moved) ck_drop(); else ck_put();                            /* a new round: its own camera */
             if (!moved) *(int32_t *)(lg + 0x3A4) = G;
             else hlog("re-sim: the game changed round during the re-sim (round %d -> %d, GameTime %d) - kept its values", R, *(int32_t *)(lg + 0x3A0), *(int32_t *)(lg + 0x3A4));
         } __except (EXCEPTION_EXECUTE_HANDLER) { g_tick_split_calls = -1; }

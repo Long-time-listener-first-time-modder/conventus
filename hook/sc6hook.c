@@ -303,6 +303,7 @@ static void pd_new(void);
 #include "padsdev.inc.c"
 #include "padsdi.inc.c"
 #include "autopad.inc.c"
+#include "camkeep.inc.c"
 #include "ggposess.inc.c"
 #include "replay.inc.c"
 

@@ -2749,3 +2749,24 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - So it is not Smoother motion or the extra pictures. The likely mechanism, not proven: the snapshot holds the camera's own state (stream
   0x134FC..0x13734, masked out of the checksum), a rollback restores the old one, and the re-simulated steps do not bring it all the way back.
 - This corrects the open report in the entry "A Ranked search runs in Practice": Practice has no rollback, so it could not show it there.
+
+## 2026-12-26 - The camera keeps its place through a rollback (hook/camkeep.inc.c)
+- Corrects the entry before this one: the camera is not at stream 0x134FC..0x13734. Those offsets hold for one match-up only (the stream before
+  them changes length). The camera is the controller at *(exe+0x470DF28): 15 slots of H_CameraFunc objects (list +0x90, slots +0x270; kinds Game,
+  EBV, Attention, Free, PlayerWatch, Stare, Stay, Great, Motion). Saver exe+0x321750, loader exe+0x321A30, both (mgr, stream, table of the
+  fighters' memory). Each object: angles +0x50, focus +0x60, distance +0x70. Controller +0xB0 is the shake offset, not the focus.
+- Two first versions kept byte ranges at wrong addresses (exe+0x4844170, exe+0x48545A8) and did nothing for the jerk in two matches.
+- Now: the controller is saved with the game's own routine before the snapshot is loaded and loaded again after the replayed steps, before the
+  newest one. Not when other cameras run after the re-sim or one is more than 0.5 (m, rad) away: then the re-simulated camera stays. Off if the
+  game's code is not the expected one.
+- Real game, Shrine of Eurydice, a forced 3-frame rollback every 6 frames, the fix off / on in alternating 600-frame blocks:
+  - match 1 (cut check still on the wrong field): backward steps on the picture after a rollback 38.2 % off, 4.0 % on with Smoother motion;
+    29.5 % off, 4.9 % on without.
+  - match 2 (final code, Smoother motion off): steps back over 2 cm 27..64 % per block off, 0..3 % on; median 6.2 cm off, 1.0 cm on. Steps of about
+    1 cm remain (two of four blocks: 39 % and 48 %). The cut check put the kept camera aside in 21 of 1739 rollbacks; it was not checked by eye.
+- OPEN, fight data after a rollback with unchanged inputs (match 2, stream compared with the first run, camera controller left out): fighter data
+  differs in up to 3.0 % of 1430 re-simulated frames with the fix off and 4.7 % of 1257 on, in groups of 3 frames (about 14 and 20 rollbacks). So it
+  was there without the fix; whether the fix adds to it is not settled. Match 1: 0 of 86.
+- OPEN: the checksum mask (hook/rbmask.h) has fixed stream offsets, so in other match-ups the camera and other cosmetic data are not masked and the
+  live desync check can log differences between two equal fights.
+- Stand-in two-PC test: 1488 of 1488 checksums equal (the stand-in has no camera, the fix is off there). hook/test_camkeep.c: all pass.

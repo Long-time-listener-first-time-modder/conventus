@@ -309,6 +309,7 @@ static void gg_open(void) {
     for (int i = 0; i < GS_N; i++) { g_gs[i].frame = -1; g_gs[i].state = 0; }
     g_gg_F = -1; g_gg_rf0 = 0; g_gg_r = g_gg_g = -1; g_gg_req = INT_MAX; g_gg_c_known = 0; g_gg_sleep_ms = 0;
     g_gg_rawlen = gg_rawlen();
+    if (!ck_find(CK_EXE() + RVA_CK_SAVE, CK_EXE() + RVA_CK_LOAD)) hlog("camkeep: other game code than expected - the camera follows a rollback");
     g_gg_il = g_inputlog;
     if (g_gg_sums) {
         wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_sums.txt", g_dir);
@@ -380,7 +381,8 @@ static void gg_commit(void) {
     if (!b) { InterlockedIncrement64(&g_gg_nobase); hlog("ggpo: rollback to frame %d at %d: no usable snapshot", req, g_gg_F); return; }
     if (b->frame < lo) InterlockedIncrement64(&g_gg_fallback);
     double us = 0;
-    if (!gg_load(b, &us)) { hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; gg_net_state("lost desync", g_gg_F); return; }
+    ck_take();                                            /* the camera stays where it is (camkeep.inc.c) */
+    if (!gg_load(b, &us)) { ck_drop(); hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; gg_net_state("lost desync", g_gg_F); return; }
     g_gg_load_us_sum += us; if (us > g_gg_load_us_max) g_gg_load_us_max = us;
     for (int f = b->frame + 1; f <= g_gg_F; f++) {
         GSlot *s = &g_gs[(unsigned)f % GS_N];
