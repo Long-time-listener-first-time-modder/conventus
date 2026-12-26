@@ -69,7 +69,7 @@ The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/
   PostProcessVolume / CameraComponent (their own values times the sliders).
 - `%LOCALAPPDATA%\SC6Netplay\hdr.json`: the choice and one profile per screen (EDID id + name). Starting values by peak:
   below 800 nits the 27GL850 set, 800 and above the LG TV set (MODLOG 2026-12-18).
-- Engine.ini `[SystemSettings]` gets only `r.HDR.EnableHDROutput=1`, `r.HDR.Display.ColorGamut=0`,
+- Engine.ini `[SystemSettings]` gets only `r.HDR.EnableHDROutput=1`, `r.HDR.Display.ColorGamut=2`,
   `r.HDR.UI.CompositeMode=1`, and only while HDR is on for a screen with Windows HDR on; off removes exactly those.
 - Why scRGB (output device 5/6): the game's swap chain is FP16, which Windows reads as linear scRGB, so PQ (3/4) looks grey.
   `r.HDR.Display.OutputDevice` from Engine.ini does not take at start: the mod sets 3, then the wanted value.

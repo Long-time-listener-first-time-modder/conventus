@@ -2653,3 +2653,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - `two_launchers.js --overlay --mode ranked --netsim 40,8,1` with Smoother motion on: PASS (match, 4 rematches, stage change, fighter change,
   countdown, back to the main menu), no crash.
 - Rule: never call `GetClass`, `GetFName`, ... on a property's object without `valid()`; an address is no check.
+
+## HDR: hues of whole stages were wrong (2026-12-26, owner's report, real game, 27GL850)
+- Measured with the desktop captured in floating point (`ffmpeg ddagrab output_fmt=rgbaf16`), 8 stages in Practice, HDR off and on. With HDR on,
+  orange turned red and yellow-green and blue turned teal, with Stage colors on or off: not the fighter lights, the whole picture.
+- Cause: `r.HDR.Display.ColorGamut 0` (Rec.709). The game's colors go beyond it (red came out negative in Cursed Moonlit Woods) and change hue.
+  All five values tried: 2 (BT.2020) and 4 (ACEScg) come close to the HDR-off hues, 1 only part of the way, 3 is too pale. The cvar works at runtime.
+- Now 2, in Engine.ini and set by main.lua. The old saturation values had made up for the wrong range: 1.00 is the new default and saved profiles
+  go to 1.00 once (`gamut: 2` in hdr.json); 0.87 is pale and 1.15 too strong with the new range. The other sliders are kept.
+- Colors can't match exactly: HDR keeps bright fire orange where the normal picture clips to yellow. Indian Port is a little paler than with HDR off.
+- Only the 1000-nit curve was checked, not the LG TV (2000).

@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { SLIDERS, defaultProfile, cleanProfile, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, reshadePresent } from '../src/hdr.js';
 
-const LOW = { on: false, scale: 100, curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+const LOW = { on: false, scale: 100, curve: 1000, sat: 1.00, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
 const HIGH = { on: false, scale: 100, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
-const KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=0', 'r.HDR.UI.CompositeMode=1'];
+const KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=2', 'r.HDR.UI.CompositeMode=1'];
 const INI_NO_BLOCK = '[Core.System]\r\nPaths=../../../Engine/Content\r\n';
 const INI_OWN_BLOCK = '[Core.System]\r\nPaths=x\r\n\r\n[SystemSettings]\r\nr.Foo=1\r\n';
 
@@ -63,7 +63,7 @@ test('live line: on only with Windows HDR on the screen, device 6 for curve 2000
   const s = { hdr: true, left: 0, top: 0, right: 3840, bottom: 2160 };
   assert.equal(hdrLine({ ...defaultProfile(1200), on: true }, s), '1 6 1 1.02 1.04 1.79 1.12 0.99 2.45 3840 2160\n');
   assert.ok(hdrLine({ ...defaultProfile(1200), on: true }, { ...s, hdr: false }).startsWith('0 6 '));
-  assert.ok(hdrLine({ ...defaultProfile(400), on: true }, { ...s, left: -2560, right: 0, bottom: 1440 }).startsWith('1 5 1.24 0.89 0.99 1.26 0.97 1.02 2.05 2560 1440'));
+  assert.ok(hdrLine({ ...defaultProfile(400), on: true }, { ...s, left: -2560, right: 0, bottom: 1440 }).startsWith('1 5 1 0.89 0.99 1.26 0.97 1.02 2.05 2560 1440'));
 });
 
 test('screens file: two screens read, garbage skipped', () => {
@@ -109,4 +109,19 @@ test('cleanProfile: render scale kept when one of 100-200, else 100', () => {
   assert.equal(cleanProfile({ scale: 200 }, 400).scale, 200);
   assert.equal(cleanProfile({ scale: 130 }, 400).scale, 100);
   assert.equal(cleanProfile({}, 1200).scale, 100, 'profiles saved before render scale existed');
+});
+
+test('values saved before the wide colour range: saturation starts again at 1, once, the rest stays', () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hdr-')), 'hdr.json');
+  fs.writeFileSync(f, JSON.stringify({ profiles: { 'k|x': { on: true, curve: 1000, scale: 125, sat: 0.87, con: 0.85, gamma: 0.87, gain: 1.52, hi: 0.8, sh: 1.48, hud: 1.65 } } }));
+  const a = new HdrStore(f), p = a.get('k|x', 400);
+  assert.deepEqual(p, { on: true, curve: 1000, scale: 125, sat: 1, con: 0.85, gamma: 0.87, gain: 1.52, hi: 0.8, sh: 1.48, hud: 1.65 });
+  a.set('k|x', { ...p, sat: 0.9 });
+  assert.equal(new HdrStore(f).get('k|x', 400).sat, 0.9);
+});
+
+test('the mod asks for the same colour range as Engine.ini', () => {
+  const lua = fs.readFileSync(new URL('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua', import.meta.url), 'utf8');
+  const ini = setEngineHdr('', true).match(/ColorGamut=(\d)/)[1];
+  assert.equal(lua.match(/console\("r\.HDR\.Display\.ColorGamut (\d)"\)/)?.[1], ini);
 });

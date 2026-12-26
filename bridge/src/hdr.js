@@ -15,8 +15,9 @@ export const SLIDERS = [
   { k: 'hud', label: 'HUD and menus', min: 0.5, max: 4, step: 0.05 },
 ];
 
-/** Tuned by the owner 2026-12-18 (MODLOG): LG 27GL850 (~400 nits) and the LG TV (1200 nits). */
-const LOW = { curve: 1000, sat: 1.24, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+/** Tuned by the owner 2026-12-18 (MODLOG): LG 27GL850 (~400 nits) and the LG TV (1200 nits). Saturation 1 since 2026-12-26: the old
+ *  values made up for the narrow colour range (ColorGamut 0), which turned orange red and blue teal. */
+const LOW = { curve: 1000, sat: 1.00, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
 const HIGH = { curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 
 /** Render scale per screen (r.ScreenPercentage), owner 2026-12-18: 200 % is named Overkill in the launcher. */
@@ -39,7 +40,8 @@ export function cleanProfile(p, peakNits) {
 
 export const screenKey = s => `${s.edid}|${s.name}`;
 
-const ENGINE_KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=0', 'r.HDR.UI.CompositeMode=1'];
+// ColorGamut 2 = BT.2020: with 0 the game's wide colours do not fit and change hue (MODLOG 2026-12-26); main.lua sets it too
+const ENGINE_KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=2', 'r.HDR.UI.CompositeMode=1'];
 const OURS = new Set(ENGINE_KEYS.map(k => k.split('=')[0]));
 
 /** Adds (on) or removes (off) only our three keys in [SystemSettings]; a block left empty by the removal goes too. */
@@ -90,7 +92,9 @@ export class HdrStore {
     this.file = file;
     let d = {};
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', at: typeof d.at === 'string' ? d.at : '', ini: d.ini === true, profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {} };
+    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', at: typeof d.at === 'string' ? d.at : '', ini: d.ini === true, profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {}, gamut: 2 };
+    // saved with the old colour range: its saturation would be wrong now, the other sliders still fit
+    if (d.gamut !== 2) for (const p of Object.values(this.data.profiles)) if (p?.sat !== undefined) p.sat = 1;
   }
   get screen() { return this.data.screen; }
   set screen(device) { this.data.screen = String(device ?? ''); this.save(); }

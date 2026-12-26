@@ -1027,6 +1027,7 @@ local hdr = (function()
           watchNew()
           local dev = tostring(math.floor(w[2]))
           if dev ~= lastDev then
+            if not console("r.HDR.Display.ColorGamut 2") then return end   -- BT.2020; 0 shifts the hues (orange to red, blue to teal)
             if not (console("r.HDR.Display.OutputDevice 3") and console("r.HDR.Display.OutputDevice " .. dev)) then return end
             lastDev = dev
           end
