@@ -2738,3 +2738,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Owner report the same day, open: the camera jumps back and forth near a wall. Recorded the camera once per fight step in Practice on
   Motien Pass Ruins, Grand Labyrinth and Shrine of Eurydice with Smoother motion's blending on and off: no back-and-forth in either. Motien Pass
   Ruins and Grand Labyrinth showed no wall near the fighters, so this does not rule out a wall, another stage or an online match.
+
+## 2026-12-26 - The camera jump near a wall: rollback pulls the camera back (measured, not fixed)
+- Owner report: a left-right jerk while one fighter lay near a wall and was hit, not in the replay. The two bot matches on screen that
+  morning had 199 and 490 rollbacks; the owner's own bot matches had 0.
+- Two bot matches on Shrine of Eurydice with a lab DLL: the camera once per fight step, and in alternating 600-frame blocks an extra 3-frame rollback every
+  6 frames with unchanged inputs (natural rollbacks came on top, up to 7 frames). The owner saw the jerk during the first one.
+- On the picture after a rollback the camera moved against its own motion in 27.4 % of the steps (median 5.5 cm) with Smoother motion on, and
+  27.3 % (6.9 cm) with it off and its engine hooks removed; 2.3 % and 1.9 % with no rollback near. Fighters: 1 to 5 %.
+- So it is not Smoother motion or the extra pictures. The likely mechanism, not proven: the snapshot holds the camera's own state (stream
+  0x134FC..0x13734, masked out of the checksum), a rollback restores the old one, and the re-simulated steps do not bring it all the way back.
+- This corrects the open report in the entry "A Ranked search runs in Practice": Practice has no rollback, so it could not show it there.
