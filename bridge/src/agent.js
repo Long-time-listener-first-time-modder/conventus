@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import dgram from 'node:dgram';
+import { cpuFile, cpuOpponent } from './cpubot.js';
 import { createNetSim } from './netsim.js';
 import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
@@ -207,8 +208,9 @@ function setLooks(o, players) {
 }
 
 /** Battle setting for the direct start: the recorded template with the match's stage (StageCode like "STG018"). */
-export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8')) {
+export function directSetting(start, template = fs.readFileSync(DIRECT_TEMPLATE, 'utf8'), cpu = null) {
   const o = JSON.parse(template);
+  if (cpu) o.BattleRule.VersusType = cpu.side === 2 ? 'PvC' : 'CvP';   // a test bot (cpubot.js): the game's CPU plays that side
   if (typeof start.stage === 'string' && /^STG\d{3}(_[A-Z])*$/.test(start.stage)) o.StageSetting.StageCode = start.stage;
   setLooks(o, start.players ?? []);
   setWeaponStyles(o, start.players ?? []);
@@ -344,6 +346,7 @@ export class Agent {
   }
 
   get overridePath() { return path.join(this.modDir, 'override.txt'); }
+  get cpuPath() { return path.join(this.modDir, 'sc6probe_cpu.txt'); }
   get resultPath() { return path.join(this.modDir, 'result.txt'); }
   get rematchPath() { return path.join(this.modDir, 'rematch.txt'); }
   get restartPath() { return path.join(this.modDir, 'sc6probe_restart.txt'); }
@@ -1269,6 +1272,9 @@ export class Agent {
       chars: { me: msg.players.find(p => p.side === msg.side)?.char, opp: msg.players.find(p => p.side !== msg.side)?.char },
     };
     try { for (const f of [this.rematchPath, this.restartPath, this.restartFailedPath, path.join(this.modDir, 'sc6probe_menu.txt')]) fs.rmSync(f, { force: true }); } catch {}
+    const cpu = cpuOpponent(msg, this.lobbyUrl);
+    if (cpu) { writeAtomic(this.cpuPath, cpuFile(cpu)); this.log(`bridge: the opponent is a test bot: the game's CPU plays side ${cpu.side}, level ${cpu.level}, style ${cpu.tendency}`); }
+    else fs.rmSync(this.cpuPath, { force: true });
     if (this.match.series) this.toUi({ t: 'series' });
     const lr = text.trim().replace(/\n/g, ' ');
     this.match.startedMs = Date.now();
@@ -1289,7 +1295,7 @@ export class Agent {
     }
     if (this.direct) {
       // the setting first: the mod reads it once the trigger file appears
-      writeAtomic(this.directSettingPath, directSetting(msg));
+      writeAtomic(this.directSettingPath, directSetting(msg, undefined, cpu));
       writeAtomic(this.directPath, `match=${msg.matchId}\n`);
       this.status(`Characters and seed set (${lr}); the game goes straight into the battle.`);
       if (this.launch) await this.launch(this.log);
@@ -1351,7 +1357,7 @@ export class Agent {
     if (m.sums) this.log(`bridge: match ${m.id}: desync check: ${m.sums.ok} equal, ${m.sums.bad} different${m.sums.bad ? ` (first at frame ${m.sums.first})` : ''}`);
     for (const t of m.timers) { clearInterval(t); clearTimeout(t); }
     try { m.udp?.close(); } catch {}
-    try { fs.rmSync(this.overridePath, { force: true }); } catch {}
+    try { fs.rmSync(this.overridePath, { force: true }); fs.rmSync(this.cpuPath, { force: true }); } catch {}
     try { fs.rmSync(this.directPath, { force: true }); } catch {}     // a match the game never picked up
     try { for (const f of [this.rematchPath, this.restartPath]) fs.rmSync(f, { force: true }); } catch {}
     if (m.netplay) this.writeCtl('mode=off\n');

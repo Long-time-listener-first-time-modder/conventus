@@ -120,10 +120,13 @@ __declspec(dllexport) int sc6hook_direct(void *L) {
          * BATTLE_RULE_BATTLETYPE_TRAINING): what the game's own Training select calls after Setup (recorded
          * 2026-12-03): versus type 1, rounds 0, time 0 */
         int training = strstr(js, "BATTLE_RULE_BATTLETYPE_TRAINING") != NULL;
+        /* a test bot (bridge cpubot.js): the game's CPU plays one side. ELuxUIBattleVersusType PvP 0, PvC 1, CvP 2 */
+        int cpu = strstr(js, "\"PvC\"") ? 1 : strstr(js, "\"CvP\"") ? 2 : 0;
         struct { const char *key, *param; int32_t value; } sets[] = {
-            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", training ? 1 : 0 }, { "rounds", "InBattleRounds", training ? 0 : 3 },
+            { "bgm", "InBgmID", -1 }, { "vtype", "InVersusType", training ? 1 : cpu }, { "rounds", "InBattleRounds", training ? 0 : 3 },
             { "time", "InBattleTime", training ? 0 : 60 } };
         if (training) hlog("direct: Training rules (versus type 1, rounds 0, time 0)");
+        if (cpu) hlog("direct: the CPU plays side %d", cpu == 1 ? 2 : 1);
         for (int i = 0; i < 4; i++) {
             DirectFn *d = dfn(sets[i].key); int sz = 0, o = dprop(d, sets[i].param, &sz);
             if (!d || o < 0) { hlog("direct: %s skipped (no %s)", sets[i].key, sets[i].param); continue; }

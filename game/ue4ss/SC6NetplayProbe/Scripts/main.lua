@@ -2381,3 +2381,30 @@ do
     if not ok then log("interp: error " .. tostring(err)) end
   end)
 end
+
+-- ---------- test bots: sc6probe_cpu.txt from the launcher (bridge/src/cpubot.js); nothing happens without that file ----------
+-- The game's CPU plays one side of the match (the DLL starts it as PvC / CvP). Its level and style are set here once the
+-- battle exists, and again for every round.
+do
+  local last = nil
+  gameLoop(500, function()
+    local txt = readAll(MOD_DIR .. "sc6probe_cpu.txt")
+    if not txt then last = nil return end
+    local ok, err = pcall(function()
+      local side, level, tendency = txt:match("^side=([12]) level=([1-5]) tendency=([0-4])%s*$")
+      local bm = side and battleManager()
+      if not bm or tonumber(bm.BattleMode) ~= 2 then last = nil return end   -- between rounds: set it again (a new battle can sit at the old one's address)
+      local c = bm.BattleAICustomizer
+      local key = string.format("%X %s", bm:GetAddress(), txt)
+      if key == last then return end
+      last = key
+      if not valid(c) then log("cpu: the battle has no CPU settings object") return end
+      c:SetAIPlayerIndex(tonumber(side) - 1)
+      c:SetDifficulty(tonumber(level))
+      c:SetTendency(tonumber(tendency))
+      c:ApplySetting()
+      log(string.format("cpu: side %s plays at level %s, style %s", side, level, tendency))
+    end)
+    if not ok then last = txt log("cpu: error " .. tostring(err)) end
+  end)
+end

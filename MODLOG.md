@@ -2702,3 +2702,17 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 ## 2026-12-26 - Performance panel: look approved by the owner
 - The rebuilt `hook/out/sc6hook.dll` is committed.
+
+## 2026-12-26 - Test bots fought by the game's own CPU (real game)
+- A Versus battle takes a CPU side: versus type (`InVersusType`, ELuxUIBattleVersusType) PvC 1 = right side, CvP 2 = left side. The
+  link, GGPO session, HUD, result, after-battle overlay and rematch in place all work as in a match between two people.
+- `BattleManager.BattleAICustomizer` exists in Versus too: `SetAIPlayerIndex(0/1)`, `SetDifficulty`, `SetTendency`, `ApplySetting()`.
+  Read back with `LuxBattleDataProvider:GetPlayerInfo` (EPI_CpuRankLevel / WazaLevel / Personality): difficulty 1-5 gives rank and
+  waza level 1-5; tendency 0-4 gives personality 1, 3, 6, 9, 29. A fresh Versus battle has 0 / 0 / 0.
+- The level survives a rematch in place. A battle loaded anew can get a manager at the old one's address and starts at 0 / 0 / 0
+  again, so the mod sets it at the start of every round.
+- Only for an opponent named `bot_<Level>_<n>` on a lobby on this PC (`bridge/src/cpubot.js`); on any other lobby nothing changes.
+- Checked: Casual; a Ranked set with four rematches, a stage and a character change (CPU left); Ranked, then a 4-player tournament
+  against conventus-testing `tools/bots.js`.
+- The CPU does not go through the input log, so a spectator's replay of such a match shows its fighter standing still, and the
+  bots do not test rollback under real play.
