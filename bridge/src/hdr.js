@@ -15,9 +15,9 @@ export const SLIDERS = [
   { k: 'hud', label: 'HUD and menus', min: 0.5, max: 4, step: 0.05 },
 ];
 
-/** Tuned by the owner 2026-12-18 (MODLOG): LG 27GL850 (~400 nits) and the LG TV (1200 nits). Saturation 1 since 2026-12-26: the old
- *  values made up for the narrow colour range (ColorGamut 0), which turned orange red and blue teal. */
-const LOW = { curve: 1000, sat: 1.00, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+/** Tuned by the owner (MODLOG): LG 27GL850 (~400 nits) on 2026-12-26 with the wide colour range; LG TV (1200 nits) on 2026-12-18, saturation
+ *  not tuned again since (the narrow range, ColorGamut 0, turned orange red and blue teal). */
+const LOW = { curve: 1000, sat: 1.07, con: 1.01, gamma: 1.02, gain: 1.12, hi: 0.69, sh: 1.24, hud: 1.5 };
 const HIGH = { curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 
 /** Render scale per screen (r.ScreenPercentage), owner 2026-12-18: 200 % is named Overkill in the launcher. */

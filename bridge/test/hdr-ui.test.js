@@ -29,7 +29,7 @@ test('ReShade found: its hint is added', () => {
 test('rows carry the slider ranges and two-decimal texts', () => {
   const rows = hdrView(st()).rows;
   assert.equal(rows.length, 7);
-  assert.deepEqual(rows[0], { k: 'sat', label: 'Saturation', min: 0.5, max: 1.6, step: 0.01, value: 1, text: '1.00' });
+  assert.deepEqual(rows[0], { k: 'sat', label: 'Saturation', min: 0.5, max: 1.6, step: 0.01, value: 1.07, text: '1.07' });
   assert.equal(rows.find(r => r.k === 'hud').text, '2.05');
   assert.equal(hdrView(st({ profile: { ...defaultProfile(1200) } })).rows.find(r => r.k === 'sat').text, '1.00');
 });

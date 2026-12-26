@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { SLIDERS, defaultProfile, cleanProfile, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, reshadePresent } from '../src/hdr.js';
 
-const LOW = { on: false, scale: 100, curve: 1000, sat: 1.00, con: 0.89, gamma: 0.99, gain: 1.26, hi: 0.97, sh: 1.02, hud: 2.05 };
+const LOW = { on: false, scale: 100, curve: 1000, sat: 1.07, con: 1.01, gamma: 1.02, gain: 1.12, hi: 0.69, sh: 1.24, hud: 1.5 };
 const HIGH = { on: false, scale: 100, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 const KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=2', 'r.HDR.UI.CompositeMode=1'];
 const INI_NO_BLOCK = '[Core.System]\r\nPaths=../../../Engine/Content\r\n';
@@ -27,7 +27,7 @@ test('sliders carry the design ranges', () => {
 test('a hand-edited profile is clamped, bad fields get the default', () => {
   const p = cleanProfile({ sat: 9, con: 'x', curve: 1500, on: 'yes' }, 400);
   assert.equal(p.sat, 1.6);
-  assert.equal(p.con, 0.89);
+  assert.equal(p.con, 1.01);
   assert.equal(p.curve, 1000);
   assert.equal(p.on, false);
   assert.equal(cleanProfile({ hud: -3 }, 1200).hud, 0.5);
@@ -63,7 +63,7 @@ test('live line: on only with Windows HDR on the screen, device 6 for curve 2000
   const s = { hdr: true, left: 0, top: 0, right: 3840, bottom: 2160 };
   assert.equal(hdrLine({ ...defaultProfile(1200), on: true }, s), '1 6 1 1.02 1.04 1.79 1.12 0.99 2.45 3840 2160\n');
   assert.ok(hdrLine({ ...defaultProfile(1200), on: true }, { ...s, hdr: false }).startsWith('0 6 '));
-  assert.ok(hdrLine({ ...defaultProfile(400), on: true }, { ...s, left: -2560, right: 0, bottom: 1440 }).startsWith('1 5 1 0.89 0.99 1.26 0.97 1.02 2.05 2560 1440'));
+  assert.ok(hdrLine({ ...defaultProfile(400), on: true }, { ...s, left: -2560, right: 0, bottom: 1440 }).startsWith('1 5 1.07 1.01 1.02 1.12 0.69 1.24 1.5 2560 1440'));
 });
 
 test('screens file: two screens read, garbage skipped', () => {

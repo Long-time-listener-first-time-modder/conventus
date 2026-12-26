@@ -36,7 +36,7 @@ test('hdr-get: the main screen is chosen, its brightness picks the starting valu
   assert.equal(s.screen, '');
   assert.equal(s.key, '6D1E:5B7F|27GL850');
   assert.equal(s.profile.curve, 1000);
-  assert.equal(s.profile.sat, 1);
+  assert.equal(s.profile.sat, 1.07);
   assert.equal(s.profile.on, false);
   assert.equal(s.winHdr, true);
   assert.equal(s.screens.length, 2);
@@ -50,7 +50,7 @@ test('hdr-set on, Windows HDR on: the game restarts once with the three Engine.i
   assert.deepEqual(r.order, ['window hide', 'close']);
   const ini = fs.readFileSync(r.engine, 'utf8');
   for (const k of ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=2', 'r.HDR.UI.CompositeMode=1']) assert.ok(ini.includes(k), k);
-  assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 5 1 '), r.read('sc6probe_hdr.txt'));
+  assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 5 1.07 '), r.read('sc6probe_hdr.txt'));
   assert.ok(r.read('sc6probe_hdr.txt').endsWith(' 2560 1440\n'));
   assert.equal(r.a.lastRelaunch, 0, 'the watchdog starts it again');
   assert.equal(state(r.ui).profile.on, true);

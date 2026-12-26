@@ -2663,3 +2663,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   go to 1.00 once (`gamut: 2` in hdr.json); 0.87 is pale and 1.15 too strong with the new range. The other sliders are kept.
 - Colors can't match exactly: HDR keeps bright fire orange where the normal picture clips to yellow. Indian Port is a little paler than with HDR off.
 - Only the 1000-nit curve was checked, not the LG TV (2000).
+
+## HDR: new defaults for the 1000-nit curve (2026-12-26, tuned by the owner in the running game, 27GL850)
+- With the wide color range: saturation 1.07, contrast 1.01, mid-tones 1.02, brightness 1.12, highlights 0.69, shadows 1.24, HUD 1.50. This also
+  fixed Replica Kaer Morhen being too dark; its stage light stayed at 100 %. Saved profiles keep their own values.
+- The defaults for the 2000-nit curve are unchanged and not tuned again for the wide range.
