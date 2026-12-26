@@ -128,24 +128,6 @@
     </nav>
     <div class="home-side">
       <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
-      <!-- upcoming tournaments (ui/news.js) -->
-      <aside class="frame news needs-server" id="news-card" aria-label="Upcoming tournaments" data-back-to="#screen-home .menu-item">
-        <div class="news-head"><h3>Upcoming tournaments</h3><div class="news-nav"><button class="btn" id="news-prev" type="button" aria-label="Previous tournament">‹</button><span class="hint" id="news-dots"></span><button class="btn" id="news-next" type="button" aria-label="Next tournament">›</button></div><button class="btn" id="news-add" type="button">Announce</button></div>
-        <div class="news-body" id="news-body" aria-live="polite"></div>
-      </aside>
-      <dialog class="frame" id="news-dialog">
-        <form method="dialog" id="news-form">
-          <h3 id="news-dialog-title">Announce a tournament</h3>
-          <label>Name<input name="name" maxlength="40" required placeholder="e.g. Winter Clash"></label>
-          <div class="row news-time"><label>Day<select name="day" id="news-day"></select></label><label>Time<select name="hour" id="news-hour"></select></label><label>Minutes<select name="minute"><option>00</option><option>15</option><option>30</option><option>45</option></select></label></div>
-          <label>Players<select name="size"><option value="0">Not set</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option><option>500</option></select></label>
-          <label>About<input name="about" maxlength="160" placeholder="Format, rules, who can join"></label>
-          <label class="toggle-row" id="news-link-row" hidden><input type="checkbox" class="toggle" name="link"><span id="news-link-text"></span></label>
-          <p class="hint">Plain text only: web addresses are not allowed. It shows on the main menu for everyone on this server until 6 hours after the start. Times are in your own time zone.</p>
-          <p class="err" id="news-err" role="alert"></p>
-          <div class="row end"><button class="btn" type="button" id="news-cancel">Cancel</button><button class="btn btn-gilt" value="ok">Announce</button></div>
-        </form>
-      </dialog>
       <button class="btn wide" id="report-home" type="button" hidden title="Something went wrong? Send the mod's logs to the developers.">Send report</button>
     </div>
   </section>
@@ -203,39 +185,30 @@
     <form class="frame options" id="options-form">
       <div class="tabs" role="tablist" data-tabs>
         <button type="button" role="tab" class="tab is-on" data-tab="game" aria-selected="true">Game</button>
-        <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen</button>
-        <button type="button" role="tab" class="tab" data-tab="lighting" aria-selected="false">Lighting</button>
         <button type="button" role="tab" class="tab" data-tab="sound" aria-selected="false">Sound</button>
         <button type="button" role="tab" class="tab" data-tab="controls" aria-selected="false">Controls</button>
-        <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
         <button type="button" role="tab" class="tab" data-tab="launcher" aria-selected="false">Launcher</button>
         <button type="button" role="tab" class="tab" data-tab="help" aria-selected="false">Help</button>
         <button type="button" role="tab" class="tab" data-tab="account" aria-selected="false">Account</button>
         <button type="button" role="tab" class="tab" data-tab="advanced" aria-selected="false">Advanced</button>
       </div>
+      <!-- Game: the screen, the game's graphics and its HDR output (hdr-ui.js) -->
       <div class="tab-panel" data-panel="game" data-back-to="#screen-options .tab.is-on">
         <div class="game-gfx" id="game-gfx">
+          <label class="opt-row">Screen<select id="hdr-screen"></select></label>
+          <label class="opt-row">Resolution<select id="gfx-res"></select></label>
+          <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
+          <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
           <label class="opt-row">Quality<select id="gfx-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Epic</option></select></label>
           <label class="opt-row">Anti-aliasing<select id="gfx-aa"><option value="default">Game default</option><option value="steady">Steady TAA</option></select></label>
           <label class="opt-row">Texture filter<select id="gfx-filter"><option value="default">Game default</option><option value="trilinear">Trilinear</option><option value="2">Anisotropic 2x</option><option value="4">Anisotropic 4x</option><option value="8">Anisotropic 8x</option><option value="16">Anisotropic 16x</option></select></label>
           <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-smooth"><span>Smoother motion<small>Fights at your screen's rate, not 60. Needs a strong graphics card.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
-          <div class="opt-row"><span>Ground textures</span><button class="btn" type="button" id="ground-open">Download</button></div>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status">Everything but Quality applies at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
+          <p class="hint" id="gfx-status">Resolution, Display, V-Sync and Quality need Apply; the rest does not. Lower Render scale if the frame rate drops.</p>
         </div>
-      </div>
-      <div class="tab-panel" data-panel="screen" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="screen-gfx" id="screen-gfx">
-          <div class="screen-basic">
-            <label class="opt-row">Screen<select id="hdr-screen"></select></label>
-            <label class="opt-row">Resolution<select id="gfx-res"></select></label>
-            <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
-            <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
-          </div>
-          <button class="btn" type="button" id="gfx-apply-screen">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status-screen">Screen, resolution, display and V-Sync restart the game. The HDR sliders apply at once.</p>
           <div class="frame hdr-game-frame" id="hdr-game-frame" hidden aria-hidden="true"></div>
           <div class="hdr-opts" id="hdr-opts">
             <h2 class="hdr-tune-title">Adjust HDR</h2>
@@ -245,20 +218,6 @@
             <div class="row"><button class="btn" type="button" id="hdr-reset">Reset to defaults</button><button class="btn" type="button" id="hdr-tune">Adjust in Practice</button><button class="btn btn-gilt" type="button" id="hdr-tune-done" hidden>Done</button></div>
             <p class="hint" id="hdr-hint"></p>
           </div>
-        </div>
-      </div>
-      <div class="tab-panel" data-panel="lighting" data-back-to="#screen-options .tab.is-on" hidden>
-        <div class="game-gfx" id="light-gfx">
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-soft"><span>Soft shadows<small>Sharp at the feet, softer further away.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-contact"><span>Contact shadows<small>Grounds feet and grass.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-distant"><span>Distant shadows<small>Far grass and small objects keep their shadows.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-glow"><span>Glowing eyes and weapons<small>Parts that shine, like Nightmare's eyes, glow brighter.</small></span></label>
-          <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-fire"><span>Firelight on Astral Chaos<small>The giant burning eye lights up the floor and the fighters.</small></span></label>
-          <label class="opt-row">Lighter shadows <output id="lit-shade-out"></output><small>Only for players without HDR. It does nothing while HDR output is on.</small><input type="range" id="lit-shade" min="0" max="100" step="10"></label>
-          <div class="opt-row"><span>Fighter lighting per stage</span><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
-          <p class="hint">Everything here is off in the original game and applies at once; if the frame rate drops, turn things off one by one.</p>
         </div>
       </div>
       <!-- Sound: levels, presets, sound delay and headphone 3D sound in the game (ui/sound.js, hook/sound.inc.c). Only on this PC. -->
@@ -289,24 +248,6 @@
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
         <div class="row"><button class="btn" type="button" id="bind-reset">Reset to the game's layout</button></div>
         <p class="hint">Applies at once, also in a fight. Your opponent sees the moves you make, whatever either of you bound. Try them with Button check in any lobby.</p>
-      </div>
-      <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
-           bridge/src/healthbars-agent.js). Only this PC's game shows them. -->
-      <div class="tab-panel" data-panel="bars" data-back-to="#screen-options .tab.is-on" hidden>
-        <label class="opt-row">Health bars<select id="bars-pick"></select></label>
-        <div class="row bars-btns">
-          <button class="btn btn-gilt" type="button" id="bars-apply">Apply</button>
-          <button class="btn" type="button" id="bars-more">Get more</button>
-          <button class="btn" type="button" id="bars-install">Install pack</button>
-          <button class="btn" type="button" id="bars-starter">Make your own</button>
-          <button class="btn" type="button" id="bars-export" hidden>Export</button>
-          <button class="btn" type="button" id="bars-delete" hidden>Delete</button>
-          <button class="btn" type="button" id="bars-folder">Open folder</button>
-        </div>
-        <input type="file" id="bars-file" accept=".sc6bars" hidden>
-        <p class="hint" id="bars-status"></p>
-        <div class="bars-preview" id="bars-preview"></div>
-        <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so Apply restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up in this list.</p>
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
@@ -343,13 +284,54 @@
         <p class="hint">Erases this account for good: its name, ranks, record, titles, badges and friends. Its name becomes free, and the place it takes among the 5 accounts a network can have opens up again.</p>
         <button class="btn" type="button" id="opt-delete-account">Delete account…</button>
       </div>
+      <!-- Advanced: its own row of sections (LT / RT, Page Up / Page Down) -->
       <div class="tab-panel" data-panel="advanced" data-back-to="#screen-options .tab.is-on" hidden>
-        <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
-        <p class="hint" id="opt-game"></p>
-        <p class="hint" id="opt-server-cur"></p>
-        <label class="opt-row">Lobby server<input id="opt-server" spellcheck="false"></label>
-        <p class="hint">Only for testing another server. Both players must use the same one.</p>
-        <div class="row"><button class="btn" type="button" id="opt-server-reset">Reset to default</button><button class="btn btn-gilt" type="submit">Use this server</button></div>
+        <div class="tabs sub-tabs" role="tablist" data-tabs>
+          <button type="button" role="tab" class="tab is-on" data-tab="lighting" aria-selected="true">Lighting and ground</button>
+          <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
+          <button type="button" role="tab" class="tab" data-tab="trouble" aria-selected="false">Troubleshooting</button>
+        </div>
+        <div class="tab-panel" data-panel="lighting" data-back-to="#screen-options .sub-tabs .tab.is-on">
+          <div class="game-gfx" id="light-gfx">
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-soft"><span>Soft shadows<small>Sharp at the feet, softer further away.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-contact"><span>Contact shadows<small>Grounds feet and grass.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-distant"><span>Distant shadows<small>Far grass and small objects keep their shadows.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-ambient"><span>Deeper ambient shading<small>Darker creases and corners.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-bounce"><span>Brighter bounce light<small>A little more light in the shade.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-glow"><span>Glowing eyes and weapons<small>Parts that shine, like Nightmare's eyes, glow brighter.</small></span></label>
+            <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-fire"><span>Firelight on Astral Chaos<small>The giant burning eye lights up the floor and the fighters.</small></span></label>
+            <label class="opt-row">Lighter shadows <output id="lit-shade-out"></output><small>Only for players without HDR. It does nothing while HDR output is on.</small><input type="range" id="lit-shade" min="0" max="100" step="10"></label>
+            <div class="opt-row"><span>Fighter lighting per stage</span><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
+            <div class="opt-row"><span>Ground textures</span><button class="btn" type="button" id="ground-open">Download</button></div>
+            <p class="hint">The lighting applies at once and is off in the original game; if the frame rate drops, turn things off one by one. Switching ground textures restarts the game.</p>
+          </div>
+        </div>
+        <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
+             bridge/src/healthbars-agent.js). Only this PC's game shows them. -->
+        <div class="tab-panel" data-panel="bars" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+          <label class="opt-row">Health bars<select id="bars-pick"></select></label>
+          <div class="row bars-btns">
+            <button class="btn btn-gilt" type="button" id="bars-apply">Apply</button>
+            <button class="btn" type="button" id="bars-more">Get more</button>
+            <button class="btn" type="button" id="bars-install">Install pack</button>
+            <button class="btn" type="button" id="bars-starter">Make your own</button>
+            <button class="btn" type="button" id="bars-export" hidden>Export</button>
+            <button class="btn" type="button" id="bars-delete" hidden>Delete</button>
+            <button class="btn" type="button" id="bars-folder">Open folder</button>
+          </div>
+          <input type="file" id="bars-file" accept=".sc6bars" hidden>
+          <p class="hint" id="bars-status"></p>
+          <div class="bars-preview" id="bars-preview"></div>
+          <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so Apply restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up in this list.</p>
+        </div>
+        <div class="tab-panel" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-show-game"><span>Show the game window while it loads<small>For troubleshooting only.</small></span></label>
+          <p class="hint" id="opt-game"></p>
+          <p class="hint" id="opt-server-cur"></p>
+          <label class="opt-row">Lobby server<input id="opt-server" spellcheck="false"></label>
+          <p class="hint">Only for testing another server. Both players must use the same one.</p>
+          <div class="row"><button class="btn" type="button" id="opt-server-reset">Reset to default</button><button class="btn btn-gilt" type="submit">Use this server</button></div>
+        </div>
       </div>
     </form>
   </section>
@@ -667,14 +649,14 @@
     <p class="hint ps-note" id="ps-note" aria-live="polite"></p>
     <div class="row ps-btns"><button class="btn" type="button" id="ps-skip">Skip</button><button class="btn" type="button" id="ps-again">Start again</button><button class="btn" type="button" id="ps-cancel">Cancel</button></div>
   </dialog>
-  <!-- Options > Sound > Find my ear profile: two profiles at a time, the better one stays (ui/eartest.js) -->
+  <!-- Options > Sound > Find my ear profile: four examples at a time, narrowing down (ui/eartest.js) -->
   <dialog class="frame training-card eartest" id="eartest-dialog" aria-labelledby="et-title">
     <svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg>
     <h2 id="et-title">Find your ear profile</h2>
     <p class="ts-fighters" id="et-ask" aria-live="polite"></p>
     <p class="et-text" id="et-text"></p>
-    <div class="row et-hear"><button class="btn" type="button" id="et-a"></button><button class="btn" type="button" id="et-b"></button></div>
-    <div class="row et-btns"><button class="btn btn-gilt" type="button" id="et-ok"></button><button class="btn" type="button" id="et-other"></button><button class="btn" type="button" id="et-cancel">Cancel</button></div>
+    <div class="row et-hear"><button class="btn" type="button" id="et-a"></button><button class="btn" type="button" id="et-b"></button><button class="btn" type="button" id="et-c"></button><button class="btn" type="button" id="et-d"></button></div>
+    <div class="row et-btns"><button class="btn btn-gilt" type="button" id="et-ok"></button><button class="btn" type="button" id="et-other"></button><button class="btn" type="button" id="et-back">Back</button><button class="btn" type="button" id="et-cancel">Cancel</button></div>
   </dialog>
   <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders and the stage's colors -->
   <dialog class="frame training-card stage-light" id="stage-light" aria-labelledby="sl-title">

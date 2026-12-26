@@ -224,64 +224,10 @@ test('icons: Creator or Mod of a 50+ tournament only; shown on the list; kept in
   assert.equal(a.tn.icon ?? null, null, 'removed');
 });
 
-test('upcoming tournaments: submit, list, edit, limits, no links, remove, gone after the start, kept in the backup', () => {
-  const env = setup();
-  const a = env.player('Organizer'), b = env.player('Viewer');
-  const now = env.clock.now();
-  const day = 86_400_000;
-  a.send({ t: 'news.submit', name: 'Winter Clash', startsAt: now + 2 * day, size: 128, about: 'Double elim, best of 3' });
-  assert.equal(b.last('news.list').items[0].name, 'Winter Clash', 'pushed to everyone online');
-  assert.equal(b.last('news.list').items[0].byName, 'Organizer');
-  assert.equal(b.last('news.list').items[0].mine, false);
-  const nid = a.last('news.list').items[0].id;
-  assert.equal(a.last('news.list').items[0].mine, true);
-  for (const [m, code] of [
-    [{ name: '', startsAt: now + day }, 'bad_news'],
-    [{ name: 'X', startsAt: now - day }, 'bad_news'],
-    [{ name: 'X', startsAt: now + 200 * day }, 'bad_news'],
-    [{ name: 'X', startsAt: now + day, size: 900 }, 'bad_news'],
-    [{ name: 'Join at mysite.com', startsAt: now + day }, 'bad_news'],
-    [{ name: 'X', startsAt: now + day, about: 'https://evil.example/pay' }, 'bad_news'],
-  ]) { a.send({ t: 'news.submit', ...m }); assert.equal(a.last('error').code, code, JSON.stringify(m)); }
-  a.send({ t: 'news.submit', id: nid, name: 'Winter Clash 2', startsAt: now + 3 * day, size: 256 });
-  assert.equal(b.last('news.list').items.length, 1, 'edit, not a new one');
-  assert.equal(b.last('news.list').items[0].name, 'Winter Clash 2');
-  b.send({ t: 'news.submit', id: nid, name: 'Mine now', startsAt: now + day });
-  assert.equal(b.last('error').code, 'not_allowed', 'only your own');
-  b.send({ t: 'news.remove', id: nid });
-  assert.equal(b.last('error').code, 'not_allowed');
-  a.send({ t: 'news.submit', name: 'Second', startsAt: now + day });
-  a.send({ t: 'news.submit', name: 'Third', startsAt: now + 4 * day });
-  a.send({ t: 'news.submit', name: 'Fourth', startsAt: now + day });
-  assert.equal(a.last('error').code, 'limit', '3 per player');
-  const list = b.last('news.list').items;
-  assert.deepEqual(list.map(x => x.name), ['Second', 'Winter Clash 2', 'Third'], 'soonest first');
-  // backup
-  const snap = env.hub.tnSnapshot();
-  assert.equal(snap.upcoming.length, 3);
-  const env2 = setup(); env2.hub.tnRestore(snap);
-  const c = env2.player('Later'); c.send({ t: 'news.list' });
-  assert.equal(c.last('news.list').items.length, 3);
-  // removing, and going away 6 hours after the start
-  a.send({ t: 'news.remove', id: nid });
-  assert.equal(b.last('news.list').items.length, 2);
-  env.clock.advance(day + 6 * 3_600_000 + 1000); env.hub.tickMatchmaking();
-  assert.deepEqual(b.last('news.list').items.map(x => x.name), ['Third']);
-});
-
-test('upcoming: linking your own tournament shows its state and a way in; others can\'t link it', () => {
-  const env = setup();
-  const a = env.player('Host2'), b = env.player('Other2');
-  a.send({ t: 'tn.create', name: 'Linked', size: 64, private: false });
-  const id = a.tn.id;
-  const now = env.clock.now();
-  b.send({ t: 'news.submit', name: 'Hijack', startsAt: now + 3_600_000, tournamentId: id });
-  assert.equal(b.last('error').code, 'not_allowed');
-  a.send({ t: 'news.submit', name: 'Linked Cup', startsAt: now + 3_600_000, tournamentId: id });
-  const item = b.last('news.list').items[0];
-  assert.equal(item.tournament.id, id);
-  assert.equal(item.tournament.state, 'open');
-  assert.equal(item.tournament.size, 64);
+test('announcements of upcoming tournaments are gone: the server takes no such text, and an old backup that has some still loads', () => {
+  const env = setup(), a = env.player('Organizer'), snap = env.hub.tnSnapshot();
+  a.send({ t: 'news.submit', name: 'Anything', startsAt: env.clock.now() + 86_400_000 }); assert.equal(a.last('error').code, 'unknown'); assert.equal(snap.upcoming, undefined);
+  const env2 = setup(); env2.hub.tnRestore({ ...snap, upcoming: [{ id: 'x', by: 'y', name: 'Anything' }] }); assert.equal(env2.hub.tnSnapshot().upcoming, undefined);
 });
 
 test('public bracket JSON and private tournaments', () => {

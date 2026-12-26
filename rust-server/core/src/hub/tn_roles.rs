@@ -495,7 +495,7 @@ impl Hub {
             for (k, e) in [("watchers", json!([])), ("calls", json!({})), ("watchSet", json!({}))] { v["hub"][k] = e; }
             v
         }).collect();
-        json!({ "version": 1, "tournaments": list, "icons": self.icons_snapshot(), "upcoming": self.upcoming })
+        json!({ "version": 1, "tournaments": list, "icons": self.icons_snapshot() })
     }
 
     /// Replaces every tournament with a snapshot's (server start). Running ones come back paused, a game that was on
@@ -525,7 +525,6 @@ impl Hub {
         self.tournaments = out;
         self.tn_cache.clear();
         self.icons_restore(&v["icons"]);
-        self.news_restore(&v["upcoming"]);
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for id in &ids { self.tn_log(id, "", "restored", Value::Null, json!({ "note": "restored after server restart" })); }
         Ok(ids.len())

@@ -11,7 +11,6 @@ mod friends;
 pub mod tn_roles;
 mod tn_voice;
 pub mod tn_scale;
-pub mod news;
 
 use crate::accounts::{AccountError, AccountStore};
 use crate::rating::{rank_for, tier_for};
@@ -225,10 +224,6 @@ pub struct Hub {
     /// big tournaments with a change not yet pushed, and when each was last pushed (tn_push)
     pub tn_dirty: std::collections::HashSet<String>,
     pub tn_last_push: HashMap<String, f64>,
-    /// announced upcoming tournaments (news.rs)
-    pub upcoming: Vec<Value>,
-    /// player id -> times they submitted an upcoming tournament
-    pub news_times: HashMap<String, Vec<f64>>,
     pub out: Vec<Out>,
 }
 
@@ -239,7 +234,7 @@ impl Hub {
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
-            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), profile_looks: HashMap::new(), tn_cache: HashMap::new(), tn_icons: HashMap::new(), icon_times: HashMap::new(), tn_pub_cache: HashMap::new(), tn_dirty: Default::default(), tn_last_push: HashMap::new(), upcoming: Vec::new(), news_times: HashMap::new(), out: Vec::new(),
+            matches: IndexMap::new(), input_pend: HashMap::new(), peer_sent: HashMap::new(), tournaments: IndexMap::new(), login_fails: HashMap::new(), register_times: HashMap::new(), floods: HashMap::new(), rtc_times: HashMap::new(), au_budget: HashMap::new(), code_tries: HashMap::new(), friend_times: HashMap::new(), stats_due: false, lobby_push: HashMap::new(), lobby_chat: HashMap::new(), chat_last: HashMap::new(), boards: HashMap::new(), profile_looks: HashMap::new(), tn_cache: HashMap::new(), tn_icons: HashMap::new(), icon_times: HashMap::new(), tn_pub_cache: HashMap::new(), tn_dirty: Default::default(), tn_last_push: HashMap::new(), out: Vec::new(),
         }
     }
 
@@ -393,9 +388,6 @@ impl Hub {
             "tn_list" => { self.on_tn_list(cid); Ok(()) }
             "tn_sync" => self.on_tn_sync(cid, m),
             "tn_icon" => self.on_tn_icon(cid, m),
-            "news_list" => { self.on_news_list(cid); Ok(()) }
-            "news_submit" => self.on_news_submit(cid, m),
-            "news_remove" => self.on_news_remove(cid, m),
             "tn_create" => self.on_tn_create(cid, m),
             "tn_join" => self.on_tn_join(cid, m),
             "tn_leave" => self.on_tn_leave(cid, m),

@@ -1,4 +1,4 @@
-// Ground textures (Options > Graphics > Ground textures; downloaded with downloads.js): larger pictures for the stage
+// Ground textures (Options > Advanced > Ground textures; downloaded with downloads.js): larger pictures for the stage
 // floors. A .sc6ground file holds one stage and only our own pictures: ground.json plus one block of compressed texture
 // data per picture. The small package around each picture (.uasset and the start of the .uexp) comes from the player's
 // own game files, and everything is written into one plain pak per stage in Content\Paks\~mods. Switched off, a pak is

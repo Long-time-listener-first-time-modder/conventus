@@ -180,8 +180,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }, { EncodeType: 2, MemoryAwbId: 1 }]),
     AwbFile: makeAfs2([[0, hca], [1, Buffer.from('damaged, not HCA')]]),
   }]);
-  const weapon = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
-    CueNameTable: makeUtf('CueName', [{ name: 'CueName', type: 'str' }, { name: 'CueIndex', type: 'u16' }], [{ CueName: 'CS_Guard_1_Strong', CueIndex: 0 }]),
+  const stage = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
+    CueNameTable: makeUtf('CueName', [{ name: 'CueName', type: 'str' }, { name: 'CueIndex', type: 'u16' }], [{ CueName: 'Grass_2_Leather_Walk_L', CueIndex: 0 }, { CueName: 'Grass_2_Leather_Walk_R', CueIndex: 0 }]),
     CueTable: makeUtf('Cue', [{ name: 'ReferenceType', type: 'u8' }, { name: 'ReferenceIndex', type: 'u16' }], [{ ReferenceType: 1, ReferenceIndex: 0 }]),
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }]),
     AwbFile: makeAfs2([[0, hca]]),
@@ -196,7 +196,7 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
     AwbFile: makeAfs2([[0, hca], [1, hca2]]),
   }]);
   makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), { 'SoulcaliburVI/Content/DLC/03/Sound/_resource/BGM/BGM_DLC_SE/309_Gallery_BGM_SoulEdge.acb': { data: se, zlib: true }, 'SoulcaliburVI/Content/Sound/_resource/BGM/BGM.acb': { data: acb, zlib: true },
-    'SoulcaliburVI/Content/Sound/_resource/SE/System/System.acb': sys, 'SoulcaliburVI/Content/Sound/_resource/SE/Weapon/CS_001_0.acb': weapon }, KEY);
+    'SoulcaliburVI/Content/Sound/_resource/SE/System/System.acb': sys, 'SoulcaliburVI/Content/Sound/_resource/SE/BG/BG_CMN.acb': stage }, KEY);
   const tables = Buffer.alloc(0x600, 0x55);
   WIN.forEach((v, i) => tables.writeFloatLE(v, 0x100 + i * 4)); [0, 2 / 3, 2 / 5, 2 / 7].forEach((v, i) => tables.writeFloatLE(v, 0x400 + i * 4));
   fs.writeFileSync(path.join(gameDir, 'Binaries', 'Win64', 'SoulcaliburVI.exe'), Buffer.concat([crypto.randomBytes(3000), Buffer.from('\0' + KEY.toString('hex') + '\0', 'latin1'), tables]));
@@ -207,8 +207,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(m.sfx, { move: 'sfx/move.wav' });                       // decide is damaged, the rest missing: synthesized
   assert.deepEqual(m.sfxMissing, ['decide', 'cancel', 'tab', 'tick']);
   assert.equal(fs.readFileSync(path.join(outDir, 'sfx', 'move.wav')).readUInt32LE(40), 3072 * 2 * 2);
-  assert.match(m.stamp, /\|v3$/);
-  assert.equal(m.clash, 'sfx/clash.wav'); assert.equal(fs.readFileSync(path.join(outDir, 'sfx', 'clash.wav')).readUInt32LE(40), 3072 * 2 * 2);
+  assert.match(m.stamp, /\|v4$/);
+  assert.deepEqual(m.steps, ['sfx/step0.wav', 'sfx/step1.wav']); for (const f of m.steps) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
   const wav = fs.readFileSync(path.join(outDir, 'menu.wav'));
   assert.equal(wav.readUInt32LE(40), 3072 * 2 * 2);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outDir, 'index.json'), 'utf8')), m);
@@ -216,6 +216,6 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(await extractMusicAsync({ gameDir, outDir: path.join(gameDir, 'out2') }), m);
   const owner = extractMusic({ gameDir, outDir: path.join(gameDir, 'out3'), track: 'soulEdge' });
   assert.equal(owner.cue, '309_Gallery_BGM_SoulEdge'); assert.equal(owner.loopEnd, m.loopEnd, 'the first recording');
-  assert.match(owner.stamp, /\|v3\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
+  assert.match(owner.stamp, /\|v4\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
   await assert.rejects(extractMusicAsync({ gameDir: path.join(gameDir, 'nope'), outDir }), /ENOENT/);
 });

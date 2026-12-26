@@ -1,4 +1,4 @@
-// Options > Lighting > Fighter lighting per stage: the numbers, the file for the mod, the pictures and the screen's wiring.
+// Options > Advanced > Lighting > Fighter lighting per stage: the numbers, the file for the mod, the pictures and the screen's wiring.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from '../../ui/stage-light.js';
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -43,21 +43,21 @@ test('Agent: stage light goes to the mod\'s file, known stages and numbers only;
 });
 test('stage light screen: opened from Lighting, sent on connect and on change, back to its button', () => {
   const html = read('../../ui/index.html'), app = read('../../ui/app.js');
-  const p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="sound"')); assert.match(p, /id="stage-light-open"/);
+  const p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="bars"')); assert.match(p, /id="stage-light-open"/);
   const d = html.slice(html.indexOf('id="stage-light"'), html.indexOf('</dialog>', html.indexOf('id="stage-light"')));
   for (const id of ['sl-stage', 'sl-own', 'sl-sug', 'sl-fighters', 'sl-light', 'sl-tint', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
   assert.match(app, /S\.bridge\.send\(\{ t: 'stage-light', stages: stageLight\(\) \}\)/, 'on connect'); assert.match(app, /S\.bridge\?\.send\?\.\(\{ t: 'stage-light'/, 'on change');
   assert.match(app, /slDlg\.addEventListener\('close', [^\n]*#stage-light-open/);
 });
 test('glow: the mod makes glowing parts three times as bright, again for every new fighter, and puts the game\'s own colours back', () => {
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Glowing eyes and weapons (launcher Options > Lighting)'); assert.ok(at > 0);
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Glowing eyes and weapons (launcher Options > Advanced > Lighting)'); assert.ok(at > 0);
   const b = lua.slice(at, lua.indexOf('\n-- Faraway Meadow (STG015)', at));
   assert.match(b, /local SOFT = 3\b/); assert.match(b, /\\nglow \(\[01\]\)/); assert.match(b, /NotifyOnNewObject, "\/Script\/LuxorGame\.LuxBattleChara"/);
   for (const p of ['EmissionColor1', 'EmissionColor4', 'IrisEmission', 'EvilIrisEmission']) assert.ok(b.includes(`"${p}"`), p);
   assert.doesNotMatch(read('../src/agent.js'), /g\.ground/, 'nothing left of Ground detail');
 });
 test('firelight: the mod turns Astral Chaos\' own lights to fire, on that stage only, together with the per-stage numbers, and puts the colours back', () => {
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Lighting)'); assert.ok(at > 0);
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Advanced > Lighting)'); assert.ok(at > 0);
   const b = lua.slice(at, lua.indexOf('\n-- Glowing eyes and weapons', at));
   assert.match(b, /\\nfire \(\[01\]\)/); assert.match(b, /fire and code == "STG004"/);
   for (const l of ['MainLight', 'CharaLight01', 'CharaLight03']) assert.match(b, new RegExp(`${l} = \\{`), l);
@@ -65,7 +65,7 @@ test('firelight: the mod turns Astral Chaos\' own lights to fire, on that stage 
   assert.match(b, /if want ~= "" or fire then dirtyAt/, 'also set for a stage loaded later');
 });
 test('stage colours: the mod has two colours for every stage but Astral Chaos (firelight), sets them on the fighter lights only and evens out the brightness', () => {
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Lighting)');
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Advanced > Lighting)');
   const b = lua.slice(at, lua.indexOf('\n-- Glowing eyes and weapons', at)), t = b.slice(b.indexOf('local TINT = {'), b.indexOf('\n  }', b.indexOf('local TINT = {')));
   for (const c of STAGE_CODES) assert.equal(new RegExp(`\\b${c} = \\{ \\{ \\d+, \\d+, \\d+ \\}, \\{ \\d+, \\d+, \\d+ \\} \\}`).test(t), c !== 'STG004', c);
   assert.match(b, /lum\(w\.r, w\.g, w\.b\) \/ lum\(/, 'same brightness as the game\'s own colour');
@@ -74,13 +74,13 @@ test('stage colours: on Astral Chaos the switch in the menu is the Firelight swi
   const app = read('../../ui/app.js'); assert.match(app, /FIRE_STAGE = 'STG004'/); assert.match(app, /setFirelight\(/);
 });
 test('floor light: with the stage colours the weaker fighter lights take the floor\'s colour and shine up from below, and are turned back afterwards', () => {
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Lighting)');
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Fighter lighting per stage (launcher Options > Advanced > Lighting)');
   const b = lua.slice(at, lua.indexOf('\n-- Glowing eyes and weapons', at));
   assert.match(b, /local UP, PITCH = [\d.]+, 65\b/); assert.match(b, /mob = o\.Mobility/, 'how the game placed it is kept');
   assert.match(b, /o\.Mobility = 2/, 'a stationary light cannot be turned'); assert.match(b, /o\.Mobility = w\.mob/, 'put back');
 });
-test('lighter shadows: a slider on Options > Lighting, 0 by default; sent on connect and on change', () => {
-  const html = read('../../ui/index.html'), app = read('../../ui/app.js'), p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="sound"'));
+test('lighter shadows: a slider on Options > Advanced > Lighting, 0 by default; sent on connect and on change', () => {
+  const html = read('../../ui/index.html'), app = read('../../ui/app.js'), p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="bars"'));
   assert.match(p, /Lighter shadows[^\n]*<input type="range" id="lit-shade" min="0" max="100" step="10">/); assert.match(p, /<small>Only for players without HDR\. It does nothing while HDR output is on\.<\/small>/, 'the note on the slider');
   assert.match(app, /S\.bridge\.send\(\{ t: 'game-shade', value: gameShade\(\) \}\)/, 'on connect'); assert.match(app, /\$\('#lit-shade'\)\.oninput = [^\n]*t: 'game-shade'/, 'on change');
 });
@@ -91,7 +91,7 @@ test('lighter shadows: whole percents only reach the mod, which uses them withou
   await a.onUi({ t: 'game-shade', value: 60 }); assert.equal(file(), 'shade 60\n');
   for (const bad of ['60', 1.5, -10, 101, null, '5\nblur 0']) await a.onUi({ t: 'game-shade', value: bad });
   assert.equal(file(), 'shade 60\n'); await a.onUi({ t: 'game-shade', value: 0 }); assert.equal(file(), 'shade 0\n');
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Lighter shadows (launcher Options > Lighting)'); assert.ok(at > 0);
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Lighter shadows (launcher Options > Advanced > Lighting)'); assert.ok(at > 0);
   const b = lua.slice(at, lua.indexOf('\n-- Fighter lighting per stage', at));
   assert.match(b, /\\nshade \(%d\+\)/); assert.match(b, /hdr\.on\(\)/); for (const k of ['ColorContrastShadows', 'ColorCorrectionShadowsMax']) assert.ok(b.includes(k), k);
 });

@@ -75,7 +75,7 @@ The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/
   `r.HDR.Display.OutputDevice` from Engine.ini does not take at start: the mod sets 3, then the wanted value.
 - ReShade's SDR effects distort the HDR picture; the launcher shows a hint when `dxgi.dll` is ReShade.
 
-### Health bar packs (Options > Health bars)
+### Health bar packs (Options > Advanced > Health bars)
 Design and pack format: `docs/design/specs/2026-12-20-health-bar-packs-design.md`.
 - Packs: `%LOCALAPPDATA%\SC6Netplay\healthbars\<id>` (bars.json + PNGs; `.sc6bars` = the same zipped); `applied.json` there
   names the one in use; `.game\` caches the game's own health bar pictures as PNGs.

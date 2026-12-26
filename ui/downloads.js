@@ -1,6 +1,6 @@
 // The Downloads window: extra ground textures, themes and health bar packs from the project's release page, fetched and
-// installed by the bridge (/downloads, bridge/src/downloads-agent.js). Opened from Options > Game > Ground textures,
-// Options > Launcher and Options > Health bars, each on its own tab. A download goes on while the window is closed.
+// installed by the bridge (/downloads, bridge/src/downloads-agent.js). Opened from Options > Advanced (ground
+// textures, health bars) and Options > Launcher (themes), each on its own tab. A download goes on while the window is closed.
 // Pure helpers first (tested in bridge/test/downloads.test.js).
 
 export const TABS = ['ground', 'theme', 'bars'];
@@ -34,7 +34,7 @@ export function groundView(g, job, catalog) {
   return { note, button, toggle: have, on: g.on, remove: have, off: !!job };
 }
 
-/** The text on the button in Options > Game. */
+/** The text on the button in Options > Advanced. */
 export const groundLabel = g => (!g?.have ? 'Download' : g.on ? 'On' : 'Off');
 
 const $ = s => document.querySelector(s);
@@ -61,7 +61,7 @@ export function createDownloads({ toast = () => {}, onInstalled = () => {} } = {
     draw();
     // the button that had the highlight is gone (Cancel, or one that is greyed out now): on to the pack's own button
     const a = document.activeElement; if (dlg.open && !ask.open && (a === document.body || a?.offsetParent === null || a?.disabled)) (byKey(ix?.last?.key) ?? first()).focus();
-    if (ix && (ix.job || (dlg.open && ix.catalog.state === 'loading'))) timer = setTimeout(load, 500);
+    if (ix && (ix.job || (dlg.open && ix.catalog.state === 'loading'))) timer = setTimeout(load, 500, true);
   }
   function draw() {
     $('#ground-open').textContent = groundLabel(ix?.ground);

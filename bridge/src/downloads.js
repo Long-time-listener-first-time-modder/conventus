@@ -62,6 +62,7 @@ async function get(url, { fetch: doFetch = globalThis.fetch, base = null, signal
 /** The list from the release page: checkCatalog's entries. */
 export async function fetchCatalog({ base = null, timeoutMs = 15000, ...net } = {}) {
   const res = await get(fileUrl({ file: 'packs.json' }, base ?? SITE), { ...net, base, signal: AbortSignal.timeout(timeoutMs) });
+  if (res.status === 404) { await res.body?.cancel?.().catch(() => {}); return []; }                  // nothing published yet
   if (res.status !== 200) { await res.body?.cancel?.().catch(() => {}); throw new Error(`the release page answered ${res.status}`); }
   const parts = []; let n = 0;
   for await (const c of res.body) { n += c.length; if (n > LIST_MAX) throw new Error('the list is too big'); parts.push(c); }

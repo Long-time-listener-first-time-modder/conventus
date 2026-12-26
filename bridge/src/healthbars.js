@@ -1,4 +1,4 @@
-// Health bar packs (Options > Health bars): pictures that take the place of the game's own health bar pictures.
+// Health bar packs (Options > Advanced > Health bars): pictures that take the place of the game's own health bar pictures.
 // A pack is a folder in %LOCALAPPDATA%\SC6Netplay\healthbars\<id> (or a .sc6bars zip of the same files): bars.json plus
 // PNGs. Applying one rebuilds those game pictures (Texture2D) from the pack's PNGs - same size and format, read from the
 // player's own game files - and writes them into one plain pak, Content\Paks\~mods\zzz_ConventusHealthBars_P.pak, which
@@ -471,7 +471,7 @@ const STARTER_README = `Your own health bars
 
 Each PNG here is one of the game's own health bar pictures, at the size the game uses.
 1. Paint over the ones you want to change (keep the size; a different size is stretched to fit).
-2. In the launcher: Options > Health bars, pick this pack, press Apply.
+2. In the launcher: Options > Advanced > Health bars, pick this pack, press Apply.
 Before you share the pack: delete the PNGs you did not change, and their lines in bars.json.
 A preview.png (a screenshot of your bars in a fight) shows in the launcher when bars.json has "preview": "preview.png".
 `;

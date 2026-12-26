@@ -14,7 +14,7 @@ import { artStamp } from './gameart/extract.js';
 import { readGround, writeGroundPak, readGroundPak, groundSource, groundPaks, groundPak, groundDir } from './ground.js';
 
 export const DEFAULT_DOWNLOADS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'downloads');
-const FRESH_MS = 10 * 60000, SPARE = 200 << 20, LOCKED = ['EBUSY', 'EPERM', 'EACCES'], GROUND = 'ground';
+const FRESH_MS = 10 * 60000, FAILED_MS = 30000, SPARE = 200 << 20, LOCKED = ['EBUSY', 'EPERM', 'EACCES'], GROUND = 'ground';
 const MATCH = 'Finish the match first.', BUSY = 'Something else is being installed. Try again in a moment.';
 const gb = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 const pictureType = b => (b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : null);
@@ -29,15 +29,15 @@ export const downloadMethods = {
   },
   dlSave() { const f = path.join(this.dlDir(), 'installed.json'); fs.mkdirSync(this.dlDir(), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(this.dlState())); fs.renameSync(f + '.tmp', f); },
 
-  /** the list from the release page, asked for again after ten minutes (or force) */
+  /** the list from the release page, asked for again after ten minutes, or half a minute when it failed (or force) */
   async downloadsRefresh(force = false) {
     const c = (this._dlCat ??= { state: 'idle', packs: [], at: 0 });
     if (c.state === 'loading') return c.wait;
-    if (!force && c.state === 'ready' && Date.now() - c.at < FRESH_MS) return;
+    if (!force && Date.now() - c.at < ({ ready: FRESH_MS, failed: FAILED_MS }[c.state] ?? 0)) return;
     c.state = 'loading';
     return (c.wait = (async () => {
       try { Object.assign(c, { packs: await fetchCatalog(this.downloadsNet), state: 'ready', error: null, at: Date.now() }); }
-      catch (e) { Object.assign(c, { state: 'failed', packs: [], error: 'The list of downloads could not be loaded. Check your internet connection and try again.' }); this.log?.('bridge: downloads: ' + e.message); }
+      catch (e) { Object.assign(c, { state: 'failed', packs: [], at: Date.now(), error: 'The list of downloads could not be loaded. Check your internet connection and try again.' }); this.log?.('bridge: downloads: ' + e.message); }
     })());
   },
 
@@ -122,7 +122,7 @@ export const downloadMethods = {
       if (mine && id !== mine.id) this.themes.remove(mine.id);                                          // the new version has another name
     }
     items[p.key] = { version: p.version, id }; this.dlSave();
-    return p.type === 'bars' ? `${p.name} is installed. Pick it in Options > Health bars.` : `${p.name} is installed. Pick it in Options > Launcher.`;
+    return p.type === 'bars' ? `${p.name} is installed. Pick it in Options > Advanced > Health bars.` : `${p.name} is installed. Pick it in Options > Launcher.`;
   },
 
   // ---------- ground textures ----------

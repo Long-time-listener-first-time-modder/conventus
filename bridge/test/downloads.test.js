@@ -124,8 +124,22 @@ test('a pack installed by hand counts as here', async () => {
   assert.equal(item(a.downloadsIndex(), 'bars/gold').state, 'have'); s.close();
 });
 
-test('no list: a message, and everything else still answers', async () => {
+test('nothing published yet: an empty list, not an error', async () => {
   const { a, s, files } = await setup(); files['packs.json'] = undefined; await a.downloadsRefresh();
+  const ix = a.downloadsIndex(); assert.equal(ix.catalog.state, 'ready'); assert.deepEqual(ix.items, []); assert.equal(ix.ground.available, false); s.close();
+});
+
+test('a list that cannot be loaded says so and stays that way: the window asking for the state does not start it again', async () => {
+  const { a, s } = await setup(); s.close(); let asked = 0; a.downloadsNet = { fetch: async () => { asked++; throw new Error('offline'); } };
+  const srv = http.createServer((q, r) => a.serveDownloads(q, r, new URL(q.url, 'http://x'))); await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const get = async () => (await (await fetch(`http://127.0.0.1:${srv.address().port}/downloads/index.json`)).json()).catalog.state;
+  await get(); await until(() => a._dlCat.state === 'failed'); const n = asked;
+  for (let i = 0; i < 5; i++) assert.equal(await get(), 'failed'); assert.equal(asked, n);
+  await a.downloadsRefresh(true); assert.ok(asked > n, 'Try again asks again'); srv.closeAllConnections(); srv.close();
+});
+
+test('no list: a message, and everything else still answers', async () => {
+  const { a, s, files } = await setup(); files['packs.json'] = Buffer.from('<html>'); await a.downloadsRefresh();
   const ix = a.downloadsIndex(); assert.equal(ix.catalog.state, 'failed'); assert.match(ix.catalog.error, /could not be loaded/); assert.deepEqual(ix.items, []); assert.equal(a.downloadStart('theme/moon').ok, false); s.close();
 });
 

@@ -41,7 +41,7 @@ import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
 import { writeBindsFile, writePadsFile } from './binds.js';
 import { writeSoundFile, readSoundState } from './sound.js';
-/** The lighting switches of Options > Lighting, as the mod reads them in sc6probe_gfx.txt. */
+/** The lighting switches of Options > Advanced > Lighting, as the mod reads them in sc6probe_gfx.txt. */
 export const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow', 'fire'];
 // after a result the game's win animation plays before the after-battle menu opens (the pads are held meanwhile)
 export const WIN_ANIM_MS = 6000;
@@ -823,7 +823,7 @@ export class Agent {
       if (this.ui && this.ui.readyState === this.ui.OPEN && born != null && this.uiBorn != null && born < this.uiBorn) { ws.close(4001, 'an older launcher window'); return; }
       if (this.ui && this.ui.readyState === this.ui.OPEN) this.ui.close(4000, 'replaced by a newer UI connection');
       this.ui = ws; this.uiBorn = born;
-      this.hdrPlaceLauncher?.(); this.hdrWatch?.();                         // on the chosen screen (Options > Game > Screen)
+      this.hdrPlaceLauncher?.(); this.hdrWatch?.();                         // on the chosen screen (Options > Game)
       if (this.game.state) ws.send(JSON.stringify(this.gameMessage()));
       ws.send(JSON.stringify(this.ownedMessage()));
       ws.send(JSON.stringify(this.artMessage()));

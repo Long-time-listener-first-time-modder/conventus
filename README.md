@@ -23,7 +23,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 - **Start here:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 - **Play:** [Casual and lobbies](#casual-quick-match-lobbies) · [Ranked](#ranked) · [Tournaments](#tournaments) · [Practice](#practice) · [Character select](#character-select) · [In the fight](#in-the-fight) · [After the fight](#after-the-fight) · [Spectating](#spectating)
 - **You:** [Your profile](#your-profile) · [Friends](#friends) · [Character creator](#character-creator)
-- **Set it up:** [Options](#options) · [Health bars](#health-bars-tab) · [Themes](#launcher)
+- **Set it up:** [Options](#options) · [Health bars](#advanced-health-bars) · [Themes](#launcher)
 - **Host and build:** [Hosting a server](#hosting-a-server) · [Build from source](#build-from-source) · [Project layout](#project-layout) · [Contributing](#contributing)
 
 > **Tip:** GitHub's **Outline** button (the list icon at the top right of this file) shows every section and
@@ -99,7 +99,7 @@ Under the login form are three more buttons, for when the server can't be reache
 ![The offline menu](docs/images/40-offline.jpg)
 
 The launcher starts the game **borderless**, because exclusive fullscreen does not hide cleanly. Resolution, display mode
-and the monitor or TV are in [Options → Screen](#screen).
+and the monitor or TV are in [Options → Game](#game).
 
 ## The main menu
 
@@ -113,7 +113,6 @@ On the right, from top to bottom:
 - **Your card**: your picture, name and player ID, your record, your reliability (how often you finish your ranked
   games), and each ranked mode with its rank emblem, rating and record. **Shown title** and **Shown badges** choose what
   others see beside your name. **View my profile** opens [your profile page](#your-profile), and **Log out** is next to it.
-- **Upcoming tournaments**: what players have announced, one at a time. See [Upcoming tournaments](#upcoming-tournaments).
 - **Send report**: for when something goes wrong. See [Help](#help).
 
 Pictures show next to names everywhere in the launcher: lobbies, chat, friends, character select and the VS screen.
@@ -125,7 +124,7 @@ picture; your Steam name is never used, and [Options → Launcher](#launcher) tu
 | **Casual** | Quick match, the lobby browser, and practice |
 | **Ranked** | Rated matches in two rule sets, and the leaderboards |
 | **Friends** | Your friends list, requests and blocks |
-| **Tournament** | Double elimination brackets up to 500 players, with staff roles, stream tools and upcoming tournaments |
+| **Tournament** | Double elimination brackets up to 500 players, with staff roles and stream tools |
 | **Character creator** | The game's own Character Creation |
 | **Options** | Game graphics, screen and HDR, lighting, sound and headphone 3D sound, button bindings, health bars, launcher theme and music, help, account and advanced settings |
 
@@ -485,15 +484,6 @@ box at the top of the tournament says what yours is for, with a button to its ta
 - Updates are small: the server sends only what changed, at most twice a second, so 500 players don't slow it down.
   Chat is in slow mode (one line every 5 seconds; staff are not slowed).
 
-### Upcoming tournaments
-
-The panel under your profile on the main menu shows the tournaments people have announced, one at a time. **Announce**
-opens a short form: name, day and time (in your own time zone), players and a line about it. A Creator or Mod can link
-their own tournament, so the news gets a **Join** or **Watch** button. Web addresses aren't allowed. Each player can
-have 3 announcements up, and each goes away 6 hours after its start.
-
-![Announcing a tournament](docs/images/49-announce.jpg)
-
 ### Bracket data for web pages and graphics
 
 **Download** above the bracket saves it as JSON (names, seeds, scores, where each winner and loser goes next) or CSV.
@@ -524,8 +514,8 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 
 ## Options
 
-Options has ten tabs: Game, Screen, Lighting, Sound, Controls, Health bars, Launcher, Help, Account and Advanced.
-**LB / RB** switch between them on a pad. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
+Options has seven tabs: Game, Sound, Controls, Launcher, Help, Account and Advanced. **LB / RB** switch between them on a pad.
+Advanced has three sections: Lighting and ground, Health bars, and Troubleshooting. **LT / RT** switch between those. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
 arrows.
 
 ### Game
@@ -545,14 +535,6 @@ arrows.
   about 8 ms later at 120 Hz and 15 ms at 144 Hz, but a button press counts at the same moment. Watching, replays and the
   game's own online modes stay at 60.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
-- **Ground textures** opens [Downloads](#downloads), where you get sharper ground for 16 stages. The button then shows whether they are on or off.
-
-Everything but Quality and Ground textures applies at once.
-
-### Screen
-
-![Options: Screen](docs/images/20-options-screen.jpg)
-
 - **Screen** picks the monitor or TV for the game; the launcher moves there too. **Resolution**, **display mode**
   (Borderless or Window) and **V-Sync** are here as well. These restart the game. The mod needs a normal window, so the
   launcher always starts the game borderless: if exclusive fullscreen was picked in the game's own Options, it switches
@@ -564,29 +546,6 @@ Everything but Quality and Ground textures applies at once.
   dark stage Replica Kaer Morhen with Nightmare and the burning Inferno, so you can judge shadows and highlights together.
 
 ![Adjusting HDR beside the game](docs/images/39-hdr-adjust.jpg)
-
-### Lighting
-
-![Options: Lighting](docs/images/21-options-lighting.jpg)
-
-Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
-brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of a fighter that shine, like Nightmare's eyes, glow brighter.
-A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that stage light up the floor and the fighters.
-All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
-
-**Lighter shadows** is a slider that brings out more detail in the dark parts of the picture. It is only for players without HDR: while HDR output
-is on it does nothing, since HDR has sliders of its own.
-
-**Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
-pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders and a switch:
-
-- **Fighter lights**: how strong those extra lights are, from 0 to 100% of the game's own.
-- **Stage light**: the stage's sun, moon or window light, from 100 to 200%. It falls on the fighters too.
-- **Stage colors**: gives those extra lights the colors of the stage, like orange at sunset or blue under the moon. One of them shines up
-  from below in the color of the floor. On Astral Chaos this is the Firelight switch.
-
-**Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
-also in a fight, and only on your screen.
 
 ### Sound
 
@@ -607,9 +566,9 @@ Everything here applies at once, also in a fight, and only on your PC. It does n
 
 ![The ear test](docs/images/63-ear-test.jpg)
 
-Everyone's ears shape sound differently, so 3D sound needs a profile that suits yours. **Find my ear profile** takes about two minutes: a sword clash
-passes behind your head and then crosses in front of you, you listen to two profiles and keep the better one, about eleven times. The right one stays in front when it is in
-front, and passes behind your head, not through it. If you already know your profile from another game (for example IRC 1002), pick it under **Ear profile**.
+Everyone's ears shape sound differently, so 3D sound needs a profile that suits yours. **Find my ear profile** takes under a minute: footsteps
+walk around you, behind your head and then past in front. You hear four examples that differ as much as possible and pick the one that sounds most like
+that. The next four are the ones most like your pick, and after three choices you have your profile. If you already know your profile from another game (for example IRC 1002), pick it under **Ear profile**.
 
 #### Why sound is worth setting up
 
@@ -640,37 +599,6 @@ front, and passes behind your head, not through it. If you already know your pro
 - Changes apply at once, in Practice and in online matches. The keyboard keeps its own keys. Your opponent needs nothing.
 
 ![Set up your controller](docs/images/61-controller-setup.jpg)
-
-### Health bars tab
-
-Swap the game's health bars, timer and fight lettering for other pictures.
-
-![Options: Health bars](docs/images/55-options-health-bars.jpg)
-
-- **Conventus Gilt** comes with the launcher and is on from the start. Pick a pack and press **Apply**. The game loads
-  health bars when it starts, so Apply restarts it (never during a match). **The game's own** puts the original bars back.
-- Each picture shows as **Game | Pack**, so you see what changes before you apply it.
-- **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
-  its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
-  press Apply. **Export** saves a pack as a `.sc6bars` file to share; **Install pack**, or dropping a `.sc6bars` into the
-  packs folder, adds one. Before sharing, delete the pictures you did not change.
-- A pack can also recolour the game's other fight pictures (the soul gauge, hit and K.O. effects) without drawing them, and
-  choose the life bar's colours for full, normal, low and almost empty health.
-- Only your game shows your bars: your opponent and anyone watching see their own. Nothing about them goes online.
-
-**19 ready-made packs** are on the [health bar packs page](https://github.com/Long-time-listener-first-time-modder/conventus/releases/tag/healthbar-packs-1).
-Each has its own life bars, timer, soul gauge, fight lettering and win and lose art:
-
-![The 19 health bar packs](docs/images/60-health-bar-packs.jpg)
-
-1. In **Options > Health bars**, press **Get more** and then **Download** on the packs you want.
-2. Press **Done**, pick the pack in the list and press **Apply**.
-
-A file you have already: press **Install pack** and pick it, or press **Open folder** and copy it in.
-
-How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
-`Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
-Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-health-bar-packs-design.md](docs/design/specs/2026-12-20-health-bar-packs-design.md).
 
 ### Launcher
 
@@ -706,7 +634,7 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
   it, keep both with a version number (v1, v2, ...), rename it, or go back.
 - A theme is a `.sc6theme` file: **Save and export** makes one to share. [docs/theme-template](docs/theme-template)
   lists every setting.
-- **Health bar themes** are made in [Options → Health bars](#health-bars-tab), not in the theme editor:
+- **Health bar themes** are made in [Options → Advanced → Health bars](#advanced-health-bars), not in the theme editor:
   - **Make your own** makes a starter pack from your copy of the game, with every fight picture it can replace, and
     opens its folder. Paint over the pictures you want to change and delete the rest.
   - The pack's `bars.json` names the pack and its author, maps each game picture to your PNG, and can also recolour
@@ -721,10 +649,66 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
   lobby.
 - **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC.
 
+### Advanced: lighting and ground
+
+![Options: Lighting](docs/images/21-options-lighting.jpg)
+
+Five switches for better shadows and shading: soft shadows, contact shadows, distant shadows, deeper ambient shading and
+brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of a fighter that shine, like Nightmare's eyes, glow brighter.
+A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that stage light up the floor and the fighters.
+All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
+
+**Lighter shadows** is a slider that brings out more detail in the dark parts of the picture. It is only for players without HDR: while HDR output
+is on it does nothing, since HDR has sliders of its own.
+
+**Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
+pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders and a switch:
+
+- **Fighter lights**: how strong those extra lights are, from 0 to 100% of the game's own.
+- **Stage light**: the stage's sun, moon or window light, from 100 to 200%. It falls on the fighters too.
+- **Stage colors**: gives those extra lights the colors of the stage, like orange at sunset or blue under the moon. One of them shines up
+  from below in the color of the floor. On Astral Chaos this is the Firelight switch.
+
+**Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
+also in a fight, and only on your screen.
+
+**Ground textures** opens [Downloads](#downloads), where you get sharper ground for 16 stages. The button then shows whether they are on or off.
+
+### Advanced: health bars
+
+Swap the game's health bars, timer and fight lettering for other pictures.
+
+![Options: Health bars](docs/images/55-options-health-bars.jpg)
+
+- **Conventus Gilt** comes with the launcher and is on from the start. Pick a pack and press **Apply**. The game loads
+  health bars when it starts, so Apply restarts it (never during a match). **The game's own** puts the original bars back.
+- Each picture shows as **Game | Pack**, so you see what changes before you apply it.
+- **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
+  its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
+  press Apply. **Export** saves a pack as a `.sc6bars` file to share; **Install pack**, or dropping a `.sc6bars` into the
+  packs folder, adds one. Before sharing, delete the pictures you did not change.
+- A pack can also recolour the game's other fight pictures (the soul gauge, hit and K.O. effects) without drawing them, and
+  choose the life bar's colours for full, normal, low and almost empty health.
+- Only your game shows your bars: your opponent and anyone watching see their own. Nothing about them goes online.
+
+**19 ready-made packs** are on the [health bar packs page](https://github.com/Long-time-listener-first-time-modder/conventus/releases/tag/healthbar-packs-1).
+Each has its own life bars, timer, soul gauge, fight lettering and win and lose art:
+
+![The 19 health bar packs](docs/images/60-health-bar-packs.jpg)
+
+1. In **Options > Advanced > Health bars**, press **Get more** and then **Download** on the packs you want.
+2. Press **Done**, pick the pack in the list and press **Apply**.
+
+A file you have already: press **Install pack** and pick it, or press **Open folder** and copy it in.
+
+How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
+`Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
+Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-health-bar-packs-design.md](docs/design/specs/2026-12-20-health-bar-packs-design.md).
+
 ### Downloads
 
 Extra ground textures, themes and health bars, straight from this project's release page. The window opens with **Ground
-textures** in Options > Game, and with **Get more** in Options > Launcher and Options > Health bars.
+textures** and with **Get more** at the health bars, both in Options > Advanced, and with **Get more** in Options > Launcher.
 
 - **Ground textures** are sharper ground pictures for 16 stages, drawn new for Conventus: about 1.6 GB to download and 1.9 GB on your
   drive. They stay off until you switch them on, and switching restarts the game. **Remove** frees the space again.
@@ -759,7 +743,7 @@ It sends nothing about you. The ground files hold only our own pictures: the lau
 
   ![Delete account](docs/images/56-delete-account.jpg)
 
-- **Advanced**: **Show the game window while it loads** (for troubleshooting), the game and mod folder, and the
+- **Advanced: troubleshooting**: **Show the game window while it loads** (for troubleshooting), the game and mod folder, and the
   **lobby server** address. Only change the server to test another one; both players must use the same server.
 
 ![Options: Advanced](docs/images/17-options-advanced.jpg)
@@ -799,7 +783,7 @@ The prompts in the bottom-right corner show what each button does on the current
 - **A match dropped or desynced**: use Options → Help → **Send report**, and say when it happened.
 - **Frame rate drops on Far Away Meadows above 4K**: this stage is the heaviest at very high resolutions, even on a
   fast PC (seen on an i7-12700K with an RTX 3080). Lower **Render scale** in Options → Game, or turn off the
-  [Lighting](#lighting) switches one by one.
+  [Lighting](#advanced-lighting-and-ground) switches one by one.
 - **Opponent can't connect**: both players must use the same lobby server (Options → Advanced). Strict routers can
   block peer-to-peer play; a wired connection helps.
 

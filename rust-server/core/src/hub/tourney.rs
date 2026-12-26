@@ -567,7 +567,6 @@ impl Hub {
 
     pub(crate) fn tick_tournaments(&mut self, now: f64) {
         self.tn_cache_gc();
-        self.news_gc();
         let ids: Vec<String> = self.tournaments.keys().cloned().collect();
         for tid in ids {
             if self.tournaments.get(&tid).is_some_and(|tv| tv["state"] != "done") { self.tn_presence_tick(&tid); }

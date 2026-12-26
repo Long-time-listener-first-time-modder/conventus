@@ -6,9 +6,9 @@ const html = read('ui/index.html'), app = read('ui/app.js');
 const opts = html.slice(html.indexOf('id="screen-options"'));
 const panel = t => { const i = opts.indexOf(`data-panel="${t}"`); return opts.slice(i, opts.indexOf('class="tab-panel"', i + 1)); };
 
-test('Options has a Sound tab between Lighting and Controls', () => {
+test('Options has a Sound tab between Game and Controls', () => {
   const tabs = [...opts.slice(0, opts.indexOf('tab-panel')).matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs, ['game', 'screen', 'lighting', 'sound', 'controls', 'bars', 'launcher', 'help', 'account', 'advanced']);
+  assert.deepEqual(tabs, ['game', 'sound', 'controls', 'launcher', 'help', 'account', 'advanced']);
 });
 test('Sound tab: every control once; Game volume moved here and keeps its saved value', () => {
   const p = panel('sound');

@@ -1073,7 +1073,7 @@ local function hdrConsole(cmd)
   return true
 end
 gameLoop(500, function() local ok, err = pcall(hdr.poll, MOD_DIR, hdrConsole); if not ok then log("hdr: poll error " .. tostring(err)) end end)
--- Graphics (launcher Options > Game / Screen). sc6probe_gfx.txt holds "key value" lines: blur 0|1, aa default|steady,
+-- Graphics (launcher Options > Game). sc6probe_gfx.txt holds "key value" lines: blur 0|1, aa default|steady,
 -- scale 100|125|150|175|200, filter default|trilinear|2|4|8|16 (r.MaxAnisotropy; the engine's samplers follow it at once;
 -- default only undoes our own, to the game's value at its texture quality); no file, unknown lines or values = the game's own look. Each key is applied when it changes.
 -- blur: r.DepthOfFieldQuality 0 (the game rewrites the camera's far blur every frame, so that value can't be held); 2,
@@ -1123,7 +1123,7 @@ gameLoop(1000, function()
   if not ok then log("gfx: error " .. tostring(err)) end
 end)
 
--- Lighting (launcher Options > Lighting). Lines "soft|contact|distant|ambient|bounce 0|1" in the same sc6probe_gfx.txt; all
+-- Lighting (launcher Options > Advanced > Lighting). Lines "soft|contact|distant|ambient|bounce 0|1" in the same sc6probe_gfx.txt; all
 -- 0 or missing = nothing is touched, the base game's own lighting. Values: the owner's live tuning, 2026-12-18 (design
 -- docs/design/specs/2026-12-18-lighting-options-design.md). Every object's own value is kept before the first
 -- change and put back when the switch goes off. Objects are searched only when a switch changes and once
@@ -1314,7 +1314,7 @@ do
   end)
 end
 
--- Lighter shadows (launcher Options > Lighting): "shade 0-100" in sc6probe_gfx.txt, for the picture without HDR only (HDR has a
+-- Lighter shadows (launcher Options > Advanced > Lighting): "shade 0-100" in sc6probe_gfx.txt, for the picture without HDR only (HDR has a
 -- colour grade of its own above). Less contrast in the dark parts of the picture, through the engine's own grading of every
 -- PostProcessVolume and camera; 0 puts back what each had. Looks only, this PC only.
 do
@@ -1367,7 +1367,7 @@ do
   end)
 end
 
--- Fighter lighting per stage (launcher Options > Lighting): "fit <stage code> <fighter lights %> <stage light %> [tint]" in
+-- Fighter lighting per stage (launcher Options > Advanced > Lighting): "fit <stage code> <fighter lights %> <stage light %> [tint]" in
 -- sc6probe_gfx.txt. A stage lights its fighters with directional lights of their own (lighting channel 1 only) beside its
 -- real light (channel 0, casts shadows), which reaches them too but is drowned out on dark stages. Only the Intensity is
 -- set, from the game's own number each time; stages without a line are left alone or put back. Looks only, this PC only.
@@ -1480,7 +1480,7 @@ do
   end)
 end
 
--- Glowing eyes and weapons (launcher Options > Lighting): "glow 0|1" in sc6probe_gfx.txt. The fighters' materials have glow
+-- Glowing eyes and weapons (launcher Options > Advanced > Lighting): "glow 0|1" in sc6probe_gfx.txt. The fighters' materials have glow
 -- colours of their own; three times as bright, the stage's own bloom gives them a soft glow. Always from the game's own
 -- colour: a value that is not the one set here last is the game's (another fighter, or changed by the game). Only names and
 -- numbers are kept, never a material. Done when the switch changes and once after new fighters load. Looks only, this PC only.

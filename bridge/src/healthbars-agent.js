@@ -1,5 +1,5 @@
 // Health bar packs in the bridge (healthbars.js), mixed into Agent. HTTP under /healthbars/ for the launcher's
-// Options > Health bars page (ui/healthbars.js):
+// Options > Advanced > Health bars page (ui/healthbars.js):
 //   GET  /healthbars/index.json         { packs, applied, dir, game: { state, pictures, error }, last }
 //   GET  /healthbars/game/<name>.png    one of the game's own health bar pictures (made from the player's game files)
 //   GET  /healthbars/<id>/<file>        a pack's picture;  GET /healthbars/<id>.sc6bars  the pack as a file to share

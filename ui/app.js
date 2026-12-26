@@ -26,7 +26,7 @@ import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
 import { LEVELS, normalizeSound, withPreset, withLevel } from './sound.js';
 import { parseMhr, RATE } from './ears.js';
 import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from './stage-light.js';
-import { createEarTest, renderPath, renderFight, madeClash } from './eartest.js';
+import { createEarTest, renderPath, madeSteps } from './eartest.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
@@ -38,7 +38,6 @@ import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 import { rankIcon, rankBadge } from './rankicons.js';
 import { installRankUp, rankUpOf, previewRankUp } from './rankup.js';
 import { motionOk } from './embers.js';
-import { installNews } from './news.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
@@ -1222,7 +1221,7 @@ const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
 const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
 look.start();
-// health bar packs (healthbars.js): Options > Health bars, launcher only
+// health bar packs (healthbars.js): Options > Advanced > Health bars, launcher only
 const healthBars = createHealthBars({ toast: t => toast(t) });
 // extra ground textures, themes and health bars from the release page (downloads.js), launcher only
 const downloads = createDownloads({ toast: t => toast(t), onInstalled: type => { if (type === 'theme') look.refresh(); else if (type === 'bars') healthBars.render(); } });
@@ -1681,63 +1680,68 @@ $('#snd-profile').onchange = e => saveSound({ ...gameSound(), profile: e.target.
 $('#snd-hrtf').onchange = e => { if (e.target.checked && !gameSound().profile) { e.target.checked = false; openEarTest(); return; } saveSound({ ...gameSound(), hrtf: e.target.checked }); };
 $('#snd-find').onclick = () => openEarTest();
 fetch('ears/index.json').then(r => r.json()).then(x => { earList = x.profiles; renderSound(); }).catch(() => {});
-// Find my ear profile (ui/eartest.js): listen to A and B in turn, keep the better one; about 11 times, then hear the winner in a short fight
-const earDlg = $('#eartest-dialog');
-let ear = null;                                            // { stage, test, index, clash, ctx, hear, play, from }
+// Find my ear profile (ui/eartest.js): four examples, the one you are on plays, a press chooses it; three times, then with and without
+const earDlg = $('#eartest-dialog'), ET = ['a', 'b', 'c', 'd'].map(x => $('#et-' + x));
+let ear = null;                                            // { stage, test, index, steps, ctx, hear, play, from }
 const earFiles = new Map();
 async function earProfile(id) { if (!earFiles.has(id)) earFiles.set(id, parseMhr(await (await fetch(`ears/${id}.mhr`)).arrayBuffer())); return earFiles.get(id); }
-async function earClash(ctx) {                             // the game's own guard clash (the bridge's sound cache), or one made here
+async function earSteps(ctx) {                             // the game's own footsteps (the bridge's sound cache), or some made here
   try {
-    const m = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); if (!m.clash) throw 0;
-    const b = await ctx.decodeAudioData(await (await fetch('/music/' + m.clash)).arrayBuffer()), o = Float32Array.from(b.getChannelData(0)); let top = 0; for (const v of o) top = Math.max(top, Math.abs(v));
-    if (!(top > 0.01)) throw 0; return o.map(v => v / top * 0.9);
-  } catch { return madeClash(); }
+    const m = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); if (!m.steps) throw 0;
+    return await Promise.all(m.steps.map(async f => { const b = await ctx.decodeAudioData(await (await fetch('/music/' + f)).arrayBuffer()), o = b.getChannelData(0); let top = 0; for (const v of o) top = Math.max(top, Math.abs(v));
+      if (!(top > 0.01)) throw 0; return o.map(v => v / top * 0.5); }));
+  } catch { return madeSteps(); }
 }
 function earStop() { for (const s of ear?.play ?? []) { try { s.src.stop(); } catch {} } if (ear) ear.play = []; }
-/** Two sounds in step, looping; `ear.hear` is the one you hear. */
+/** Sounds in step, looping; `ear.hear` is the one you hear. */
 function earLoop(sounds) {
   earStop(); const at = ear.ctx.currentTime + 0.05;
   ear.play = sounds.map((s, i) => { const b = ear.ctx.createBuffer(2, s.left.length, RATE); b.copyToChannel(s.left, 0); b.copyToChannel(s.right, 1);
     const src = ear.ctx.createBufferSource(), gain = ear.ctx.createGain(); src.buffer = b; src.loop = true; gain.gain.value = i === ear.hear ? 1 : 0; src.connect(gain).connect(ear.ctx.destination); src.start(at); return { src, gain }; });
 }
 function earHear(i) { ear.hear = i; ear.play.forEach((p, k) => p.gain.gain.setTargetAtTime(k === i ? 1 : 0, ear.ctx.currentTime, 0.015)); paintEarHear(); }
-function paintEarHear() { $('#et-a').setAttribute('aria-pressed', String(ear.stage !== 'ready' && ear.hear === 0)); $('#et-b').setAttribute('aria-pressed', String(ear.stage !== 'ready' && ear.hear === 1)); }
-function earText(ask, text, a, b, ok, other) { for (const [id, t] of [['et-ask', ask], ['et-text', text], ['et-a', a], ['et-b', b], ['et-ok', ok], ['et-other', other]]) { $('#' + id).textContent = t ?? ''; if (/^et-(a|b|ok|other)$/.test(id)) $('#' + id).hidden = !t; } paintEarHear(); }
+function paintEarHear() { ET.forEach((b, i) => b.setAttribute('aria-pressed', String(ear.stage !== 'ready' && ear.hear === i))); }
+function earText(ask, text, options, ok, other, back) {
+  $('#et-ask').textContent = ask; $('#et-text').textContent = text; ET.forEach((b, i) => { b.textContent = options[i] ?? ''; b.hidden = !options[i]; });
+  for (const [id, t] of [['#et-ok', ok], ['#et-other', other]]) { $(id).textContent = t ?? ''; $(id).hidden = !t; } $('#et-back').hidden = !back; paintEarHear();
+}
 function earReady() {
   ear.stage = 'ready'; earStop();
-  earText('Put on your headphones', 'Turn off spatial sound in Windows. Check that left is left and right is right; if not, turn your headphones round. It takes about two minutes.', 'Left', 'Right', 'Start', null);
+  earText('Put on your headphones', 'Turn off spatial sound in Windows, and check that left is left. Then three quick choices.', ['Left', 'Right'], 'Start');
   $('#et-ok').focus();
 }
-function earSide(side) { const c = ear.ctx, b = c.createBuffer(2, ear.clash.length, RATE); b.copyToChannel(ear.clash, side); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); }
-async function earPair() {
-  const run = ear, p = run.test.pair(); if (!p) return earResult();
-  run.stage = 'pair'; run.hear = 0; earDlg.dataset.pair = p.join(' ');
-  earText(`Comparison ${run.test.step()} of ${run.test.total()}`, 'The clash passes behind your head, then crosses in front of you. Which one passes behind you, not through your head, and stays in front when it is in front?', 'Listen to A', 'Listen to B', 'Choose A', 'Neither is good');
-  $('#et-a').focus();
-  const s = await Promise.all(p.map(earProfile)); if (ear !== run || run.test.pair() !== p) return;
-  earLoop(s.map(e => renderPath(e, run.clash)));
+function earSide(side) { const c = ear.ctx, s = c.createBufferSource(), b = c.createBuffer(2, ear.steps[side].length, RATE); b.copyToChannel(ear.steps[side], side); s.buffer = b; s.connect(c.destination); s.start(); }
+async function earRound() {
+  const run = ear, o = run.test.options(); if (!o) return earResult();
+  run.stage = 'round'; run.hear = 0; earStop(); earDlg.dataset.pair = o.join(' ');
+  earText(`Step ${run.test.step()} of ${run.test.total()}`, 'Someone walks around you: behind you, then past in front. Which one sounds most like that?', ['A', 'B', 'C', 'D'].slice(0, o.length), null, run.test.step() > 1 ? 'All the same' : null, run.test.step() > 1);
+  ET[0].focus(); const now = run.now = {};
+  const s = await Promise.all(o.map(earProfile)); if (ear !== run || run.now !== now) return;
+  earLoop(s.map(e => renderPath(e, run.steps)));
 }
 async function earResult() {
-  const run = ear, id = run.test.winner(); run.stage = 'result'; run.hear = 0; earStop();
-  if (!id) { earText('No profile fits', 'You turned all of them down. Try again, or keep the game\'s own sound.', null, null, 'Try again', null); $('#et-ok').focus(); return; }
-  earText(id.replace('irc_', 'IRC ') + ' fits you best', 'Hear it in a short fight, and without 3D sound. Save switches headphone 3D sound on.', 'With 3D sound', 'Without', 'Save', 'Try again');
-  $('#et-ok').focus(); const e = await earProfile(id); if (ear !== run || run.stage !== 'result') return; earLoop([renderFight(e, run.clash), renderFight(null, run.clash)]);
+  const run = ear, id = run.test.winner(), now = run.now = {}; run.stage = 'result'; run.hear = 0; earStop();
+  earText(id.replace('irc_', 'IRC ') + ' fits you best', 'Save switches headphone 3D sound on.', ['With 3D sound', 'Without'], 'Save', null, true);
+  $('#et-ok').focus(); const e = await earProfile(id); if (ear !== run || run.now !== now) return; earLoop([renderPath(e, run.steps), renderPath(null, run.steps)]);
 }
 async function openEarTest() {
   if (ear) return;
   let index, ctx; try { index = await (await fetch('ears/index.json')).json(); ctx = new AudioContext({ sampleRate: RATE }); } catch { toast('The ear test could not start.'); return; }
   music.setGameShown(true);                                // the menu music fades out meanwhile
-  ear = { index, ctx, clash: madeClash(), play: [], hear: 0, test: createEarTest(index), from: document.activeElement?.id };
-  earReady(); earDlg.showModal(); $('#et-ok').focus(); const run = ear, c = await earClash(ctx); if (ear === run) ear.clash = c;
+  ear = { index, ctx, steps: madeSteps(), play: [], hear: 0, test: createEarTest(index.tree), from: document.activeElement?.id };
+  earReady(); earDlg.showModal(); $('#et-ok').focus(); const run = ear, c = await earSteps(ctx); if (ear === run) ear.steps = c;
 }
-for (const [i, id] of [[0, '#et-a'], [1, '#et-b']]) $(id).onclick = () => { if (ear.stage === 'ready') { earSide(i); return; } earHear(i); if (ear.stage === 'pair') $('#et-ok').textContent = i ? 'Choose B' : 'Choose A'; };
+ET.forEach((b, i) => {
+  b.onfocus = () => { if (ear && ear.stage !== 'ready' && ear.hear !== i) earHear(i); };
+  b.onpointerenter = e => { if (e.pointerType === 'mouse' && ear && ear.stage !== 'ready') b.focus({ preventScroll: true }); };
+  b.onclick = () => { if (ear.stage === 'ready') earSide(i); else if (ear.stage === 'round') { ear.test.pick(i); earRound(); } else earHear(i); };
+});
 $('#et-ok').onclick = () => {
-  if (ear.stage === 'ready') { ear.ctx.resume(); earPair(); }
-  else if (ear.stage === 'pair') { ear.test.pick(ear.hear ? 'b' : 'a'); earPair(); }
-  else if (!ear.test.winner()) { ear.test = createEarTest(ear.index); earPair(); }
+  if (ear.stage === 'ready') { ear.ctx.resume(); earRound(); }
   else { saveSound({ ...gameSound(), profile: ear.test.winner(), hrtf: true }); sfx.play('decide'); toast('Ear profile saved. Headphone 3D sound is on.'); earDlg.close(); }
 };
-$('#et-other').onclick = () => { if (ear.stage === 'pair') { ear.test.pick('none'); earPair(); } else { ear.test = createEarTest(ear.index); earPair(); } };
+$('#et-other').onclick = () => { ear.test.same(); earRound(); };
+$('#et-back').onclick = () => { ear.test.back(); earRound(); };
 $('#et-cancel').onclick = () => { sfx.play('cancel'); earDlg.close(); };
 earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameShown); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
@@ -1746,14 +1750,13 @@ $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.che
 const gameSmooth = () => localStorage.getItem('sc6.smooth') === '1';
 $('#gfx-smooth').onchange = e => { localStorage.setItem('sc6.smooth', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-smooth', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
-// Apply sits on the Game tab (Quality) and the Screen tab (Resolution, Display, V-Sync): one action, the status shows on both
-function gfxStatus(text) { $('#gfx-status').textContent = text; $('#gfx-status-screen').textContent = text; }
+function gfxStatus(text) { $('#gfx-status').textContent = text; }
 const gameAa = () => (localStorage.getItem('sc6.aa') === 'steady' ? 'steady' : 'default');
 $('#gfx-aa').onchange = e => { localStorage.setItem('sc6.aa', e.target.value); S.bridge?.send?.({ t: 'game-aa', mode: gameAa() }); };
 const pickOf = (key, values) => { const v = localStorage.getItem(key); return values.includes(v) ? v : values[0]; };
 const gameFilter = () => pickOf('sc6.filter', ['default', 'trilinear', '2', '4', '8', '16']);
 $('#gfx-filter').onchange = e => { localStorage.setItem('sc6.filter', e.target.value); S.bridge?.send?.({ t: 'game-filter', value: gameFilter() }); };
-// Options > Lighting > Fighter lighting per stage (ui/stage-light.js): applies at once in the running fight
+// Options > Advanced > Lighting > Fighter lighting per stage (ui/stage-light.js): applies at once in the running fight
 const slDlg = $('#stage-light');
 function stageLight() { let v; try { v = JSON.parse(localStorage.getItem('sc6.stageLight') ?? 'null'); } catch {} return normalizeStageLight(v); }
 function saveStageLight(all) { localStorage.setItem('sc6.stageLight', JSON.stringify(all)); S.bridge?.send?.({ t: 'stage-light', stages: all }); renderStageLight(); }
@@ -1782,7 +1785,7 @@ $('#sl-reset').onclick = () => slSet($('#sl-stage').value, OWN);
 $('#sl-reset-all').onclick = () => { if (gameLight('fire')) setFirelight(false); saveStageLight({}); toast('Every stage has the game\'s own lighting again.'); };
 $('#sl-done').onclick = () => slDlg.close();
 slDlg.addEventListener('close', () => { if (S.screen === 'options') $('#stage-light-open').focus(); });
-// Options > Lighting: the switches, off = the base game's own lighting
+// Options > Advanced > Lighting: the switches, off = the base game's own lighting
 const LIGHT_KEYS = ['soft', 'contact', 'distant', 'ambient', 'bounce', 'glow', 'fire'];
 const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
 for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
@@ -1890,7 +1893,6 @@ $('#btn-check').onclick = openButtonCheck;
 $('#bc-close').onclick = () => btnCheck.close();
 // render scale belongs to the screen's profile (hdr.json), so the TV and the monitor keep their own
 $('#gfx-scale').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
-$('#gfx-apply-screen').onclick = () => $('#gfx-apply').click();
 $('#gfx-apply').onclick = () => {
   const [width, height] = $('#gfx-res').value.split('x').map(Number);
   gfxStatus('Applying… the game restarts in the background.');
@@ -1955,7 +1957,7 @@ function setHdrTuning(on) {
   $('#hdr-game-frame').hidden = !S.hdrTuning;
   placeHdrTune();
   if (S.hdrTuning) $('#hdr-tune-done').focus();
-  else requestAnimationFrame(() => { if (S.screen === 'options') { showTab($('#screen-options .tab[data-tab="screen"]')); $('#hdr-tune').focus(); } });   // back on the item that opened it
+  else requestAnimationFrame(() => { if (S.screen === 'options') { showTab($('#screen-options .tab[data-tab="game"]')); $('#hdr-tune').focus(); } });   // back on the item that opened it
 }
 $('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
@@ -1981,15 +1983,15 @@ function renderOptions() {
   $('#opt-server-cur').textContent = `Connected to: ${serverUrl()}${custom ? ' (your own address)' : ' (default)'}`;
   $('#opt-server-reset').disabled = !custom;
   $('#game-gfx').hidden = !CONFIG?.launcher;
-  $('#screen-gfx').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="screen"]').hidden = !CONFIG?.launcher;
+  $('#screen-gfx').hidden = !CONFIG?.launcher;
   $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume(); renderSound();
   $('#gfx-blur').checked = bgBlur(); $('#gfx-smooth').checked = gameSmooth();
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
   renderShade();
-  $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="sound"]').hidden = !CONFIG?.launcher;
-  $('#screen-options .tab[data-tab="bars"]').hidden = !CONFIG?.launcher;
+  for (const t of ['sound', 'lighting', 'bars']) $(`#screen-options .tab[data-tab="${t}"]`).hidden = !CONFIG?.launcher;
+  if (!CONFIG?.launcher) showTab($('#screen-options .tab[data-tab="trouble"]'));
   renderMusicOptions();
   $('#opt-show-game').disabled = !CONFIG?.launcher;
   look.render();
@@ -2090,12 +2092,11 @@ function startPractice(charId, look = {}) {
 function showTab(btn) {
   const box = btn.closest('[data-tabs]'), root = box.parentElement;
   box.querySelectorAll('.tab').forEach(x => { x.classList.toggle('is-on', x === btn); x.setAttribute('aria-selected', x === btn); });
-  root.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== btn.dataset.tab; });
+  root.querySelectorAll(':scope > [data-panel]').forEach(p => { p.hidden = p.dataset.panel !== btn.dataset.tab; });
   renderHints();
 }
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
 $$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
-/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). */
 /** Lobby: LT / RT (Page Up / Page Down, Q / E) jump between the chat, the Looking to fight list and the Not searching list; the first
  *  control there gets focus (the chat's text box, a Challenge / Watch button, else the list itself). */
 function lobbyZone(dir) {
@@ -2110,9 +2111,10 @@ function lobbyZone(dir) {
   renderHints();
   return true;
 }
-function switchTab(dir) {
+/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (PgUp / PgDn), the sections inside a tab (Options > Advanced). */
+function switchTab(dir, sub = false) {
   if (S.hdrTuning) return false;
-  const tabs = [...$$(`#screen-${S.screen} .tabs .tab`)].filter(t => t.offsetParent !== null);
+  const tabs = [...$$(`#screen-${S.screen} ${sub ? '.sub-tabs' : '.tabs:not(.sub-tabs)'} .tab`)].filter(t => t.offsetParent !== null);
   if (tabs.length < 2) return false;
   const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
   const t = tabs[(i + dir + tabs.length) % tabs.length];
@@ -2146,6 +2148,7 @@ function renderHints() {
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);
+    if ($(`#screen-${S.screen} .sub-tabs`)?.offsetParent) h.push([HINT.LTRT, 'Sections']);
     if (el?.closest?.('[data-player]')) h.push([HINT.Y, 'Player']);
     h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
     const sa = searchBackAction(S.search, S.offer);
@@ -2245,11 +2248,11 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'title' && (e.key === 'Enter' || e.key === ' ') && !inUpdateBanner(del)) { e.preventDefault(); if (!S.firstRun) leaveTitle(); return; }
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
-  if (['ZonePrev', 'ZoneNext'].includes(e.key)) { if (S.screen === 'lobby') { e.preventDefault(); lobbyZone(e.key === 'ZonePrev' ? -1 : 1); } return; }
+  if (['ZonePrev', 'ZoneNext'].includes(e.key)) { if (S.screen === 'lobby') { e.preventDefault(); lobbyZone(e.key === 'ZonePrev' ? -1 : 1); } else if (switchTab(e.key === 'ZonePrev' ? -1 : 1, true)) e.preventDefault(); return; }
   if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
     const dir = e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1;
     if (S.screen === 'lobby') { if (!e.key.startsWith('Tab') && lobbyZone(dir)) e.preventDefault(); return; }
-    if (switchTab(dir)) { e.preventDefault(); return; }
+    if ((e.key.startsWith('Page') && switchTab(dir, true)) || switchTab(dir)) { e.preventDefault(); return; }
   }
   if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
     if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
@@ -2467,7 +2470,6 @@ window.addEventListener('focus', () => {
 })();
 
 installTournament({ S, H, $, send, esc, go, toast, gameProblem, onScreen, srvRendezvous });
-installNews({ S, H, $, send, esc, toast, onScreen });   // upcoming tournaments under the profile on the main menu
 installFriends({ S, H, $, send, esc, go, toast, onScreen, playerLink });
 installAccountDelete({ S, H, $, send, toast, logout, clearToken, serverUrl });
 // the rank-up screen (rankup.js); Ctrl+Shift+U shows a preview of it (the next rank on each press) without touching

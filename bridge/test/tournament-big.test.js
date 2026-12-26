@@ -1,11 +1,11 @@
 // Big tournaments in the launcher (ui/tournament-view.js): applying the server's deltas, the round-at-a-time bracket,
-// searches, the Stream Tech's board, role guide and locks, the bracket download, and the news form's dates.
+// searches, the Stream Tech's board, role guide and locks, and the bracket download.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createTournament, joinTournament, checkIn, startTournament, recordGame } from '../../server/src/tournament.js';
 import { applyDelta, applyMe, isBig, roundCount, liveRound, searchSets, filterPeople, boardCards, lockedForMe, roleGuide,
-  bracketExport, newsDays, newsStart, newsWhen, panels } from '../../ui/tournament-view.js';
+  bracketExport, panels } from '../../ui/tournament-view.js';
 
 function big(n) {
   const T = createTournament({ id: 't', name: 'Big Cup', hostId: 'p1', size: 500 });
@@ -134,16 +134,6 @@ test('bracket download: names not ids, where winners and losers go, CSV without 
   assert.ok(csv.includes('"Kilik, the ""Monk"""'), 'quoted');
 });
 
-test('news form dates: today first, 120 days, and a start time from day + hour + minutes in local time', () => {
-  const now = new Date(2026, 11, 22, 10, 19).getTime();
-  const days = newsDays(now, 'en-US');
-  assert.equal(days.length, 120);
-  assert.equal(days[0].label, 'Today'); assert.equal(days[1].label, 'Tomorrow');
-  assert.equal(days[0].value, '2026-12-22'); assert.equal(days[10].value, '2027-01-01');
-  assert.equal(newsStart('2027-01-01', '19', '30'), new Date(2027, 0, 1, 19, 30).getTime());
-  assert.match(newsWhen(new Date(2027, 0, 1, 19, 30).getTime(), 'en-US'), /Fri, Jan 1 · 7:30\s?PM/);
-});
-
 test('launcher page: Tournament is open on the menu, no duplicate ids, the new panels are there', () => {
   const html = readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('id="tn-soon"'), 'no longer greyed out');
@@ -151,7 +141,7 @@ test('launcher page: Tournament is open on the menu, no duplicate ids, the new p
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
   const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
   assert.deepEqual(dup, [], 'every id once');
-  for (const id of ['news-card', 'news-dialog', 'tn-roles', 'tn-panel-stream', 'tn-icon-box', 'tn-export-dialog', 'tn-find']) assert.ok(ids.includes(id), id);
+  for (const id of ['tn-roles', 'tn-panel-stream', 'tn-icon-box', 'tn-export-dialog', 'tn-find']) assert.ok(ids.includes(id), id);
   assert.match(html, /<option>500<\/option>/, '500 players in the create dialog');
   const app = readFileSync(new URL('../../ui/app.js', import.meta.url), 'utf8');
   assert.ok(!app.includes('TOURNAMENTS_OFF'));

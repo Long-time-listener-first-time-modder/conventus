@@ -653,7 +653,7 @@ test('the shipped pack (Conventus Gilt) is whole: no warnings, its look, font an
 
 // ---------- the Options page ----------
 
-test('Options > Health bars: picker rows, preview cards and the line after Apply', () => {
+test('Options > Advanced > Health bars: picker rows, preview cards and the line after Apply', () => {
   const index = { applied: 'neon', packs: [{ id: 'neon', name: 'Neon', author: 'Kit' }, { id: 'gold', name: 'Gold', author: '' }],
     game: { state: 'ready', pictures: [{ name: 'T_LifeGauge_Fill', w: 16, h: 4, png: 'T_LifeGauge_Fill.png' }] } };
   assert.deepEqual(barsOptions(index), [{ value: GAME_OWN, label: "The game's own" }, { value: 'neon', label: 'Neon - Kit (in use)' }, { value: 'gold', label: 'Gold' }]);

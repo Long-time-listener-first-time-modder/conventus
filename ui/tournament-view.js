@@ -251,28 +251,3 @@ export function bracketExport(t) {
     s.winner, s.loser, s.winnerTo?.set, s.loserTo?.set].map(q).join(','));
   return { json: JSON.stringify(data, null, 2), csv: [head, ...rows].join('\n') + '\n' };
 }
-
-// ---------- upcoming tournaments (main menu news) ----------
-/** "Sat, Jan 3 · 7:00 PM" in the viewer's own time zone and clock. */
-export function newsWhen(ms, locale) {
-  const d = new Date(ms);
-  const day = d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
-  const time = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-  return `${day} · ${time}`;
-}
-/** The days a start can be picked on: today and the next 119, as [{value: 'YYYY-MM-DD', label}]. */
-export function newsDays(now = Date.now(), locale, n = 120) {
-  const out = [], d = new Date(now);
-  d.setHours(12, 0, 0, 0);
-  for (let i = 0; i < n; i++) {
-    const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    out.push({ value: v, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' }) });
-    d.setDate(d.getDate() + 1);
-  }
-  return out;
-}
-/** A day ('YYYY-MM-DD') plus hour and minute, local time, as ms. */
-export function newsStart(day, hour, minute) {
-  const [y, m, d] = String(day).split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1, Number(hour) || 0, Number(minute) || 0, 0, 0).getTime();
-}

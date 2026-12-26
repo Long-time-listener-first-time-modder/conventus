@@ -1,4 +1,4 @@
-// Options > Health bars: pick, preview and apply a health bar pack; install, export, delete, and "Make your own" (a
+// Options > Advanced > Health bars: pick, preview and apply a health bar pack; install, export, delete, and "Make your own" (a
 // starter pack of the game's own pictures to paint over). The packs and the game's pictures live with the bridge
 // (/healthbars, bridge/src/healthbars-agent.js). Pure helpers first (tested in bridge/test/healthbars.test.js).
 

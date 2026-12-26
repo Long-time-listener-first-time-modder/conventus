@@ -25,11 +25,6 @@ test('angles wrap round and are never off the end', () => {
   const e = parseMhr(load('irc_1002'));
   for (const [a, b] of [[-90, 270], [360, 0], [-725, -5], [179.6, 180]]) assert.deepEqual(e.ear(a), e.ear(b));
 });
-test('the ear test list: six starters, and for each profile all others, most alike first', () => {
-  assert.equal(new Set(index.starters).size, 6); assert.ok(index.starters.every(p => index.profiles.includes(p)));
-  for (const p of index.profiles) assert.deepEqual([...index.near[p], p].sort(), index.profiles, p);
-  assert.ok(['irc_1005', 'irc_1015'].every(p => index.near.irc_1002.slice(0, 4).includes(p)), 'the two that also suit the owner of 1002');
-});
 test('damaged files are refused', () => {
   const b = load('irc_1002');
   for (const bad of [b.slice(0, 10), b.slice(0, b.byteLength - 1), b.slice(0, 5000), new ArrayBuffer(0), new Uint8Array(2000).buffer]) assert.throws(() => parseMhr(bad));

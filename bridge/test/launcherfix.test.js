@@ -461,14 +461,17 @@ test('Options > Game: Background blur toggle, saved in sc6.bgBlur, sent on chang
   assert.match(app, /\$\('#gfx-blur'\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.bgBlur'[^\n]*t: 'game-blur'/, 'sent on change');
 });
 
-test('Options: Screen tab holds screen, resolution, display, v-sync and HDR; Game tab holds anti-aliasing and render scale', () => {
+test('Options: the Game tab holds the screen, the graphics and HDR, with one Apply; Advanced holds lighting, ground textures, health bars and troubleshooting', () => {
   const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs.slice(0, 7), ['game', 'screen', 'lighting', 'sound', 'controls', 'bars', 'launcher']);   // Controls: button bindings
+  assert.deepEqual(tabs.slice(0, 10), ['game', 'sound', 'controls', 'launcher', 'help', 'account', 'advanced', 'lighting', 'bars', 'trouble']);   // the last three: the sections of Advanced
   const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
-  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'gfx-apply-screen']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on the Screen tab');
+  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'hdr-tune']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
+  for (const id of ['stage-light-open', 'ground-open']) assert.match(panel('lighting'), new RegExp(`id="${id}"`), id); assert.match(panel('trouble'), /id="opt-server"/);
+  for (const p of ['lighting', 'bars', 'trouble']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="advanced"')); assert.match(html, /data-panel="bars" data-back-to="#screen-options \.sub-tabs \.tab\.is-on"/, 'B goes to the section, then to the tab');
+  assert.match(app, /switchTab\(e\.key === 'ZonePrev' \? -1 : 1, true\)/, 'LT / RT step through the sections'); assert.match(app, /querySelectorAll\(':scope > \[data-panel\]'\)/, 'a tab only switches its own pages');
   for (const id of ['gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-apply']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
   assert.match(panel('game'), /<option value="200">Overkill \(200%\)<\/option>/);
   assert.match(panel('game'), /<option value="steady">Steady TAA<\/option>/);
@@ -490,7 +493,7 @@ test('Options > Lighting: seven switches, all off by default, sent on change and
   const at = app.indexOf("t: 'game-volume', value: gameVolume()");
   assert.match(app.slice(at, at + 900), /for \(const k of LIGHT_KEYS\) S\.bridge\.send\(\{ t: 'game-light', key: k, on: gameLight\(k\) \}\)/, 'sent when the launcher connects');
   assert.match(app, /\$\('#lit-' \+ k\)\.onchange = [^\n]*localStorage\.setItem\('sc6\.light\.' \+ k[^\n]*t: 'game-light', key: k/, 'sent on change');
-  assert.match(app, /data-tab="lighting"\]'\)\.hidden = !CONFIG\?\.launcher/, 'only in the launcher');
+  assert.match(app, /\['sound', 'lighting', 'bars'\]\) [^\n]*\.hidden = !CONFIG\?\.launcher/, 'only in the launcher');
 });
 
 test('Dropdowns show left and right chevrons and step with a click on a chevron', () => {
