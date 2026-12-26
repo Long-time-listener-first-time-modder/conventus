@@ -3,7 +3,7 @@
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.
 import { emberPlan, meteorPath } from './sky.js';
 import { fillEmbers, motionOk } from './embers.js';
-import { strokeTile, finish } from './paint.js';
+import { oil, finish } from './paint.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -305,8 +305,8 @@ function placeEmbers() {
 }
 
 // ---------- crimson moon: starry sky, a large moon, drifting clouds; the red glow and embers are CSS (GPU) ----------
-const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/art/make_moon.py and given the
-MOON.src = 'moon-painted.webp';                         // stage pictures' brushwork by tools/art/paint_moon.py
+const MOON = new Image(), MOON_R = 504 / 1024;          // a NASA photo, cut out by tools/art/make_moon.py and painted
+MOON.src = 'moon-painted.webp';                         // in oils, stroke by stroke, by tools/art/paint_moon.py
 const moonReady = MOON.decode().catch(() => {});       // the first paint waits for it (a moment), so the moon never pops in
 function paintCrimsonSky(canvas) {
   const g = setup(canvas), { ctx, W, H } = g, r = rng(777);
@@ -316,6 +316,10 @@ function paintCrimsonSky(canvas) {
   const mx = W * 0.68, my = H * 0.3, mr = Math.min(W, H) * 0.17;
   const blob = (x, y, rad, col) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); };
   blob(mx, my, mr * 5, 'rgba(255,230,210,0.12)');
+  const halo = ctx.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 2.4);
+  halo.addColorStop(0, 'rgba(225,230,242,0.26)'); halo.addColorStop(0.3, 'rgba(215,222,238,0.11)'); halo.addColorStop(1, 'rgba(205,214,235,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(mx, my, mr * 2.4, 0, Math.PI * 2); ctx.fill();
+  paintOver(canvas, W, H, mx, my, mr);                 // the sky and the halo in oils; stars and moon go on top
   for (let i = 0; i < 1400; i++) {                     // starry sky, thinning toward the red horizon and the moon
     const x = r() * W, y = Math.pow(r(), 1.3) * H * 0.85, d = Math.hypot(x - mx, y - my);
     if (d < mr * 1.6) continue;
@@ -324,21 +328,42 @@ function paintCrimsonSky(canvas) {
     ctx.beginPath(); ctx.arc(x, y, (r() < 0.05 ? 1.8 : 0.9) * (W / 1920), 0, Math.PI * 2); ctx.fill();
   }
   // the moon: a full-moon photo (ui/moon.webp: grey with see-through sky, the disc's mean radius MOON_R of its width),
-  // a little dimmed and gently blurred (seen through the night air), in a halo and over a soft glow. Before the
+  // painted in oils and a little dimmed, in a halo and over a soft glow. Before the
   // picture has loaded, or if it cannot, a plain pale disc stands in.
-  const halo = ctx.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 2.4);
-  halo.addColorStop(0, 'rgba(225,230,242,0.26)'); halo.addColorStop(0.3, 'rgba(215,222,238,0.11)'); halo.addColorStop(1, 'rgba(205,214,235,0)');
-  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(mx, my, mr * 2.4, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.shadowColor = 'rgba(236,238,244,0.6)'; ctx.shadowBlur = mr * 0.6;
   ctx.fillStyle = '#8e8e90'; ctx.beginPath(); ctx.arc(mx, my, mr * 0.97, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   if (MOON.naturalWidth) {
     const s = mr / MOON_R;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.filter = `blur(${(mr * 0.006).toFixed(2)}px) brightness(0.9)`;
+    ctx.filter = `blur(${(mr * 0.003).toFixed(2)}px) brightness(0.9)`;
     ctx.drawImage(MOON, mx - s / 2, my - s / 2, s, s); ctx.restore();
   }
   noiseOverlay(g, 10);                                 // a little grain against banding in the dark gradient
   finish(ctx, W, H, W / 1920, { seed: 7, strength: PAINT });  // the stage pictures' brush streaks, dabs and canvas weave
+}
+const OIL_W = 1440;                                    // the brushes' sizes are for a picture this wide
+/** The sky painted over in oils: worked out at up to 960 wide (broad, quiet strokes) and scaled up. The brush goes round the moon near it and
+ *  wanders in long waves further out; patches of blue and plum in the paint keep the dark from being one flat colour. */
+function paintOver(canvas, W, H, mx, my, mr) {
+  const k = Math.min(1, 960 / W), w = Math.round(W * k), h = Math.round(H * k), c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }), r = rng(4242), u = w / OIL_W;
+  x.drawImage(canvas, 0, 0, w, h);
+  for (let i = 0; i < 70; i++) {
+    const px = r() * w, py = r() * h, rad = (60 + r() * 150) * u, low = py / h, a = 0.05 + r() * 0.10;
+    const col = r() < 0.5 ? [40 + 50 * low, 44 - 24 * low, 96 - 50 * low] : r() < 0.6 ? [74 + 40 * low, 34 - 10 * low, 70 - 30 * low] : [0, 0, 6];
+    const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(${col.map(Math.round)},${a})`); g.addColorStop(1, `rgba(${col.map(Math.round)},0)`);
+    x.fillStyle = g; x.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+  }
+  const img = x.getImageData(0, 0, w, h), MX = mx * k, MY = my * k, near = mr * k * 2.6;
+  oil(img, { layers: [[26 * u, 0], [13 * u, 0.012]], seed: 31, vary: 0.13, light: 0.1, dir: (X, Y) => {
+    const d = Math.hypot(X - MX, Y - MY), t = Math.max(0, Math.min(1, 2 - d / near)), a = Math.atan2(Y - MY, X - MX) + Math.PI / 2;
+    const b = 0.55 * Math.sin(X / w * 9 + Y / h * 4) + 0.35 * Math.sin(Y / h * 11 - X / w * 5);
+    return 0.5 * Math.atan2(t * Math.sin(2 * a) + (1 - t) * Math.sin(2 * b), t * Math.cos(2 * a) + (1 - t) * Math.cos(2 * b));
+  } });
+  x.putImageData(img, 0, 0);
+  const ctx = canvas.getContext('2d');
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, 0, 0, W, H); ctx.restore();
 }
 const PAINT = 1;                                       // how strong the painterly finish is (ui/paint.js)
 // clouds: wispy, smoke-like fog in separate banks with dark sky between them (not a band across the screen). A
@@ -391,8 +416,13 @@ function paintCrimsonClouds(canvas, litCanvas) {
     for (let c = 0; c < 3; c++) px[o + c] = base[c] + (tint[c] - base[c]) * Math.min(1, shade * 1.1);
     px[o + 3] = Math.round(Math.min(1, d ** 1.6 * (0.8 + 0.25 * lit)) * 140);
   }
-  strokeTile(img, 2, 0.4);           // the wisps as soft brush strokes, like the stage pictures (part strength keeps them wispy)
-  const tile = document.createElement('canvas'); tile.width = w; tile.height = h; tile.getContext('2d').putImageData(img, 0, 0);
+  // the clouds in oils: broad strokes for the banks, finer ones along the wisps; the tile still repeats across
+  const soft = document.createElement('canvas'); soft.width = w; soft.height = h; soft.getContext('2d').putImageData(img, 0, 0);
+  const tile = document.createElement('canvas'), tw = tile.width = Math.min(W, 1200), th = tile.height = Math.round(H * tw / W), tc = tile.getContext('2d', { willReadFrequently: true });
+  tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.drawImage(soft, 0, 0, tw, th);
+  const big = tc.getImageData(0, 0, tw, th), ou = tw / OIL_W;
+  oil(big, { layers: [[17 * ou, 0], [9 * ou, 0.022], [5 * ou, 0.05]], seed: 57, vary: 0.09, light: 0.09, wrap: true, dir: (X, Y) => 0.3 * Math.sin(X / tw * 6.283 * 3 + Y / th * 7) });
+  tc.putImageData(big, 0, 0);
   ctx.clearRect(0, 0, W * 2, H); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(tile, 0, 0, W, H);
   finish(ctx, W, H, W / 1920, { seed: 7, strength: PAINT, atop: true, over: 0.5 });   // streaks and weave on the clouds only
@@ -400,7 +430,7 @@ function paintCrimsonClouds(canvas, litCanvas) {
   if (litCanvas) {                   // the same clouds, moonlit silver: style.css shows them only around the moon, drifting
     litCanvas.width = w * 2; litCanvas.height = h;   // with the clouds, so a cloud brightens as it crosses the moon
     const lc = litCanvas.getContext('2d');
-    lc.drawImage(tile, 0, 0); lc.drawImage(tile, w, 0);
+    lc.drawImage(tile, 0, 0, w, h); lc.drawImage(tile, w, 0, w, h);
     lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = 'rgb(238,241,250)'; lc.fillRect(0, 0, w * 2, h);
   }
 }

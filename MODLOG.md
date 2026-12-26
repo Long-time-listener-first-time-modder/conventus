@@ -2668,3 +2668,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - With the wide color range: saturation 1.07, contrast 1.01, mid-tones 1.02, brightness 1.12, highlights 0.69, shadows 1.24, HUD 1.50. This also
   fixed Replica Kaer Morhen being too dark; its stage light stayed at 100 %. Saved profiles keep their own values.
 - The defaults for the 2000-nit curve are unchanged and not tuned again for the wide range.
+
+## 2026-12-26 - Crimson moon: the whole background painted in oils
+- The filtered moon photo kept all its craters and looked more detailed, and speckled, beside the soft sky and clouds.
+- `tools/art/paint_moon.py` now paints it with real strokes (`tools/art/oil.py`: three brushes, broad to fine; the finer
+  ones only where the picture still differs from the photo), following the shapes, with bristle ridges lit from the upper
+  left. The seas and bright areas stay, craters and specks are gone. scene.js blurs it less, so the strokes show.
+- `ui/paint.js` `oil()` paints the sky (round the moon near it, in long waves further out) and the clouds the same way,
+  once when the scene is painted; it replaces the Kuwahara filter. The clouds' tile still repeats across. Stars and moon
+  go on top of the painted sky; the canvas weave stays over everything.
+- `ui/glow-paint.webp` (the fire glow's still mask) is made of the same strokes. Nothing new per frame.

@@ -1,8 +1,8 @@
 // The painterly finish of the stage pictures, for the painted backgrounds (scene.js): the same parts as the rank icons'
 // and the moon's (tools/art/rank_icons/build.py painterly(), tools/art/paint_moon.py), worked out once when a scene is
 // painted, never per frame:
-//   kuwahara(): detail turned into flat brush strokes (the clouds, at their own low resolution)
-//   strokeTile(): the same for a tile that repeats across, softened a touch
+//   oil():      a picture painted over with real brush strokes, broad to fine (the sky, the clouds; the moon and the
+//               fire's glow have theirs from tools/art/oil.py, made the same way)
 //   finish():   brush streaks in two directions mixed by a slow field, colour dabs, a faint warm / cool drift, and the
 //               canvas weave lit from the upper left, laid over a painted canvas
 // finish() works in "toward" layers: each pixel moves its colour a little toward white (lighter), black (darker) or a
@@ -27,71 +27,85 @@ function at(G, x, y) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-/** Kuwahara filter on RGBA pixels (in place): each pixel takes the mean of whichever of its four (r+1)-square
- *  neighbourhoods is the most even, so detail becomes flat strokes and edges stay. Works on premultiplied colour, so
- *  see-through parts blend as paint would. */
-export function kuwahara(img, r = 2, amount = 1) {
-  const { width: w, height: h, data: px } = img, n = w * h, k = r + 1;
-  const ch = [0, 1, 2, 3].map(() => new Float32Array(n)), lum = new Float32Array(n), lum2 = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = px[i * 4 + 3] / 255;
-    for (let c = 0; c < 3; c++) ch[c][i] = px[i * 4 + c] * a;
-    ch[3][i] = px[i * 4 + 3];
-    const l = ch[0][i] * 0.3 + ch[1][i] * 0.59 + ch[2][i] * 0.11;
-    lum[i] = l; lum2[i] = l * l;
-  }
-  // mean over the k x k window whose top-left is each pixel (rows then columns, running sums, edges held)
-  const box = src => {
-    const t = new Float32Array(n), o = new Float32Array(n);
-    for (let y = 0; y < h; y++) {
-      const row = y * w; let s = 0;
-      for (let x = 0; x < k; x++) s += src[row + Math.min(w - 1, x)];
-      for (let x = 0; x < w; x++) { t[row + x] = s; s += src[row + Math.min(w - 1, x + k)] - src[row + x]; }
+/** Paints a picture (RGBA pixels, in place) in oils: broad brush strokes over all of it, then finer ones only where it
+ *  still differs from the picture. Works on premultiplied colour, so see-through parts take paint as well.
+ *    layers:  [half width, difference that calls for a stroke (0..1)] from broad to fine; 0 = strokes everywhere
+ *    dir:     (x, y) -> the brush's direction where the picture is even; along its shapes the brush follows them
+ *    vary:    how much the paint differs from stroke to stroke; light: how much the bristles' ridges catch the light
+ *    wrap:    the picture repeats across (the drifting clouds): strokes go round its left and right edges */
+export function oil(img, { layers = [[20, 0], [10, 0.05]], seed = 1, dir = () => 0, vary = 0.05, light = 0.06, wrap = false } = {}) {
+  const { width: w, height: h, data: px } = img, n = w * h, r = rng(seed);
+  const col = x => wrap ? (x % w + w) % w : x < 0 ? 0 : x >= w ? w - 1 : x, row = y => y < 0 ? 0 : y >= h ? h - 1 : y;
+  // two box blurs, across and down, as running sums (whole rows at a time, so it is quick)
+  const blur = (from, rad) => {
+    const k = Math.max(1, Math.round(rad)), d = 1 / (2 * k + 1), edge = new Int32Array(w + 2 * k + 2); let a = from;
+    for (let x = 0; x < edge.length; x++) edge[x] = col(x - k);
+    for (let pass = 0; pass < 2; pass++) {
+      const t = new Float32Array(n), o = new Float32Array(n), sum = new Float32Array(w);
+      for (let y = 0; y < h; y++) { const q = y * w; let s = 0; for (let x = 0; x <= 2 * k; x++) s += a[q + edge[x]]; for (let x = 0; x < w; x++) { t[q + x] = s * d; s += a[q + edge[x + 2 * k + 1]] - a[q + edge[x]]; } }
+      for (let y = -k; y <= k; y++) { const q = row(y) * w; for (let x = 0; x < w; x++) sum[x] += t[q + x]; }
+      for (let y = 0; y < h; y++) { const q = y * w, p = row(y + k + 1) * w, m = row(y - k) * w; for (let x = 0; x < w; x++) { o[q + x] = sum[x] * d; sum[x] += t[p + x] - t[m + x]; } }
+      a = o;
     }
-    for (let x = 0; x < w; x++) {
-      let s = 0;
-      for (let y = 0; y < k; y++) s += t[Math.min(h - 1, y) * w + x];
-      for (let y = 0; y < h; y++) { o[y * w + x] = s / (k * k); s += t[Math.min(h - 1, y + k) * w + x] - t[y * w + x]; }
-    }
-    return o;
+    return a;
   };
-  const m = ch.map(box), ml = box(lum), ml2 = box(lum2);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let best = Infinity, bi = 0;
-    for (const dy of [0, r]) for (const dx of [0, r]) {
-      const j = Math.max(0, y - dy) * w + Math.max(0, x - dx), v = ml2[j] - ml[j] * ml[j];
-      if (v < best) { best = v; bi = j; }
-    }
-    // amount < 1 keeps part of the original: softer strokes, finer edges
-    const o = (y * w + x) * 4, a0 = px[o + 3], a = a0 + (m[3][bi] - a0) * amount;
-    for (let c = 0; c < 3; c++) {
-      const p0 = px[o + c] * a0 / 255, p1 = m[c][bi], pm = p0 + (p1 - p0) * amount;
-      px[o + c] = a > 0.5 ? Math.min(255, pm * 255 / a) : px[o + c];
-    }
-    px[o + 3] = a;
+  const src = [0, 1, 2, 3].map(() => new Float32Array(n)), tone = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = px[i * 4 + 3] / 255; src[3][i] = a;
+    for (let c = 0; c < 3; c++) src[c][i] = px[i * 4 + c] / 255 * a;
+    tone[i] = src[0][i] * 0.3 + src[1][i] * 0.59 + src[2][i] * 0.11;
   }
-  return img;
-}
-
-/** Kuwahara strokes for a tile that repeats across (the drifting clouds), softened a touch so the strokes' square edges
- *  never show as steps (in place). Both go round its left and right edges, so the loop has no line where copies meet. */
-export function strokeTile(img, r = 2, amount = 1) {
-  const { width: w, height: h, data } = img, pad = r + 2, pw = w + pad * 2, px = new Uint8ClampedArray(pw * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < pw; x++) {
-    const o = (y * pw + x) * 4, i = (y * w + (x - pad + w) % w) * 4;
-    for (let c = 0; c < 4; c++) px[o + c] = data[i + c];
-  }
-  kuwahara({ width: pw, height: h, data: px }, r, amount);
-  const K = [0.1065, 0.787, 0.1065];                                  // a 0.5 px blur, on premultiplied colour
+  // which way the shapes run (structure tensor of the softened picture)
+  const g = blur(tone, 3); let xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let R = 0, G = 0, B = 0, A = 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const o = (Math.max(0, Math.min(h - 1, y + dy)) * pw + x + pad + dx) * 4, a = K[dy + 1] * K[dx + 1] * px[o + 3];
-      R += px[o] * a; G += px[o + 1] * a; B += px[o + 2] * a; A += a;
+    const i = y * w + x, gx = g[y * w + col(x + 1)] - g[y * w + col(x - 1)], gy = g[row(y + 1) * w + x] - g[row(y - 1) * w + x];
+    xx[i] = gx * gx; yy[i] = gy * gy; xy[i] = gx * gy;
+  }
+  xx = blur(xx, 8); yy = blur(yy, 8); xy = blur(xy, 8);
+  const [R, G, B, A] = src.map(c => blur(c, layers[0][0] * 0.6)), ridge = new Float32Array(n), BR = 16, bristle = new Float32Array(BR + 2);
+  for (const [rad, need] of layers) {
+    const ref = src.map(c => blur(c, rad * 0.3)), step = rad * 1.45;
+    let err = null;
+    if (need) {
+      err = new Float32Array(n);
+      for (let i = 0; i < n; i++) err[i] = (Math.abs(ref[0][i] - R[i]) + Math.abs(ref[1][i] - G[i]) + Math.abs(ref[2][i] - B[i])) / 3 + Math.abs(ref[3][i] - A[i]) * 0.5;
+      err = blur(err, rad * 0.4);
     }
-    const o = (y * w + x) * 4;
-    if (A > 0) { data[o] = R / A; data[o + 1] = G / A; data[o + 2] = B / A; }
-    data[o + 3] = A;
+    const nx = Math.ceil(w / step), ny = Math.ceil(h / step) + 1, order = Uint32Array.from({ length: nx * ny }, (_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+    for (const at of order) {
+      const cx = col(Math.round((at % nx + r()) * w / nx)), cy = row(Math.round((Math.floor(at / nx) + r() - 0.5) * step)), i = cy * w + cx;
+      if (err ? err[i] < need : ref[3][i] < 0.004) continue;
+      const dxy = xx[i] - yy[i], str = Math.hypot(dxy, 2 * xy[i]), k = str / (str + 2e-5), along = Math.atan2(2 * xy[i], dxy) + Math.PI, even = 2 * dir(cx, cy);
+      const th = 0.5 * Math.atan2(k * Math.sin(along) + (1 - k) * Math.sin(even), k * Math.cos(along) + (1 - k) * Math.cos(even)) + (r() - 0.5) * 0.5;
+      const ln = rad * (2.2 + r() * 1.6), c = Math.cos(th), s = Math.sin(th), bend = (r() - 0.5) * 0.7, v0 = 1 + (r() - 0.5) * 2 * vary;
+      for (let b = 0; b < bristle.length; b++) bristle[b] = r();
+      const p0 = ref[0][i] * v0, p1 = ref[1][i] * v0, p2 = ref[2][i] * v0, p3 = ref[3][i];
+      const ex = Math.ceil(Math.abs(c) * ln + Math.abs(s) * rad * 1.3), ey = Math.ceil(Math.abs(s) * ln + Math.abs(c) * rad * 1.3);
+      const bs = Math.min(BR, Math.max(4, rad * 0.5)), e1 = rad / 2, e2 = ln / 4;
+      for (let y = Math.max(0, cy - ey); y <= Math.min(h - 1, cy + ey); y++) {
+        const dy = y - cy;
+        for (let dx = -ex; dx <= ex; dx++) {
+          const u = (dx * c + dy * s) / ln, v = (dy * c - dx * s) / rad + bend * (u * u - 0.3), av = v < 0 ? -v : v, au = u < 0 ? -u : u;
+          if (av >= 1 || au >= 1) continue;
+          let x = cx + dx; if (x < 0 || x >= w) { if (!wrap) continue; x = (x + w) % w; }
+          const f = (v + 1) * 0.5 * bs, fi = f | 0, br = bristle[fi] + (bristle[fi + 1] - bristle[fi]) * (f - fi);
+          const end = (0.84 + 0.16 * br - 0.38 * v * v - au) * e2; if (end <= 0) continue;    // round, ragged ends
+          let m = (1 - av) * e1; if (m > 1) m = 1; if (end < 1) m *= end;
+          m *= 0.92 - (u > 0 ? 0.35 * u * br : 0);                                          // the paint runs out
+          const o = y * w + x, t = 1 + (br - 0.5) * vary;
+          R[o] += (p0 * t - R[o]) * m; G[o] += (p1 * t - G[o]) * m; B[o] += (p2 * t - B[o]) * m; A[o] += (p3 - A[o]) * m;
+          ridge[o] += ((br - 0.5) * 0.8 + 0.5 * av * av * av - ridge[o]) * m;
+        }
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = A[i];
+    let l = ((ridge[y * w + col(x + 1)] - ridge[y * w + col(x - 1)]) * 0.3 + (ridge[row(y + 1) * w + x] - ridge[row(y - 1) * w + x]) * 0.4) * 8 * light;
+    l = 1 + Math.max(-light, Math.min(light, l));                                           // ridges lit from the upper left
+    const q = a > 0.002 ? 255 * l / a : 0;
+    px[i * 4] = R[i] * q; px[i * 4 + 1] = G[i] * q; px[i * 4 + 2] = B[i] * q; px[i * 4 + 3] = a * 255;
   }
   return img;
 }
