@@ -72,6 +72,20 @@ test('an answer given in the launcher locks the in-game overlay (no second, diff
   fake.hideOffer();
 });
 
+test('Agent: an offer leaves a hidden game hidden (the launcher shows it); a game on screen gets the overlay', () => {
+  const run = windowState => {
+    const views = [], windows = [];
+    const fake = Object.assign(Object.create(Agent.prototype), { match: null, offer: null, windowControl: true, windowState,
+      log() {}, sendView: v => views.push(v), toUi() {}, setWindow(s) { this.windowState = s; windows.push(s); } });
+    fake.showOffer({ offerId: 'O3', opponent, ping: 1, bars: 4, ctypes: { me: 'wired', opp: 'wired' }, ms: 15000 });
+    const shown = views.filter(Boolean).length;
+    fake.hideOffer('O3');
+    return { windows, shown };
+  };
+  assert.deepEqual(run('hide'), { windows: [], shown: 0 });      // on its main menu behind the launcher
+  assert.deepEqual(run('show'), { windows: ['show'], shown: 1 }); // the player is in Practice
+});
+
 test('the offer buttons sit in a row: left/right move, up/down do nothing', () => {
   const o = mk();
   o.input('up'); o.input('down');

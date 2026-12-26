@@ -207,7 +207,7 @@ const H = {
     // a lobby's next match found us while the last one's after-battle overlay is still up (the rotation moved on):
     // close it (the game goes back to its main menu, from where the new match starts)
     if (S.series && S.start?.mode === 'lobby') { S.bridge?.send?.({ t: 'leave-series' }); S.series = null; }
-    // ranked waits in the game's Training mode: hide the game so character select (in this window) is in front;
+    // the player searched from an open Practice: hide the game so character select (in this window) is in front;
     // the game comes back by itself when the battle starts
     if (CONFIG?.launcher && S.game === 'training') S.bridge?.send?.({ t: 'window', state: 'hide' });
     S.match = { id: m.matchId, mode: m.mode, ladder: m.ladder, side: m.side, opponent: m.opponent };
@@ -756,10 +756,9 @@ const LADDER_NAME = { purist: 'Purist Ranked', nhb: 'No Holds Barred Ranked' };
 const ownedList = () => (S.owned?.known ? S.owned.ids : undefined);
 async function rankedSearch(ladder = 'purist') {
   const why = gameProblem();
-  if (why && S.game !== 'training') { toast(why); return; }   // already in Training is fine: the search waits there
+  if (why && S.game !== 'training') { toast(why); return; }   // the player may search from an open Practice
   const hubRtt = Math.round(await measureHubRtt());
   send({ t: 'mm.queue', mode: 'ranked', ladder, owned: ownedList(), filters: { ...DEFAULT_FILTERS, ...(S.filters ?? {}) }, ctype: S.ctype ?? null, hubRtt });
-  S.bridge?.send?.({ t: 'ranked-search' });
 }
 function renderOffer() {
   const o = S.offer;

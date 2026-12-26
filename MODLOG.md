@@ -2716,3 +2716,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   against conventus-testing `tools/bots.js`.
 - The CPU does not go through the input log, so a spectator's replay of such a match shows its fighter standing still, and the
   bots do not test rollback under real play.
+
+## 2026-12-26 - A Ranked offer brought the game's menu over the launcher
+- Owner report: finding a Ranked match showed the game's menu and hid the launcher. Log: `match offer` at 08:35:48.841, then
+  the hook's `window: show` at 08:35:48.927 with the game on its main menu.
+- Cause: `showOffer` always brought the game forward, from the time when a search waited in Training. The launcher no longer
+  opens Training for a search; its `ranked-search` request was still sent and always failed (no fighters given).
+- Now the game shows the offer only when it is already on screen (the player is in Practice); otherwise the launcher's own
+  offer box does. The leftover `ranked-search` request is gone. Unit tests only; not yet seen again in the real game.

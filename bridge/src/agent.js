@@ -871,7 +871,7 @@ export class Agent {
     if (this.onCommentaryUi(msg)) return;
     if (msg.t === 'firstrun-check') return this.firstRunCheckAgain();
     if (msg.t === 'firstrun-start-game') return this.firstRunStartGame();
-    if (this.firstRunPending && ['start', 'practice', 'training', 'creation', 'probe', 'ranked-search'].includes(msg.t))
+    if (this.firstRunPending && ['start', 'practice', 'training', 'creation', 'probe'].includes(msg.t))
       throw new Error('Start SOULCALIBUR VI once by itself first: go through its first-start screens to its main menu, then quit it.');
     if (msg.t === 'start') return this.start(msg);
     if (msg.t === 'spectate') return this.spectate(msg);
@@ -928,8 +928,7 @@ export class Agent {
     if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
     if (msg.t === 'offer') return this.showOffer(msg);
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
-    if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); this.sendView(o.ov.view()); } return; }
-    if (msg.t === 'ranked-search') return this.gameState() === 'ready' && !this.match ? this.openTraining() : undefined;   // wait in Training
+    if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); if (!this.windowControl || this.windowState !== 'hide') this.sendView(o.ov.view()); } return; }
     if (msg.t === 'report-preview') return this.reportPreview();
     if (msg.t === 'report') return this.sendReport(msg);
     if (msg.t === 'avatar-upload' || msg.t === 'avatar-delete') {   // the player's Steam picture to / off the lobby
@@ -2011,17 +2010,22 @@ export class Agent {
   showOffer(msg) {
     this.hideOffer();
     const now = Date.now();
+    // the game only shows the offer when it is on screen (Practice). Hidden on its main menu it stays behind the
+    // launcher, which has its own offer box: bringing it forward put the game's menu over the launcher
+    const onScreen = () => !this.windowControl || ['show', 'side', 'full', 'tune'].includes(this.windowState);
     const o = this.offer = { id: msg.offerId, ov: new Offer({ now, deadline: now + (msg.ms ?? 15000), opponent: msg.opponent, ping: msg.ping, bars: msg.bars, ctypes: msg.ctypes }) };
     o.timer = setInterval(() => {
       if (this.offer !== o) return clearInterval(o.timer);
       o.ov.tick(Date.now());
       const v = o.ov.view();
-      this.sendView(v);
+      if (onScreen()) this.sendView(v);
       if (v.timer === 0) setTimeout(() => this.hideOffer(o.id), 1500);   // the hub's offer_end follows; never linger
     }, 250);
     o.timer.unref?.();
-    if (this.windowControl) this.setWindow('show');
-    this.sendView(o.ov.view());
+    if (onScreen()) {
+      if (this.windowControl) this.setWindow('show');
+      this.sendView(o.ov.view());
+    }
     this.log(`bridge: match offer ${o.id} from ${msg.opponent?.username ?? '?'} (ping ${msg.ping} ms, ${msg.bars} bars)`);
   }
 
