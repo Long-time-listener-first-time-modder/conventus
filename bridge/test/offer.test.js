@@ -72,7 +72,8 @@ test('an answer given in the launcher locks the in-game overlay (no second, diff
   fake.hideOffer();
 });
 
-test('Agent: an offer leaves a hidden game hidden (the launcher shows it); a game on screen gets the overlay', () => {
+test('Agent: an offer leaves a hidden game hidden (the launcher shows it); a game on screen gets the overlay', async () => {
+  const { Agent } = await import('../src/agent.js');
   const run = windowState => {
     const views = [], windows = [];
     const fake = Object.assign(Object.create(Agent.prototype), { match: null, offer: null, windowControl: true, windowState,
