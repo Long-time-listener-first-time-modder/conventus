@@ -2770,3 +2770,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - OPEN: the checksum mask (hook/rbmask.h) has fixed stream offsets, so in other match-ups the camera and other cosmetic data are not masked and the
   live desync check can log differences between two equal fights.
 - Stand-in two-PC test: 1488 of 1488 checksums equal (the stand-in has no camera, the fix is off there). hook/test_camkeep.c: all pass.
+
+## 2026-12-26 - Why a replayed step can differ: input state the snapshot misses (read from the exe, not fixed yet)
+- Corrects the entry before this one: "in groups of 3 frames (about 14 and 20 rollbacks)" was a guess from the counts; the recorder kept no
+  frame numbers.
+- Recording of match 2: the fields that differ most among the fighter's logic are player 1's input: held +0x2150 (65 of 1430 off, 106 of 1257 on), held
+  before +0x2154, pressed +0x2158 (32, 47). Player 2, whose pad was idle, never differs there. So replayed steps got other input for the same log.
+- CONFIRMED in the code: manager +0x1498 is a pointer to the previous held bits (0x3FCDCE: rcx = [mgr+0x1498], prev = [rcx+4*player], pressed =
+  (prev ^ new) & new). rb_tick_copy copies 0x1488..0x14A8, so it keeps the pointer and not the bits. The first replayed step compares with the
+  newest frame's bits: a press on that step can be lost, or a held button can count as pressed.
+- That step reads log record GameTime-1 (0x3FCDC3), so it is the press one frame before the corrected frame that is at risk.
+- LIKELY: an input delay ring per player (0x485E750, 61 entries of {held, pressed}, counter 0x485EB20 + 4*player, delay 0x470DED0 + 4*player; used in
+  0x312615) is not saved; it ends where the saved RNG block begins. It matters only with a delay above 0, a value not read yet. The first bug alone does
+  not explain the held bits.
+- Also not saved: the tick's countdowns +0x1468 / +0x146C that mute input. They run once per tick call, so a split re-sim runs them too fast.
+- The fight reads the camera in one place that can matter: 0x38F600 (who is left on the picture) answers move script variable 0x2329 (0x376547). The
+  camera is not moved by replayed steps and is not the same on two PCs. Effect not measured, with or without camkeep.
+- Why the older tests passed: rbdet scripts kept the input neutral around the save, and the stand-in game has none of this.
