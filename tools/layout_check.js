@@ -64,6 +64,9 @@ const STEPS = [
   ['ranked', `back(); await W(400); back(); await W(400); Q('[data-go=ranked]').click()`],
   ['friends', `back(); await W(400); Q('[data-go=friends]').click()`],
   ...options.map((t, i) => [`options, ${t}`, (i ? '' : `back(); await W(400); Q('[data-go=options]').click(); await W(500); `) + `Q('#screen-options [data-tab=${t}]').click()`]),
+  ['smoother motion', `Q('#screen-options [data-tab=game]').click(); await W(200); localStorage.removeItem('sc6.smooth'); const b = Q('#gfx-smooth'), v = () => localStorage.getItem('sc6.smooth');
+    b.checked = false; b.closest('label').click(); await W(100); if (!b.checked || v() !== '1') throw new Error('mouse: ' + v()); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await W(100); if (b.checked || v() !== '0') throw new Error('Enter / A: ' + v());
+    key('ArrowDown'); await W(100); if (document.activeElement === b) throw new Error('the focus does not move on'); key('ArrowUp'); await W(100); if (document.activeElement !== b) throw new Error('focus did not come back: ' + document.activeElement?.id)`],
   // a stand-in controller the launcher does not know: its first press opens the setup; the buttons answer it, one is taken twice
   ['ear test, start', `{ const p = Q('#snd-profile'); p.value = ''; p.dispatchEvent(new Event('change')); } Q('#screen-options [data-tab=sound]').click(); await W(200); const h = Q('#snd-hrtf'); h.focus(); h.click(); await W(700); if (!Q('#eartest-dialog').open || h.checked) throw new Error('3D sound without a profile did not open the ear test');`],
   ['ear test, compare', `Q('#et-ok').click(); await W(900); Q('#et-b').click(); await W(100); if (Q('#et-ok').textContent !== 'Choose B' || Q('#et-b').getAttribute('aria-pressed') !== 'true') throw new Error('B is not the one heard')`],

@@ -15,7 +15,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
 | ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![A tournament bracket](docs/images/52-tournament-bracket.jpg) |
 
-> **Status: alpha (v0.3.17-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.18-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents**
@@ -35,7 +35,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.17-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.18-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -539,6 +539,11 @@ arrows.
   it if the frame rate drops. Very high settings can also run the graphics card out of memory and crash its driver, and
   that depends on your screen: 200 % draws 4K on a 1080p screen, 5120 x 2880 on a 1440p screen and 8K on a 4K screen.
   5120 x 2880 can need more than 10 GB of graphics memory. If the game crashes, choose a lower scale.
+- **Smoother motion** draws fights at your screen's rate (up to 144 pictures a second on a 144 Hz screen) instead of 60. The
+  fight itself still runs at 60, with the same moves, timing and result, also in Conventus matches. It is off at first. It
+  needs a screen above 60 Hz and about twice the graphics power; turn it off if the picture stutters. Movement shows
+  about 8 ms later at 120 Hz and 15 ms at 144 Hz, but a button press counts at the same moment. Watching, replays and the
+  game's own online modes stay at 60.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
 - **Ground textures** opens [Downloads](#downloads), where you get sharper ground for 16 stages. The button then shows whether they are on or off.
 

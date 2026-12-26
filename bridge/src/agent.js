@@ -909,6 +909,7 @@ export class Agent {
     }
     if (msg.t === 'game-volume') return this.setGameVolume(msg.value);
     if (msg.t === 'game-blur') return this.setGameBlur(msg.on);
+    if (msg.t === 'game-smooth') return this.setGameSmooth(msg.on);
     if (msg.t === 'game-aa') return this.setGameAa(msg.mode);
     if (msg.t === 'game-filter') return this.setGameFilter(msg.value);
     if (msg.t === 'stage-light') return this.setStageLight(msg.stages);
@@ -1907,6 +1908,15 @@ export class Agent {
     if (typeof on !== 'boolean') return;
     (this.gfx ??= {}).blur = on ? 1 : 0;
     this.gfxWrite();
+  }
+
+  /** Smoother motion (hook/interp.inc.c): fights drawn at the screen's rate, the fight itself stays at 60. Off = no file: that part of the DLL
+   *  sleeps. The numbers are places in this game's executable (tools/interp_run.py probe finds them again). */
+  setGameSmooth(on) {
+    if (typeof on !== 'boolean') return;
+    const f = path.join(this.modDir, 'sc6hook_interp.txt');
+    try { if (on) writeAtomic(f, 'mode=blend cam=410 bones=920 bidx=944 c2w=270 dyn=85 xf=84' + String.fromCharCode(10)); else fs.rmSync(f, { force: true }); }
+    catch (e) { this.log('bridge: could not write the smooth motion file: ' + e.message); }
   }
 
   /** Anti-aliasing: the game's own TAA or the steadier one (less shimmer, measured by the owner 2026-12-18). */

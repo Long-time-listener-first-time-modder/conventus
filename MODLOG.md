@@ -2626,3 +2626,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   57.6 to 59.8 steps a second for it, longest gap 8.9 ms but for one of 13.0 and the KO one.
 - The feature needs a rate above 61: a `gate hz=60` run measures the game without it.
 - Still open: two real PCs, and how it looks and feels to a player.
+
+## Performance with everything on, and the launcher's Smoother motion switch (2026-12-25)
+- Options > Game > Smoother motion writes `sc6hook_interp.txt` (`mode=blend`, no `hz`: the screen's own rate; no `lead`), off deletes it.
+- Real game, RTX 3080, 2560x1440 at 144 Hz, render scale 100, HDR off, driver 621.47; all graphics options on, texture filter 16x, lighter
+  shadows 100, suggested stage lighting, ground texture paks, headphone 3D sound with 33 ms delay. Practice, 20 s a stage: Astral Chaos, Faraway
+  Meadow, Ostrheinsburg Castle, Gairyu Isle, Motien Pass Ruins. 144.0 pictures and 60.0 fight steps a second, all blended, no late picture,
+  longest gap 9.3 ms. Graphics card 32-40 % at 60, 42-62 % at 144 (highest 67 %), at most 3.0 GB, 110-125 W against 250-335 W, 73 C.
+- Ranked match over the simulated line (40 ms one way, 10 ms jitter, 2 % loss), both agreed on delay 3: 144 pictures a second, 718 rollbacks (deepest 7),
+  two late pictures: 30 ms at a KO, 38 ms after the match was over. Highest load 65 %.

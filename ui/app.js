@@ -1541,6 +1541,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'game-volume', value: gameVolume() });      // the DLL applies it once the game's sound starts
     S.bridge.send({ t: 'sound', sound: gameSound() });              // levels, delay and headphone 3D sound
     S.bridge.send({ t: 'game-blur', on: bgBlur() });                // the mod applies it in the running game
+    S.bridge.send({ t: 'game-smooth', on: gameSmooth() });
     S.bridge.send({ t: 'game-aa', mode: gameAa() });
     S.bridge.send({ t: 'game-filter', value: gameFilter() });
     S.bridge.send({ t: 'stage-light', stages: stageLight() });
@@ -1741,6 +1742,9 @@ $('#et-cancel').onclick = () => { sfx.play('cancel'); earDlg.close(); };
 earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameShown); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
+// Smoother motion: fights drawn at the screen's own rate, off unless the player asks for it
+const gameSmooth = () => localStorage.getItem('sc6.smooth') === '1';
+$('#gfx-smooth').onchange = e => { localStorage.setItem('sc6.smooth', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-smooth', on: e.target.checked }); };
 $('#gfx-vol').oninput = e => { localStorage.setItem('sc6.gameVolume', e.target.value); renderGameVolume(); S.bridge?.send?.({ t: 'game-volume', value: Number(e.target.value) }); };
 // Apply sits on the Game tab (Quality) and the Screen tab (Resolution, Display, V-Sync): one action, the status shows on both
 function gfxStatus(text) { $('#gfx-status').textContent = text; $('#gfx-status-screen').textContent = text; }
@@ -1981,7 +1985,7 @@ function renderOptions() {
   $('#gfx-aa').value = gameAa(); $('#gfx-filter').value = gameFilter();
   if (CONFIG?.launcher) { S.bridge?.send?.({ t: 'game-settings-get' }); S.bridge?.send?.({ t: 'hdr-get' }); }
   renderGameVolume(); renderSound();
-  $('#gfx-blur').checked = bgBlur();
+  $('#gfx-blur').checked = bgBlur(); $('#gfx-smooth').checked = gameSmooth();
   for (const k of LIGHT_KEYS) $('#lit-' + k).checked = gameLight(k);
   renderShade();
   $('#screen-options .tab[data-tab="lighting"]').hidden = !CONFIG?.launcher; $('#screen-options .tab[data-tab="sound"]').hidden = !CONFIG?.launcher;
@@ -2285,6 +2289,8 @@ function stepControl(el, dir) {
     el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 }
+// Enter on a switch turns it, as A does (the browser itself only knows Space)
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented && e.target?.type === 'checkbox') { e.preventDefault(); if (!e.repeat) e.target.click(); } });
 // B / Esc that went back or cancelled something: the cancel sound (a Back button's click already made it)
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.defaultPrevented || $('dialog[open]'))) sfx.play('cancel'); });
 // Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, X / Y / Start (the on-screen

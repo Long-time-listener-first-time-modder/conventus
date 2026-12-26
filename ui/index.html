@@ -219,10 +219,11 @@
           <label class="opt-row">Anti-aliasing<select id="gfx-aa"><option value="default">Game default</option><option value="steady">Steady TAA</option></select></label>
           <label class="opt-row">Texture filter<select id="gfx-filter"><option value="default">Game default</option><option value="trilinear">Trilinear</option><option value="2">Anisotropic 2x</option><option value="4">Anisotropic 4x</option><option value="8">Anisotropic 8x</option><option value="16">Anisotropic 16x</option></select></label>
           <label class="opt-row">Render scale<select id="gfx-scale"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">Overkill (200%)</option></select></label>
+          <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-smooth"><span>Smoother motion<small>Fights at your screen's rate, not 60. Needs a strong graphics card.</small></span></label>
           <label class="toggle-row"><input type="checkbox" class="toggle" id="gfx-blur"><span>Background blur<small>The soft focus behind the fighters. Off makes the stage sharp.</small></span></label>
           <div class="opt-row"><span>Ground textures</span><button class="btn" type="button" id="ground-open">Download</button></div>
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
-          <p class="hint" id="gfx-status">Anti-aliasing, texture filter, render scale and background blur apply at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
+          <p class="hint" id="gfx-status">Everything but Quality applies at once; Quality restarts the game. Render scale is kept per screen: lower it if the frame rate drops.</p>
         </div>
       </div>
       <div class="tab-panel" data-panel="screen" data-back-to="#screen-options .tab.is-on" hidden>

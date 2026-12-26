@@ -157,3 +157,26 @@ test('Options: texture filter on the Game tab, sent on connect and on change; no
     assert.match(app, new RegExp(`S\\.bridge\\.send\\(\\{ t: '${t}', value: ${f}\\(\\) \\}\\)`), t + ' on connect');
     assert.match(app, new RegExp(`onchange = [^\\n]*S\\.bridge\\?\\.send\\?\\.\\(\\{ t: '${t}'`), t + ' on change'); }
 });
+
+test('Agent: Smoother motion writes the blending file for the DLL, and takes it away again', async () => {
+  const { Agent } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6smooth-')), f = path.join(dir, 'sc6hook_interp.txt');
+  const a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  await a.onUi({ t: 'game-smooth', on: false }); assert.equal(fs.existsSync(f), false, 'never asked for: no file, the DLL part sleeps');
+  await a.onUi({ t: 'game-smooth', on: true });
+  const t = fs.readFileSync(f, 'utf8');
+  assert.match(t, /^mode=blend /); for (const k of ['cam=410', 'bones=920', 'bidx=944', 'c2w=270', 'dyn=85', 'xf=84']) assert.match(t, new RegExp(`\\b${k}\\b`));
+  assert.doesNotMatch(t, /\bhz=/, 'the screen\'s own rate'); assert.doesNotMatch(t, /\blead=/, 'the input wait stays the game\'s own');
+  for (const bad of ['1', 1, null]) await a.onUi({ t: 'game-smooth', on: bad });
+  assert.equal(fs.readFileSync(f, 'utf8'), t, 'others: unchanged');
+  await a.onUi({ t: 'game-smooth', on: false }); assert.equal(fs.existsSync(f), false);
+});
+test('Options: Smoother motion on the Game tab, off by default, sent on connect and on change', () => {
+  const html = fs.readFileSync(new URL('../../ui/index.html', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  const i = html.indexOf('data-panel="game"'), panel = html.slice(i, html.indexOf('class="tab-panel"', i));
+  assert.match(panel, /<input type="checkbox" class="toggle" id="gfx-smooth">/);
+  assert.match(app, /const gameSmooth = \(\) => localStorage\.getItem\('sc6\.smooth'\) === '1'/);
+  assert.match(app, /S\.bridge\.send\(\{ t: 'game-smooth', on: gameSmooth\(\) \}\)/, 'on connect');
+  assert.match(app, /\$\('#gfx-smooth'\)\.onchange = [^\n]*t: 'game-smooth'/, 'on change');
+  assert.match(app, /\$\('#gfx-smooth'\)\.checked = gameSmooth\(\)/, 'shown');
+});

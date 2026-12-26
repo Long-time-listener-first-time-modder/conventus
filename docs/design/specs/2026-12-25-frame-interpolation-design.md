@@ -111,7 +111,7 @@ Not measured yet; FrameView or PresentMon on the PC gives it. Each to be tested 
   count pictures, a half-tilted stick reading too strong (polled twice per tick).
 - `lead`: against the CPU the player gains one fight frame; offline and online feel one frame further apart; dummy recordings and replays made with
   it may shift by a frame [unproven].
-- Spectating and replays: untouched, at 60. No launcher switch yet.
+- Spectating and replays: untouched, at 60. Launcher switch: Options > Game > Smoother motion (off at first; the screen's own rate, no `lead`).
 
 ## Online (owner's request, 2026-12-25; run in the real game on one PC, not yet on two PCs)
 - Ranked: the two bridges each take the median of 7 pings after linking, exchange it until both have it, and use
