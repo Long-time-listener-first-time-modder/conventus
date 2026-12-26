@@ -131,7 +131,7 @@ test('VS: P1 at 120 ms, P2 at 420 ms, VS at 0.78 s, the same in the style sheet 
 
 test('VS: the fire is for the VS screen before a match only, not for a new stage or fighter between fights', () => {
   const part = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)); };
-  assert.match(part("'match.start'(m) {", '\n'), /renderVersus\(\{ fire: true \}\)/);
+  assert.match(part("'match.start'(m) {", '\n  },'), /renderVersus\(\{ fire: true \}\)/);
   const change = part("'match.rematched'(m) {", "'match.rematch_off'(m) {");
   assert.match(change, /renderVersus\(\);/); assert.doesNotMatch(change, /fire: true/);
   const vs = part('function renderVersus(', '\n}');

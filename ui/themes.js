@@ -51,7 +51,7 @@ export const LAYOUT = [
   ['login', 'Log in', [['hero', 'Picture', '.login-hero'], ['card', 'Log in box', '#login-form']]],
   ['home', 'Home', [['menu', 'Menu', '.menu'], ['profile', 'Profile card', '#profile-card'], ['report', 'Send report', '#report-home']]],
   ['casual', 'Casual', [HEAD, ['menu', 'Menu', '.menu']]],
-  ['ranked', 'Ranked', [HEAD, ['menu', 'Menu', '.menu'], ['filters', 'Filters', '.filters']]],
+  ['ranked', 'Ranked', [HEAD, ['menu', 'Menu', '.menu']]],
   ['options', 'Options', [HEAD, ['panel', 'Options', '#options-form']]],
   ['browser', 'Lobbies', [HEAD, ['list', 'Lobby list', '.table-wrap']]],
   ['friends', 'Friends', [HEAD, ['requests', 'Requests', '#fr-in'], ['list', 'Friends', '.table-wrap:not(.fr-block)'], ['sent', 'Sent', '#fr-out'], ['blocked', 'Blocked', '#fr-blocked']]],

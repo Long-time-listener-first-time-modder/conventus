@@ -422,8 +422,9 @@ body:not(.lowfx) .press-start { animation: blink 1.6s ease-in-out infinite; }
 .boot-mini i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .25s linear; background: var(--gilt); }
 
 /* ---------- ranked: filters, offer, badges ---------- */
-.filters { margin-top: var(--s5); padding: var(--s4) var(--s5); max-width: 720px; }
-.filters h3 { margin: 0 0 var(--s1); font-family: var(--display); color: var(--gilt); }
+dialog.filters:not([open]) { display: none; }
+dialog.filters { max-width: 720px; padding: var(--s5); text-align: center; }
+.filters .rf-list { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s4); text-align: left; }
 .filters .menu-item.filter { padding-block: var(--s2); }
 .filters .menu-item.filter b { font-size: 20px; }
 .filters .menu-item.filter span { color: var(--gilt); }
@@ -1457,9 +1458,7 @@ body[data-look="game"] { font-kerning: var(--t-kerning, auto); }                
 .options label.opt-row:has(> output) { grid-template-columns: auto 1fr; }
 .options label.opt-row > output { text-align: right; color: var(--vellum); }
 .options label.opt-row > output ~ input, .options label.opt-row > output ~ small { grid-column: 1 / -1; }
-.filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s4); }
 .filters .menu-item.filter b { font-size: 18px; white-space: nowrap; }
-.filters > :is(h3, .hint) { grid-column: 1 / -1; margin-bottom: 0; }
 #screen-options > .options { flex: 0 1 auto; min-height: 0; width: 100%; }
 .options > .tabs { flex: none; }
 .options > .tab-panel { min-height: 0; overflow-y: auto; margin: -5px; padding: 5px; }   /* room for the focus ring */

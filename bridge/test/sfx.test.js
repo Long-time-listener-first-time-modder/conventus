@@ -60,3 +60,21 @@ test('sfx: a theme replaces the sounds it has; clearing it brings the game ones 
   await s.setOverrides({});
   assert.equal(s.source('move'), 'game'); assert.equal(s.source('tick'), 'synth');
 });
+
+test('sfx: the announcer says one line after the other, skips a missing one, and stops with the VS screen', async () => {
+  const at = [], stopped = [];
+  class Ctx {
+    constructor() { this.sampleRate = 8000; this.destination = {}; this.currentTime = 10; }
+    createGain() { return { gain: { value: 1 }, connect() {} }; }
+    createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; }
+    createBufferSource() { const s = { playbackRate: {}, connect() {}, start: t => at.push([s.buffer.duration, t]), stop: () => stopped.push(s.buffer.duration) }; return s; }
+    async decodeAudioData(ab) { return { duration: ab.byteLength }; }
+  }
+  const fetchFn = async url => { if (url.includes('gone')) throw new Error('404'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(url.includes('one') ? 1 : 2) }; };
+  const s = createSfx({ on: true, volume: 60 }, { Ctx, fetchFn });
+  await s.speak(['voice/one.wav', undefined, 'voice/gone.wav', 'voice/two.wav'], { delay: 1, gap: 0.5 });
+  assert.deepEqual(at, [[1, 11], [2, 12.5]]);
+  s.stopSpeaking(); assert.deepEqual(stopped, [1, 2]);
+  const late = s.speak(['voice/one.wav']); s.stopSpeaking(); await late; assert.equal(at.length, 2, 'left before it was loaded: nothing is said');
+  s.setPrefs({ on: false }); await s.speak(['voice/one.wav']); assert.equal(at.length, 2, 'sounds off: silent');
+});

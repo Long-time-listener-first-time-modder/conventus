@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads';
 import { openPak, pakIndexHead } from '../gameart/pak.js';
 import { findKey, artStamp } from '../gameart/extract.js';
 import { parseAcb } from './acb.js';
+import { ROSTER } from '../../../server/src/roster.js';
 import { decodeHca, findHcaWindow, encodeWav } from './hca.js';
 
 const EXE = path.join('Binaries', 'Win64', 'SoulcaliburVI.exe');
@@ -16,17 +17,22 @@ const BGM = /\/Content\/Sound\/_resource\/BGM\/BGM\.acb$/i;
 const SYSTEM = /\/Content\/Sound\/_resource\/SE\/System\/System\.acb$/i;
 const STAGE = /\/BG_CMN\.acb$/i;                          // footsteps on grass, left and right, for the ear test (ui/eartest.js)
 const STEP_CUES = ['Grass_2_Leather_Walk_L', 'Grass_2_Leather_Walk_R'];
+const VOICE = /\/CMN_Voice\/VO_CMN\.acb$/i;                // the announcer, for the VS screen before a match
+// the fighters' recordings are named by the game's fighter codes: roster gameId -> code (sc6probe_charcodes.txt, 2026-12-26)
+const NAME_CODES = { 0: '001', 1: '002', 2: '003', 3: '004', 4: '005', 5: '006', 6: '007', 7: '00B', 8: '00C', 9: '00D', 10: '00F', 11: '011', 12: '012', 13: '014', 14: '015', 15: '016', 16: '023', 17: '024',
+  19: '062', 20: '064', 21: '065', 22: '066', 26: '013', 28: '060', 29: '017', 30: '030', 31: '028', 32: '061', 33: '022', 34: '009' };
 const MENU_CUE = /(^|_)Main_Menu$/;
 // the launcher's track for owners of the DLC it came with (dlc.js MUSIC_DLC): the first of the cue's two recordings
 const SOUL_EDGE = /\/309_Gallery_BGM_SoulEdge\.acb$/i;
 // the launcher's interface sounds: the game's own menu sound effects (cue names in System.acb)
 export const SFX_CUES = { move: 'Menu_General_Select_V', decide: 'Menu_General_Decide', cancel: 'Menu_General_Cancel',
   tab: 'Menu_CHR_Select_H', tick: 'Menu_CharaSelect_TimeCount' };
-/** Cache stamp: the game files' stamp plus this cache's layout version (v2: + sound effects, v4: + footsteps). */
-export const musicStamp = (gameDir, track = 'main') => artStamp(gameDir) + '|v4' + (track === 'main' ? '' : '|' + track);
+/** Cache stamp: the game files' stamp plus this cache's layout version (v2: + sound effects, v4: + footsteps, v5: + the announcer). */
+export const musicStamp = (gameDir, track = 'main') => artStamp(gameDir) + '|v5' + (track === 'main' ? '' : '|' + track);
 
 /** Decodes the menu music (track 'main': the game's main menu theme, 'soulEdge': the Soul Edge track) into outDir/menu.wav and the menu sound effects into outDir/sfx/*.wav, + index.json
- *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names], steps: ['sfx/step0.wav', 'sfx/step1.wav'] or null }). */
+ *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names], steps: ['sfx/step0.wav', 'sfx/step1.wav'] or null,
+ *  voice: { names: { fighterId: file }, stages: { stageCode: file } } }). */
 export function extractMusic({ gameDir, outDir, track = 'main' }) {
   const paks = fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort().map(f => path.join(gameDir, PAKS, f));
   if (!paks.length) throw new Error('no pak files in ' + path.join(gameDir, PAKS));
@@ -35,17 +41,17 @@ export function extractMusic({ gameDir, outDir, track = 'main' }) {
   for (const p of paks) { try { head = pakIndexHead(p); break; } catch {} }
   const key = head && findKey(exe, head);
   if (!key) throw new Error('pak key not found in the game exe');
-  const found = { bgm: null, system: null, stage: null }, bgm = track === 'soulEdge' ? SOUL_EDGE : BGM;
+  const found = { bgm: null, system: null, stage: null, voice: null }, bgm = track === 'soulEdge' ? SOUL_EDGE : BGM;
   try {
     for (const p of [...paks].reverse()) {                // a later (patch) pak wins
       let pk; try { pk = openPak(p, key); } catch { continue; }
       try {
-        for (const [k, re] of [['bgm', bgm], ['system', SYSTEM], ['stage', STAGE]]) {
+        for (const [k, re] of [['bgm', bgm], ['system', SYSTEM], ['stage', STAGE], ['voice', VOICE]]) {
           if (found[k]) continue;
           const name = [...pk.entries.keys()].find(n => re.test(n)); if (name) found[k] = pk.read(name);
         }
       } finally { pk.close(); }
-      if (found.bgm && found.system && found.stage) break;
+      if (Object.values(found).every(Boolean)) break;
     }
   } finally { key.fill(0); }
   if (!found.bgm) throw new Error(`the game files have no ${track === 'soulEdge' ? '309_Gallery_BGM_SoulEdge' : 'BGM'}.acb`);
@@ -73,9 +79,24 @@ export function extractMusic({ gameDir, outDir, track = 'main' }) {
     const stage = parseAcb(found.stage).cues;
     steps = STEP_CUES.map((c, i) => { const w = stage.get(c)?.find(x => x.data && x.encodeType === 2), f = `sfx/step${i}.wav`; fs.writeFileSync(path.join(outDir, f), encodeWav(decodeHca(w.data, { window }))); return f; });
   } catch {}                                             // the launcher makes them itself
+  // the announcer: every recording that is there and can be read; the VS screen leaves the others out
+  const voice = { names: {}, stages: {} };
+  try {
+    const said = found.voice ? parseAcb(found.voice).cues : new Map(), byCode = new Map(ROSTER.filter(r => NAME_CODES[r.gameId]).map(r => [NAME_CODES[r.gameId], r.id]));
+    fs.mkdirSync(path.join(outDir, 'voice'), { recursive: true });
+    for (const [cueName, waves] of said) {
+      const [, what, code] = /^NAR_(CHANAME|STAGEINTRO)_([0-9A-F]{3})$/.exec(cueName) ?? [];
+      const w = waves.find(x => x.data && x.encodeType === 2), name = what === 'CHANAME';
+      // the stage number as in its code; 1xx = the stage's other version (106 = STG006_R)
+      const id = name ? byCode.get(code) : code && `STG0${code.slice(1)}${code[0] === '1' ? '_R' : ''}`;
+      if (!w || !id) continue;
+      const file = `voice/${name ? 'name' : 'stage'}_${code}.wav`;
+      try { fs.writeFileSync(path.join(outDir, file), encodeWav(decodeHca(w.data, { window }))); voice[name ? 'names' : 'stages'][id] = file; } catch {}
+    }
+  } catch {}
   const manifest = { stamp: musicStamp(gameDir, track), file: 'menu.wav', cue: cue[0], sampleRate: r.sampleRate,
     loopStart: r.loop ? r.loop.start / r.sampleRate : 0, loopEnd: r.loop ? r.loop.end / r.sampleRate : r.pcm.length / r.channels / r.sampleRate,
-    sfx, sfxMissing, steps };
+    sfx, sfxMissing, steps, voice };
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(manifest, null, 1));
   return manifest;
 }

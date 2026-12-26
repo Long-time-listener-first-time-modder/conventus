@@ -5,7 +5,7 @@
  *  host allowed them; never Purist Ranked. The lobby server checks the same rules. */
 export function creationsAllowed(m) {
   if (!m) return false;
-  if (m.mode === 'ranked') return m.ladder === 'nhb';
+  if (m.mode === 'ranked' || m.ladder) return m.ladder === 'nhb';   // ladder: also the select before a ranked search in Practice
   if (m.mode === 'tournament') return m.allowCreations === true;
   return ['casual', 'lobby', 'training'].includes(m.mode);   // lobby = a lobby challenge (unrated); (mode 'practice' is the scripted test battle: preset fighters only)
 }

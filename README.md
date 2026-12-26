@@ -393,6 +393,19 @@ There are two ranked modes, each with its own rating and leaderboard:
 
 Ratings use Elo with tiers. Your first games are **placement** games, and titles and badges unlock as you rank up.
 
+How a ranked search goes:
+
+1. Choose the mode. The **Search filters** window opens; **Continue** goes on.
+2. Choose your fighter (with color and weapon) and your stage.
+3. Practice opens with them, and the search starts once the fight is on the screen. A small turning compass at the bottom
+   edge shows that it is searching.
+4. Accept a match and the VS screen covers the loading while the game's announcer calls the fighters and the stage. There is
+   no second fighter select: you play the fighter you chose, and the stage is drawn from yours and your opponent's.
+
+Opening the Practice menu pauses the search and closing it goes on. **Stop search** in that menu turns it off until you
+choose **Start search**. A fighter or stage you change in the menu is used for the match too. **Exit to launcher** ends the
+search and returns to Ranked, without restarting the game. If a match is declined, you keep practising and searching.
+
 **Search filters** limit who you are offered:
 
 - connection quality and the opponent's connection type (wired or Wi-Fi);

@@ -645,6 +645,13 @@ export class Agent {
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
       });
     }
+    const vm = url.pathname.match(/^\/music\/(voice\/(?:name|stage)_[0-9A-F]{3}\.wav)$/);
+    if (vm && this.music.state === 'ready') {                // the announcer for the VS screen, same cache
+      return fs.readFile(path.join(this.musicDir, vm[1]), (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
     if (url.pathname.startsWith('/music/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/focus') {                     // a second launcher start: bring this launcher's window forward
       if (req.method !== 'POST' || req.headers.origin) { res.writeHead(403); return res.end(); }
@@ -949,7 +956,7 @@ export class Agent {
     if (msg.t === 'update-dismiss') { if (this.update) { this.updateChecker?.dismiss(this.update.version); this.update = null; } return; }
     if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
-      if (msg.state === 'hide' && this.trainingMode) this.trainingMode.hidden = true;   // mm.found during Practice
+      if (this.trainingMode) this.trainingMode.hidden = msg.state === 'hide';   // mm.found during Practice; shown again when that match does not start
       return this.setWindow(msg.state);
     }
   }

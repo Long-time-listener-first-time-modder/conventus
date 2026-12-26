@@ -11,6 +11,7 @@ export function gridRows(n, maxPerRow = 11) {
 
 const STEPS = {
   online: [{ id: 'fighter', title: 'Choose your fighter' }],
+  ranked: [{ id: 'fighter', title: 'Choose your fighter' }, { id: 'stage', title: 'Choose the stage' }],   // then Practice, which searches
   training: [{ id: 'fighter', title: 'Choose your fighter' }, { id: 'dummy', title: 'Choose the training dummy' }, { id: 'stage', title: 'Choose the stage' }],
 };
 export function selectSteps(kind) { return STEPS[kind] ?? STEPS.online; }

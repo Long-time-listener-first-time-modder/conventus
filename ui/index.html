@@ -145,7 +145,7 @@
     <div class="ts-stage" id="ts-stage" aria-hidden="true"></div>
     <div class="frame creation-card training-card" role="status">
       <svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg>
-      <h2>Practice</h2>
+      <h2 id="ts-title">Practice</h2>
       <p class="ts-fighters" id="ts-fighters"></p>
       <p class="ts-stage-name" id="ts-stage-name"></p>
       <p id="ts-status"></p>
@@ -169,14 +169,6 @@
       <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own and your created fighters. Its own leaderboard.</span></button>
       <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
     </nav>
-    <div class="frame filters" aria-label="Search filters" data-back-to="#screen-ranked .menu .menu-item">
-      <h3>Search filters</h3>
-      <p class="hint">Only opponents who pass your filters, and whose filters you pass, are offered. Press to change.</p>
-      <button class="menu-item filter" data-filter="minBars"><b>Connection quality</b><span></span></button>
-      <button class="menu-item filter" data-filter="ctype"><b>Opponent connection</b><span></span></button>
-      <button class="menu-item filter" data-filter="maxPing"><b>Max ping</b><span></span></button>
-      <button class="menu-item filter" data-filter="rankUp"><b>Opponent rank</b><span></span></button>
-    </div>
   </section>
 
   <!-- OPTIONS -->
@@ -664,6 +656,20 @@
     <p class="et-text" id="et-text"></p>
     <div class="row et-hear"><button class="btn" type="button" id="et-a"></button><button class="btn" type="button" id="et-b"></button><button class="btn" type="button" id="et-c"></button><button class="btn" type="button" id="et-d"></button></div>
     <div class="row et-btns"><button class="btn btn-gilt" type="button" id="et-ok"></button><button class="btn" type="button" id="et-other"></button><button class="btn" type="button" id="et-back">Back</button><button class="btn" type="button" id="et-cancel">Cancel</button></div>
+  </dialog>
+  <!-- Search filters: opened by the two ranked modes, before the fighter and the stage -->
+  <dialog class="frame training-card filters" id="filters-dialog" aria-labelledby="rf-title">
+    <svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg>
+    <h2 id="rf-title">Search filters</h2>
+    <p class="ts-fighters" id="rf-mode"></p>
+    <p class="hint">Only opponents who pass your filters, and whose filters you pass, are offered.</p>
+    <div class="rf-list">
+      <button class="menu-item filter" type="button" data-filter="minBars"><b>Connection quality</b><span></span></button>
+      <button class="menu-item filter" type="button" data-filter="ctype"><b>Opponent connection</b><span></span></button>
+      <button class="menu-item filter" type="button" data-filter="maxPing"><b>Max ping</b><span></span></button>
+      <button class="menu-item filter" type="button" data-filter="rankUp"><b>Opponent rank</b><span></span></button>
+    </div>
+    <div class="row"><button class="btn btn-gilt" type="button" id="rf-ok">Continue</button><button class="btn" type="button" id="rf-cancel" data-sfx="cancel">Cancel</button></div>
   </dialog>
   <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders and the stage's colors -->
   <dialog class="frame training-card stage-light" id="stage-light" aria-labelledby="sl-title">

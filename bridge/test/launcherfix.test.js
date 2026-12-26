@@ -297,7 +297,7 @@ test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the 
 test('character select: both fighters\' pictures in Practice, only yours (left) in other modes', () => {
   const app = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui', 'app.js'), 'utf8');
   const style = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui', 'style.css'), 'utf8');
-  assert.match(app, /classList\.toggle\('one-side', !\['practice', 'training'\]\.includes\(S\.match\?\.mode\)\)/);
+  assert.match(app, /classList\.toggle\('one-side', !\['practice', 'training'\]\.includes\(S\.match\?\.mode\) \|\| !!S\.match\.ladder\)/);
   assert.match(style, /\.cs\.one-side \.cs-side\.p2 \.cs-portrait, \.cs\.one-side \.cs-side\.p2::after \{ display: none; \}/);
 });
 

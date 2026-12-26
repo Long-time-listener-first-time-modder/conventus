@@ -8,6 +8,7 @@ import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCurs
 import { looksOf, colorPic, weaponPic } from './looks.js';
 import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
+import { prepared, afterChange, lockMessage, announcerLines, stoppedReason } from './ranked-practice.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain, searchFromStatus } from './mode-nav.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
@@ -144,12 +145,15 @@ const H = {
     renderTitle();
     // reconnected while a Rematch pick waits for the server: ask again (the server answers with match.rematched)
     if (S.series?.picked && S.start && S.series.done === S.start.matchId) send({ t: 'match.rematch', matchId: S.start.matchId, ...S.series.picked });
+    if (S.rp) { S.search = null; renderSearch(); if (S.rp.run) rpSearchSoon(); return; }   // the search in Practice goes on
     const again = searchAgain(S.search), why = again && gameProblem();
     if (why && !(again.mode === 'ranked' && S.game === 'training')) { S.search = null; renderSearch(); toast(why); }
     else if (again?.mode === 'ranked') rankedSearch(again.ladder);
     else if (again) send({ t: 'mm.queue', mode: again.mode });
   },
   error(m) {
+    if (S.match?.prepared && m.re === 'cs.lock') { pickByHand(); toast(m.message); return; }
+    if (S.rp && m.re === 'mm.queue') { rpRefused(m); return; }
     if (S.search?.lost) { S.search = null; renderSearch(); }   // the search could not go on (cooldown, busy, signed out)
     if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
       // the link is always the Conventus releases page on GitHub (the bridge opens it), never an address the server sends:
@@ -197,7 +201,7 @@ const H = {
   'mm.status'(m) {
     S.search = searchFromStatus(S.search, m, Date.now());
     if (!m.searching) { S.offer = null; renderOffer(); }
-    if (m.reason === 'timeout') toast('Search stopped: the match offer timed out.');
+    if (m.reason === 'timeout') { toast('Search stopped: the match offer timed out.'); rpStopped('The search stopped: a match offer timed out.'); }
     renderSearch();
   },
   'mm.found'(m) {
@@ -213,13 +217,20 @@ const H = {
     S.match = { id: m.matchId, mode: m.mode, ladder: m.ladder, side: m.side, opponent: m.opponent };
     S.locked = false; S.start = null; S.myCreation = null;
     S.cursor = 0;
+    if (!S.stages?.length) fetch('/stages.json', { cache: 'no-store' }).then(r => r.json()).then(l => { S.stages = l; }).catch(() => {});
+    if (S.rp && m.mode === 'ranked') { lockPrepared(m); return; }   // fighter and stage were chosen before the search
+    S.rp = null;
     go('select');
     buildGrid();
     // over character select, and only drawn: the pick goes on under it (a key or pad press burns it sooner)
     burn.play({ alive: () => S.screen === 'select', onFire: () => sfx.play('fire', { force: true }) });
-    if (!S.stages?.length) fetch('/stages.json', { cache: 'no-store' }).then(r => r.json()).then(l => { S.stages = l; }).catch(() => {});
   },
   'cs.state'(m) {
+    if (S.match?.prepared && m.matchId === S.match.id) {
+      // a lobby server that lets the first player choose the stage: ours is known already
+      if (m.stagePicker === S.me?.id && !m.stage && m.phase === 'select' && !S.match.stageSent) { S.match.stageSent = true; send({ t: 'cs.stage', matchId: S.match.id, stage: S.match.prepared.wish }); }
+      return;
+    }
     if (m.spectating) { S.spectate = m; if (S.screen !== 'select' && !S.match) { go('select'); buildGrid(); } }
     if (m.phase === 'connecting' && m.spectating) { renderSelect(m); return; }
     // a tournament match: the host's created-fighters setting decides the compass tile
@@ -229,7 +240,10 @@ const H = {
     renderSelect(m);
     if (S.match && m.matchId === S.match.id && !m.spectating) syncStageStep(m);
   },
-  'match.start'(m) { S.start = m; S.series = null; go('match'); renderVersus({ fire: true }); startBridge(m); },
+  'match.start'(m) {
+    S.start = m; S.series = null; S.rp = null; go('match'); renderVersus({ fire: true }); startBridge(m);
+    if (m.mode === 'ranked') sfx.speak(announcerLines(m, S.voice), { delay: 1.4 });   // the game's announcer, once the fire has burnt down
+  },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
   'match.playing'() { setStatus('Fight! Play the match in SOULCALIBUR VI.'); renderMatchActions('playing'); },
   'match.result'(m) {
@@ -320,8 +334,13 @@ const H = {
   },
   'match.aborted'(m) {
     const why = { opponent_left: 'Your opponent left.', connect_timeout: 'Could not link with your opponent in time.' }[m.reason] ?? 'Match cancelled.';
+    if (S.match?.prepared && !S.start && S.rp && S.game === 'training') {   // before the fight: Practice still runs, on with the search
+      S.match = null; S.bridge?.send?.({ t: 'window', state: 'show' });
+      go('training'); showPracticeOn(); toast(`${why} Searching again…`); if (S.rp.run) rpSearchSoon();
+      return;
+    }
     S.bridge?.send?.({ t: 'end' });
-    if (S.screen === 'select' || S.screen === 'match') toModeMenu(why);
+    if (S.screen === 'select' || S.screen === 'match' || S.match?.prepared) toModeMenu(why);
     else toast(why);
   },
   leaderboard(m) {
@@ -351,6 +370,7 @@ function go(name) {
     S.match = null; S.start = null;
   }
   if (name !== 'select' && S.look) { S.look = null; renderLook(); }   // e.g. the select timer ran out while choosing a colour
+  if (name !== 'match') sfx.stopSpeaking();
   if (name !== S.screen) pp?.close();                          // a player's profile page is over the screen it was opened on
   S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
@@ -373,7 +393,7 @@ function go(name) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   const q = e.target.closest('[data-queue]');
-  if (q?.dataset.queue === 'ranked') rankedSearch(q.dataset.ladder);
+  if (q?.dataset.queue === 'ranked') openFilters(q.dataset.ladder);
   else if (q) { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode: q.dataset.queue }); }
 });
 
@@ -668,8 +688,9 @@ function rerenderChats() {
 
 // ---------- searching ----------
 function renderSearch() {
+  if (S.rp) S.bridge?.send?.({ t: 'search-state', on: !!S.search && !S.search.lost });   // the game's turning compass
   $('#searching').hidden = !S.search;
-  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? `Searching: ${LADDER_NAME[S.search.ladder] ?? LADDER_NAME.purist}${S.game === 'training' ? ' (in Training)' : ''}` : 'Searching for a casual match';
+  if (S.search) $('#search-mode').textContent = S.search.mode === 'ranked' ? `Searching: ${LADDER_NAME[S.search.ladder] ?? LADDER_NAME.purist}${S.game === 'training' ? ' (in Practice)' : ''}` : 'Searching for a casual match';
 }
 setInterval(() => {
   if (!S.search) return;
@@ -679,6 +700,7 @@ setInterval(() => {
 }, 500);
 /** Stops the search; without a connection there is nothing to tell the server, it has forgotten the search already. */
 function cancelSearch() {
+  if (S.rp?.run) rpStopped('The search was stopped in the launcher.');
   if (S.search?.lost) { S.search = null; renderSearch(); }
   send({ t: 'mm.cancel' });
 }
@@ -754,11 +776,85 @@ function measureHubRtt() {
 const LADDER_NAME = { purist: 'Purist Ranked', nhb: 'No Holds Barred Ranked' };
 /** Owned DLC fighters from the bridge ({ ids, known }); sent with ranked searches and picks only when known. */
 const ownedList = () => (S.owned?.known ? S.owned.ids : undefined);
+// ---------- ranked: filters, then your fighter and stage, then Practice, which searches ----------
+// Design: docs/design/specs/2026-12-26-ranked-search-in-practice-design.md. S.rp is what was chosen (ranked-practice.js)
+// while that Practice is on; the bridge says when the search may run (practice-search: not while its menu is open).
+function openFilters(ladder = 'purist') {
+  const why = gameProblem(); if (why) { toast(why); return; }
+  const d = $('#filters-dialog'); d.dataset.ladder = ladder;
+  $('#rf-mode').textContent = LADDER_NAME[ladder]; renderFilters();
+  d.showModal(); $('#filters-dialog .filter').focus();
+}
+$('#rf-cancel').onclick = () => $('#filters-dialog').close();
+$('#rf-ok').onclick = () => {
+  const d = $('#filters-dialog'), ladder = d.dataset.ladder; d.close();
+  if (CONFIG?.launcher) openTraining(ladder); else rankedSearch(ladder);   // without the game there is no Practice to wait in
+};
+$('#filters-dialog').addEventListener('close', () => { if (S.screen === 'ranked') ladderButton($('#filters-dialog').dataset.ladder)?.focus({ preventScroll: true }); });
+const ladderButton = ladder => $(`#screen-ranked [data-ladder="${ladder}"]`);
+/** Back on the Ranked menu, on the mode it was opened with. */
+function rankedHome(ladder) { openedBy.ranked = ladderButton(ladder); go('ranked'); }
+/** Opens Practice with what was chosen; it searches once the fight is on the screen. */
+function startRankedPractice(p) {
+  S.rp = { ...p, run: false, wait: false };
+  S.bridge.send({ t: 'training', search: p.ladder, left: p.left, right: p.right, stage: p.stage, leftColor: p.leftColor, leftWeapon: p.leftWeapon, leftCreation: p.leftCreation });
+  showTrainingSplash(rpShown(p));
+}
+const rpShown = p => ({ left: p.left === 'creation' ? (S.creations?.find(c => c.index === p.leftCreation)?.name ?? nameOf(p.left)) : nameOf(p.left), right: nameOf(p.right), stage: p.stage });
+/** After a match: the same again. The game may still be on its way to the main menu, so this waits for it. */
+function searchAgainInPractice(p) {
+  S.rp = { ...p, run: false, wait: true };
+  showTrainingSplash(rpShown(p)); $('#ts-status').textContent = 'Waiting for the game to be ready…';
+  clearTimeout(S.rpWait);
+  S.rpWait = setTimeout(() => { if (S.rp?.wait) { S.rp = null; rankedHome(p.ladder); toast(gameProblem() ?? 'The game did not get ready. Try again.'); } }, 90_000);
+  rpGameReady();
+}
+function rpGameReady() { if (S.rp?.wait && S.game === 'ready') { clearTimeout(S.rpWait); startRankedPractice(S.rp); } }
+/** The bridge: the search may run (the fight is on, no menu open) or must wait. */
+function onPracticeSearch(run) {
+  if (!S.rp) return;
+  S.rp.run = run; clearTimeout(S.rp.timer);
+  if (run) rpSearchSoon();
+  else if (S.search && !S.match) { if (S.search.lost) { S.search = null; renderSearch(); } else send({ t: 'mm.cancel' }); }
+}
+/** A short wait: opening and closing the menu quickly must not flood the lobby server. */
+function rpSearchSoon(ms = 700) {
+  clearTimeout(S.rp.timer);
+  S.rp.timer = setTimeout(() => { if (S.rp?.run && !S.search && !S.match) rankedSearch(S.rp.ladder); }, ms);
+}
+function rpStopped(text) {
+  if (!S.rp) return;
+  S.rp.run = false; clearTimeout(S.rp.timer);
+  S.bridge?.send?.({ t: 'search-state', on: false, stopped: text });
+}
+function rpRefused(e) {
+  const why = stoppedReason(e);
+  if (why) { rpStopped(why); toast(why); } else if (S.rp.run) rpSearchSoon(2000);
+}
+/** A match was found and accepted: the pick made before the search goes in at once, and the VS screen follows. */
+async function lockPrepared(m) {
+  const p = S.match.prepared = S.rp, id = m.matchId;
+  S.rpLast = p; clearTimeout(p.timer);
+  showTrainingSplash({ ...rpShown(p), right: m.opponent?.username ?? 'your opponent', stage: null });
+  $('#ts-title').textContent = 'Match found'; $('#ts-status').textContent = 'Waiting for your opponent…';
+  if (p.left !== 'creation') { S.locked = true; send(lockMessage(id, p, ownedList())); return; }
+  await creationPicked({ index: p.leftCreation }, p.wish);
+  if (S.match?.id === id && !S.locked) pickByHand();       // it could not be read (creationPicked says so)
+}
+/** The prepared pick was not taken: choose on the usual screen. */
+function pickByHand() { S.match.prepared = null; S.locked = false; S.cursor = 0; go('select'); buildGrid(); }
 async function rankedSearch(ladder = 'purist') {
   const why = gameProblem();
   if (why && S.game !== 'training') { toast(why); return; }   // the player may search from an open Practice
   const hubRtt = Math.round(await measureHubRtt());
+  if (S.rp && !S.rp.run) return;                      // Practice's menu was opened meanwhile
   send({ t: 'mm.queue', mode: 'ranked', ladder, owned: ownedList(), filters: { ...DEFAULT_FILTERS, ...(S.filters ?? {}) }, ctype: S.ctype ?? null, hubRtt });
+}
+/** That Practice is over: no search either, and back to the Ranked menu. */
+function rpEnded(text) {
+  const l = S.rp.ladder; clearTimeout(S.rp.timer); clearTimeout(S.rpWait);
+  if (S.search || S.offer) { send({ t: 'mm.cancel' }); S.search = S.offer = null; renderOffer(); }
+  S.rp = null; renderSearch(); S.match = null; rankedHome(l); toast(text);
 }
 function renderOffer() {
   const o = S.offer;
@@ -807,7 +903,8 @@ Object.assign(H, {
 // cache the launcher builds from this PC's own game files (/art/index.json); names are shown where there is none.
 const isTraining = () => S.match?.mode === 'training';
 const STAGE_STEP = { id: 'stage', title: 'Choose the stage' };
-const stepOf = () => isTraining() ? selectSteps('training')[S.match.step] : S.match?.stageStep ? STAGE_STEP : selectSteps('online')[0];
+const trainingSteps = () => selectSteps(S.match.ladder ? 'ranked' : 'training');   // ladder: before a ranked search
+const stepOf = () => isTraining() ? trainingSteps()[S.match.step] : S.match?.stageStep ? STAGE_STEP : selectSteps('online')[0];
 /** Online: the first to lock in chooses the stage (the server's cs.state stagePicker); the grid turns into the stages
  *  while it is your turn, and the step line tells the other player who is choosing and then which stage it is. */
 function syncStageStep(m) {
@@ -859,7 +956,7 @@ function initials(name) { return /^Random/.test(name) ? '?' : name.replace(/[^A-
 function lockReason(c) {
   if (!c || c.id === 'random' || c.id === 'creation' || c.stage) return null;
   if (c.gameId == null) return 'Not playable online yet.';
-  if (S.match?.mode === 'ranked' && (S.match.ladder ?? 'purist') === 'purist' && c.id === 'inferno') return 'Inferno is not allowed in Purist Ranked.';
+  if ((S.match?.mode === 'ranked' || S.match?.ladder) && (S.match.ladder ?? 'purist') === 'purist' && c.id === 'inferno') return 'Inferno is not allowed in Purist Ranked.';
   if (c.dlc && S.owned?.known && !S.owned.ids.includes(c.id)) return "You don't own this fighter's DLC.";
   return null;
 }
@@ -902,10 +999,10 @@ function buildGrid() {
   $('#screen-select').classList.toggle('spectating', !S.match);
   $('#screen-select').classList.toggle('stage-step', stepOf().id === 'stage');
   // both fighters' pictures in Practice (you set up both sides); elsewhere only yours, on the left
-  $('#screen-select').classList.toggle('one-side', !['practice', 'training'].includes(S.match?.mode));
+  $('#screen-select').classList.toggle('one-side', !['practice', 'training'].includes(S.match?.mode) || !!S.match.ladder);
   if (isTraining()) $('#cs-step').textContent = stepOf().title;
   else if (!S.match) $('#cs-step').textContent = '';
-  $('#cs-lock').textContent = isTraining() ? ['Confirm fighter', 'Confirm dummy', 'Start Training'][S.match.step] : S.match?.stageStep ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
+  $('#cs-lock').textContent = isTraining() ? { fighter: 'Confirm fighter', dummy: 'Confirm dummy', stage: S.match.ladder ? 'Search in Practice' : 'Start Training' }[stepOf().id] : S.match?.stageStep ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
   $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';
   renderArtNote();
   if (S.look) renderLook();                  // rebuilt while choosing a colour / weapon (art or DLC list arrived)
@@ -1053,7 +1150,7 @@ $('#cc-grid').onclick = e => {
 };
 $('#cc-cancel').onclick = () => $('#cc-dialog').close();
 $('#cc-dialog').addEventListener('close', () => { S.ccPick = null; if (S.screen === 'select' && S.match) markCursor(); });
-async function creationPicked(t) {
+async function creationPicked(t, stage) {   // stage: chosen before a ranked search
   if (isTraining()) return trainingNext({}, t.index);
   let c = null;
   try { const r = await fetch(`/creations/${t.index}.json`, { cache: 'no-store' }); if (r.ok) c = await r.json(); } catch {}
@@ -1062,7 +1159,7 @@ async function creationPicked(t) {
   S.myCreation = { index: t.index };
   S.locked = true;
   if (c.thumb) send({ t: 'cs.thumb', matchId: S.match.id, png: c.thumb });   // the opponent's screen shows its picture
-  send({ ...creationLock(S.match.id, c, ownedList()), stages: true });
+  send({ ...creationLock(S.match.id, c, ownedList()), stages: true, ...(stage ? { stage } : {}) });
   $('#cs-lock').textContent = 'Change fighter'; renderHints();
 }
 function unlock() {
@@ -1129,39 +1226,45 @@ function renderSelect(m) {
 }
 
 // ---------- Practice: the game's Training mode, set up here (fighter, dummy, stage), then straight into the battle ----------
-async function openTraining() {
+async function openTraining(ladder) {   // ladder: before a ranked search (openFilters); the buttons pass their click
   if (!CONFIG?.launcher) { toast('Practice needs the launcher with the game (npm run launcher).'); return; }
   const why = gameProblem(); if (why) { toast(why); return; }
   if (S.game !== 'ready') { toast('SOULCALIBUR VI is still starting. Try again in a moment.'); return; }
   if (!S.roster.length) { toast('Waiting for the fighter list from the server…'); return; }
-  S.match = { id: 'training', mode: 'training', side: 1, step: 0, picks: {} };
+  S.match = { id: 'training', mode: 'training', side: 1, step: 0, picks: {}, ...(typeof ladder === 'string' ? { ladder } : {}) };
   S.locked = false; S.start = null; S.cursor = 0;
   go('select'); buildGrid(); renderTrainingSelect(); markCursor();
   try { S.stages = await (await fetch('/stages.json', { cache: 'no-store' })).json(); } catch { S.stages = []; }
 }
 function renderTrainingSelect() {
   const me = S.me ?? { id: 'you', username: 'You', tier: '', rating: '' };
-  const { step, picks } = S.match, cur = gridItems()[S.cursor]?.id;
+  const { step, picks, ladder } = S.match, cur = gridItems()[S.cursor]?.id;
   // a created fighter already chosen for a side (its name, base style and own picture)
   const crOf = k => { const i = S.match.creations?.[k], c = S.creations?.find(x => x.index === i); return c ? { creation: { name: c.name, style: c.style }, ownIndex: i } : {}; };
-  renderSelect({ mode: 'training', phase: 'training', players: [
+  const dummyStep = step === 1 && !ladder;
+  renderSelect({ mode: ladder ? 'ranked' : 'training', phase: 'training', players: [
     { side: 1, local: true, id: me.id, username: me.username, tier: me.tier, rating: me.rating, hover: step === 0 ? cur : picks.fighter, pick: step > 0 ? picks.fighter : null, ...(step > 0 ? crOf('fighter') : {}) },
-    { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: step === 1 ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…', ...(step > 1 ? crOf('dummy') : {}) }] });
-  const stageStep = step === 2;
+    { side: 2, local: true, id: 'dummy', username: 'Training dummy', hover: dummyStep ? cur : picks.dummy, pick: step > 1 ? picks.dummy : null, waiting: step < 1 ? 'Next' : 'Choosing…', ...(step > 1 ? crOf('dummy') : {}) }].slice(0, ladder ? 1 : 2) });
+  const stageStep = stepOf().id === 'stage';
   $('#cs-stage').hidden = !stageStep;
   if (stageStep) renderStagePanel(gridItems()[S.cursor]);
 }
 function trainingNext(look = {}, crIndex) {   // crIndex: the created fighter picked in the compass window
   const { step } = S.match, item = gridItems()[S.cursor];
   if (!item) return;
-  S.match.picks[selectSteps('training')[step].id] = item.id;
-  (S.match.creations ??= {})[selectSteps('training')[step].id] = item.id === 'creation' ? crIndex : undefined;
-  (S.match.looks ??= {})[selectSteps('training')[step].id] = look;
-  if (step < 2) { S.match.step++; S.cursor = 0; S.stepAt = Date.now(); buildGrid(); renderTrainingSelect(); markCursor(); return; }
+  S.match.picks[trainingSteps()[step].id] = item.id;
+  (S.match.creations ??= {})[trainingSteps()[step].id] = item.id === 'creation' ? crIndex : undefined;
+  (S.match.looks ??= {})[trainingSteps()[step].id] = look;
+  if (step < trainingSteps().length - 1) { S.match.step++; S.cursor = 0; S.stepAt = Date.now(); buildGrid(); renderTrainingSelect(); markCursor(); return; }
   const real = S.roster.filter(c => !lockReason(c) && Number.isInteger(c.gameId));
   const anyone = () => real[Math.floor(Math.random() * real.length)].id;
   const { fighter, dummy, stage } = S.match.picks;
   const stages = S.stages ?? [];
+  if (S.match.ladder) {
+    const last = localStorage.getItem('sc6.dummy'), p = prepared(S.match.ladder, S.match, { dummy: real.some(c => c.id === last) ? last : null, anyone, stages });
+    S.match = null; startRankedPractice(p); return;
+  }
+  if (dummy !== 'creation') localStorage.setItem('sc6.dummy', dummy);
   const lk = S.match.looks ?? {};
   const msg = { t: 'training', left: fighter === 'random' ? anyone() : fighter, right: dummy === 'random' ? anyone() : dummy,
     leftColor: lk.fighter?.color, leftWeapon: lk.fighter?.weapon, rightColor: lk.dummy?.color, rightWeapon: lk.dummy?.weapon,
@@ -1176,6 +1279,7 @@ function trainingNext(look = {}, crIndex) {   // crIndex: the created fighter pi
 // While the game loads Training (hidden, about 10-20 s), the launcher shows a splash instead of going back to its menu.
 // The game comes forward over it once the fight is on; back on the game's main menu, the launcher returns to Casual.
 function showTrainingSplash({ left, right, stage }) {
+  $('#ts-title').textContent = 'Practice';
   $('#ts-fighters').textContent = `${left} vs ${right}`;
   const st = (S.stages ?? []).find(x => x.code === stage);
   $('#ts-stage-name').textContent = st?.name ?? '';
@@ -1184,9 +1288,10 @@ function showTrainingSplash({ left, right, stage }) {
   $('#ts-status').textContent = 'Opening Training mode in the game…';
   go('training');
 }
+const showPracticeOn = () => { $('#ts-status').textContent = "Practice is on in the game. Its menu (Start on the pad, Tab on the keyboard) brings you back here."; };
 function trainingBack() {
-  if (S.match.step === 0) { S.match = null; go('casual'); return; }
-  S.match.step--; S.stepAt = Date.now(); S.cursor = Math.max(0, gridItems().findIndex(c => c.id === S.match.picks[selectSteps('training')[S.match.step].id]));
+  if (S.match.step === 0) { const l = S.match.ladder; S.match = null; if (l) rankedHome(l); else go('casual'); return; }
+  S.match.step--; S.stepAt = Date.now(); S.cursor = Math.max(0, gridItems().findIndex(c => c.id === S.match.picks[trainingSteps()[S.match.step].id]));
   buildGrid(); renderTrainingSelect(); markCursor();
 }
 
@@ -1196,7 +1301,7 @@ const musicPrefs = () => ({ on: localStorage.getItem('sc6.musicOn') !== '0', vol
 const music = createMusic(musicPrefs());
 async function onMusic(m) {
   S.musicState = m.state; S.musicText = m.text ?? null;
-  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; music.setReady(man); sfx.load(man); } catch {} }
+  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; S.voice = man.voice; music.setReady(man); sfx.load(man); } catch {} }
   if (S.screen === 'options') renderMusicOptions();
 }
 function renderMusicOptions() {
@@ -1366,9 +1471,10 @@ function renderMatchActions(phase) {
     $('#m-again').onclick = () => {
       const mode = S.match?.mode, ladder = S.match?.ladder ?? S.start?.ladder; S.match = null; S.start = null;
       if (mode === 'practice') return openPractice();
+      if (mode === 'ranked' && CONFIG?.launcher && S.rpLast && S.rpLast.ladder === (ladder ?? 'purist')) return searchAgainInPractice(S.rpLast);
       goMode(mode);
       // search again from the mode's own menu, with the same ranked ladder and filters
-      if (mode === 'ranked') rankedSearch(ladder);
+      if (mode === 'ranked') openFilters(ladder);
       else if (mode === 'casual') { const why = gameProblem(); if (why) toast(why); else send({ t: 'mm.queue', mode }); }
     };
     $('#m-menu').onclick = () => { S.match = null; S.start = null; if (S.lobby) send({ t: 'lobby.leave' }); go('home'); };
@@ -1430,7 +1536,8 @@ function onBridge(m) {
   }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
-  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); return; }
+  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); rpGameReady(); return; }
+  if (m.t === 'practice-search') { onPracticeSearch(!!m.run); return; }
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
@@ -1447,13 +1554,15 @@ function onBridge(m) {
     toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;
   }
-  if (m.t === 'window') { S.gameShown = m.state === 'show'; music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; if (S.gameShown) sfx.stopSpeaking(); music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
+    if (m.state === 'loading' && S.rp) S.rp = afterChange(S.rp, m);
     if (m.state === 'loading') { showTrainingSplash({ left: nameOf(m.left), right: nameOf(m.right), stage: m.stage }); return; }   // another fighter or stage from the Practice menu
     if (m.state === 'open' && S.hdrOpening) { S.hdrOpening = false; go('options'); return; }   // HDR tuning: the column beside the game
-    if (m.state === 'open' && S.screen === 'training') $('#ts-status').textContent = "Practice is on in the game. Its menu (Start on the pad, Tab on the keyboard) brings you back here.";
+    if (m.state === 'open' && S.screen === 'training' && !S.match) showPracticeOn();
     // HDR tuning (Done, or Practice left from the game's pause menu): back to the Options screen it started from
     if (m.state === 'ended' && (S.hdrTuning || S.hdrLeaving)) { S.hdrLeaving = false; setHdrTuning(false); go('options'); }
+    else if (m.state === 'ended' && S.rp) rpEnded('Back from Practice.');
     else if (m.state === 'ended') {                            // one level up, on the item that opened it
       go('casual'); toast('Back from Practice.');
       setTimeout(() => $$('#practice-btn, #offline-practice').find(b => b.offsetParent)?.focus({ preventScroll: true }), 30);
@@ -1463,6 +1572,7 @@ function onBridge(m) {
   if (m.t === 'sound-state') { S.soundState = m; renderSound(); return; }
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
+  if (m.t === 'error' && !S.start && S.rp && !S.match) { rpEnded(m.text); return; }
   if (m.t === 'error' && !S.start) { if (S.screen === 'training') { go(S.hdrOpening ? 'options' : 'casual'); S.hdrOpening = false; } toast(m.text); return; }   // Training did not open: off the splash
   if (!start) return;
   if (m.t === 'linked') {
@@ -2142,13 +2252,14 @@ function renderHints() {
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
-    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads'].includes(dlg.id) ? 'Close' : 'Cancel']); }
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) || de?.dataset.filter ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads'].includes(dlg.id) ? 'Close' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
+  else if (S.screen === 'training' && (S.search || S.offer)) h.push(...(S.offer ? [[HINT.A, 'Select'], [HINT.B, 'Decline']] : [[HINT.B, 'Stop searching']]));
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
   else if (S.screen === 'select' && S.match?.stageStep) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Choose stage'], [HINT.B, 'Change fighter']);
-  else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || S.match?.mode === 'practice') h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
+  else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || ['practice', 'training'].includes(S.match?.mode)) h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
     if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);

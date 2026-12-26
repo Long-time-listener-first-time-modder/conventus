@@ -4,7 +4,7 @@
 // fire (the challenger banner and the VS panels; always synthesized, unless a theme has its own).
 import { rng } from './sky.js';
 export const SFX_NAMES = ['move', 'decide', 'cancel', 'tab', 'tick', 'fire'];
-const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4, fire: 0.6 };   // subtle under the music
+const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4, fire: 0.6, voice: 1.4 };   // subtle under the music
 const DEDUPE_MS = 60;          // one input that both moves focus and clicks (or a pad press + hover) makes one sound
 
 /** Synthesized fallback: a short sine blip with a fast decay (freq Hz -> freq2 Hz over dur s). */
@@ -36,6 +36,7 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
                                    setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) } = {}) {
   let ctx = null, out = null, last = -Infinity, timers = [];
   const bufs = {}, from = {};                      // name -> AudioBuffer; name -> 'game' | 'synth'
+  let said = null;                                 // the announcer: { nodes } of what is being said
   let over = {};                                   // a launcher theme's own sounds: name -> AudioBuffer
   const audio = () => {
     if (!ctx && Ctx) { ctx = new Ctx(); out = ctx.createGain(); out.connect(ctx.destination); }
@@ -59,6 +60,7 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
     src.connect(g); g.connect(out); src.start();
     return true;
   }
+  function stopSpeaking() { for (const n of said?.nodes ?? []) try { n.stop(); } catch {} said = null; }
   function stopCountdown() { for (const id of timers) clearTimer(id); timers = []; }
   return {
     /** manifest: the bridge's /music/index.json ({ sfx: { name: path } }); null = synthesized sounds only */
@@ -70,6 +72,22 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
       synthAll();
     },
     play,
+    /** The announcer: these recordings (paths under /music/) one after the other, gap s apart, from delay s on. */
+    async speak(files, { delay = 0, gap = 0.35 } = {}) {
+      stopSpeaking();
+      if (!prefs.on || !prefs.volume || !audio()) return;
+      const mine = said = { nodes: [] }, from = ctx.currentTime + delay;
+      const lines = await Promise.all(files.filter(Boolean).map(async f => { try { return await ctx.decodeAudioData(await (await fetchFn(base + '/music/' + f)).arrayBuffer()); } catch { return null; } }));
+      if (said !== mine) return;                           // the screen was left while they loaded
+      let at = Math.max(from, ctx.currentTime);
+      for (const buf of lines) {
+        if (!buf) continue;
+        const src = ctx.createBufferSource(), g = ctx.createGain();
+        src.buffer = buf; g.gain.value = TRIM.voice; src.connect(g); g.connect(out); src.start(at);
+        mine.nodes.push(src); at += buf.duration + gap;
+      }
+    },
+    stopSpeaking,
     /** A launcher theme's sounds { name: url }; names it leaves out use the game's (or synthesized) sounds. */
     async setOverrides(urls) {
       const next = {};
