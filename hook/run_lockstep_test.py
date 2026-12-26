@@ -1,4 +1,4 @@
-"""Two-instance lockstep test: two stand-in "PCs" running sc6hook.dll in netplay mode, joined by tools/netrelay.js.
+"""Two-instance lockstep test: two stand-in "PCs" running sc6hook.dll in netplay mode, joined by bridge/src/netrelay.js.
 Passes if both instances fed the game the same (player0, player1) input on every frame, equal to each side's local pad
 delayed by D frames (0 for the first D frames of each round).
 
@@ -30,7 +30,7 @@ for side in (1, 2):
     dirs[side] = d
 ports = {1: 7481, 2: 7482}
 secs = int((a.frames + a.intro) * 0.006) + 25
-relay = subprocess.Popen(["node", os.path.join(root, "tools", "netrelay.js"), "--a", str(ports[1]), "--b", str(ports[2]),
+relay = subprocess.Popen(["node", os.path.join(root, "bridge", "src", "netrelay.js"), "--a", str(ports[1]), "--b", str(ports[2]),
                           "--latency", str(a.latency), "--jitter", str(a.jitter), "--loss", str(a.loss), "--seconds", str(secs)],
                          stdout=subprocess.PIPE, text=True)
 time.sleep(0.5)

@@ -2,7 +2,7 @@
 # and the bridge tests, the same commands as CONTRIBUTING.md. Nothing is built for release and nothing is uploaded.
 #
 # Not run here, because they need Windows and the game: the hook's C tests (hook/build.bat, MSVC), the GGPO and lockstep
-# scripts in hook/, tools/two_launchers.js and tools/bots.js (real or fake game, Edge window), and the installer.
+# scripts in hook/, the test rigs that run a real or a fake game (their own repository), and the installer.
 name: tests
 
 on:

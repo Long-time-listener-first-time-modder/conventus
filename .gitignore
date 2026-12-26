@@ -5,9 +5,6 @@ server/data/
 *.pak
 *.uasset
 extracted/
-tools/research/setupscan_result.json
-tools/out/
-tools/research/out/
 _lab/
 .superpowers/
 installer/out/

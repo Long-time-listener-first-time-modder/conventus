@@ -1,5 +1,5 @@
 """Two-instance GGPO rollback test: two stand-in "PCs" (test_ggpo.exe dll: a toy battle with the game's input log,
-tick and serializer shapes) running sc6hook.dll in mode=ggpo, joined by tools/netrelay.js --raw 1.
+tick and serializer shapes) running sc6hook.dll in mode=ggpo, joined by bridge/src/netrelay.js --raw 1.
 Passes if both PCs end with the toy-state digest of the scripted inputs played without a network (test_ggpo truth),
 i.e. every rollback + re-simulation produced exactly the state of an undisturbed run, and both DLLs report
 verify bad=0 (the input log holds the scripted inputs of both players for every checked frame).
@@ -39,7 +39,7 @@ for side in (1, 2):
 relay_port = {1: 7481, 2: 7482}
 gport = {1: 7491, 2: 7492}
 secs = int(a.frames / 60 + a.intro / 60 + a.late / 1000) + 30
-relay = subprocess.Popen(["node", os.path.join(root, "tools", "netrelay.js"), "--a", str(relay_port[1]), "--b", str(relay_port[2]),
+relay = subprocess.Popen(["node", os.path.join(root, "bridge", "src", "netrelay.js"), "--a", str(relay_port[1]), "--b", str(relay_port[2]),
                           "--latency", str(a.latency), "--jitter", str(a.jitter), "--loss", str(a.loss), "--seconds", str(secs),
                           "--raw", "1"], stdout=subprocess.PIPE, text=True)
 time.sleep(0.5)
@@ -74,7 +74,7 @@ for s in (1, 2):
         print("   " + l[l.find("ggpo:"):])
     print("   " + last[last.find("ggpo:"):])
 if a.adapt and digests.get(1) != digests.get(2): print("FAIL: the two PCs ended with different digests"); ok = False
-sums = subprocess.run([sys.executable, os.path.join(root, "tools", "ggposums.py"), os.path.join(dirs[1], "sc6hook_sums.txt"),
+sums = subprocess.run([sys.executable, os.path.join(root, "hook", "ggposums.py"), os.path.join(dirs[1], "sc6hook_sums.txt"),
                        os.path.join(dirs[2], "sc6hook_sums.txt")], capture_output=True, text=True)
 print("checksums: " + sums.stdout.strip().replace("\n", "\n   "))
 ok = ok and sums.returncode == 0

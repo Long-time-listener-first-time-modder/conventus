@@ -60,16 +60,6 @@ it. Run the game in windowed or borderless mode; exclusive fullscreen does not h
 Environment: `SC6_LOBBY` (default `wss://conventus-sc6.duckdns.org/ws`, the public Conventus lobby; set `ws://localhost:7460/ws` for a local server), `SC6_MOD_DIR`, `SC6_NETCODE=lockstep` (default GGPO),
 `SC6_NO_GAME=1` (screens only), `SC6_NO_EDGE=1` (no window; open http://127.0.0.1:7462/ yourself).
 
-### Two launchers on one PC (match test)
-```
-node tools/two_launchers.js            # two launcher windows: A = your game, B = a simulated opponent PC
-node tools/two_launchers.js --auto     # plays both sides by itself and prints PASS/FAIL
-```
-Launcher B runs a fake game (`bridge/src/fakegame.js`): it walks the same scenes and runs the scripted GGPO opponent
-where its game would be. Everything between A and B is real: lobby server, matchmaking, character select, the UDP link
-between the two bridges, and GGPO across it. In manual mode, log in with a different account in each window and
-queue the same mode in both. Close any other launcher window or tab on the same ports first: a bridge serves one UI.
-
 ### HDR output and the game's screen (Options > Game)
 The engine's own HDR (UE 4.17), in borderless with Windows HDR on; design `docs/design/specs/2026-12-18-hdr-output-design.md`.
 - `sc6hook_screens.txt` (DLL, `hook/screens.inc.c`): one line per screen, `device name edid hdr peak left top right bottom primary`.

@@ -67,7 +67,7 @@ export function collectReport({ logsDir, modDir, ue4ssLogPath, versions, sys, no
   for (const f of listSessionLogs(logsDir).slice(0, 2)) add(path.basename(f), readTail(f, 256 * KB));
   const hook = readTail(path.join(modDir, 'sc6hook.log'), 4096 * KB);
   if (hook != null) add('sc6hook.log', tail(hookLines(hook), 512 * KB));
-  // per-frame state checksums of the last GGPO battle (gsums=1): tools/ggposums.py compares the two PCs' reports
+  // per-frame state checksums of the last GGPO battle (gsums=1): hook/ggposums.py compares the two PCs' reports
   add('sc6hook_sums.txt', readTail(path.join(modDir, 'sc6hook_sums.txt'), 1024 * KB));
   const ue = readTail(ue4ssLogPath, 16 * 1024 * KB);
   if (ue != null) add('UE4SS-filtered.log', tail(ue4ssLines(ue), 512 * KB));

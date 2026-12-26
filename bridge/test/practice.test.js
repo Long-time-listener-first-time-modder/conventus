@@ -7,9 +7,9 @@ import { practiceMissing } from '../src/practice.js';
 
 test('practiceMissing names the scripted opponent files an install lacks', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6prac-'));
-  assert.deepEqual(practiceMissing(root), [path.join('hook', 'out', 'test_ggpo.exe'), path.join('tools', 'netrelay.js')]);
-  fs.mkdirSync(path.join(root, 'hook', 'out'), { recursive: true }); fs.mkdirSync(path.join(root, 'tools'));
-  fs.writeFileSync(path.join(root, 'hook', 'out', 'test_ggpo.exe'), ''); fs.writeFileSync(path.join(root, 'tools', 'netrelay.js'), '');
+  assert.deepEqual(practiceMissing(root), [path.join('hook', 'out', 'test_ggpo.exe'), path.join('bridge', 'src', 'netrelay.js')]);
+  fs.mkdirSync(path.join(root, 'hook', 'out'), { recursive: true }); fs.mkdirSync(path.join(root, 'bridge', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'hook', 'out', 'test_ggpo.exe'), ''); fs.writeFileSync(path.join(root, 'bridge', 'src', 'netrelay.js'), '');
   assert.deepEqual(practiceMissing(root), []);
 });
 

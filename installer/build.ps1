@@ -58,9 +58,8 @@ Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_training.json') (J
 # Options > Help > Test match: the scripted GGPO opponent and its relay (bridge\src\practice.js)
 $peer = Join-Path $root 'hook\out\test_ggpo.exe'
 if (-not (Test-Path $peer)) { throw 'hook\out\test_ggpo.exe is missing: run hook\build.bat first' }
-New-Item -ItemType Directory -Force (Join-Path $app 'hook\out'), (Join-Path $app 'tools') | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $app 'hook\out') | Out-Null
 Copy-Item $peer (Join-Path $app 'hook\out')
-Copy-Item (Join-Path $root 'tools\netrelay.js') (Join-Path $app 'tools')
 # version guard (bridge\src\versionguard.js): the launcher's own copy of the mod files, same paths as in the repo; the
 # launcher puts them back into the game folder when they are from another build
 New-Item -ItemType Directory -Force (Join-Path $app 'game\ue4ss\SC6NetplayProbe\Scripts') | Out-Null

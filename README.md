@@ -845,7 +845,6 @@ cd bridge; npm install; npm test                              # launcher / game 
 cd server; npm install; npm test                              # tests of the Rust lobby server
 npm run launcher                                              # open the launcher against a local server
 hook\build.bat                                                # rebuild hook\out\sc6hook.dll and run its tests
-node tools\layout_check.js                                    # open every launcher screen at 11 window sizes
 .\installer\build.ps1                                         # installer\out\Conventus-Setup-<version>.exe
 .\installer\build.ps1 -Lobby ws://your-host:7460/ws            # the same, with your own server as the default
 ```
@@ -867,7 +866,7 @@ environment variable and test rig.
 | [`obs-plugin/`](obs-plugin) | OBS Studio plugin: each commentator as their own audio source |
 | [`installer/`](installer) | Builds the Windows setup program |
 | [`deploy/`](deploy) | Service and proxy files for a hosted server |
-| [`tools/`](tools) | Test and maintenance scripts, [listed by purpose](tools/README.md) |
+| [`tools/`](tools) | Scripts for server owners, art and pack generators, [listed by purpose](tools/README.md) |
 | [`docs/`](docs) | [All documentation](docs/README.md): developer notes, server setup, theme guides, designs |
 
 [AGENTS.md](AGENTS.md) is the one-page map for new contributors and AI assistants: where things are, the commands and the

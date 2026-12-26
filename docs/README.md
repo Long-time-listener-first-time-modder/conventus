@@ -8,7 +8,7 @@
 | [server-setup.md](server-setup.md) | Hosting your own lobby server |
 | [profile-themes.md](profile-themes.md) | Making a profile theme |
 | [theme-template/](theme-template/README.md) | Making a launcher theme |
-| [../tools/README.md](../tools/README.md) | The test and maintenance scripts |
+| [../tools/README.md](../tools/README.md) | Scripts for server owners, and the art and pack generators |
 | [../MODLOG.md](../MODLOG.md) | The development log: every finding, in-game check and dead end, in date order |
 | [history/](history) | Old review results, kept for reference |
 

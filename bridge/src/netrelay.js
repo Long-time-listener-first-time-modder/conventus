@@ -1,7 +1,7 @@
-// Simulated network between two sc6hook.dll instances (tests only).
+// Simulated network between two sc6hook.dll instances (Options > Help > Test match, and tests).
 // Listens on two localhost UDP ports (one per "PC"), learns each DLL's address from its HELLO packet, and forwards
 // INPUT packets from one side to the other with configurable one-way latency, jitter and loss.
-//   node tools/netrelay.js --a 7481 --b 7482 --latency 40 --jitter 15 --loss 0.05 --seconds 20 [--raw 1]
+//   node bridge/src/netrelay.js --a 7481 --b 7482 --latency 40 --jitter 15 --loss 0.05 --seconds 20 [--raw 1]
 // --raw 1: forward every datagram (GGPO sessions); each side's address is learned from its first packet.
 import dgram from 'node:dgram';
 

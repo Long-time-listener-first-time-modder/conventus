@@ -15,7 +15,7 @@ lobby server. Read this first, then only the folder you need.
 | `obs-plugin/` | Commentary audio for OBS | C | `README.md` |
 | `installer/` | Builds the Windows setup program | PowerShell, Inno Setup | `build.ps1` |
 | `deploy/` | Service and web server files for a Linux host | | `../docs/server-setup.md` |
-| `tools/` | Test and maintenance scripts | JS, Python | `README.md` |
+| `tools/` | Server owner scripts, art and pack generators | JS, Python | `README.md` |
 | `docs/` | Guides, designs, history | | `README.md` |
 
 How a match flows: `ui` asks `rust-server` for an opponent, `bridge` gets the match, the Lua mod starts the fight, and
@@ -27,7 +27,6 @@ cd bridge; npm test                       # launcher and UI
 cd server; npm test                       # builds the Rust core, then the lobby tests
 cd rust-server; cargo test --release
 hook\build.bat                            # the DLL and its own tests (Visual Studio Build Tools)
-node tools/layout_check.js                # every launcher screen at 11 window sizes
 pwsh installer/build.ps1                  # installer/out/Conventus-Setup-<version>.exe
 ```
 
