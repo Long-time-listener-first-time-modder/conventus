@@ -2808,3 +2808,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Not explained: a block near stream +0x13388 (before the camera section) differs for long stretches, also while both fighters are equal.
 - Camera and the left / right test: still not measured.
 - Next test needs two human sides with real presses.
+
+## 2026-12-26 - A lost press after a rollback, measured in the real game
+- Recorder copy only: no CPU player, both fighters pressed scripted buttons (a new move every 7 frames), a 3-frame rollback forced every 6 frames with
+  unchanged inputs, so every replayed frame should equal the first run. Input fix (padkeep) off / on per 300 frames.
+- Rounds 1-3, fighters' data differ: fix off 739 of 1170 replayed frames (63 %), fix on 3 of 1164 (0.3 %, one rollback). The fix works.
+- Rounds 4-5 do not count: the launcher's bot file (sc6probe_cpu.txt) made the mod hand player 2 to the CPU again. Fighters differ there with the fix on
+  too (70 of 726 frames), all with player 2's own input or later: the CPU player decides anew in a replay. Bot matches only.
+- The one rollback left (frame 2220, camera fix on): player 2's left / right flag (+0x16E4) turned one frame later in the replay. LIKELY the camera side test
+  (0x38F600). One case does not show whether the camera fix makes it more or less likely.
+- The rate is for constant pressing and forced rollbacks, not for a normal online match. A two-PC match is still to be done.
+- Input delay ring: delay 0 for both players again.
