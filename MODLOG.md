@@ -2683,3 +2683,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - HDR on, 1000 nit curve, 100 % render scale, one run: Adjust in Practice opened Practice on Replica Kaer Morhen with
   Nightmare against Inferno; Done went back to the game's main menu; the game closed without an error.
 - Not covered: moving the sliders during the run, and the way back to Options in the launcher's own window.
+
+## 2026-12-26 - Smoother motion: look approved by the owner
+- The built `hook/out/sc6hook.dll` with frame interpolation is committed from here on. Still open: a two-PC online match.
