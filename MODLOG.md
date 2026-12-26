@@ -2635,3 +2635,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   longest gap 9.3 ms. Graphics card 32-40 % at 60, 42-62 % at 144 (highest 67 %), at most 3.0 GB, 110-125 W against 250-335 W, 73 C.
 - Ranked match over the simulated line (40 ms one way, 10 ms jitter, 2 % loss), both agreed on delay 3: 144 pictures a second, 718 rollbacks (deepest 7),
   two late pictures: 30 ms at a KO, 38 ms after the match was over. Highest load 65 %.
+
+## Four fixes from the check of the whole mod (2026-12-25)
+- Ranked: an opponent whose launcher links but never names its input delay left the match waiting without a word until the lobby's 30 s link
+  limit. The bridge now gives up after its own link limit (20 s) and says why; an answer with a broken time stamp is no ping reading any more.
+- Package: the UE4SS reload key (Ctrl+R), the game console and the data dump keys are off for players; `build.ps1` stops if one is on. Real
+  game with the package's `mods.txt` and `UE4SS-settings.ini`: main menu, Practice on Astral Chaos, every graphics option and 144 pictures a second as before.
+- Uninstaller: also deletes the launcher's `downloads` folder (unfinished packs and pictures); installed themes and health bars stay.
+- `sc6probe_interp_map.txt`: names cut at 48 characters, so the longest list fits the DLL's 16 KB.

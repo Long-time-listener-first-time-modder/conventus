@@ -11,13 +11,13 @@ const until = async (f, ms = 6000) => { for (const t = Date.now(); Date.now() - 
 const players = [{ id: 'A', side: 1, char: 'taki' }, { id: 'B', side: 2, char: 'voldo' }];
 
 /** Two bridges linked on this PC. `lag`: how long each one's pings take; `drop(id, packet, n)`: lose this packet. */
-async function pair({ mode = 'ranked', lag = { A: 0, B: 0 }, drop = () => false, old = null, fixedDelay = null } = {}, body) {
+async function pair({ mode = 'ranked', lag = { A: 0, B: 0 }, drop = () => false, old = null, fixedDelay = null, linkTimeoutMs = 20000 } = {}, body) {
   const all = {}, tmps = [];
   try {
     for (const id of ['A', 'B']) {
       const modDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6delay-')); tmps.push(modDir);
       const lines = [], ui = [];
-      const agent = await new Agent({ modDir, wsPort: 0, dllPort: 0, pollMs: 50, netcode: 'ggpo', fixedDelay, log: l => lines.push(l) }).listen();
+      const agent = await new Agent({ modDir, wsPort: 0, dllPort: 0, pollMs: 50, netcode: 'ggpo', fixedDelay, linkTimeoutMs, log: l => lines.push(l) }).listen();
       const real = agent.netUdp.bind(agent), toUi = agent.toUi.bind(agent);
       let n = 0;
       agent.toUi = m => { ui.push(m); toUi(m); };
@@ -86,6 +86,24 @@ test('ranked: a delay set by hand on one PC is not used', { timeout: 20000 }, ()
 
 test('ranked against a launcher without the agreement still starts, as before', { timeout: 20000 }, () =>
   pair({ old: 'B' }, async a => { assert.ok(await until(() => a.delay() >= 1)); assert.match(a.ctl(), /gadapt=/); }));
+
+test('ranked: an opponent that never names its delay is reported like a failed link, once', { timeout: 20000 }, () => {
+  let sent = 0;
+  return pair({ linkTimeoutMs: 2500, drop: (id, p) => { if (id === 'A' && p.t === 'delay') sent++; return id === 'B' && p.t === 'delay'; } }, async a => {
+    const errors = () => a.ui.filter(m => m.t === 'error').length;
+    assert.ok(await until(() => errors() > 0));
+    const n = sent; await sleep(400);
+    assert.equal(sent, n, 'no more packets after giving up'); assert.equal(errors(), 1); assert.match(a.lines.join('\n'), /no input delay agreed/); assert.doesNotMatch(a.ctl(), /mode=ggpo/);
+  });
+});
+
+test('ranked: an answer with a broken time stamp is not a ping reading', { timeout: 20000 }, () => {
+  const n = { B: 0 };
+  return pair({ drop: (id, p) => { if (p.t === 'punch-ack' && id === 'B' && n.B++ < 5) delete p.ts; return false; } }, async (a, b) => {
+    await linked(a, b);
+    assert.ok(a.agent.match.agree.mine >= 0); assert.equal(a.delay(), agreed(a, b)); assert.equal(b.delay(), agreed(a, b));
+  });
+});
 
 test('casual keeps each PC\'s own delay that follows the ping', { timeout: 20000 }, () =>
   pair({ mode: 'casual', lag: { A: 0, B: 95 } }, async (a, b) => {

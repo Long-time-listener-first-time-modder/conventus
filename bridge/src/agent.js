@@ -99,6 +99,7 @@ const SPEC_TAIL_MS = 3000;         // a replay that played out stays this long (
 const SPEC_LEFTOVER = 60;         // frames that may stay unplayed at the end of a fight
 const GGPO_ADAPT = 'gadapt=50,95,140';   // per-round frame delay from GGPO's ping (hook/ggposess.inc.c)
 const AGREE_PINGS = 6;           // ranked: pings measured after linking, before the two PCs agree on one input delay
+const pingOf = ts => { const p = Date.now() - ts; return Number.isFinite(p) && p >= 0 && p < 10000 ? [p] : []; };   // the opponent echoes the time stamp: a broken one is no reading
 const AGREE_MS = 1500;           // ... and how long to wait for their answers
 const SUM_FRESH_MS = 20000;      // desync check: a checksum waits this long for the opponent's of the same frame
 const SUM_KEEP = 64;             // ... and at most this many wait per side
@@ -2189,7 +2190,7 @@ export class Agent {
       else this.netplayOn(m, ping, this.fixedDelay ?? (this.netcode === 'ggpo' ? Agent.ggpoDelayFor(ping) : Agent.delayFor(ping)), false);
       return;
     }
-    if (pkt.t === 'punch-ack' && m.agree?.samples) m.agree.samples.push(Date.now() - pkt.ts);
+    if (pkt.t === 'punch-ack' && m.agree?.samples) m.agree.samples.push(...pingOf(pkt.ts));
   }
 
   /** Switches the DLL to netplay with this input delay. locked: the same on both PCs, and it stays for the whole match. */
@@ -2207,17 +2208,25 @@ export class Agent {
    *  pings: one slow answer must not count for a whole match), tells the other, and both take the step for the higher
    *  value. Sent until the other PC says it has it, so a lost packet cannot leave the two with different delays. */
   agreeDelay(m, first) {
-    const a = m.agree = { theirs: m.agree?.theirs, samples: [first] };
+    const a = m.agree = { theirs: m.agree?.theirs, samples: Number.isFinite(first) && first >= 0 ? [first] : [] };
     const t0 = Date.now();
     let asked = 0;
     const tick = setInterval(() => {
       if (this.match !== m || !m.udp) return clearInterval(tick);
+      if (Date.now() - t0 > this.linkTimeoutMs) {            // like a link that never came: say so, the lobby ends the match
+        clearInterval(tick);
+        if (a.done) return;                                  // only their "got it" is missing: the fight is on
+        this.log(`bridge: match ${m.id}: no input delay agreed after ${Math.round(this.linkTimeoutMs / 1000)} s (the opponent did not answer)`);
+        this.toUi({ t: 'error', text: 'Your opponent\'s launcher stopped answering before the fight. The match cannot start.' });
+        return;
+      }
       if (a.mine === undefined) {
-        if (asked < AGREE_PINGS) {
+        if (asked < AGREE_PINGS || !a.samples.length) {
           asked++;
           this.netUdp(m, Buffer.from(JSON.stringify({ t: 'punch', matchId: m.id, from: m.me, ts: Date.now() })), m.peerAddr.port, m.peerAddr.address);
         }
         if (a.samples.length <= AGREE_PINGS && Date.now() - t0 < AGREE_MS) return;
+        if (!a.samples.length) return;
         a.mine = a.samples.sort((x, y) => x - y)[a.samples.length >> 1];
         a.samples = null;
       }

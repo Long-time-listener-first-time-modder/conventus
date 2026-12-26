@@ -2307,7 +2307,7 @@ do
   local doneFor, since = nil, 0
   os.remove(FM)                                    -- a crash may have left one with dead addresses
   local function drop() if doneFor then os.remove(FM); doneFor = nil; log("interp: map removed") end since = 0 end
-  local function word(s) return (tostring(s or "?"):gsub("%s", "_"):sub(1, 60)) end
+  local function word(s) return (tostring(s or "?"):gsub("%s", "_"):sub(1, 48)) end   -- 120 lines must fit the DLL's 16 KB (fi_file)
   local function cls(o) return word(safe(function() return o:GetClass():GetFName():ToString() end)) end
   local function owner(c) return safe(function() return c:GetOwner() end) end
   gameLoop(500, function()

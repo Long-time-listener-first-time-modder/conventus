@@ -61,6 +61,8 @@ Type: files; Name: "{app}\app\SC6Netplay.exe"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\launcher"
+; downloaded packs on their way in, and their pictures (bridge/src/downloads-agent.js); installed themes and health bars stay
+Type: filesandordirs; Name: "{app}\downloads"
 Type: files; Name: "{app}\gamedir.txt"
 
 [Code]

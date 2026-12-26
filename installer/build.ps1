@@ -76,11 +76,14 @@ New-Item -ItemType Directory -Force $gue | Out-Null
 foreach ($f in 'UE4SS.dll', 'UE4SS-settings.ini', 'LICENSE') { Copy-Item (Join-Path $ue $f) $gue }
 if (Test-Path (Join-Path $ue 'UE4SS_SDK_Backends')) { Copy-Item (Join-Path $ue 'UE4SS_SDK_Backends') $gue -Recurse }
 $ini = Join-Path $gue 'UE4SS-settings.ini'
-[IO.File]::WriteAllLines($ini, [string[]]((Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible)\s*=.*$', '$1 = 0'), $utf8)
+[IO.File]::WriteAllLines($ini, [string[]]((Get-Content $ini) -replace '^(ConsoleEnabled|GuiConsoleEnabled|GuiConsoleVisible|EnableHotReloadSystem|EnableAutoReloadingLuaMods)\s*=.*$', '$1 = 0'), $utf8)
 $mods = Join-Path $gue 'Mods'
+# developer mods stay off for players: the game console (F10), and keys that dump the game's data. Ctrl+R (reload every mod) is off above
+$devMods = 'ConsoleCommandsMod|ConsoleEnablerMod|CheatManagerEnablerMod|Keybinds'
 New-Item -ItemType Directory -Force $mods | Out-Null
 Get-ChildItem (Join-Path $ue 'Mods') -Directory | Where-Object Name -notlike 'SC6*' | ForEach-Object { Copy-Item $_.FullName $mods -Recurse }
-[IO.File]::WriteAllLines((Join-Path $mods 'mods.txt'), [string[]](Get-Content (Join-Path $ue 'Mods\mods.txt') | Where-Object { $_ -notmatch '^SC6' -or $_ -match '^SC6NetplayProbe\b' }), $utf8)   # lab mods stay on this PC
+[IO.File]::WriteAllLines((Join-Path $mods 'mods.txt'), [string[]](Get-Content (Join-Path $ue 'Mods\mods.txt') | Where-Object { $_ -notmatch '^SC6' -or $_ -match '^SC6NetplayProbe\b' } |
+  ForEach-Object { $_ -replace "^($devMods)\s*:.*$", '$1 : 0' }), $utf8)   # lab mods stay on this PC
 $probe = Join-Path $mods 'SC6NetplayProbe'
 New-Item -ItemType Directory -Force (Join-Path $probe 'Scripts') | Out-Null
 Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-Path $probe 'Scripts')
@@ -89,6 +92,9 @@ Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\direct_training.json') $p
 Copy-Item (Join-Path $root 'hook\out\sc6hook.dll') $probe
 Get-ChildItem $game -Recurse -Include *.log, *.bak*, imgui.ini | Remove-Item -Force
 
+if ((Get-Content $ini) -match '^EnableHotReloadSystem\s*=\s*1' -or (Get-Content (Join-Path $mods 'mods.txt')) -match "^($devMods)\s*:\s*1" -or (Get-ChildItem $mods -Recurse -Filter enabled.txt)) {
+  throw 'a UE4SS developer mod or its reload key is still on in the package'
+}
 Write-Host "staged $version in $stage"
 if ($NoSetup) { return }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
