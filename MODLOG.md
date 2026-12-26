@@ -2678,3 +2678,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   once when the scene is painted; it replaces the Kuwahara filter. The clouds' tile still repeats across. Stars and moon
   go on top of the painted sky; the canvas weave stays over everything.
 - `ui/glow-paint.webp` (the fire glow's still mask) is made of the same strokes. Nothing new per frame.
+
+## 2026-12-26 - HDR: Adjust in Practice checked in the real game
+- HDR on, 1000 nit curve, 100 % render scale, one run: Adjust in Practice opened Practice on Replica Kaer Morhen with
+  Nightmare against Inferno; Done went back to the game's main menu; the game closed without an error.
+- Not covered: moving the sliders during the run, and the way back to Options in the launcher's own window.
