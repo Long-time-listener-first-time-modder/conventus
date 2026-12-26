@@ -518,8 +518,10 @@ static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
 #define MGR_TICK_HI 0x14A8
 #define MGR_HELD    0x14A8
 #define HELD_MAX    16
+#include "padkeep.inc.c"
 static uint8_t g_rb_tick[MGR_TICK_HI - MGR_TICK_LO];
 static uint64_t g_rb_held[HELD_MAX];
+static PadKeep g_rb_pad;                                   /* padkeep.inc.c */
 static int g_rb_nheld = -1, g_rb_burst_gt = -1, g_rb_burst_steps;
 static int32_t g_rb_burst_frame0;
 
@@ -536,10 +538,12 @@ static int rb_tick_copy(int dir) {
             memcpy(g_rb_tick, m + MGR_TICK_LO, sizeof(g_rb_tick));
             g_rb_nheld = (data && n >= 0 && n <= HELD_MAX) ? n : -1;
             if (g_rb_nheld > 0) memcpy(g_rb_held, data, (size_t)g_rb_nheld * 8);
+            if (!pk_copy(0, m, &g_rb_pad)) return 0;
         } else {
             if (g_rb_nheld < 0 || n != g_rb_nheld) return 0;
             memcpy(m + MGR_TICK_LO, g_rb_tick, sizeof(g_rb_tick));
             if (g_rb_nheld > 0) memcpy(data, g_rb_held, (size_t)g_rb_nheld * 8);
+            if (!pk_copy(1, m, &g_rb_pad)) return 0;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     return ok;

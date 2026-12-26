@@ -2790,3 +2790,21 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Correction to the entry above: a step reads log record GameTime-2, not GameTime-1: 0x3FCDC3 takes GameTime-1 and 0x3F0720 takes off InputLog.InputDelay
   (+0x390 = 1). That agrees with the measured GameTime-2. The press at risk is two frames before the corrected frame. No direct write to the ring's
   delay (0x470DED0) was found in the exe, so it may be 0 and the ring harmless: read it in the game first.
+
+## 2026-12-26 - The input state now survives a rollback; the match against a bot could not test it
+- hook/padkeep.inc.c: a snapshot also saves and restores the previous held bits (+0x1498 contents), the previous step's input (+0x14B8 contents) and
+  the countdowns +0x1468 / +0x146C. Array sizes other than expected or a bad pointer: nothing written, the save or load fails as before.
+- hook/test_padkeep.c: 6 checks, 5 of them fail with an empty fix. Full C build and tests OK; two-PC stand-in: 1488 of 1488 checksums equal (it has none of
+  this state, so it only shows that nothing broke).
+- Real game, one No Holds Barred match against a bot, fix off / on per 300 frames, 3-frame rollbacks forced: 953 compared rollbacks, savefail=0,
+  fillfail=0. THE EFFECT OF THE FIX IS NOT MEASURED: our side was idle and the bot's network input is a constant filler (0x800 / 0x801), so there was
+  no press to lose. The saved held bits were equal in all 2859 compared frames.
+- Corrects the entry "Why a replayed step can differ": the differing input there was not evidence for the lost press. A bot's fighter is played by this
+  PC's own CPU player, which does not go through the input log. The differing input fields were on the bot's side in both recordings.
+- Fighters differed in 44 of 483 rollbacks with the fix off, 59 of 470 on. In 56 of these 103 the CPU side's current input is the first field that differs. LIKELY
+  the CPU player's own state is not in the snapshot, so it decides anew in the replay. That touches bot matches only. The other 47 are not explained.
+- Player 2's fighter data starts near stream +0x8B14 in this match, not +0x8AF8.
+- The input delay ring has delay 0 for both players in this match, so it changes nothing there; not added to the fix.
+- Not explained: a block near stream +0x13388 (before the camera section) differs for long stretches, also while both fighters are equal.
+- Camera and the left / right test: still not measured.
+- Next test needs two human sides with real presses.

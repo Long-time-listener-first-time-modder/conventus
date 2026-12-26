@@ -42,7 +42,7 @@ typedef struct {
     uint8_t *pose[2][POSE_SUBS]; uint32_t pose_len[2][POSE_SUBS]; int pose_ok;
     uint8_t rng[RNG_LEN]; uint8_t wind[WIND_MAX][WIND_LEN]; uint8_t *wind_ptr[WIND_MAX]; int nwind;
     uint8_t *gust; uint8_t *gust_old[GUST_MAX]; int ngust; uint8_t wmgr[WMGR_HI - WMGR_LO];
-    uint8_t tick[MGR_TICK_HI - MGR_TICK_LO]; uint64_t held[HELD_MAX]; int nheld;
+    uint8_t tick[MGR_TICK_HI - MGR_TICK_LO]; uint64_t held[HELD_MAX]; int nheld; PadKeep pad;
     uint64_t sum;
 } GSlot;
 static GSlot g_gs[GS_N];
@@ -129,7 +129,7 @@ static void gg_capture(GSlot *s) {
         if (g_rb_ngust > 0) { memcpy(s->gust, g_rb_gust, (size_t)g_rb_ngust * GUST_LEN); memcpy(s->gust_old, g_rb_gust_old, sizeof(s->gust_old)); }
         memcpy(s->wmgr, g_rb_wmgr, sizeof(s->wmgr));
     }
-    memcpy(s->tick, g_rb_tick, sizeof(s->tick)); memcpy(s->held, g_rb_held, sizeof(s->held)); s->nheld = g_rb_nheld;
+    memcpy(s->tick, g_rb_tick, sizeof(s->tick)); memcpy(s->held, g_rb_held, sizeof(s->held)); s->nheld = g_rb_nheld; s->pad = g_rb_pad;
 }
 static void gg_restore(const GSlot *s) {
     g_rb_raw_ok = s->raw_ok; g_rb_pose_ok = s->pose_ok;
@@ -148,7 +148,7 @@ static void gg_restore(const GSlot *s) {
         if (s->ngust > 0) { memcpy(g_rb_gust, s->gust, (size_t)s->ngust * GUST_LEN); memcpy(g_rb_gust_old, s->gust_old, sizeof(s->gust_old)); }
         memcpy(g_rb_wmgr, s->wmgr, sizeof(s->wmgr));
     }
-    memcpy(g_rb_tick, s->tick, sizeof(s->tick)); memcpy(g_rb_held, s->held, sizeof(s->held)); g_rb_nheld = s->nheld;
+    memcpy(g_rb_tick, s->tick, sizeof(s->tick)); memcpy(g_rb_held, s->held, sizeof(s->held)); g_rb_nheld = s->nheld; g_rb_pad = s->pad;
 }
 
 /* snapshot the live battle into s (frame f, key round/gt) */
