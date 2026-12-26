@@ -2699,3 +2699,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 ## 2026-12-26 - Performance panel: a switch for each number, smaller, clearer labels
 - `sc6hook_perf.txt` now names the numbers (`fps ms slow delay`); no file or no name = no panel. Changes apply in mid-fight.
 - Real game, same setup as above: all four, only FPS and input delay, and off. 60 FPS slowest 21.1 ms; Smoother motion 144 FPS slowest 7.0 ms.
+
+## 2026-12-26 - Performance panel: look approved by the owner
+- The rebuilt `hook/out/sc6hook.dll` is committed.
