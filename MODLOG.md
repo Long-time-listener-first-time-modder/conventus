@@ -2787,3 +2787,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - The fight reads the camera in one place that can matter: 0x38F600 (who is left on the picture) answers move script variable 0x2329 (0x376547). The
   camera is not moved by replayed steps and is not the same on two PCs. Effect not measured, with or without camkeep.
 - Why the older tests passed: rbdet scripts kept the input neutral around the save, and the stand-in game has none of this.
+- Correction to the entry above: a step reads log record GameTime-2, not GameTime-1: 0x3FCDC3 takes GameTime-1 and 0x3F0720 takes off InputLog.InputDelay
+  (+0x390 = 1). That agrees with the measured GameTime-2. The press at risk is two frames before the corrected frame. No direct write to the ring's
+  delay (0x470DED0) was found in the exe, so it may be 0 and the ring harmless: read it in the game first.
