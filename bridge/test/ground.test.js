@@ -12,6 +12,8 @@ import { openPak } from '../src/gameart/pak.js';
 import { buildPak, writePakFiles } from '../src/gameart/pakwrite.js';
 import { writeZip } from '../src/themes.js';
 import { gameTexture } from './helpers/gameart-fixtures.js';
+import { layerBlock, encodeBlocks, decodeBlocks, MUL_ONE } from '../src/groundlayers.js';
+import { checkCatalog } from '../src/downloads.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6ground-'));
 const P = 'SoulcaliburVI/Content/Stage/STG010/BGBase/Textures/T_Soil_BC', M = 'SoulcaliburVI/Content/Stage/STG010/Meshes/MI_top';
@@ -22,7 +24,7 @@ test('ground.json: only stage textures in known formats', () => {
   assert.equal(checkGround(info()).textures.length, 1);
   const t = over => info({ textures: [{ ...info().textures[0], ...over }] });
   for (const bad of [t({ path: 'SoulcaliburVI/Content/Chara/X' }), t({ path: 'SoulcaliburVI/Content/Stage/../../x/y' }), t({ size: 1000 }), t({ format: 'PF_BC7' }), t({ file: '../x.bin' }),
-    t({ like: P + 'longer' }), info({ stage: '../x' }), info({ format: 2 }), info({ textures: [] }), info({ renames: [{ path: M, from: 'aaaa', to: 'aaaaa' }] }), null]) assert.throws(() => checkGround(bad));
+    t({ like: P + 'longer' }), info({ stage: '../x' }), info({ format: 3 }), info({ textures: [] }), info({ renames: [{ path: M, from: 'aaaa', to: 'aaaaa' }] }), null]) assert.throws(() => checkGround(bad));
 });
 
 test('a bigger picture goes into the game\'s own package: sizes, offsets and header in line', () => {
@@ -77,4 +79,51 @@ test('our texture paks in the game folder, on and off', () => {
   for (const n of [groundPak('desert'), groundPak('cave') + '.off', groundPak('moon') + '.new', 'other_P.pak', 'zzz_ConventusHealthBars_P.pak']) fs.writeFileSync(path.join(mods, n), '');
   assert.deepEqual(groundPaks(g).map(p => [p.stage, p.on]).sort(), [['cave', false], ['desert', true]]);
   assert.deepEqual(groundPaks(path.join(g, 'nope')), []);
+});
+
+// ---------- layers over the game's own picture (groundlayers.js) ----------
+const flat = (format, size, px) => encodeBlocks(format, size, Uint8Array.from({ length: size * size * 4 }, (_, i) => px[i & 3]));
+const at = (d, format, size, i = 0) => [...decodeBlocks(format, size, d).subarray(i * 4, i * 4 + 4)];
+const near = (a, b, by) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= by, `${a} is not ${b}`));
+
+test('blocks: what is written is read back', () => {
+  const px = new Uint8Array(64 * 64 * 4); for (let i = 0; i < 64 * 64; i++) { const x = i % 64, y = i >> 6; px.set([x * 3 + 20, 60 + y * 2, 40 + x, 255 - y * 3], i * 4); }
+  for (const [format, chans] of [['PF_DXT1', [0, 1, 2]], ['PF_DXT5', [0, 1, 2, 3]], ['PF_BC5', [0, 1]]]) {
+    const data = encodeBlocks(format, 64, px), back = decodeBlocks(format, 64, data); assert.equal(data.length, mipSizes(format, 64)[0].bytes);
+    let e = 0; for (let i = 0; i < px.length; i += 4) for (const c of chans) e += (px[i + c] - back[i + c]) ** 2;
+    assert.ok(Math.sqrt(e / (64 * 64 * chans.length)) < 5, format);
+  }
+});
+
+test('a layer: the game\'s picture darkened or tinted by one part, ours laid on with the other', async () => {
+  const game = flat('PF_DXT1', 64, [100, 120, 80, 255]), run = (mul, add, kind = 'colour') => layerBlock({ size: 512, format: 'PF_DXT1', kind }, { size: 64, format: 'PF_DXT1', data: game },
+    { size: 512, format: 'PF_DXT1', data: flat('PF_DXT1', 512, [mul, mul, mul, 255]) }, { size: 256, format: 'PF_DXT1', data: flat('PF_DXT1', 256, add) });
+  const same = await run(MUL_ONE, [0, 0, 0, 255]); assert.equal(same.length, blockBytes('PF_DXT1', 512)); near(at(same, 'PF_DXT1', 512, 70000), [100, 120, 80, 255], 5);
+  near(at(await run(0, [40, 90, 30, 255]), 'PF_DXT1', 512, 900), [40, 90, 30, 255], 5);                   // all ours
+  near(at(await run(MUL_ONE / 2, [40, 40, 40, 255]), 'PF_DXT1', 512, 900), [90, 100, 80, 255], 6);         // half and half
+  near(at(same.subarray(-8), 'PF_DXT1', 4), [100, 120, 80, 255], 6);                                       // the smallest size too
+});
+
+test('a layer on a normal map: ours leans the surface, the result stays a direction', async () => {
+  const b = (s, x, y) => ({ size: s, format: 'PF_BC5', data: flat('PF_BC5', s, [x, y, 0, 255]) });
+  const d = await layerBlock({ size: 512, format: 'PF_BC5', kind: 'normal' }, b(64, 128, 128), b(256, MUL_ONE, MUL_ONE), b(512, 255, 255));
+  const [x, y] = at(d, 'PF_BC5', 512, 5).map(v => v / 127.5 - 1); assert.ok(Math.hypot(x, y) < 0.96 && x > 0.6 && y > 0.6);
+});
+
+test('a stage made of layers: only our part in the file, the finished pictures in the pak, built again like any other', async () => {
+  const dir = tmp(), g = gameTexture('PF_DXT1', 256), read = p => (p === P ? g : null), t = { ...info().textures[0], over: { kind: 'colour', mul: { size: 512, format: 'PF_DXT1' }, add: { size: 1024, format: 'PF_DXT1' } } };
+  const j = info({ format: 2, textures: [t] }), parts = { 't00m.bin': flat('PF_DXT1', 512, [0, 0, 0, 255]), 't00a.bin': flat('PF_DXT1', 1024, [40, 90, 30, 255]) };
+  const file = writeGround(j, (x, part) => parts[`t00${part}.bin`]), r = readGround(file), out = path.join(dir, 'a.pak');
+  await writeGroundPak(out, { ...r.info, source: groundSource(r.info, read) }, read, r.block);
+  const k = readGroundPak(out); assert.equal(k.info.format, 1); assert.equal(k.info.textures[0].over, undefined);
+  const b = k.block(k.info.textures[0]); assert.equal(b.length, blockBytes('PF_DXT1', 1024)); near(at(b, 'PF_DXT1', 1024, 5000), [40, 90, 30, 255], 5);
+  await writeGroundPak(path.join(dir, 'b.pak'), k.info, read, k.block); k.close();
+  assert.throws(() => checkGround({ ...j, format: 1 })); assert.throws(() => checkGround(info({ format: 2, textures: [{ ...t, over: { ...t.over, kind: 'x' } }] }))); assert.throws(() => checkGround(info({ format: 2, textures: [{ ...t, over: { ...t.over, mul: { size: 3, format: 'PF_DXT1' } } }] })));
+  assert.throws(() => readGround(writeZip([{ name: 'ground.json', data: Buffer.from(JSON.stringify(j)) }, { name: 't00m.bin', data: parts['t00m.bin'] }])), /damaged/);
+});
+
+test('the downloads list: a stage of layers has its own type, which older launchers leave out', () => {
+  const p = { type: 'ground-layers', id: 'ruins', name: 'Ruins', version: 1, size: 10, sha256: 'a'.repeat(64), file: 'ruins.sc6ground', disk: 100 };
+  const [c] = checkCatalog({ format: 1, packs: [p] }); assert.deepEqual([c.key, c.type, c.disk], ['ground/ruins', 'ground', 100]);
+  assert.equal(checkCatalog({ format: 1, packs: [{ ...p, disk: undefined }] }).length, 0);
 });

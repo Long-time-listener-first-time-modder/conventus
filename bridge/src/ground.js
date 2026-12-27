@@ -9,6 +9,9 @@
 //                  "like": "<path>" (optional: the game's picture this new one is made after) }],
 //   "renames": [{ "path": "<a material>", "from": "stage_rock01_mr", "to": "stage_rock01_mt" }] (optional) }
 // A block holds every size from the full picture down to 1x1, largest first.
+// Format 2: a texture may be a layer over the game's own picture instead (groundlayers.js): "over": { "kind": "colour" |
+// "normal" | "data", "mul": { size, format }, "add": { size, format } }, one size each, in <file>m.bin and <file>a.bin. The
+// pak holds the finished pictures, so it is a format 1 pak like the others.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -16,6 +19,7 @@ import { openPak } from './gameart/pak.js';
 import { writePakFiles } from './gameart/pakwrite.js';
 import { MODS_DIR } from './healthbars.js';
 import { readZip, writeZip } from './themes.js';
+import { layerBlock } from './groundlayers.js';
 
 export const GROUND_FILE = 'ground.json';
 export const GROUND_MAX = 1 << 30;                                   // one stage, unpacked
@@ -31,24 +35,27 @@ export function mipSizes(format, size) {
   for (let w = size; w >= 1; w >>= 1) out.push({ w, bytes: Math.max(1, w / 4) ** 2 * BLOCK[format] });
   return out;
 }
+const topBytes = p => mipSizes(p.format, p.size)[0].bytes, partFile = (t, k) => t.file.replace('.bin', `${k}.bin`);
 export const blockBytes = (format, size) => mipSizes(format, size).reduce((n, m) => n + m.bytes, 0);
 
 /** ground.json checked: only stage textures, known formats and sizes. Throws with the reason. */
 export function checkGround(j) {
   const bad = m => { throw new Error('ground texture file: ' + m); };
-  if (!j || j.format !== 1) bad('made for another launcher version');
+  if (!j || ![1, 2].includes(j.format)) bad('made for another launcher version');
   if (!STAGE.test(j.stage ?? '')) bad('no stage');
   if (!Array.isArray(j.textures) || !j.textures.length || j.textures.length > 200) bad('no textures');
   const textures = j.textures.map(t => {
     if (!PATH.test(t?.path ?? '') || (t.like !== undefined && (!PATH.test(t.like) || last(t.like).length !== last(t.path).length))) bad('a path that is not a stage texture');
     if (!Object.hasOwn(BLOCK, t.format) || ![512, 1024, 2048, 4096, 8192].includes(t.size) || !FILE.test(t.file ?? '')) bad(`${last(t.path)} cannot be read`);
-    return { path: t.path, size: t.size, format: t.format, file: t.file, ...(t.like ? { like: t.like } : {}) };
+    const o = t.over, part = p => ({ size: p.size, format: p.format }), okPart = p => p && Object.hasOwn(BLOCK, p.format) && [256, 512, 1024, 2048, 4096].includes(p.size) && p.size <= t.size;
+    if (o !== undefined && (j.format !== 2 || t.like || !['colour', 'normal', 'data'].includes(o?.kind) || (o.kind === 'normal') !== (t.format === 'PF_BC5') || !okPart(o.mul) || !okPart(o.add))) bad(`${last(t.path)} cannot be laid on`);
+    return { path: t.path, size: t.size, format: t.format, file: t.file, ...(t.like ? { like: t.like } : {}), ...(o ? { over: { kind: o.kind, mul: part(o.mul), add: part(o.add) } } : {}) };
   });
   const renames = (Array.isArray(j.renames) ? j.renames : []).map(r => {
     if (!PATH.test(r?.path ?? '') || !NAME.test(r.from ?? '') || !NAME.test(r.to ?? '') || r.from.length !== r.to.length) bad('a material that cannot be changed');
     return { path: r.path, from: r.from, to: r.to };
   });
-  return { format: 1, stage: j.stage, name: String(j.name ?? j.stage).slice(0, 60), textures, renames, ...(j.source && typeof j.source === 'object' ? { source: j.source } : {}) };
+  return { format: j.format, stage: j.stage, name: String(j.name ?? j.stage).slice(0, 60), textures, renames, ...(j.source && typeof j.source === 'object' ? { source: j.source } : {}) };
 }
 
 const count = (buf, needle) => { let n = 0; for (let i = buf.indexOf(needle); i >= 0; i = buf.indexOf(needle, i + 1)) n++; return n; };
@@ -126,10 +133,19 @@ export function groundSource(info, readGame) {
   return out;
 }
 
-function* groundFiles(info, readGame, block) {
+/** a layer on the game's own picture -> the finished picture's block */
+function laid(t, f, part) {
+  const at = f.uexp.indexOf('PF_'), len = at < 20 ? 0 : f.uexp.readInt32LE(at - 4), format = f.uexp.subarray(at, at + len - 1).toString('latin1'), size = len && f.uexp.readInt32LE(at - 16);
+  if (format !== t.format || !(size >= 4 && size <= t.size) || size & (size - 1)) throw new Error(`the game's ${last(t.path)} is another kind of picture`);
+  const head = at + len + 8, bytes = topBytes({ format, size }), data = f.uexp.readUInt32LE(head + 4) & 0x100 ? f.bulk?.() : f.uexp.subarray(head + 24);
+  if (!data || f.uexp.readInt32LE(head + 8) !== bytes || data.length < bytes) throw new Error(`the game's ${last(t.path)} could not be read`);
+  return layerBlock({ ...t, kind: t.over.kind }, { size, format, data }, { ...t.over.mul, data: part(t, 'm') }, { ...t.over.add, data: part(t, 'a') });
+}
+
+async function* groundFiles(info, readGame, block) {
   const read = p => { const f = readGame(p); if (!f?.uasset || !f.uexp) throw new Error(`${last(p)} is not in this game`); return f; };
   for (const t of info.textures) {
-    const f = cookTexture(read(t.like ?? t.path), { size: t.size, format: t.format, data: block(t), streamed: !t.like });
+    const own = read(t.like ?? t.path), f = cookTexture(own, { size: t.size, format: t.format, data: t.over ? await laid(t, own, block) : block(t), streamed: !t.like });
     if (t.like) f.uasset = replaceName(f.uasset, last(t.like), last(t.path));
     for (const e of ['uasset', 'uexp', 'ubulk']) if (f[e]) yield { name: `${t.path}.${e}`, data: f[e] };
   }
@@ -137,20 +153,21 @@ function* groundFiles(info, readGame, block) {
     const f = read(r.path);
     yield { name: `${r.path}.uasset`, data: replaceName(f.uasset, r.from, r.to) }; yield { name: `${r.path}.uexp`, data: f.uexp };
   }
-  yield { name: `SoulcaliburVI/Content/ConventusGround/${info.stage}.json`, data: Buffer.from(JSON.stringify(info)) };   // our own note, for a rebuild
+  yield { name: `SoulcaliburVI/Content/ConventusGround/${info.stage}.json`, data: Buffer.from(JSON.stringify({ ...info, format: 1, textures: info.textures.map(({ over, ...t }) => t) })) };   // our own note, for a rebuild
 }
-/** Writes a stage's pak. readGame(path) -> { uasset, uexp } or null; block(texture) -> Buffer. */
+/** Writes a stage's pak. readGame(path) -> { uasset, uexp, bulk() } or null; block(texture) -> Buffer; a layer: block(texture, 'm' | 'a'). */
 export const writeGroundPak = (out, info, readGame, block) => writePakFiles(out, groundFiles(info, readGame, block));
 
-/** A .sc6ground file -> { info, block(texture) }. */
+const parts = t => (t.over ? [['m', t.over.mul], ['a', t.over.add]].map(([k, p]) => [k, partFile(t, k), topBytes(p)]) : [[undefined, t.file, blockBytes(t.format, t.size)]]);
+/** A .sc6ground file -> { info, block(texture, part) }. */
 export function readGround(buf) {
   const files = new Map(readZip(buf, { maxTotal: GROUND_MAX, lazy: true }).map(e => [e.name, e]));
   let j; try { j = JSON.parse(files.get(GROUND_FILE).read().toString('utf8')); } catch { throw new Error('not a ground texture file'); }
   const info = checkGround(j);
-  for (const t of info.textures) if (files.get(t.file)?.size !== blockBytes(t.format, t.size)) throw new Error(`${last(t.path)} is damaged`);
-  return { info, block: t => files.get(t.file).read() };
+  for (const t of info.textures) for (const [, name, bytes] of parts(t)) if (files.get(name)?.size !== bytes) throw new Error(`${last(t.path)} is damaged`);
+  return { info, block: (t, k) => files.get(k ? partFile(t, k) : t.file).read() };
 }
-export const writeGround = (info, blocks) => writeZip([{ name: GROUND_FILE, data: Buffer.from(JSON.stringify(checkGround(info))) }, ...info.textures.map(t => ({ name: t.file, data: blocks(t) }))]);
+export const writeGround = (info, blocks) => writeZip([{ name: GROUND_FILE, data: Buffer.from(JSON.stringify(checkGround(info))) }, ...info.textures.flatMap(t => parts(t).map(([k, name]) => ({ name, data: blocks(t, k) })))]);
 
 /** A pak written by writeGroundPak -> { info, block(texture), close() }. */
 export function readGroundPak(file) {

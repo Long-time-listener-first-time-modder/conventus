@@ -746,6 +746,8 @@ textures** and with **Get more** at the health bars, both in Options > Advanced,
 
 - **Ground textures** are sharper ground pictures for 10 stages, drawn new for Conventus: about 0.8 GB to download and 1 GB on your
   drive. They stay off until you switch them on, and switching restarts the game. **Remove** frees the space again.
+- **Ruins of the Creators** gets moss, cracks and ivy instead, on the floor, the towers and the columns in the sea. The download
+  holds only what we painted: your launcher lays it over the pictures from your own game files, which takes about 20 seconds.
 - **Themes** and **health bars** are installed as soon as they are downloaded. You then pick them in Options.
 - **Cancel** stops a download. It goes on where it stopped when you start it again, also after a lost connection.
 - During a match nothing is downloaded or installed: a running download waits until the match is over.

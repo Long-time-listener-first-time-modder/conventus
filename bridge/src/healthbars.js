@@ -141,7 +141,7 @@ export function openGame(gameDir) {
     package(p) {
       if (!all) { all = new Map(); for (const pk of opened) for (const n of pk.entries.keys()) if (/\.uexp$/i.test(n)) all.set((pk.mount.replace(/^(\.\.\/)+/, '') + n).replace(/^\/+/, '').slice(0, -5).toLowerCase(), { pak: pk, entry: n }); }
       const e = all.get(p.toLowerCase()); if (!e) return null;
-      return { uasset: e.pak.read(stem(e) + '.uasset'), uexp: e.pak.read(e.entry) };
+      return { uasset: e.pak.read(stem(e) + '.uasset'), uexp: e.pak.read(e.entry), bulk: () => e.pak.read(stem(e) + '.ubulk') };
     },
     /** the path the game knows the file by, under ../../../ (the pak's mount point plus its entry name) */
     gamePath(e, ext) { return (e.pak.mount.replace(/^(\.\.\/)+/, '') + stem(e) + ext).replace(/^\/+/, ''); },

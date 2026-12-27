@@ -26,12 +26,14 @@ export function allowedUrl(url, base = null) {
   return FILE_HOSTS.includes(u.hostname) || (u.hostname === 'github.com' && u.pathname.toLowerCase().startsWith(PREFIX.toLowerCase()));
 }
 
+const LAYERS = 'ground-layers';                                       // a stage laid over the game's own pictures: launchers up to 0.3.18 cannot build it and leave this type out
 /** packs.json checked: the usable entries, each with a key "type/id". Throws when it is no list for this launcher. */
 export function checkCatalog(j) {
   if (!j || typeof j !== 'object') throw new Error('the list cannot be read');
   if (j.format !== 1) throw new Error('the list needs a newer launcher');
   const out = [], seen = new Set(), size = (n, max) => Number.isInteger(n) && n > 0 && n <= max;
-  for (const p of Array.isArray(j.packs) ? j.packs.slice(0, 500) : []) {
+  for (const q of Array.isArray(j.packs) ? j.packs.slice(0, 500) : []) {
+    const p = q?.type === LAYERS ? { ...q, type: 'ground' } : q;
     if (!p || !Object.hasOwn(MAX, p.type ?? '') || !ID.test(p.id ?? '') || typeof p.name !== 'string' || !p.name.trim() || !okFile(p.file) || !SHA.test(p.sha256 ?? '') || !size(p.size, MAX[p.type]) || !size(p.version, 1e6)) continue;
     if ((p.release !== undefined && !okFile(p.release)) || (p.type === 'ground' && !size(p.disk, 2 ** 31))) continue;
     const key = `${p.type}/${p.id}`; if (seen.has(key)) continue; seen.add(key);

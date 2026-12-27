@@ -2997,3 +2997,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   crash of 2026-12-20 (+f6a1af), which is older than the gulls. After it 8 closes of Practice, 4 with and 4 without gulls, and 4 more with the final or near-final gulls: no crash. Cause still not found.
 - Textures: 8 of the stage's sets repainted from the player's own game files (moss in six colours, cracks, ivy placed by the models' shapes; floor 2048, towers 4096). Tested as a plain pak in ~mods, removed after.
   They hold parts of the game's pictures, so they cannot be shipped or committed as they are.
+
+## 2026-12-27 - Ruins of the Creators overgrown, as a download without the game's pictures
+- New kind of ground pack (.sc6ground format 2, bridge/src/groundlayers.js): per texture two parts of our own, finished = game picture * mul + add. The launcher takes the picture from the player's
+  game files (top size is in the .ubulk), scales it up, lays ours on, writes DXT1 / DXT5 / BC5 with all sizes. The pak then is a normal format 1 pak, so the rebuild after a game update is unchanged.
+- The moss no longer follows the carvings in the game's pictures (that would have put their outlines into our file); where it grows comes from noise and the shape of the models.
+- 24 textures: 51 MB to download, 111 MB on the drive, built in 17 s, longest pause 0.11 s. Real game: Practice and 3 rounds, looks like the lab version, 59-60 fps on the counter.
+- The list calls it "ground-layers": launchers up to 0.3.18 do not know that type and leave it out. As "ground" it would have stopped their whole ground download with an error.
+- Not checked: the download from the release page itself (nothing uploaded), switching it on and off in the launcher, HDR.

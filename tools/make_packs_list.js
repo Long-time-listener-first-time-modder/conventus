@@ -22,7 +22,7 @@ for (const f of folders) {
   for (const file of fs.readdirSync(dir).filter(n => TYPE[path.extname(n)]).sort()) {
     const buf = fs.readFileSync(path.join(dir, file)), type = TYPE[path.extname(file)], id = path.parse(file).name, sha256 = sha(buf), was = old.find(p => p.key === `${type}/${id}`);
     const p = { type, id, version: !was ? 1 : was.sha256 === sha256 ? was.version : was.version + 1, size: buf.length, sha256, file, ...(release ? { release } : {}) };
-    if (type === 'ground') { const { info } = readGround(buf); Object.assign(p, { name: info.name, author: 'Conventus', disk: cookedSize(info) }); }
+    if (type === 'ground') { const { info } = readGround(buf); Object.assign(p, { name: info.name, author: 'Conventus', disk: cookedSize(info) }, info.textures.some(t => t.over) ? { type: 'ground-layers' } : {}); }
     else {
       const files = readZip(buf, { maxTotal: 600 << 20 }), j = JSON.parse(files.find(e => e.name === (type === 'bars' ? 'bars.json' : 'theme.json')).data.toString('utf8'));
       Object.assign(p, { name: j.name, author: j.author ?? '' });
@@ -34,6 +34,6 @@ for (const f of folders) {
 }
 const ok = checkCatalog({ format: 1, packs });
 if (ok.length !== packs.length) { console.error('Refused by the launcher\'s own check:', packs.filter(p => !ok.some(o => o.key === `${p.type}/${p.id}`)).map(p => p.file).join(', ')); process.exit(1); }
-for (const p of ok) if (packs.find(x => x.type === p.type && x.id === p.id).picture && !p.picture) console.warn(`${p.key}: the picture is too big and is left out by the launcher (2 MB at most)`);
+for (const p of ok) if (packs.find(x => x.type.split('-')[0] === p.type && x.id === p.id).picture && !p.picture) console.warn(`${p.key}: the picture is too big and is left out by the launcher (2 MB at most)`);
 fs.writeFileSync(path.join(out, 'packs.json'), JSON.stringify({ format: 1, packs }, null, 1));
 console.log(`${packs.length} packs, ${(packs.reduce((n, p) => n + p.size, 0) / 1e6).toFixed(0)} MB -> ${path.join(out, 'packs.json')}`);
