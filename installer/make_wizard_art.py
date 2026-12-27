@@ -1,8 +1,8 @@
-# Draws the installer's own artwork in the launcher's crimson-moon look (ui/scene.js paintCrimsonSky / paintCrimsonClouds;
-# no game-derived art) and writes installer/wizard*.bmp (side picture, 4 DPI sizes) and installer/wizard-small*.bmp
+# Makes the installer's own artwork from pictures of the launcher's painted sky (installer/art, taken from ui/living-sky.js;
+# no game-derived art) and writes installer/steam-art/{cover,hero,wide}.jpg, installer/wizard*.bmp (side picture, 4 DPI sizes) and installer/wizard-small*.bmp
 # (top-right badge, 4 sizes). Lettering: white with a gold outline, Windows' Georgia Bold.
 # Usage: python -I installer/make_wizard_art.py      (needs Pillow)
-import math, os, random
+import os, random
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,103 +25,19 @@ def lerp(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def sky(w, h):
-    stops = [(0, (2, 2, 8)), (.45, (10, 8, 22)), (.75, (26, 7, 16)), (1, (42, 5, 8))]   # scene.js crimson sky
-    img = Image.new('RGB', (w, h))
-    d = ImageDraw.Draw(img)
-    for y in range(h):
-        t = y / (h - 1)
-        for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-            if t0 <= t <= t1:
-                d.line([(0, y), (w, y)], fill=lerp(c0, c1, (t - t0) / (t1 - t0)))
-                break
-    return img
-
-
-def add(img, layer):
-    return ImageChops.add(img, layer)
-
-
-def stars(img, rnd, mx, my, mr):
-    w, h = img.size
-    d = ImageDraw.Draw(img)
-    for _ in range(int(w * h / 1100)):
-        x, y = rnd.random() * w, (rnd.random() ** 1.3) * h * 0.8
-        dist = math.hypot(x - mx, y - my)
-        if dist < mr * 1.6:
-            continue
-        a = (0.2 + rnd.random() * 0.8) * min(1, dist / (mr * 3)) * (1 - y / h)
-        r = (1.6 if rnd.random() < 0.05 else 0.8) * SS
-        c = tuple(int(v * a) + img.getpixel((int(x), int(y)))[i] for i, v in enumerate((255, 240, 230)))
-        d.ellipse([x - r, y - r, x + r, y + r], fill=c)
-
-
-def glow(size, cx, cy, rad, col):
-    g = Image.new('RGB', size, (0, 0, 0))
-    ImageDraw.Draw(g).ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=col)
-    return g.filter(ImageFilter.GaussianBlur(rad * 0.55))
-
-
-def moon(img, rnd, mx, my, mr):
-    img = add(img, glow(img.size, mx, my, mr * 2.6, (46, 40, 36)))
-    disc = Image.new('RGB', img.size)
-    dd = ImageDraw.Draw(disc)
-    for i in range(int(mr), 0, -1):                       # radial shade, lit from the upper left
-        t = i / mr
-        c = lerp((255, 250, 242), (201, 180, 158), t ** 1.6)
-        ox, oy = -mr * 0.3 * (1 - t), -mr * 0.3 * (1 - t)
-        dd.ellipse([mx + ox - i, my + oy - i, mx + ox + i, my + oy + i], fill=c)
-    face = Image.new('L', img.size, 0)
-    fd = ImageDraw.Draw(face)
-    for _ in range(6):                                    # seas: soft darker basins, upper left and middle
-        a, dist, R = -2.4 + (rnd.random() - .5) * 2.6, (0.15 + rnd.random() * 0.5) * mr, mr * (0.13 + rnd.random() * 0.2)
-        sx, sy = mx + math.cos(a) * dist, my + math.sin(a) * dist
-        fd.ellipse([sx - R, sy - R, sx + R, sy + R], fill=int(18 + rnd.random() * 16))
-    for _ in range(40):                                   # craters
-        a, dist, cr = rnd.random() * 6.283, math.sqrt(rnd.random()) * mr * 0.95, mr * (0.02 + rnd.random() ** 4 * 0.1)
-        cx, cy = mx + math.cos(a) * dist, my + math.sin(a) * dist
-        fd.ellipse([cx - cr, cy - cr, cx + cr, cy + cr], fill=int(14 + rnd.random() * 22))
-    face = face.filter(ImageFilter.GaussianBlur(mr * 0.03))
-    disc = ImageChops.subtract(disc, Image.merge('RGB', (face, face, face)))
-    mask = Image.new('L', img.size, 0)
-    ImageDraw.Draw(mask).ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=255)
-    img.paste(disc, (0, 0), mask.filter(ImageFilter.GaussianBlur(SS * 0.6)))
-    return img
-
-
-def clouds(img, rnd, y0, y1):
-    # wispy smoke-like banks across the moon (scene.js paintCrimsonClouds): stretched fractal noise under a band mask,
-    # pale and moonlit on top, plum and red-tinged low down; thin parts see-through
-    w, h = img.size
-    dens = Image.new('L', img.size, 0)
-    for octave, (cw, ch, amp) in enumerate([(3, 16, 1.0), (7, 36, 0.55), (15, 72, 0.3)]):
-        n = Image.new('L', (cw, ch))
-        n.putdata([int(rnd.random() * 255 * amp) for _ in range(cw * ch)])
-        dens = ImageChops.add(dens, n.resize(img.size, Image.BICUBIC))
-    band = Image.new('L', img.size, 0)
-    bd = ImageDraw.Draw(band)
-    for _ in range(4):
-        cy, rh = rnd.uniform(y0, y1), rnd.uniform(h * 0.02, h * 0.045)
-        bd.ellipse([-w * 0.3, cy - rh, w * 1.3, cy + rh], fill=255)
-    band = band.filter(ImageFilter.GaussianBlur(h * 0.03))
-    alpha = ImageChops.multiply(band, dens.point(lambda v: max(0, min(255, (v - 175) * 2.6))))
-    alpha = alpha.point(lambda v: int(v * 0.55))
-    colour = Image.new('RGB', img.size)
-    cd = ImageDraw.Draw(colour)
-    for y in range(h):
-        t = max(0, min(1, (y - y0) / (y1 - y0)))
-        cd.line([(0, y), (w, y)], fill=lerp((186, 178, 200), (150, 52, 70), t))
-    return Image.composite(colour, img, alpha)
-
-
-def fire_glow(img):
-    # the fire's red glow rising from below the frame (style.css .crimson-glow)
-    w, h = img.size
-    g = Image.new('RGB', img.size, (0, 0, 0))
-    d = ImageDraw.Draw(g)
-    for cx, col in [(0.2, (120, 50, 12)), (0.55, (80, 10, 40)), (0.85, (115, 35, 12))]:
-        d.ellipse([w * cx - w * 0.45, h * 0.86, w * cx + w * 0.45, h * 1.2], fill=col)
-    return add(img, g.filter(ImageFilter.GaussianBlur(h * 0.06)))
+def sky(name, w, h, embers=24, cx=0.5):
+    """The launcher's painted sky (installer/art/sky-<name>.jpg, a picture of ui/living-sky.js) with a few embers."""
+    img = Image.open(os.path.join(HERE, 'art', f'sky-{name}.jpg')).convert('RGB')
+    cw, ch = min(img.width, img.height * w / h), min(img.height, img.width * h / w)      # the part with this shape, centred on cx
+    x0 = max(0, min(img.width - cw, img.width * cx - cw / 2))
+    img = img.resize((w, h), Image.LANCZOS, box=(x0, 0, x0 + cw, ch))
+    rnd, light = random.Random(777), Image.new('RGB', (w, h))
+    for _ in range(embers):
+        x, y, r = rnd.random() * w, h * (0.42 + 0.56 * rnd.random()), h * (0.0010 + 0.0016 * rnd.random() ** 2)
+        k = 0.5 + 0.5 * rnd.random()
+        for size, col in ((5, (30, 10, 2)), (2.4, (80, 34, 8)), (1, (255, 190, 110))):
+            ImageDraw.Draw(light).ellipse([x - r * size, y - r * size, x + r * size, y + r * size], fill=tuple(int(c * k) for c in col))
+    return ImageChops.screen(img, light.filter(ImageFilter.GaussianBlur(h * 0.0008)))
 
 
 def frame(img, m):
@@ -167,13 +83,7 @@ def side(w, h):
     s = w / 164
     W, H = w * SS, h * SS
     S = s * SS
-    rnd = random.Random(777)
-    mx, my, mr = W * 0.62, H * 0.24, W * 0.30
-    img = sky(W, H)
-    stars(img, rnd, mx, my, mr)
-    img = moon(img, rnd, mx, my, mr)
-    img = clouds(img, rnd, H * 0.22, H * 0.52)
-    img = fire_glow(img)
+    img = sky('main', W, H, cx=0.66)
     frame(img, int(5 * S))
     lettering(img, 'SOULCALIBUR VI', int(H * 0.58), int(12 * S), max(1, int(round(0.9 * S))), spacing=1.2 * S)
     lettering(img, 'CONVENTUS', int(H * 0.625), int(24 * S), max(1, int(round(1.6 * S))), spacing=0.6 * S)
@@ -195,4 +105,38 @@ for i, (w, h) in enumerate(SIDE):
     side(w, h).save(os.path.join(HERE, 'wizard.bmp' if i == 0 else f'wizard-{w}.bmp'))
 for i, (w, h) in enumerate(SMALL):
     small(w, h).save(os.path.join(HERE, 'wizard-small.bmp' if i == 0 else f'wizard-small-{w}.bmp'))
-print('wrote', len(SIDE) + len(SMALL), 'images to', HERE)
+
+# Steam library pictures: the same sky, the title's lettering
+def title(w, gold=((243, 225, 164), (201, 165, 92)), red=((224, 84, 76), (170, 20, 28))):
+    """SOUL CALIBUR / VI / CONVENTUS, w wide, in Georgia: gold, red and white with a soft dark shadow."""
+    W, S2 = w * 2, w / 300
+    out = Image.new('RGBA', (W, int(W * 0.40)))
+    big = font(100)
+    big = font(int(100 * W * 0.96 / big.getlength('SOUL CALIBUR')))
+    vi, small_ = font(int(big.size * 1.12)), ImageFont.truetype(r'C:\Windows\Fonts\georgia.ttf', int(big.size * 0.36))
+    y = 0
+    for text, f, cols, gap in (('SOUL CALIBUR', big, gold, 0), ('VI', vi, red, 0), ('CONVENTUS', small_, ((255, 255, 255), (235, 232, 225)), small_.size * 0.34)):
+        length = f.getlength(text) + gap * (len(text) - 1)
+        mask, x = Image.new('L', out.size), (W - length) / 2
+        for c in (text if gap else [text]):
+            ImageDraw.Draw(mask).text((x, y), c, font=f, fill=255)
+            x += f.getlength(c) + gap
+        x0, y0, x1, y1 = mask.getbbox()
+        dark = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(2.5 * S2)).point(lambda v: min(255, int(v * 1.3)))
+        out = Image.alpha_composite(out, Image.merge('RGBA', (*(Image.new('L', out.size),) * 3, dark)))
+        ramp = Image.new('RGB', out.size)
+        for yy in range(y0, y1):
+            ImageDraw.Draw(ramp).line([(0, yy), (W, yy)], fill=lerp(*cols, (yy - y0) / (y1 - y0)))
+        out.paste(ramp, (0, 0), mask)
+        y += int(f.size * (0.92 if f is big else 1.18))
+    return out.resize((w, out.height // 2), Image.LANCZOS)
+
+
+for name, w, h, part, cy in (('cover', 600, 900, 0.90, 0.67), ('hero', 3840, 1240, 0, 0), ('wide', 920, 430, 0.67, 0.53)):
+    img = sky('hero' if name == 'hero' else 'main', w, h, 30, 0.62 if name == 'cover' else 0.5)
+    if part:
+        lw = int(w * part)
+        lt = title(lw)
+        img.paste(lt, ((w - lw) // 2, int(h * cy - lt.height / 2)), lt)
+    img.save(os.path.join(HERE, 'steam-art', f'{name}.jpg'), quality=90)
+print('wrote', len(SIDE) + len(SMALL) + 3, 'images to', HERE)

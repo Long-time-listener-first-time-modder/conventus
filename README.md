@@ -78,7 +78,8 @@ When the game is closed, old mod files are replaced automatically, without a ban
 ## First start
 
 Open **Conventus** from the Start menu or the desktop. The launcher starts the game **hidden in the background**, so
-the game is ready by the time you pick a mode. The bar on the title screen shows its progress.
+the game is ready by the time you pick a mode. The bar on the title screen shows its progress,
+and the game's announcer calls out when it is done.
 
 Press **Enter**, or **A / Start** on a pad.
 
@@ -618,8 +619,8 @@ that. The next four are the ones most like your pick, and after three choices yo
 ![Options: Launcher](docs/images/15-options-launcher.jpg)
 
 - **Theme**: **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
-  earlier see-through gold look, and **Dark** is the crimson-moon look: a softly glowing full moon whose light catches
-  the drifting clouds as they pass in front of it.
+  earlier see-through gold look, and **Dark** is the crimson-moon look. Behind them is an oil painting that paints itself while you
+  watch: moonlit clouds roll round a full moon and slowly change shape, and embers drift past. It stops while the game is in front.
 - **Get more** opens [Downloads](#downloads) with the themes to download.
 - **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
 - **Theme editor** makes a new theme or opens one you have installed. Every change shows at once behind the editor;

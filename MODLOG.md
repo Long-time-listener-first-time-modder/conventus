@@ -2872,3 +2872,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   over about a fifth of that each. The broad strokes stay in place, the next size rides at half speed: with all of them riding, clouds left bare smooth patches.
 - Half a second apart at 1920x1080, pixels changing by more than 16 of 255, before / now: moonlit edge 14.1 / 6.5 %, clouds 5.4 / 1.5 %, sky by the moon
   2.3 / 0.1 %. The clouds are in other shapes in the two runs, so this is a rough comparison.
+
+## 2026-12-26 - Pictures with the painted sky
+- 42 launcher pictures in docs/images retaken at 2560x1440 (made-up players, stand-in game). Still from before: the pictures taken in the real game, among
+  them 39-hdr-adjust with the old background at its edge, and the profile pages, which have a background of their own.
+- Installer side picture and the Steam library pictures (cover, wide, hero) made from two pictures of ui/living-sky.js (installer/art) by
+  installer/make_wizard_art.py, which writes the Steam ones as well.
