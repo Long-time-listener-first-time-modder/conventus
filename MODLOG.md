@@ -2908,3 +2908,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Chat: refused ("no_game") until the account's launcher has reported the game running, or the account has games on record. Kept with the account as hasGame.
 - Flood limits in rust-server/server/src/limits.rs. Unproven connections older than 10 s are closed when there are more than 200 of them.
 - The key and the chat rule are off unless set (SC6_LAUNCHER_KEY, SC6_CHAT_NEEDS_GAME), so private servers take any launcher.
+
+## 2026-12-27 - Bright Astral Chaos on a screen without HDR: not reproduced; HDR pictures in the launcher window
+- Report: far too bright on an older non-HDR monitor, some lighting options on (which ones is not known). Real game here, offline Practice, HDR off in the game, 100 % scale,
+  one picture per setting (moving background, so a few percent is noise). Mean brightness of the picture, 0-255: own look 57-58, Firelight 59, Glow 58, bounce 60, shadow options 58,
+  all switches with the suggested stage lighting 58, Lighter shadows at 100 % 68, that with everything on 66. Blown-out areas stay at 4-5 % in all of them.
+- So Lighter shadows is the only one that clearly brightens (about a fifth), and none makes the stage "super bright" here. HDR values are not the cause by the code: the live line and Engine.ini
+  are only on when Windows reports HDR for that screen. The monitor itself is the likely rest (not proven). There is no option that darkens the picture without HDR.
+- HDR pictures in an Edge app window, measured with ddagrab (scRGB) on the 27GL850 with Windows HDR on: a PQ AVIF is tone-mapped by Edge (80 / 203 / 500 / 1000 nits came out as 46 / 68 / 95 / 121),
+  so picture files mislead. A WebGPU canvas (rgba16float, toneMapping "extended") is exact: 80 / 203 / 350 / 450 came out as 80 / 203 / 350 / 449. Values are relative to Windows' SDR white
+  (228 nits there), which the page must be told.
