@@ -2819,3 +2819,27 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   (0x38F600). One case does not show whether the camera fix makes it more or less likely.
 - The rate is for constant pressing and forced rollbacks, not for a normal online match. A two-PC match is still to be done.
 - Input delay ring: delay 0 for both players again.
+
+## 2026-12-26 - The whole camera goes into the snapshot (hook/camstate.inc.c); camkeep is gone
+- Corrects two entries above ("the camera is not moved by replayed steps"): it is. Read from the exe: every step, also a replayed one, runs the
+  fighters' input and side logic first, then the camera functions, then the camera director's update (exe+0x31EA50). The side test exe+0x38F600 reads
+  the eye at the director (exe+0x470E9F0) +0x30 / +0x38, so it uses the eye of the step before.
+- Cause of the jerk near a wall: the game's own save leaves out the director (eye, blend, running cameras) and part of the camera objects, and its loader
+  sets those parts to start values. The replay went on from a camera that was some frames ahead or half reset.
+- Now each snapshot keeps the director, the camera manager (exe+0x470ED50) and its 16 objects as raw bytes and puts them back after the game's
+  loader (11 us to save). Director +0x354 / +0x358 (zoom, set by the engine side) is left alone. Other game code than expected: nothing is written and the log
+  says so.
+- camkeep.inc.c is removed: it put the camera of the picture back into data the fight reads, so two PCs could have differed.
+- Real game, Shrine of Eurydice, a 3-frame rollback forced every 6 frames, fighters more than 9 m from the centre (the jerk only exists there), camera
+  steps back by more than 2 cm on a rollback frame:
+  - no fix 36 of 39 (92 %), old fix 1 of 6, new fix 1 of 10 (one match, modes alternating every 240 frames);
+  - new fix always on, second match: 1 of 128 (0.8 %). Frames without a rollback: 2.1 % of 939, the game's own hit shake.
+  - new fix always on, the owner playing by pad against a bot: 1 of 58 (1.7 %); without a rollback 11 of 226 (4.9 %).
+- Two matches with scripted presses and unchanged inputs: the camera objects differed after the replay in 828 of 831 and 417 of 417 frames with no fix, in 2 of
+  726 and 0 of 456 with the new one. The fighters' data was equal apart from three frames right after a wrong-guess block (the test's own doing).
+- The side test itself: the eye before and after the restore gave the same side in every load checked (over 6000 loads in six matches). So the one turned
+  side flag of the entry above was not reproduced, and its cause stays LIKELY.
+- OPEN, not the camera: in one match-up about 30 values at player 2's fighter data +0x4E64 differ in 3.8 % (no fix), 6.3 % (old) and 4.0 % (new) of the
+  rollbacks with unchanged inputs. Not looked into.
+- Recorder fault: columns 3 and 4 of the earlier keep-run files are garbage (fabsf without math.h). No entry used them.
+- hook/test_camstate.c: 11 checks, 9 fail with an empty fix. Not tested: a match between two PCs.

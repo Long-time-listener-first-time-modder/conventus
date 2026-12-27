@@ -519,6 +519,7 @@ static int rb_load_full(SerStream *slot, double *lus, const char *tag) {
 #define MGR_HELD    0x14A8
 #define HELD_MAX    16
 #include "padkeep.inc.c"
+#include "camstate.inc.c"
 static uint8_t g_rb_tick[MGR_TICK_HI - MGR_TICK_LO];
 static uint64_t g_rb_held[HELD_MAX];
 static PadKeep g_rb_pad;                                   /* padkeep.inc.c */

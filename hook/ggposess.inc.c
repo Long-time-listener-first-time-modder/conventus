@@ -42,7 +42,7 @@ typedef struct {
     uint8_t *pose[2][POSE_SUBS]; uint32_t pose_len[2][POSE_SUBS]; int pose_ok;
     uint8_t rng[RNG_LEN]; uint8_t wind[WIND_MAX][WIND_LEN]; uint8_t *wind_ptr[WIND_MAX]; int nwind;
     uint8_t *gust; uint8_t *gust_old[GUST_MAX]; int ngust; uint8_t wmgr[WMGR_HI - WMGR_LO];
-    uint8_t tick[MGR_TICK_HI - MGR_TICK_LO]; uint64_t held[HELD_MAX]; int nheld; PadKeep pad;
+    uint8_t tick[MGR_TICK_HI - MGR_TICK_LO]; uint64_t held[HELD_MAX]; int nheld; PadKeep pad; CamState cam;
     uint64_t sum;
 } GSlot;
 static GSlot g_gs[GS_N];
@@ -162,15 +162,17 @@ static int gg_save_into(GSlot *s, int f, int32_t round, int32_t gt) {
         if (g_rb_fix >= 4) rb_gust_copy(0);
     }
     if (!rb_tick_copy(0)) { InterlockedIncrement64(&g_gg_savefail); return 0; }
+    cs_copy(0, &s->cam);
     gg_capture(s);
     s->it = rb_mgr_i32(0x148C);
     s->sum = g_gg_sums ? rb_checksum(s->st) : 0;
     s->state = 1;
     return 1;
 }
-static int gg_load(const GSlot *s, double *us) {
+static int gg_load(GSlot *s, double *us) {
     gg_restore(s);
     if (!rb_load_full(s->st, us, "GGPO")) return 0;
+    if (!cs_copy(1, &s->cam)) { static int told; if (told++ < 5) hlog("ggpo: the camera was not restored (frame %d, saved %d)", s->frame, s->cam.ok); }
     return rb_tick_copy(1);
 }
 
@@ -309,7 +311,6 @@ static void gg_open(void) {
     for (int i = 0; i < GS_N; i++) { g_gs[i].frame = -1; g_gs[i].state = 0; }
     g_gg_F = -1; g_gg_rf0 = 0; g_gg_r = g_gg_g = -1; g_gg_req = INT_MAX; g_gg_c_known = 0; g_gg_sleep_ms = 0;
     g_gg_rawlen = gg_rawlen();
-    if (!ck_find(CK_EXE() + RVA_CK_SAVE, CK_EXE() + RVA_CK_LOAD)) hlog("camkeep: other game code than expected - the camera follows a rollback");
     g_gg_il = g_inputlog;
     if (g_gg_sums) {
         wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_sums.txt", g_dir);
@@ -381,8 +382,7 @@ static void gg_commit(void) {
     if (!b) { InterlockedIncrement64(&g_gg_nobase); hlog("ggpo: rollback to frame %d at %d: no usable snapshot", req, g_gg_F); return; }
     if (b->frame < lo) InterlockedIncrement64(&g_gg_fallback);
     double us = 0;
-    ck_take();                                            /* the camera stays where it is (camkeep.inc.c) */
-    if (!gg_load(b, &us)) { ck_drop(); hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; gg_net_state("lost desync", g_gg_F); return; }
+    if (!gg_load(b, &us)) { hlog("ggpo: snapshot load FAILED (frame %d) - session stopped", b->frame); g_gg_dead = 1; gg_net_state("lost desync", g_gg_F); return; }
     g_gg_load_us_sum += us; if (us > g_gg_load_us_max) g_gg_load_us_max = us;
     for (int f = b->frame + 1; f <= g_gg_F; f++) {
         GSlot *s = &g_gs[(unsigned)f % GS_N];

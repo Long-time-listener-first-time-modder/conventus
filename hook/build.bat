@@ -17,8 +17,8 @@ cl /nologo /W4 /O2 /MT test_ggpo_bind.c /Fe:out\test_ggpo_bind.exe /Fo:out\ /lin
 cl /nologo /W4 /O2 /MT test_ggpo_start.c /Fe:out\test_ggpo_start.exe /Fo:out\ /link /NOLOGO out\ggpo.lib || exit /b 1
 out\test_ggpo_start.exe || exit /b 1
 out\test_ggpo_hostile.exe || exit /b 1
-cl /nologo /W4 /O2 /MT test_camkeep.c /Fe:out\test_camkeep.exe /Fo:out\ /link /NOLOGO || exit /b 1
-out\test_camkeep.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_camstate.c /Fe:out\test_camstate.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_camstate.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_padkeep.c /Fe:out\test_padkeep.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_padkeep.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_ctl.c /Fe:out\test_ctl.exe /Fo:out\ /link /NOLOGO || exit /b 1
