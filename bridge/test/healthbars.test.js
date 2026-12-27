@@ -616,7 +616,7 @@ test('barsFirstUse: the shipped pack is put on once; the player\'s own choice an
   a.barsStore().remove('gilt'); await a.barsFirstUse(); assert.equal(a.barsStore().get('gilt'), null);
   const b = fakeAgent({ barsDefault: defaultPack() });                                          // a pack chosen before the launcher had one of its own
   fs.writeFileSync(path.join(b.barsStore().dir, 'applied.json'), '{"id":"neon","stamp":"x"}');
-  await b.barsFirstUse(); assert.equal(readApplied(b.barsStore().dir).id, 'neon'); assert.equal(b.barsStore().get('gilt'), null);
+  await b.barsFirstUse(); assert.equal(readApplied(b.barsStore().dir).id, 'neon'); assert.ok(b.barsStore().get('gilt'), 'in the list, not on');
   const c = fakeAgent(); await c.barsFirstUse(); assert.equal(readApplied(c.barsStore().dir), null);   // no shipped pack (tests, the stand-in opponent)
 });
 
@@ -646,10 +646,18 @@ test('barsFirstUse: game files not ready or a broken pack never stop the game st
   const b = fakeAgent({ barsDefault: path.join(dir, 'missing.sc6bars') }); await b.barsFirstUse(); assert.equal(readApplied(b.barsStore().dir), null);
 });
 
-test('the shipped pack (Conventus Gilt) is whole: no warnings, its look, font and font licence', () => {
+test('the default pack (Conventus Moonlit) is whole: no warnings, its look, font and font licence', () => {
   const s = createBarsStore(tmp()), r = s.install(fs.readFileSync(DEFAULT_PACK));
-  assert.equal(r.pack.name, 'Conventus Gilt'); assert.deepEqual(r.warnings, []); assert.ok(r.pack.theme && r.pack.playerName?.font);
+  assert.equal(r.pack.name, 'Conventus Moonlit'); assert.deepEqual(r.warnings, []); assert.ok(r.pack.theme && r.pack.playerName?.font);
   assert.ok(fs.readdirSync(s.folder(r.id)).some(n => /licen[sc]e/i.test(n)));
+});
+
+test('Moonlit as the default: a new player gets it on; whoever had Gilt keeps what is on and finds Moonlit in the list; a deleted Gilt stays away', async () => {
+  const start = async prep => { const a = fakeAgent({ barsDefault: DEFAULT_PACK, barsMore: MORE_PACKS, barsBuildFn: () => ({ pak: Buffer.from('pak'), report: [] }) }), s = a.barsStore(); await prep?.(s); await a.barsFirstUse(); return [readApplied(s.dir)?.id ?? null, s.list().map(p => p.id).filter(i => /^conventus/.test(i)).sort()]; };
+  const both = ['conventus-gilt', 'conventus-moonlit'], chose = s => fs.writeFileSync(path.join(s.dir, '.chosen'), '');
+  assert.deepEqual(await start(), ['conventus-moonlit', both]);
+  assert.deepEqual(await start(s => { s.install(fs.readFileSync(MORE_PACKS[0]), { id: 'conventus-gilt' }); writeApplied(s.dir, { id: 'conventus-gilt', stamp: '' }); chose(s); }), ['conventus-gilt', both]);
+  assert.deepEqual(await start(chose), [null, ['conventus-moonlit']]);
 });
 
 // ---------- the Options page ----------
@@ -714,6 +722,6 @@ test('the other shipped packs join the list once, unchosen; a deleted one stays 
 });
 
 test('Conventus Moonlit: a whole pack, the same pictures and look as Conventus Gilt', () => {
-  const [g, m] = [DEFAULT_PACK, MORE_PACKS[0]].map(p => { const s = createBarsStore(tmp()); return s.get(s.install(fs.readFileSync(p)).id); });
+  const [g, m] = [MORE_PACKS[0], DEFAULT_PACK].map(p => { const s = createBarsStore(tmp()); return s.get(s.install(fs.readFileSync(p)).id); });
   assert.equal(m.name, 'Conventus Moonlit'); assert.deepEqual(Object.keys(m.pictures).sort(), Object.keys(g.pictures).sort()); assert.deepEqual(m.theme, g.theme);
 });

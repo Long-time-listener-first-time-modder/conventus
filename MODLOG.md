@@ -2971,3 +2971,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Scene `creation_battle` uses /Game/Stage/STG013. Practice on STG013 (Sophitia against Nightmare) opened, drew and closed normally: a mosaic floor by the sea with broken columns and cliffs.
   It is missing from the launcher's list only because the game has no name for it (main.lua leaves out names that are still an *ID_...*); the bridge and the server already accept the code.
   Not checked: ring edges, a match between two PCs, stage music, the select-screen picture (the game may have none).
+
+## 2026-12-27 - Conventus Moonlit is the default health bar pack
+- DEFAULT_PACK is Moonlit, Gilt ships beside it. A new player starts with Moonlit. A player from before keeps the bars that are on (the launcher cannot tell "Gilt because it was the default" from "Gilt by choice")
+  and finds Moonlit in the list; a Gilt they deleted is not put back.
+- STG013's own files: levels for day, evening and night (STG013_Day / _Eve / _Ngt, each with sky, lighting and water), parts called BattleFloor, Hashira (pillar), Tower, Mountains, Water. No display name anywhere.

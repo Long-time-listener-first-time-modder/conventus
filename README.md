@@ -710,7 +710,7 @@ Swap the game's health bars, timer and fight lettering for other pictures.
 
 ![Options: Health bars](docs/images/55-options-health-bars.jpg)
 
-- **Conventus Gilt** and **Conventus Moonlit** come with the launcher; Gilt is on from the start. Moonlit puts the painted moon behind the
+- **Conventus Gilt** and **Conventus Moonlit** come with the launcher; Moonlit is on from the start. It puts the painted moon behind the
   timer, with silver-blue health and small moons for won rounds. The button with its name opens all packs as
   pictures; choose one to use it. The game loads health bars when it starts, so choosing one restarts it (never during a match). **The game's own** puts the original bars back.
 - **More** (Y, or the Menu key) holds the rest. **See every picture** shows each one as **Game | Pack**.
