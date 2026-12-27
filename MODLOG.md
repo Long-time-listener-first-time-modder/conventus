@@ -2987,3 +2987,13 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Arena shapes come from Content/Battle/stage/STGxxx_Hit.hit: count at 0x2C, that many 64-byte triangles at the file's end (three corners x, y, z + a flag word each, then normal + distance). First flag word c1030030 / a1030030 = open edge
   (a fighter can go over it), the others with height = walls. Checked against the game's own shape pictures (hexagon with two walls, the plain rectangles). STG013: an octagon 19.6 x 18.8 units, walls at the four
   corner columns and along the rock side, the other three sides open.
+
+## 2026-12-27 - Ruins of the Creators: Gairyu Isle's seagulls; overgrown textures (lab, not shipped)
+- Gulls: the game's own BP_Seagull (3) and BP_ReservableTargetPoint (3 perches: two sea columns, one rock) plus the flock STG016_Seagull_01, spawned by main.lua. They stand at the arena's front
+  edge and fly to the perches when a fighter comes near. Fresh ones each round, hidden at night (Gairyu Isle has none at night either). All of it is in pakchunk0. Looks only.
+- LoadAsset needs `BP_Seagull.BP_Seagull`, not `..._C`: that name exists only once the package is loaded. The gull's own RoundStart(round, false) sent them to 0,0,0, so they are spawned anew instead.
+- Real game: Practice (fly to the perches, positions read back) and one offline match over 3 rounds (day, evening, night), no errors. Not checked: two PCs, a rematch, how long loading takes.
+- "Fatal error" once when closing the game out of Practice, with a lab build of the gulls (owner saw it). Access violation at SoulcaliburVI.exe+f6a1a9, UE4SS and sc6hook not in the frames read: next to the
+  crash of 2026-12-20 (+f6a1af), which is older than the gulls. After it 8 closes of Practice, 4 with and 4 without gulls, and 4 more with the final or near-final gulls: no crash. Cause still not found.
+- Textures: 8 of the stage's sets repainted from the player's own game files (moss in six colours, cracks, ivy placed by the models' shapes; floor 2048, towers 4096). Tested as a plain pak in ~mods, removed after.
+  They hold parts of the game's pictures, so they cannot be shipped or committed as they are.

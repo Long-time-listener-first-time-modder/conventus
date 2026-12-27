@@ -109,3 +109,11 @@ test('Ruins of the Creators: day, evening and night by round number, other stage
   assert.match(b, /TIMES, PARTS = \{ "Day", "Eve", "Ngt" \}/); assert.match(b, /round % #TIMES \+ 1/); assert.match(b, /find\("\^Training"\)/);
   assert.match(b, /mode == 6 or mode == 7/); for (const k of ['STG013_Eve', 'STG013_Ngt']) assert.ok(lua.includes(`${k} = { {`), k);
 });
+
+test('Ruins of the Creators: the seagulls only come out on that stage, and not at night', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf("-- Gairyu Isle's seagulls"); assert.ok(at > 0);
+  const b = lua.slice(at, lua.indexOf('-- ---------- test bots', at)), gate = b.indexOf('~= "STG013"');
+  assert.ok(gate > 0 && gate < b.indexOf('LoadAsset(p)'), 'the stage is checked before anything is loaded');
+  assert.match(b, /if lastRound and not dark then putOut\(bm\) end/); assert.match(b, /SetActorHiddenInGame\(dark\)/);
+  assert.doesNotMatch(b, /:RoundStart\(/);   // the gulls' own RoundStart sent them to 0,0,0
+});

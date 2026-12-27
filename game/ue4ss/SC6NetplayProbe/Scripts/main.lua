@@ -2446,6 +2446,64 @@ do
     end)
     if not ok then tries = 10; sets = nil; if tostring(err) ~= lastError then lastError = tostring(err); log("ruins: error " .. lastError) end end
   end)
+
+  -- Gairyu Isle's seagulls, the game's own: three stand at the arena's front edge and fly to the columns in the sea when a fighter
+  -- comes close, a flock circles far out. As on Gairyu Isle by day and in the evening, not at night. Also in Practice.
+  local GULLS = "/Game/DLC/09/Stage/STG016/Meshes/animal/Seagull/"
+  local FLOCK = "/Game/DLC/09/Stage/STG016/VFX/ParticleSystems/STG016_Seagull_01.STG016_Seagull_01"
+  local STAND = { { -70, -905, 0, 20 }, { 45, -930, 0, 160 }, { 150, -890, 0, 80 } }
+  local PERCH = { { -690, -2985, 632 }, { 750, -3000, 1046 }, { -1592, -2776, 152 } }
+  local here, birds, night, lastRound, count = nil, nil, nil, nil, 0
+  local function spawn(ctx, cls, at)
+    local gs = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+    local xf = { Rotation = { X = 0, Y = 0, Z = math.sin(math.rad(at[4] or 0) / 2), W = math.cos(math.rad(at[4] or 0) / 2) }, Translation = { X = at[1], Y = at[2], Z = at[3] }, Scale3D = { X = 1, Y = 1, Z = 1 } }
+    local a = gs:BeginDeferredActorSpawnFromClass(ctx, cls, xf, 1, nil)
+    gs:FinishSpawningActor(a, xf)
+    return a
+  end
+  local function living(cls) local t = {}; for _, o in ipairs(FindAllOf(cls or "BP_Seagull_C") or {}) do if valid(o) and not o:GetFullName():find("Default__", 1, true) and not o:IsActorBeingDestroyed() then t[#t + 1] = o end end; return t end
+  local function putOut(bm)                                                -- fresh ones each round: those that flew off stay on the columns
+    local gull, perch = StaticFindObject(GULLS .. "BP_Seagull.BP_Seagull_C"), StaticFindObject(GULLS .. "BP_ReservableTargetPoint.BP_ReservableTargetPoint_C")
+    if not (valid(gull) and valid(perch)) then return false end
+    for _, cls in ipairs({ "BP_Seagull_C", "BP_ReservableTargetPoint_C" }) do for _, o in ipairs(living(cls)) do o:K2_DestroyActor() end end
+    for _, at in ipairs(PERCH) do spawn(bm, perch, at) end
+    for _, at in ipairs(STAND) do spawn(bm, gull, at) end
+    return true
+  end
+  gameLoop(500, function()
+    local bm = battleManager()
+    if not bm then here, birds = nil, nil; return end
+    local ok, err = pcall(function()
+      if here ~= bm:GetAddress() then here, birds, night, lastRound, count = bm:GetAddress(), nil, false, nil, 0 end
+      if birds == false then return end
+      if not birds then
+        count = count + 1; if count > 20 then birds = false; return end
+        if not valid(flowLauncher) then return end
+        if tostring(lastScene):find("^Creation") then birds = false; return end
+        local s = flowLauncher:GetBattleStageCode()
+        if (type(s) == "string" and s or safe(function() return s:ToString() end)) ~= "STG013" then birds = false; return end
+        if #living() == 0 then                                             -- a rematch on the loaded stage still has them
+          for _, p in ipairs({ GULLS .. "BP_Seagull.BP_Seagull", GULLS .. "BP_ReservableTargetPoint.BP_ReservableTargetPoint", FLOCK }) do LoadAsset(p) end   -- without _C: that name only exists once it is loaded
+          local ps = StaticFindObject(FLOCK)
+          if not valid(ps) or not putOut(bm) then log("ruins: no seagulls in this game"); birds = false; return end
+          StaticFindObject("/Script/Engine.Default__GameplayStatics"):SpawnEmitterAtLocation(bm, ps, { X = -2293, Y = -8423, Z = 1825 }, { Pitch = 0, Yaw = 165, Roll = 0 }, false)
+        end
+        birds = true; log("ruins: seagulls: " .. #living())
+      end
+      local mode, round = tonumber(bm.BattleMode), tonumber(bm.BattleTickInfo and bm.BattleTickInfo.InputRound)
+      local dark, fresh = TIMES[shown] == "Ngt", mode and round and mode ~= 6 and mode ~= 7 and round ~= lastRound
+      if fresh then
+        if lastRound and not dark then putOut(bm) end
+        lastRound = round
+      end
+      if dark ~= night then
+        night = dark
+        for _, o in ipairs(living()) do o:SetActorHiddenInGame(dark) end
+        for _, o in ipairs(FindAllOf("ParticleSystemComponent") or {}) do if valid(o) and valid(o.Template) and o.Template:GetFullName():find("STG016_Seagull_01", 1, true) then o:SetHiddenInGame(dark, false) end end
+      end
+    end)
+    if not ok then birds = false; log("ruins: seagulls: error " .. tostring(err)) end
+  end)
 end
 
 -- ---------- test bots: sc6probe_cpu.txt from the launcher (bridge/src/cpubot.js); nothing happens without that file ----------

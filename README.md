@@ -182,7 +182,8 @@ Practice runs the game's own Training mode, but the launcher does the setup and 
 
 2. Pick the stage. The last tile is **Random stage**. **Ruins of the Creators** is the stage where Character Creation tests your
    fighter; the game itself has it in no other mode. In a match its light changes with every round: day, evening, night, then
-   day again. Practice stays on day.
+   day again. Practice stays on day. Seagulls
+   stand at the edge by day and in the evening, and fly off when a fighter comes close.
 
    ![Stage select](docs/images/30-stage-select.jpg)
 
