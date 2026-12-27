@@ -719,7 +719,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
     if (v->ntabs > 0) {
         int ic = (int)(32 * s), tx = x0 + ic + (int)(8 * s), tw = (iw - 2 * ic - (int)(16 * s)) / v->ntabs, iy = y + (tabh - ic) / 2;
         if (g_ov_pad_in_use) { ov_pad_icon(dc, x0, iy, ic, OV_PI_LB); ov_pad_icon(dc, x0 + iw - ic, iy, ic, OV_PI_RB); }
-        else { ov_keycap(dc, x0, iy, ic, ic, L"Q", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"E", smallf); }
+        else { ov_keycap(dc, x0, iy, ic, ic, L"K", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"L", smallf); }
         for (int i = 0; i < v->ntabs; i++) {
             ov_text_sh(dc, i == v->tab ? mid : smallf, v->tabs[i], tx + i * tw, y, tw, tabh, i == v->tab ? OV_GOLD : OV_HINT, DT_CENTER);
             if (i == v->tab) ov_fill(dc, tx + i * tw + tw / 6, y + tabh - 2 * bt, tw * 2 / 3, 2 * bt, OV_GOLD);
@@ -753,15 +753,12 @@ static void ov_draw_keys(HDC dc, int W, int H, const OvView *v) {
     for (int i = v->nkeys - 1; i >= 0; i--) {
         const OvKey *k = &v->keys[i];
         int a = !wcscmp(k->k, L"a"), b = !wcscmp(k->k, L"b"), lr = !wcscmp(k->k, L"lr");
-        const wchar_t *key = a ? L"Enter" : b ? L"Esc" : lr ? L"\x2190 \x2192" : L"Q E";
+        const wchar_t *key = a ? L"Enter" : b ? L"Backspace" : lr ? L"A D" : L"K L";
         int two = padu && !a && !b && !lr;                             /* LB RB: two icons */
         int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : lr ? OV_PI_LR : OV_PI_RB) : -1;
-        HFONT use = kf, seg = NULL;
-        if (lr) use = seg = CreateFontW(-(int)(18 * s), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
-        int cw = icon >= 0 ? ch : ov_text_w(dc, use, key) + (int)(18 * s);
+        int cw = icon >= 0 ? ch : ov_text_w(dc, kf, key) + (int)(18 * s);
         RECT r = { x - ov_text_w(dc, lf, k->label) - (int)(10 * s) - cw, bottom - ch, x, bottom };
-        ov_prompt(dc, &r, icon, key, cw, k->label, OV_TEXT, use, lf, s);
-        if (seg) DeleteObject(seg);
+        ov_prompt(dc, &r, icon, key, cw, k->label, OV_TEXT, kf, lf, s);
         if (two) { r.left -= ch + (int)(2 * s); ov_pad_icon(dc, r.left, r.top, ch, OV_PI_LB); }
         x = r.left - (int)(30 * s);
     }
@@ -1394,18 +1391,15 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
     }
     if (!g_ov_capture && g_ov_watch.view && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR)) {
-        /* a spectator never plays: no key reaches the game (Alt+F4 and other system keys still do); Esc in fullscreen goes
+        /* a spectator never plays: no key reaches the game (Alt+F4 and other system keys still do); Backspace / Esc in fullscreen goes
            back to the chat, as in the launcher */
-        if (msg == WM_KEYDOWN && wp == VK_ESCAPE && g_ov_watch.view == 2 && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
+        if (msg == WM_KEYDOWN && (wp == VK_ESCAPE || wp == VK_BACK) && g_ov_watch.view == 2 && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
         return 0;
     }
     if (g_ov_capture && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
         if (msg == WM_KEYDOWN) {
             int rep = (lp & 0x40000000) != 0;            /* auto-repeat: moves repeat, A / B do not */
-            uint8_t code = wp == VK_UP ? 1 : wp == VK_DOWN ? 2 : wp == VK_LEFT ? 3 : wp == VK_RIGHT ? 4
-                         : (wp == 'Q' || wp == VK_PRIOR) && !rep ? PM_CODE_LB : (wp == 'E' || wp == VK_NEXT) && !rep ? PM_CODE_RB
-                         : wp == VK_TAB && !rep ? PM_CODE_MENU
-                         : (wp == VK_RETURN || wp == VK_SPACE) && !rep ? 5 : (wp == VK_ESCAPE || wp == VK_BACK) && !rep ? 6 : 0;
+            uint8_t code = (uint8_t)pm_menu_key((int)wp, rep);
             DWORD t = GetTickCount(); if (t - g_ov_pad_at > 150) InterlockedExchange(&g_ov_kb_at, (LONG)(t ? t : 1));   /* prompts: the keyboard (not Steam Input's keys for a pad press) */
             if (code) { uint8_t p[5] = { 'S', '6', 1, 3, code }; ov_send(p, 5); }
         }

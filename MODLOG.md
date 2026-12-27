@@ -3030,3 +3030,7 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   Most likely the game drops such objects after the stage but still counts their packages as loaded. Never in a release: the gulls are newer than 0.3.18-alpha.
 - Fix: the two gull classes and the flock stay loaded until the game closes (keepLoaded in main.lua, sc6hook_keep in the DLL). If the DLL cannot do that, no gulls are loaded.
 - Real game, one session each: Ruins, Gairyu = crash before the fix; Ruins, Gairyu, Ruins, Gairyu and Gairyu, Ruins, Gairyu = fine after it. Rule: whatever the mod loads from another stage has to be kept.
+
+## 2026-12-27 - The menus over the game take the launcher's keys
+- W A S D move, K / L pages, Enter select, Backspace or Esc back (pm_menu_key in practice.inc.c); the arrows, Q and E do nothing there, as in the launcher. Tab still opens the Practice menu. Backspace also leaves fullscreen when spectating.
+- Checked with test_practice and a drawn picture of the prompts, not with a keyboard in the game.

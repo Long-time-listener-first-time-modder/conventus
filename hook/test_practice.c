@@ -17,6 +17,9 @@ int main(void) {
     CHECK(pm_code(BACK | X, BACK, PM_ON | PM_REC) == 0 && pm_code(START, 0, PM_ON | PM_LIST) == 0);
     CHECK(pm_key(VK_TAB, PM_ON) == PM_CODE_MENU && pm_key(VK_ESCAPE, PM_ON) == PM_CODE_MENU && pm_key('A', PM_ON) == 0);
     CHECK(pm_key(VK_TAB, PM_ON | PM_LIST) == -1 && pm_key(VK_ESCAPE, PM_ON | PM_LIST) == 0 && pm_key(VK_TAB, 0) == 0);
+    CHECK(pm_menu_key('W', 1) == 1 && pm_menu_key('S', 1) == 2 && pm_menu_key('A', 0) == 3 && pm_menu_key('D', 0) == 4);           /* the launcher's keys */
+    CHECK(pm_menu_key('K', 0) == PM_CODE_LB && pm_menu_key('L', 0) == PM_CODE_RB && pm_menu_key(VK_RETURN, 0) == 5 && pm_menu_key(VK_BACK, 0) == 6 && pm_menu_key(VK_ESCAPE, 0) == 6);
+    CHECK(!pm_menu_key(VK_RETURN, 1) && !pm_menu_key(VK_BACK, 1) && !pm_menu_key('K', 1) && !pm_menu_key(VK_UP, 0) && !pm_menu_key(VK_LEFT, 0) && !pm_menu_key('Q', 0) && !pm_menu_key('E', 0));
     CHECK(pm_mask(START | A | X, PM_ON | PM_SEARCH) == (A | X) && pm_code(START, 0, PM_ON | PM_SEARCH) == PM_CODE_MENU);   /* a search changes no button */
     WORD stuck = 0;
     CHECK(pm_release(A, 1, &stuck) == 0 && pm_release(A, 0, &stuck) == 0 && pm_release(A | X, 0, &stuck) == X && pm_release(X, 0, &stuck) == X && pm_release(A, 0, &stuck) == A);

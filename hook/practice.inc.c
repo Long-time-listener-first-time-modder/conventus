@@ -26,6 +26,20 @@ static int pm_code(WORD b, WORD prev, int flags) {
     if ((b & 0x0020) && (d & 0x4000) && !(flags & PM_REC)) return PM_CODE_MENU;
     return 0;
 }
+/* a key in one of our menus over the game: its PAD code, or 0. The launcher's keys (ui/input-mode.js): WASD moves, K / L the pages,
+ * Enter selects, Backspace (or Esc) goes back; the arrows do nothing. rep: held down - moves repeat, the rest do not */
+static int pm_menu_key(int vk, int rep) {
+    switch (vk) { case 'W': return 1; case 'S': return 2; case 'A': return 3; case 'D': return 4; }
+    if (rep) return 0;
+    switch (vk) {
+        case 'K': case VK_PRIOR: return PM_CODE_LB;
+        case 'L': case VK_NEXT: return PM_CODE_RB;
+        case VK_TAB: return PM_CODE_MENU;
+        case VK_RETURN: case VK_SPACE: return 5;
+        case VK_BACK: case VK_ESCAPE: return 6;
+    }
+    return 0;
+}
 /* a key: 0 = the game's, -1 = nobody's (Tab would open the game's pause menu over a list), else its PAD code */
 static int pm_key(int vk, int flags) {
     if (!(flags & PM_ON)) return 0;

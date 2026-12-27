@@ -221,7 +221,7 @@ both fighters back to their starting positions at any time.
 The launcher has its own character select, so the game only appears once both fighters are locked in. Your pick stays
 hidden from your opponent: you only see that they are **Choosing** or **Ready**. The timer at the top counts down.
 
-1. Move with the arrows or d-pad and press **Enter / A** on a fighter.
+1. Move with W A S D or the d-pad and press **Enter / A** on a fighter.
 2. Pick a **Color** (usually 1-4), then a **Weapon** (usually 1-7), then **Confirm**. **B / Esc** goes back one step.
 
    ![Color and weapon](docs/images/24-color-weapon.jpg)
@@ -369,7 +369,7 @@ Below the choices, the menu shows both fighters and whether each player is **Rea
 stage, any rank change, and a last line that says what the menu is waiting for. That line is gold when it is waiting for
 you. The red bar shows the time left.
 
-The menu works with the mouse, keyboard (arrows, Enter, Esc) and pad, and it waits 30 seconds. When one player
+The menu works with the mouse, keyboard (W A S D, Enter, Backspace) and pad, and it waits 30 seconds. When one player
 changes a fighter or the stage, the other presses Ready to fight on the new setup.
 
 | Change character | Change stage |
@@ -799,7 +799,7 @@ Button icons follow the controller you use (Xbox, PlayStation, Switch, or the bu
 
 If Share / View and Options / Menu do nothing on a fightstick, switch off its tournament lock, then run **Set up controller** again.
 
-Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad**. Whichever you used last steers, so only one
+Every launcher screen, and the mod's menus over the game, work with the **mouse**, the **keyboard** and a **gamepad**. Whichever you used last steers, so only one
 thing is ever highlighted; the mouse pointer hides until you move it.
 
 | Action | Keyboard | Pad |
