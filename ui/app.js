@@ -966,7 +966,7 @@ function renderOnlineStage() {
   const on = !!S.match?.stageStep;
   $('#cs-stage').hidden = !on;
   $('#cs-lock').textContent = on ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
-  $('#cs-hint').textContent = on ? 'WASD to move, Enter to choose the stage, Backspace to change your fighter.' : 'WASD to move, Enter to confirm, Backspace to change.';
+  $('#cs-hint').textContent = on ? 'WASD to move, Space to choose the stage, Tab to change your fighter.' : 'WASD to move, Space to confirm, Tab to change.';
   if (!on) return;
   renderStagePanel(gridItems()[S.cursor]);
 }
@@ -1047,7 +1047,7 @@ function buildGrid() {
   if (isTraining()) $('#cs-step').textContent = stepOf().title;
   else if (!S.match) $('#cs-step').textContent = '';
   $('#cs-lock').textContent = isTraining() ? { fighter: 'Confirm fighter', dummy: 'Confirm dummy', stage: S.match.ladder ? 'Search in Practice' : 'Start Training' }[stepOf().id] : S.match?.stageStep ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
-  $('#cs-hint').textContent = isTraining() ? 'WASD to move, Enter to confirm, Backspace to go back.' : 'WASD to move, Enter to confirm, Backspace to change.';
+  $('#cs-hint').textContent = isTraining() ? 'WASD to move, Space to confirm, Tab to go back.' : 'WASD to move, Space to confirm, Tab to change.';
   renderArtNote();
   if (S.look) renderLook();                  // rebuilt while choosing a colour / weapon (art or DLC list arrived)
 }
@@ -1124,7 +1124,7 @@ function renderLook() {
   $$('.cs-look-row').forEach(row => { const r = Number(row.dataset.row); row.classList.toggle('is-active', r === L.step); row.classList.toggle('is-done', r < L.step); });
   $('#cs-look-title').textContent = L.step < 2 ? nameOf(L.charId) : `${nameOf(L.charId)} · Color ${L.color + 1} · Weapon ${L.weapon + 1}`;
   $('#cs-lock').textContent = ['Select color', 'Select weapon', 'Confirm'][L.step];
-  $('#cs-hint').textContent = L.step < 2 ? 'A / D to choose, Enter to select, Backspace to go back.' : 'Enter to confirm, Backspace to go back.';
+  $('#cs-hint').textContent = L.step < 2 ? 'A / D to choose, Space to select, Tab to go back.' : 'Space to confirm, Tab to go back.';
   const focus = L.step < 2 ? $(`.look-opt[data-look="${L.step ? 'weapon' : 'color'}"][data-v="${L.step ? L.weapon : L.color}"]`) : $('#cs-lock');
   focus?.focus({ preventScroll: true });
   renderHints();
@@ -1409,9 +1409,12 @@ addEventListener('keydown', e => { if (keySteers(e, isTextField(document.activeE
 // the on-screen keyboard) come first
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || (OPEN_LIST && $(OPEN_LIST))) return;                  // an open dropdown list has its own keys
-  const key = launcherKey(e, isTextField(document.activeElement)); if (!key) return;
+  const el = document.activeElement, key = launcherKey(e, isTextField(el)); if (!key) return;
+  if (e.key === 'Tab' && el?.closest('#watch')) return;                           // the spectator column: Tab switches to fullscreen (watch.js)
   e.preventDefault(); e.stopImmediatePropagation();
-  if (key !== 'none') (document.activeElement ?? document).dispatchEvent(new KeyboardEvent('keydown', { key, repeat: e.repeat, bubbles: true, cancelable: true }));
+  if (key === 'none' || (e.repeat && key === 'Escape')) return;                     // held down, Tab goes back one step, not all the way
+  const went = (el ?? document).dispatchEvent(new KeyboardEvent('keydown', { key, repeat: e.repeat, bubbles: true, cancelable: true }));
+  if (went && key === 'Enter' && !e.repeat && el?.matches('button, summary, a[href]')) el.click();   // a made-up Enter presses nothing by itself
 }, { capture: true });
 document.addEventListener('click', e => {
   const el = e.target.closest?.('button, summary, a[href], input[type=checkbox]');
@@ -2289,7 +2292,7 @@ function showTab(btn) {
 }
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
 $$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; S.lbFresh = true; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
-/** Lobby: LT / RT (< / >, Page Up / Page Down) jump between the chat, the Looking to fight list and the Not searching list; the first
+/** Lobby: LT / RT (Z / C, Page Up / Page Down) jump between the chat, the Looking to fight list and the Not searching list; the first
  *  control there gets focus (the chat's text box, a Challenge / Watch button, else the list itself). */
 function lobbyZone(dir) {
   const zones = [...$$('#screen-lobby [data-zone]')];
@@ -2316,7 +2319,7 @@ function focusPage(t) {
 }
 /** The tabs of the current screen that LB / RB step through; sub: the ones for LT / RT (the sections inside a tab, a bracket's sides). */
 const screenTabs = sub => [...$$(sub ? `#screen-${S.screen} :is(.sub-tabs, .tn-sides) [role=tab]` : `#screen-${S.screen} :is(.tabs:not(.sub-tabs), .tn-tabs) [role=tab]`)].filter(t => t.offsetParent !== null);
-/** LB / RB (K / L, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (< / >, PgUp / PgDn), the sections inside a tab (Options > Advanced). */
+/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (Z / C, PgUp / PgDn), the sections inside a tab (Options > Advanced). */
 function switchTab(dir, sub = false) {
   const tabs = screenTabs(sub);
   if (tabs.length < 2) return false;
@@ -2330,7 +2333,7 @@ function switchTab(dir, sub = false) {
 const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), VIEW: padIcon('VIEW'), LBRB: padIcon('LB') + padIcon('RB'), LTRT: padIcon('LT') + padIcon('RT'), DPAD: dpadIcon('up', 'right', 'down', 'left'), LR: dpadIcon('left', 'right'), LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
 const cap = (...k) => k.map(x => `<i class="pb">${x}</i>`).join('');
 /** The same prompts for the keyboard ('' = no key of its own: the control is reached with WASD). In a text field the keys type. */
-const KEY_HINT = new Map([[HINT.A, cap('Enter')], [HINT.B, cap('Backspace')], [HINT.VIEW, cap('Backspace')], [HINT.DPAD, cap('W', 'A', 'S', 'D')], [HINT.LR, cap('A', 'D')], [HINT.LBRB, cap('K', 'L')], [HINT.LTRT, cap('&lt;', '&gt;')], [HINT.X, ''], [HINT.Y, '']]);
+const KEY_HINT = new Map([[HINT.A, cap('Space')], [HINT.B, cap('Tab')], [HINT.VIEW, cap('Tab')], [HINT.DPAD, cap('W', 'A', 'S', 'D')], [HINT.LR, cap('A', 'D')], [HINT.LBRB, cap('Q', 'E')], [HINT.LTRT, cap('Z', 'C')], [HINT.X, ''], [HINT.Y, '']]);
 const TYPE_HINT = new Map([[HINT.B, cap('Esc')], [HINT.LBRB, cap('PgUp', 'PgDn')], [HINT.LTRT, cap('PgUp', 'PgDn')]]);
 const keyHints = (h, typing) => [...(typing ? [[cap('↑', '↓'), 'Leave the field']] : []), ...h.filter(([k, t]) => !(typing && t === 'Type')).map(([k, t]) => [(typing ? TYPE_HINT.get(k) : null) ?? KEY_HINT.get(k) ?? k, t]).filter(([k]) => k)];
 /** What changes the control el: left / right a dropdown or slider, A the rest. */
@@ -2349,7 +2352,7 @@ function renderHints() {
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
   else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
-  else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
+  else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Space</i>', 'Select'], ['<i class="pb">Tab</i>', 'Cancel']);   // its own A and B are not known yet
   else if (dlg?.id === 'screen-setup') h.push(...(el?.id === 'ss-range' ? [[HINT.LR, 'Change'], [HINT.A, $('#ss-next').textContent]] : [[HINT.A, 'Select']]), [HINT.B, $('#ss-back').hidden ? 'Skip' : 'Back']);
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a color

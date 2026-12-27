@@ -289,7 +289,7 @@
         <p class="hint">Erases this account for good: its name, ranks, record, titles, badges and friends. Its name becomes free, and the place it takes among the 5 accounts a network can have opens up again.</p>
         <button class="btn" type="button" id="opt-delete-account">Delete account…</button>
       </div>
-      <!-- Advanced: its own row of sections (LT / RT, < / >) -->
+      <!-- Advanced: its own row of sections (LT / RT, Z / C) -->
       <div class="tab-panel" data-panel="advanced" hidden>
         <div class="tabs sub-tabs" role="tablist" data-tabs>
           <button type="button" role="tab" class="tab is-on" data-tab="lighting" aria-selected="true">Lighting and ground</button>
@@ -549,7 +549,7 @@
       <div class="head-tools"><button class="btn" id="lobby-invite" type="button">Invite friends</button><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
-         LT / RT (< / >) jump between the three (app.js lobbyZone). -->
+         LT / RT (Z / C) jump between the three (app.js lobbyZone). -->
     <div class="lobby-grid">
       <div class="frame chat" data-back-to="#toggle-queue" id="lz-chat" data-zone="chat" tabindex="-1">
         <h3 class="lz-title">Chat</h3>
@@ -598,7 +598,7 @@
       <div class="cs-grid-wrap">
         <div class="cs-grid" id="cs-grid" role="grid" aria-label="Choose your fighter"></div>
       </div>
-      <div class="cs-actions"><button class="btn" id="cs-back" data-sfx="cancel" hidden>Back</button><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">WASD to move, Enter to confirm, Backspace to change.</span></div>
+      <div class="cs-actions"><button class="btn" id="cs-back" data-sfx="cancel" hidden>Back</button><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">WASD to move, Space to confirm, Tab to change.</span></div>
     </div>
     <div class="cs-side p2"><div class="cs-portrait" id="cs-p2-art"></div><div class="cs-who" id="cs-p2-who"></div><div class="cs-name" id="cs-p2-name"></div><div class="cs-state" id="cs-p2-state"></div></div>
   </section>

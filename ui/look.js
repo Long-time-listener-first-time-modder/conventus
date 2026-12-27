@@ -397,7 +397,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   const TOUR = [
     ['The theme editor', 'Everything you change shows at once behind this window. Nothing is kept until you save. This tour takes a minute; Close ends it any time.', null, '#te-title'],
     ['Name and maker', 'Give the theme a name. "Made by" is your account\'s name and cannot be changed. When you edit someone else\'s theme their name stays, and yours is added as "Edited by".', null, '#te-names'],
-    ['Tabs', 'The settings are on tabs. Click one, or use LB / RB on a controller, K / L on a keyboard.', null, '#te-tabs'],
+    ['Tabs', 'The settings are on tabs. Click one, or use LB / RB on a controller, Q / E on a keyboard.', null, '#te-tabs'],
     ['Colours', 'Every colour of the launcher. The square picks a colour; the slider beside it sets how see-through it is. With a controller: A, then left / right steps through ready-made colours.', 'colours', '#te-rows'],
     ['Font', 'Pick any font on this PC. Fonts whose maker allows sharing go into the theme, so others see them without installing anything. Or add a font file of your own.', 'font', '#te-rows'],
     ['Background', 'A built-in scene, your own picture, or your own videos: one each for 16:9, 21:9 and 48:9 screens. The launcher plays the one that fits the window best, without sound.', 'background', '#te-rows'],
@@ -520,8 +520,8 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   }, true);
   function hint() {
     const b = aMode && blocksOf(aScreen).find(x => x.key === aMode.key);
-    $('#arrange-hint').textContent = b ? `${aMode.kind === 'move' ? 'Moving' : 'Sizing'} "${b.label}": WASD or the d-pad, Enter / A for ${aMode.kind === 'move' ? 'size' : 'done'}, Backspace / B to stop.`
-      : 'Drag a block to move it, its corner to size it. With keys or a pad: Enter / A on a block, then WASD or the d-pad. K / L or LB / RB: other screens.';
+    $('#arrange-hint').textContent = b ? `${aMode.kind === 'move' ? 'Moving' : 'Sizing'} "${b.label}": WASD or the d-pad, Space / A for ${aMode.kind === 'move' ? 'size' : 'done'}, Tab / B to stop.`
+      : 'Drag a block to move it, its corner to size it. With keys or a pad: Space / A on a block, then WASD or the d-pad. Q / E or LB / RB: other screens.';
   }
   $('#arrange-tabs').addEventListener('click', e => { const s = e.target.dataset?.screen; if (s) { aMode = null; showScreen(s); hint(); firstBlock(); sfx?.play('tab'); } });
   function firstBlock() { (aBlocks.querySelector('[data-block]') ?? $('#arrange-done')).focus(); }

@@ -3034,3 +3034,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 ## 2026-12-27 - The menus over the game take the launcher's keys
 - W A S D move, K / L pages, Enter select, Backspace or Esc back (pm_menu_key in practice.inc.c); the arrows, Q and E do nothing there, as in the launcher. Tab still opens the Practice menu. Backspace also leaves fullscreen when spectating.
 - Checked with test_practice and a drawn picture of the prompts, not with a keyboard in the game.
+
+## 2026-12-27 - Keyboard: everything under the left hand
+- Launcher and the menus over the game: W A S D move, Q / E tabs (pages), Z / C sections or lobby windows, Space select, Tab back. Replaces K / L, < / > and Backspace of earlier the same day; Enter and Esc still work.
+- In a text field the keys type: up / down or Tab leave it, Esc goes back. Tab held down goes back one step only. Tab opens the Practice menu when it is closed, and switches side by side / fullscreen when spectating.
+- Checked with real key events in a test launcher (menus, Options tabs and sections, a window, a switch, the fighter grid, lobby windows, typing), and test_practice for the menus over the game; not with a keyboard in the game.

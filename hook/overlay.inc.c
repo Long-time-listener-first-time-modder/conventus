@@ -719,7 +719,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
     if (v->ntabs > 0) {
         int ic = (int)(32 * s), tx = x0 + ic + (int)(8 * s), tw = (iw - 2 * ic - (int)(16 * s)) / v->ntabs, iy = y + (tabh - ic) / 2;
         if (g_ov_pad_in_use) { ov_pad_icon(dc, x0, iy, ic, OV_PI_LB); ov_pad_icon(dc, x0 + iw - ic, iy, ic, OV_PI_RB); }
-        else { ov_keycap(dc, x0, iy, ic, ic, L"K", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"L", smallf); }
+        else { ov_keycap(dc, x0, iy, ic, ic, L"Q", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"E", smallf); }
         for (int i = 0; i < v->ntabs; i++) {
             ov_text_sh(dc, i == v->tab ? mid : smallf, v->tabs[i], tx + i * tw, y, tw, tabh, i == v->tab ? OV_GOLD : OV_HINT, DT_CENTER);
             if (i == v->tab) ov_fill(dc, tx + i * tw + tw / 6, y + tabh - 2 * bt, tw * 2 / 3, 2 * bt, OV_GOLD);
@@ -753,7 +753,7 @@ static void ov_draw_keys(HDC dc, int W, int H, const OvView *v) {
     for (int i = v->nkeys - 1; i >= 0; i--) {
         const OvKey *k = &v->keys[i];
         int a = !wcscmp(k->k, L"a"), b = !wcscmp(k->k, L"b"), lr = !wcscmp(k->k, L"lr");
-        const wchar_t *key = a ? L"Enter" : b ? L"Backspace" : lr ? L"A D" : L"K L";
+        const wchar_t *key = a ? L"Space" : b ? L"Tab" : lr ? L"A D" : L"Q E";
         int two = padu && !a && !b && !lr;                             /* LB RB: two icons */
         int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : lr ? OV_PI_LR : OV_PI_RB) : -1;
         int cw = icon >= 0 ? ch : ov_text_w(dc, kf, key) + (int)(18 * s);
@@ -1391,9 +1391,9 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
     }
     if (!g_ov_capture && g_ov_watch.view && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR)) {
-        /* a spectator never plays: no key reaches the game (Alt+F4 and other system keys still do); Backspace / Esc in fullscreen goes
+        /* a spectator never plays: no key reaches the game (Alt+F4 and other system keys still do); Esc in fullscreen goes
            back to the chat, as in the launcher */
-        if (msg == WM_KEYDOWN && (wp == VK_ESCAPE || wp == VK_BACK) && g_ov_watch.view == 2 && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
+        if (msg == WM_KEYDOWN && wp == VK_ESCAPE && g_ov_watch.view == 2 && !(lp & 0x40000000)) { uint8_t p[4] = { 'S', '6', 1, 11 }; ov_send(p, 4); }
         return 0;
     }
     if (g_ov_capture && (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {

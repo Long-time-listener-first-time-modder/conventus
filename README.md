@@ -132,7 +132,7 @@ picture; your Steam name is never used, and [Options → Launcher](#launcher) tu
 
 ![Casual menu](docs/images/03-casual.jpg)
 
-- **Quick match** finds anyone else who is searching. **B / Esc** stops the search.
+- **Quick match** finds anyone else who is searching. **B / Tab** stops the search.
 - **Lobby browser** lists open rooms (below).
 - **Practice** opens the game's own Training mode with the launcher's menu. See [Practice](#practice).
 
@@ -221,8 +221,8 @@ both fighters back to their starting positions at any time.
 The launcher has its own character select, so the game only appears once both fighters are locked in. Your pick stays
 hidden from your opponent: you only see that they are **Choosing** or **Ready**. The timer at the top counts down.
 
-1. Move with W A S D or the d-pad and press **Enter / A** on a fighter.
-2. Pick a **Color** (usually 1-4), then a **Weapon** (usually 1-7), then **Confirm**. **B / Esc** goes back one step.
+1. Move with W A S D or the d-pad and press **Space / A** on a fighter.
+2. Pick a **Color** (usually 1-4), then a **Weapon** (usually 1-7), then **Confirm**. **B / Tab** goes back one step.
 
    ![Color and weapon](docs/images/24-color-weapon.jpg)
 
@@ -369,7 +369,7 @@ Below the choices, the menu shows both fighters and whether each player is **Rea
 stage, any rank change, and a last line that says what the menu is waiting for. That line is gold when it is waiting for
 you. The red bar shows the time left.
 
-The menu works with the mouse, keyboard (W A S D, Enter, Backspace) and pad, and it waits 30 seconds. When one player
+The menu works with the mouse, keyboard (W A S D, Space, Tab) and pad, and it waits 30 seconds. When one player
 changes a fighter or the stage, the other presses Ready to fight on the new setup.
 
 | Change character | Change stage |
@@ -805,12 +805,12 @@ thing is ever highlighted; the mouse pointer hides until you move it.
 | Action | Keyboard | Pad |
 |---|---|---|
 | Move | W A S D | D-pad / left stick |
-| Select / confirm | Enter | A |
-| Highlight the Menu / return button; again: go back | Backspace (Esc in a text field) | B |
-| Cancel a window | Backspace or Esc | B |
-| Switch tabs (Options, Leaderboard, tournaments, …) | K / L | LB / RB |
-| Switch the sections inside a tab, or a bracket's side | < / > | LT / RT |
-| Lobby: next or previous window (chat, Looking to fight, Not searching) | < / > | LT / RT |
+| Select / confirm | Space (or Enter) | A |
+| Highlight the Menu / return button; again: go back | Tab (Esc in a text field) | B |
+| Cancel a window | Tab or Esc | B |
+| Switch tabs (Options, Leaderboard, tournaments, …) | Q / E | LB / RB |
+| Switch the sections inside a tab, or a bracket's side | Z / C | LT / RT |
+| Lobby: next or previous window (chat, Looking to fight, Not searching) | Z / C | LT / RT |
 | A player's menu: profile, challenge, add friend | Menu key, or right-click | Y |
 | Leave a text field | Up / Down arrow, or Tab | D-pad |
 | Open the Practice menu | Tab | Start, or Back + X |
