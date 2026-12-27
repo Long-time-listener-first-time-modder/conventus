@@ -45,7 +45,7 @@ export const PARTS = {
   soundCancel: 'Sound when you go back',
   soundTab: 'Sound when you change tab',
   soundTick: 'Sound of the countdown (character select timer)',
-  soundFire: 'Sound of the fire when a challenger is found and on the VS screen',
+  soundFire: 'Sound of the fire when a challenger is found',
 };
 
 const KIND_TEXT = {

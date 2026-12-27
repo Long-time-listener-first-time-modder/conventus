@@ -1151,11 +1151,10 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px
 #screen-match .vs-art .mono, .watch-vs .vs-art .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
 #screen-match .vs-char, #screen-match .vs-player, .watch-vs .vs-char, .watch-vs .vs-player { position: relative; z-index: 1; }
 #screen-match .vs-char, .watch-vs .vs-char { display: block; margin-top: -.52em; font-family: var(--display); font-weight: 900; font-size: min(clamp(40px, calc(var(--vw) * 5), 76px), calc(var(--vw) * 33 / var(--ems, 6))); line-height: 1; white-space: pre;   /* --ems: the name's length (app.js), so a long one stays on one line */
-  /* gold lettering, each letter (an i) burnt at its foot: --char, --at and --from come from vs-char.js; --n1 / --n2: the metal's colour, top and bottom */
-  --n1: color-mix(in srgb, var(--t-title, var(--gilt)) 35%, #fff8e0); --n2: var(--t-title, var(--gilt)); --edge: var(--t-outline, #140c06); --shine: rgba(255,225,170,.3); text-shadow: none; -webkit-text-stroke: 0;
-  filter: drop-shadow(1px 1px 0 var(--edge)) drop-shadow(-1px -1px 0 var(--edge)) drop-shadow(0 2px 1px rgba(0,0,0,.7)) drop-shadow(0 0 9px var(--shine)); }   /* a thin rim outside the letters, then the glow */
-#screen-match .vs-char i, .watch-vs .vs-char i { display: inline-block; font-style: normal; padding: 0 .06em .3em; margin: 0 -.06em -.3em; color: transparent;
-  background: var(--char, none) var(--from, 0) var(--at, 0) / 12em .5em no-repeat, linear-gradient(180deg, var(--n1) 15%, var(--n2) 62%); -webkit-background-clip: text; background-clip: text; }
+  /* gold lettering: --n1 / --n2 the metal's colour, top and bottom */
+  --n1: color-mix(in srgb, var(--t-title, var(--gilt)) 35%, #fff8e0); --n2: var(--t-title, var(--gilt)); --edge: var(--t-outline, #140c06); text-shadow: none; -webkit-text-stroke: 0;
+  padding-bottom: .3em; margin-bottom: -.3em; color: transparent; background: linear-gradient(180deg, var(--n1) 15%, var(--n2) 62%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(1px 1px 0 var(--edge)) drop-shadow(-1px -1px 0 var(--edge)) drop-shadow(0 2px 1px rgba(0,0,0,.7)) drop-shadow(0 0 9px rgba(255,225,170,.3)); }   /* a thin rim outside the letters, then the glow */
 #screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--t-border, rgba(201,161,74,.45)); font-family: var(--display); font-size: 22px; color: var(--t-title, var(--gilt)); letter-spacing: .04em; }
 #screen-match .vs-mid, .watch-vs .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1; text-shadow: none;   /* the outline all text has would cover the letters' fill */
   color: transparent; background: var(--goldtext); -webkit-background-clip: text; background-clip: text;
@@ -1175,36 +1174,22 @@ body[data-look="game"][data-paint="on"] .vs-frame.frame::after { --nh: clamp(40p
 @keyframes vs-from-left { from { translate: -12% 0; } to { translate: 0 0; } }
 @keyframes vs-from-right { from { translate: 12% 0; } to { translate: 0 0; } }
 @keyframes vs-slam { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
-/* the VS screen before a match (.vs-fiery): each panel bursts in on a flare of fire (vs-fire.js draws it; same times as its VS_FIRE),
-   P1, then P2, then the VS. The spectators' VS screen (.watch-vs),
+/* a wet floor: the portraits and the VS stand on it and are mirrored, broken up in level strokes (wet-floor.webp, a mask) */
+.vs-frame { -webkit-box-reflect: below 0 url(wet-floor.webp); }
+#screen-match .vs-mid, .watch-vs .vs-mid { -webkit-box-reflect: below -.31em linear-gradient(transparent 28%, rgba(0,0,0,.6) 85%); }
+/* the VS screen before a match (.vs-clouded): clouds part over it (vs-clouds.js draws them; same times as its VS_CLOUDS) and the
+   fighters come forward, P1, then P2, then the VS. The spectators' VS screen (.watch-vs),
    a new stage or fighter between fights, and a launcher without effects keep the zoom-out */
 #screen-match { position: relative; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .versus { animation: none; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side .vs-frame { animation: vs-scorch 1.7s ease-out both; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p1 .vs-frame { animation-delay: 120ms; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 .vs-frame { animation-delay: 420ms; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side { animation: vs-burst .5s cubic-bezier(.16,1.2,.4,1) both; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p1 { --from: -9%; animation-delay: 120ms; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 { --from: 9%; animation-delay: 420ms; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-mid { animation: vs-slam .45s .78s cubic-bezier(.3,1.6,.5,1) both; }
-/* the name comes out of the fire red hot and cools to white */
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side .vs-char { animation: vs-forge 3.2s ease-in-out both; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p1 .vs-char { animation-delay: 120ms; }
-body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 .vs-char { animation-delay: 420ms; }
-@property --n1 { syntax: '<color>'; inherits: true; initial-value: #fff; }
-@property --n2 { syntax: '<color>'; inherits: true; initial-value: #fff; }
-@property --edge { syntax: '<color>'; inherits: false; initial-value: #c9a14a; }
-@property --shine { syntax: '<color>'; inherits: false; initial-value: transparent; }
-@keyframes vs-forge {
-  0%, 40% { --n1: #ff8a34; --n2: #f02a0a; --edge: #ff7a20; --shine: rgba(255,60,10,1); }
-  70% { --n1: #ffdca8; --n2: #ff8436; --edge: #eda145; --shine: rgba(255,100,25,.75); }
-  100% { --n1: color-mix(in srgb, var(--t-title, var(--gilt)) 35%, #fff8e0); --n2: var(--t-title, var(--gilt)); --edge: var(--t-outline, #140c06); --shine: rgba(255,225,170,.3); }
-}
-/* the frame comes out of the fire glowing and cools down */
-@keyframes vs-scorch { 0%, 25% { box-shadow: 0 0 46px 12px rgba(255,120,30,.75), inset 0 0 60px rgba(255,120,30,.55); } 100% { box-shadow: 0 0 0 0 rgba(255,90,20,0), inset 0 0 0 rgba(255,90,20,0); } }
-@keyframes vs-burst { 0% { opacity: 0; transform: translateX(var(--from)) scale(1.22); filter: brightness(1.9); }
-  35% { opacity: 1; } 100% { opacity: 1; transform: none; filter: none; } }
-.vs-fire { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .versus { animation: none; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-side .vs-frame { animation: none; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-side { animation: vs-emerge 1.5s cubic-bezier(.2,.7,.2,1) both; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-side.p1 { --from: 7%; animation-delay: 420ms; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-side.p2 { --from: -7%; animation-delay: 640ms; }
+body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-mid { animation: vs-moonrise 1.1s 1.1s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes vs-emerge { from { opacity: 0; transform: translateX(var(--from)) scale(.9); filter: brightness(.35); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes vs-moonrise { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: none; } }
+.vs-clouds { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
 /* "A NEW CHALLENGER APPROACHES" over character select (burn.js): drawn over everything but dialogs, never in the way */
 .burn { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { body #screen-match.vs-in :is(.versus, .vs-side, .vs-frame, .vs-mid) { animation: none !important; } }

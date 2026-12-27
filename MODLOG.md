@@ -2942,3 +2942,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   rgb 56,78,138, gold words). Checked by focusing 527 controls over the screens the layout check opens: every highlighted button, tab, menu item and switch row had gold words.
 - VS screen: the names sit on a brush stroke above the portraits, so no picture or frame line runs through the letters.
 - Checked: layout check at 1280x720 and 1920x1080, VS screen and a stand-in watch view in Edge. Not checked: the overlay's new colours in the real game.
+
+## 2026-12-27 - VS screen: clouds part instead of fire, and a wet floor
+- ui/vs-clouds.js replaces vs-fire.js: two painted cloud banks (tools/art/make_vs_clouds.py, the launcher sky's cloud shapes and colours ported to numpy and stroked over), drawn four times on a 2D canvas,
+  part over 2.5 s; fighters at 420 / 640 ms, the VS at 1.1 s. The names' burnt edge (vs-char.js) is gone with the fire. A synthesized wind replaces the whoosh there; the challenger banner still burns.
+- The mirror is CSS -webkit-box-reflect (Edge has it). Its mask is laid over the element before it is turned over, so the mask picture is upside down: opaque at the bottom.
+- Checked in Edge at 1920x1080, 1280x720, 2560x1080 and 1024x768 with eight fighters. The spectators' VS screen gets the floor but keeps its zoom-out.

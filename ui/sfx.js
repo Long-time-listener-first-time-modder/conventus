@@ -1,10 +1,10 @@
 // The launcher's interface sounds: the game's own menu sound effects, decoded on this PC by the bridge from the player's
 // game files (/music/sfx/*.wav). A sound the game files don't give is synthesized here instead (small, quiet blips).
 // Names: move (focus / cursor), decide (select), cancel (back), tab (tab switch), tick / tock (match-found countdown),
-// fire (the challenger banner and the VS panels; always synthesized, unless a theme has its own).
+// fire (the challenger banner; synthesized, unless a theme has its own), wind (the VS screen's clouds part; synthesized).
 import { rng } from './sky.js';
-export const SFX_NAMES = ['move', 'decide', 'cancel', 'tab', 'tick', 'fire'];
-const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4, fire: 0.6, voice: 1.4 };   // subtle under the music
+export const SFX_NAMES = ['move', 'decide', 'cancel', 'tab', 'tick', 'fire', 'wind'];
+const TRIM = { move: 0.45, decide: 0.55, cancel: 0.5, tab: 0.5, tick: 0.4, tock: 0.4, fire: 0.6, wind: 0.6, voice: 1.4 };   // subtle under the music
 const DEDUPE_MS = 60;          // one input that both moves focus and clicks (or a pad press + hover) makes one sound
 
 /** Synthesized fallback: a short sine blip with a fast decay (freq Hz -> freq2 Hz over dur s). */
@@ -31,6 +31,19 @@ function fireBuffer(ctx) {
   return buf;
 }
 
+/** The wind as the clouds part: 2.2 s of soft noise that swells, rises a little in pitch and dies away. */
+function windBuffer(ctx) {
+  const rate = ctx.sampleRate, n = Math.round(rate * 2.2), buf = ctx.createBuffer(1, n, rate), d = buf.getChannelData(0), r = rng(6151);
+  let a = 0, b = 0, low = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / n, swell = Math.sin(Math.PI * t ** 0.7) ** 2;
+    const k = 1 - Math.exp(-2 * Math.PI * (220 + 620 * swell + 90 * Math.sin(t * 17)) / rate);
+    a += k * (r() * 2 - 1 - a); b += k * (a - b); low += 0.012 * (b - low);      // two poles, less its rumble
+    d[i] = Math.max(-1, Math.min(1, (b - low) * swell * 1.7));
+  }
+  return buf;
+}
+
 /** prefs: { on, volume: 0-100 }. Returns { load(manifest), play(name), countdown(msLeft), stopCountdown(), setPrefs(p), source(name) }. */
 export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fetchFn = globalThis.fetch, now = () => performance.now(),
                                    setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) } = {}) {
@@ -43,7 +56,7 @@ export function createSfx(prefs, { base = '', Ctx = globalThis.AudioContext, fet
     if (out) out.gain.value = prefs.on ? (prefs.volume / 100) ** 2 : 0;
     return ctx;
   };
-  function synthAll() { for (const n of [...SFX_NAMES, 'tock']) if (!bufs[n]) { bufs[n] = n === 'fire' ? fireBuffer(ctx) : synthBuffer(ctx, SYNTH[n]); from[n] = 'synth'; } }
+  function synthAll() { for (const n of [...SFX_NAMES, 'tock']) if (!bufs[n]) { bufs[n] = n === 'fire' ? fireBuffer(ctx) : n === 'wind' ? windBuffer(ctx) : synthBuffer(ctx, SYNTH[n]); from[n] = 'synth'; } }
   function play(name, { force = false } = {}) {
     if (!prefs.on || !prefs.volume) return false;
     const t = now();

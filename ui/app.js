@@ -12,8 +12,7 @@ import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain,
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
 import { createBurn } from './burn.js';
-import { createVsFire } from './vs-fire.js';
-import { drawChar, burnName } from './vs-char.js';
+import { createVsClouds } from './vs-clouds.js';
 import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
 import { createHealthBars } from './healthbars.js';
@@ -257,7 +256,7 @@ const H = {
     if (S.match && m.matchId === S.match.id && !m.spectating) syncStageStep(m);
   },
   'match.start'(m) {
-    S.start = m; S.series = null; S.rp = null; go('match'); renderVersus({ fire: true }); startBridge(m);
+    S.start = m; S.series = null; S.rp = null; go('match'); renderVersus({ clouds: true }); startBridge(m);
     if (m.mode === 'ranked') sfx.speak(announcerLines(m, S.voice), { delay: 1.4 });   // the game's announcer, once the fire has burnt down
   },
   'match.peer'(m) { S.peer = m; S.bridge?.send?.({ ...m, t: 'peer' }); setStatus('Opponent found on the network. Linking…'); },
@@ -1347,7 +1346,7 @@ for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.un
 // ---------- interface sounds: the game's own menu sound effects (synthesized where the game files don't give one) ----------
 const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
 const sfx = createSfx(sfxPrefs());
-const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout(drawChar, 1500);   // match found / VS screen fire
+const burn = createBurn(), vsClouds = createVsClouds($('#screen-match'));   // match found / VS screen
 // the picture gallery (gallery.js): health bars and themes are chosen in it
 const gallery = createGallery();
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
@@ -1405,13 +1404,13 @@ function renderVsStage(el, stage) {
 }
 /** A fighter's picture on a VS screen: the portrait, or a created fighter's own picture (its base fighter's when there is none). */
 function renderVsArt(el, p) {
-  const name = el.closest('.vs-side').querySelector('.vs-char'); name.style.setProperty('--ems', nameEms(name.textContent).toFixed(2)); burnName(name);
+  const name = el.closest('.vs-side').querySelector('.vs-char'); name.style.setProperty('--ems', nameEms(name.textContent).toFixed(2));
   const cr = p.char === 'creation' ? creationVs(p, S.roster, p.id === S.me?.id, S.creations, S.myCreation?.index) : null;
   el.classList.toggle('creation', !!cr?.art);
   renderSideArt(el, cr ? cr.base : p.char, cr?.art ?? undefined);
 }
-/** The VS screen. fire: the burst of fire, before a match only; a new stage or fighter between fights gets the plain zoom-out. */
-function renderVersus({ fire = false } = {}) {
+/** The VS screen. clouds: they part and show it, before a match only; a new stage or fighter between fights gets the plain zoom-out. */
+function renderVersus({ clouds = false } = {}) {
   const st = S.start;
   if (!st) return;
   $('#vs-mode').textContent = MODE_NAME[st.mode] ?? '';
@@ -1421,9 +1420,9 @@ function renderVersus({ fire = false } = {}) {
     $(`#vs-p${p.side}`).textContent = p.tier ? `${p.username} · ${p.tier}` : p.username;
     renderVsArt($(`#vs-p${p.side}-art`), p);
   }
-  // fire: each fighter bursts in on a flare of fire, then the VS slams (style.css .vs-fiery.vs-in + vs-fire.js)
-  const scr = $('#screen-match'); scr.classList.remove('vs-in'); scr.classList.toggle('vs-fiery', fire); void scr.offsetWidth; scr.classList.add('vs-in');
-  if (fire) vsFire.play({ onFlare: () => sfx.play('fire', { force: true }) });
+  // the clouds part, the fighters come forward, then the VS (style.css .vs-clouded.vs-in + vs-clouds.js)
+  const scr = $('#screen-match'); scr.classList.remove('vs-in'); scr.classList.toggle('vs-clouded', clouds); void scr.offsetWidth; scr.classList.add('vs-in');
+  if (clouds) vsClouds.play({ onPart: () => sfx.play('wind', { force: true }) });
 }
 /** The after-battle overlay's options from the server's match.result: can the pair play on, the lobby set's score,
  *  and what Leave does (a lobby has no queue: the pair may always play on). */
@@ -2216,7 +2215,7 @@ function startPractice(charId, look = {}) {
   S.start = { matchId: 'practice', mode: 'practice', players: [
     { side: 1, id: me.id, username: me.username, tier: me.tier, char: pick },
     { side: 2, id: 'test', username: 'Test opponent', tier: 'Scripted', char: opp }] };
-  go('match'); renderVersus({ fire: true }); setStatus('Preparing the battle…'); renderMatchActions('cancel');
+  go('match'); renderVersus({ clouds: true }); setStatus('Preparing the battle…'); renderMatchActions('cancel');
   S.bridge.send({ t: 'practice', char: pick, opp, color: look.color, weapon: look.weapon });
 }
 

@@ -1,12 +1,11 @@
-// "A NEW CHALLENGER APPROACHES" (ui/burn.js), the VS screen's fire (ui/vs-fire.js + style.css) and their sound (ui/sfx.js).
+// "A NEW CHALLENGER APPROACHES" (ui/burn.js), the VS screen's clouds (ui/vs-clouds.js + style.css) and their sound (ui/sfx.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BURN, burnField, burnAt, burnPhase, createBurn } from '../../ui/burn.js';
-import { CHAR, charAt, letterBurn } from '../../ui/vs-char.js';
-import { VS_FIRE, flameHeight, smokeLevel, flarePlan, createVsFire } from '../../ui/vs-fire.js';
+import { VS_CLOUDS, BANKS, parted, moonlight, bankBox, createVsClouds } from '../../ui/vs-clouds.js';
 import { visibleCentre, visibleTop, cutOff, nameEms } from '../../ui/vs-art.js';
 import { createSfx, SFX_NAMES } from '../../ui/sfx.js';
 import { creationVs } from '../../ui/creations-ui.js';
@@ -28,6 +27,7 @@ function fakePage(t, { lowfx = false, reduced = false } = {}) {
     document: { createElement: canvas, querySelector: () => null, body: { classList: { contains: c => c === 'lowfx' && lowfx }, append: put } },
     matchMedia: () => ({ matches: reduced }), getComputedStyle: () => ({ fontFamily: 'serif' }), innerWidth: 1600, innerHeight: 900,
     requestAnimationFrame: f => { page.raf = f; return 1; }, cancelAnimationFrame: () => { page.raf = null; },
+    Image: class { complete = true; naturalWidth = 1400; naturalHeight = 1080; },
     addEventListener: (ev, f, o) => { page.listeners[ev] = { f, o }; }, removeEventListener: ev => { delete page.listeners[ev]; },
     navigator: { getGamepads: () => page.pads },
   };
@@ -105,10 +105,10 @@ test('burn: gone as soon as character select is left; a second match starts it o
   p.until(400); on = false; p.until(440); assert.equal(p.canvases.length, 0);
 });
 
-test('burn and VS fire: not shown with reduced motion or software rendering', t => {
+test('burn and VS clouds: not shown with reduced motion or software rendering', t => {
   for (const o of [{ lowfx: true }, { reduced: true }]) {
     const p = fakePage(t, o);
-    assert.equal(createBurn().play(), false); assert.equal(createVsFire(p.screen).play(), false);
+    assert.equal(createBurn().play(), false); assert.equal(createVsClouds(p.screen).play(), false);
     assert.equal(p.canvases.length, 0);
   }
 });
@@ -117,78 +117,60 @@ test('burn: shown when a match is found, over character select, and the mouse go
   const found = app.slice(app.indexOf("'mm.found'(m) {"), app.indexOf("'cs.state'(m) {"));
   assert.match(found, /go\('select'\);[\s\S]*burn\.play\(\{ alive: \(\) => S\.screen === 'select'/);
   assert.match(css, /\.burn \{[^}]*pointer-events: none;/);
-  for (const f of ['burn.js', 'vs-fire.js']) assert.ok(html.includes(`<script type="module" src="${f}"></script>`), f);
+  for (const f of ['burn.js', 'vs-clouds.js']) assert.ok(html.includes(`<script type="module" src="${f}"></script>`), f);
 });
 
 // ---------- the VS screen ----------
-test('VS: P1 at 120 ms, P2 at 420 ms, VS at 0.78 s, the same in the style sheet and the canvas', () => {
-  assert.deepEqual([VS_FIRE.p1, VS_FIRE.p2, VS_FIRE.vs], [120, 420, 780]);
-  const own = 'body:not\\(\\.lowfx\\) #screen-match\\.vs-fiery\\.vs-in ';
-  for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`${own}\\.vs-side\\.${s} \\{[^}]*animation-delay: ${VS_FIRE[s]}ms;`));
-  assert.match(css, new RegExp(`${own}\\.vs-mid \\{ animation: vs-slam \\.45s \\.78s`));
-  assert.match(css, /\.vs-fire \{[^}]*pointer-events: none;/);
+test('VS: P1 at 420 ms, P2 at 640 ms, VS at 1.1 s, the same in the style sheet and the canvas', () => {
+  assert.deepEqual([VS_CLOUDS.p1, VS_CLOUDS.p2, VS_CLOUDS.vs], [420, 640, 1100]);
+  const own = 'body:not\\(\\.lowfx\\) #screen-match\\.vs-clouded\\.vs-in ';
+  for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`${own}\\.vs-side\\.${s} \\{[^}]*animation-delay: ${VS_CLOUDS[s]}ms;`));
+  assert.match(css, new RegExp(`${own}\\.vs-mid \\{ animation: vs-moonrise 1\\.1s 1\\.1s`));
+  assert.match(css, /\.vs-clouds \{[^}]*pointer-events: none;/);
 });
 
-test('VS: the fire is for the VS screen before a match only, not for a new stage or fighter between fights', () => {
+test('VS: the clouds are for the VS screen before a match only, not for a new stage or fighter between fights', () => {
   const part = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)); };
-  assert.match(part("'match.start'(m) {", '\n  },'), /renderVersus\(\{ fire: true \}\)/);
+  assert.match(part("'match.start'(m) {", '\n  },'), /renderVersus\(\{ clouds: true \}\)/);
   const change = part("'match.rematched'(m) {", "'match.rematch_off'(m) {");
-  assert.match(change, /renderVersus\(\);/); assert.doesNotMatch(change, /fire: true/);
+  assert.match(change, /renderVersus\(\);/); assert.doesNotMatch(change, /clouds: true/);
   const vs = part('function renderVersus(', '\n}');
-  assert.match(vs, /classList\.toggle\('vs-fiery', fire\)/);
-  assert.match(vs, /if \(fire\) vsFire\.play\(/);
-  // without the fire, the plain zoom-out: every burst-in rule asks for .vs-fiery
-  for (const rule of css.match(/^body:not\(\.lowfx\) #screen-match.*$/gm)) assert.ok(rule.split('{')[0].split(',').every(s => s.includes('.vs-fiery.vs-in')), rule);
+  assert.match(vs, /classList\.toggle\('vs-clouded', clouds\)/);
+  assert.match(vs, /if \(clouds\) vsClouds\.play\(/);
+  // without the clouds, the plain zoom-out: every rule of theirs asks for .vs-clouded
+  for (const rule of css.match(/^body:not\(\.lowfx\) #screen-match.*$/gm)) assert.ok(rule.split('{')[0].split(',').every(s => s.includes('.vs-clouded.vs-in')), rule);
 });
 
-test('VS: the burnt foot of a name: a thin dark edge, at the lower end of each letter', () => {
-  for (let x = 0; x < CHAR.w; x += 0.013) {
-    assert.equal(charAt(x, CHAR.line - 0.11)[3], 0);                          // white right above it
-    for (let y = CHAR.line + 0.05; y < CHAR.h; y += 0.06) { const c = charAt(x, y); assert.equal(c[3], 1); assert.ok(Math.max(...c.slice(0, 3)) < 165, 'charcoal, not glowing'); }
-  }
-  const m = low => ({ fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20, actualBoundingBoxDescent: low });
-  assert.ok(Math.abs(letterBurn(m(0), 100, 0.7) + CHAR.line - (0.8 - 0.035)) < 1e-9);   // 5 % of the height above the baseline
-  assert.ok(Math.abs(letterBurn(m(20), 100, 0.7) - letterBurn(m(0), 100, 0.7) - 0.2) < 1e-9);   // a g burns at its tail
-});
-
-test('VS: the names come out of the fire red hot and cool to gold with a charred lower edge', () => {
-  assert.match(css, /\.vs-char \{[^}]*--n1: color-mix\(in srgb, var\(--t-title[^}]*--n2: var\(--t-title/);
-  assert.match(css, /\.vs-char i \{[^}]*background-clip: text;/);
-  assert.match(css, /@keyframes vs-forge \{\s*0%, 40% \{ --n1: #ff8a34;[\s\S]*?100% \{ --n1: color-mix\(in srgb, var\(--t-title/);
-  for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`\\.vs-side\\.${s} \\.vs-char \\{ animation-delay: ${VS_FIRE[s]}ms;`));
+test('VS: gold names over the portraits, and the portraits and the VS mirrored in the wet floor', () => {
+  assert.match(css, /\.vs-char \{[^}]*--n1: color-mix\(in srgb, var\(--t-title[^}]*--n2: var\(--t-title[^}]*background-clip: text;/);
+  assert.match(css, /:is\(\.vs-char, \.vs-player\) \{ z-index: 4; \}/);
+  assert.match(css, /\.vs-frame \{ -webkit-box-reflect: below 0 url\(wet-floor\.webp\); \}/);
+  assert.match(css, /\.vs-mid \{ -webkit-box-reflect: below [^;]*linear-gradient/);
 });
 
 test('VS: the spectators\' screen keeps its old animation', () => {
   assert.match(css, /\.watch-vs\.vs-in \.versus \{ animation: vs-pull \.7s/);
   assert.match(css, /\.watch-vs\.vs-in \.vs-mid \{ animation: vs-slam \.45s \.45s/);
-  assert.doesNotMatch(css, /\.watch-vs[^{]*\{[^}]*vs-burst/);
-  assert.doesNotMatch(read('ui/watch.js'), /vs-fire\.js|burn\.js/);
+  assert.doesNotMatch(css, /\.watch-vs[^{]*\{[^}]*vs-emerge/);
+  assert.doesNotMatch(read('ui/watch.js'), /vs-clouds\.js|burn\.js/);
 });
 
-test('VS: one flare per panel, at its time, then the canvas goes away', t => {
-  const p = fakePage(t), f = createVsFire(p.screen), at = [];
-  assert.equal(f.play({ onFlare: side => at.push([side, p.now]) }), true);
-  p.until(VS_FIRE.p2 + VS_FIRE.flare + VS_FIRE.after + 100);
-  assert.deepEqual(at, [[1, 120], [2, 420]]); assert.equal(p.canvases.length, 0);
+test('VS: the wind blows once as they part, then the canvas goes away', t => {
+  const p = fakePage(t), c = createVsClouds(p.screen), at = [];
+  assert.equal(c.play({ onPart: () => at.push(p.now) }), true); assert.equal(p.canvases.length, 1);
+  p.until(VS_CLOUDS.open + 100);
+  assert.deepEqual(at, [VS_CLOUDS.part]); assert.equal(p.canvases.length, 0);
 });
 
-test('VS: the flames shoot up, then burn down to nothing', () => {
-  assert.equal(flameHeight(0), 0); assert.equal(flameHeight(VS_FIRE.flare), 0);
-  assert.ok(flameHeight(170) > 1, 'over the fighter\'s head');
-  assert.ok(smokeLevel(VS_FIRE.flare) > 0.5, 'smoke outlasts the fire'); assert.equal(smokeLevel(VS_FIRE.flare + VS_FIRE.after), 0);
-  for (let t = 180; t < VS_FIRE.flare; t += 50) assert.ok(flameHeight(t + 50) < flameHeight(t));
-});
-
-test('VS: embers rise, sparks fly towards the other fighter, then the last embers drift and go out after the flames', () => {
-  for (const side of [1, 2]) {
-    const plan = flarePlan(side), sparks = plan.filter(p => p.kind === 'spark'), embers = plan.filter(p => p.kind === 'ember');
-    assert.ok(sparks.length > 30 && embers.length > 30);
-    assert.ok(embers.every(p => p.vy < 0));
-    const vx = sparks.reduce((a, p) => a + p.vx, 0); assert.ok(side === 1 ? vx > 0 : vx < 0);
-    const last = plan.filter(p => p.kind === 'linger'), over = p => p.delay + p.life;
-    assert.ok([...sparks, ...embers].every(p => over(p) <= VS_FIRE.flare));
-    assert.ok(last.filter(p => over(p) > VS_FIRE.flare + 300).length > 20 && last.every(p => over(p) <= VS_FIRE.flare + VS_FIRE.after));
+test('VS: closed at first on every screen shape, only ever opening, and all out of the picture at the end', () => {
+  for (const [W, H] of [[1920, 1030], [1280, 670], [2560, 1030], [1024, 718], [3440, 1390]]) for (const b of BANKS) {
+    const box = ms => bankBox(b, ms, W, H, 1400, 1080), first = box(0), last = box(VS_CLOUDS.open);
+    assert.ok(first.y <= 0 && first.y + first.h >= H, `covers the height ${W}x${H}`);
+    if (b.size === 1) assert.ok(first.x + 0.9 * first.h > W / 2, `meets the other one ${W}x${H}`);   // solid for 0.9 of its height
+    assert.ok(last.x + last.w <= 0, `gone ${W}x${H}`);
   }
+  for (const b of BANKS) for (let t = 0; t < VS_CLOUDS.open; t += 20) assert.ok(parted(t + 20, b.late) >= parted(t, b.late));
+  assert.equal(moonlight(0), 0); assert.ok(moonlight(VS_CLOUDS.open) < 1e-9); assert.ok(moonlight(1400) > 0.9);
 });
 
 // ---------- the sound ----------
@@ -210,6 +192,21 @@ test('fire sound: synthesized (no audio file), not silent, not clipped, ends qui
   assert.ok(peak(d) > 0.1 && peak(d) <= 1); assert.ok(peak(d.slice(-rate * 0.02)) < 0.1);
   const tok = TOKENS.find(t => t.key === 'soundFire'); assert.deepEqual([tok.kind, tok.ext, tok.sfx], ['file', 'sound', 'fire']);
   await s.setOverrides({ fire: '/themes/x/fire.ogg' }); assert.equal(s.source('fire'), 'theme');
+});
+
+test('wind sound: synthesized, not silent, not clipped, starts and ends quiet', async () => {
+  const played = [], rate = 48000;
+  class Ctx {
+    constructor() { this.sampleRate = rate; }
+    createGain() { return { gain: {}, connect() {} }; }
+    createBuffer(c, n) { const d = new Float32Array(n); return { length: n, getChannelData: () => d }; }
+    createBufferSource() { const s = { playbackRate: {}, connect() {}, start() { played.push(s.buffer); } }; return s; }
+  }
+  const s = createSfx({ on: true, volume: 60 }, { Ctx, now: () => 0 });
+  await s.load(null); assert.ok(s.play('wind', { force: true }));
+  const d = played[0].getChannelData(), peak = a => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(d.length > rate * 2 && d.every(Number.isFinite)); assert.ok(peak(d) > 0.1 && peak(d) < 1, String(peak(d)));
+  assert.ok(peak(d.slice(0, rate * 0.02)) < 0.05 && peak(d.slice(-rate * 0.02)) < 0.05);
 });
 
 test('files with Windows line endings kept them', () => {
