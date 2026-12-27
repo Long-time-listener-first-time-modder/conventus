@@ -39,6 +39,7 @@ import { chatText, chatFilterOn, setChatFilter } from './chatfilter.js';
 import { rankIcon, rankBadge } from './rankicons.js';
 import { installRankUp, rankUpOf, previewRankUp } from './rankup.js';
 import { motionOk } from './embers.js';
+import { pauseSky } from './scene.js';
 import { avatarHtml, noteAvatars, setAvatarLobby, syncMyPicture, steamPictureOn, setSteamPicture } from './avatar.js';
 const $ = s => document.querySelector(s);
 const CREATION_FAILED = 'A created fighter could not be loaded on one PC; the match was cancelled. Nothing was counted. ' +
@@ -1301,7 +1302,7 @@ const musicPrefs = () => ({ on: localStorage.getItem('sc6.musicOn') !== '0', vol
 const music = createMusic(musicPrefs());
 async function onMusic(m) {
   S.musicState = m.state; S.musicText = m.text ?? null;
-  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; S.voice = man.voice; music.setReady(man); sfx.load(man); } catch {} }
+  if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; S.voice = man.voice; music.setReady(man); sfx.load(man); sayTitle(); } catch {} }
   if (S.screen === 'options') renderMusicOptions();
 }
 function renderMusicOptions() {
@@ -1554,7 +1555,7 @@ function onBridge(m) {
     toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;
   }
-  if (m.t === 'window') { S.gameShown = m.state === 'show'; if (S.gameShown) sfx.stopSpeaking(); music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; if (S.gameShown) sfx.stopSpeaking(); music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); pauseSky(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
     if (m.state === 'loading' && S.rp) S.rp = afterChange(S.rp, m);
     if (m.state === 'loading') { showTrainingSplash({ left: nameOf(m.left), right: nameOf(m.right), stage: m.stage }); return; }   // another fighter or stage from the Practice menu
@@ -1742,7 +1743,7 @@ function renderTitle() {
   else if (S.me) parts.push(`Signed in as ${S.me.username}`);
   t.textContent = parts.join(' · ');
 }
-function leaveTitle() { sfx.play('decide'); go(S.me || S.offline ? 'home' : 'login'); }
+function leaveTitle() { titleSaid = true; sfx.play('decide'); go(S.me || S.offline ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
 
 // ---------- first run: the game has never reached its main menu here (bridge/src/firstrun.js) ----------
@@ -2549,6 +2550,13 @@ function bootUpdate() {
   mini.hidden = ph === 'done'; mini.querySelector('i').style.transform = `scaleX(${pct / 100})`; mini.title = text;
   if (ph === 'done') { clearInterval(bootTimer); bootTimer = null; }
   else if (!bootTimer) bootTimer = setInterval(bootUpdate, 250);
+  sayTitle();
+}
+/** "Soul Calibur VI": the game's announcer, once per launcher start, when the game has loaded and the title screen shows. */
+let titleSaid = false;
+function sayTitle() {
+  if (titleSaid || !CONFIG?.launcher || S.screen !== 'title' || S.gameShown || S.game !== 'ready' || !S.voice?.title) return;
+  titleSaid = true; sfx.speak([S.voice.title], { delay: 0.3 });
 }
 
 // ---------- background: moonlit valley ----------

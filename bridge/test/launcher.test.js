@@ -446,7 +446,7 @@ test('music: decoded once at start, served at /music; an up-to-date cache is reu
   const extractMusic = async ({ outDir }) => {
     calls.push(outDir); fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'menu.wav'), 'RIFF....');
     fs.mkdirSync(path.join(outDir, 'sfx'), { recursive: true }); fs.writeFileSync(path.join(outDir, 'sfx', 'move.wav'), 'RIFFmove');
-    fs.mkdirSync(path.join(outDir, 'voice'), { recursive: true }); fs.writeFileSync(path.join(outDir, 'voice', 'name_00B.wav'), 'RIFFname');
+    fs.mkdirSync(path.join(outDir, 'voice'), { recursive: true }); fs.writeFileSync(path.join(outDir, 'voice', 'name_00B.wav'), 'RIFFname'); fs.writeFileSync(path.join(outDir, 'voice', 'title.wav'), 'RIFFtitle');
     const m = { stamp: 'M1', file: 'menu.wav', cue: '001_Main_Menu', sampleRate: 48000, loopStart: 6.3, loopEnd: 118.5 };
     fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m)); return m;
   };
@@ -462,6 +462,7 @@ test('music: decoded once at start, served at /music; an up-to-date cache is reu
       assert.equal((await get(`${base}/music/sfx/move.wav`)).body, 'RIFFmove');
       assert.equal((await get(`${base}/music/sfx/nope.wav`)).status, 404);
       assert.equal((await get(`${base}/music/voice/name_00B.wav`)).body, 'RIFFname');
+      assert.equal((await get(`${base}/music/voice/title.wav`)).body, 'RIFFtitle');
       assert.equal((await get(`${base}/music/voice/name_111.wav`)).status, 404);
       assert.equal((await get(`${base}/music/sfx/..%2Fmenu.wav`)).status, 404);
     } finally { await s.done(); }

@@ -645,8 +645,8 @@ export class Agent {
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
       });
     }
-    const vm = url.pathname.match(/^\/music\/(voice\/(?:name|stage)_[0-9A-F]{3}\.wav)$/);
-    if (vm && this.music.state === 'ready') {                // the announcer for the VS screen, same cache
+    const vm = url.pathname.match(/^\/music\/(voice\/(?:(?:name|stage)_[0-9A-F]{3}|title)\.wav)$/);
+    if (vm && this.music.state === 'ready') {                // the announcer (VS screen, title), same cache
       return fs.readFile(path.join(this.musicDir, vm[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);

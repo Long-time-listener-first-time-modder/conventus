@@ -4,6 +4,7 @@
 import { emberPlan, meteorPath } from './sky.js';
 import { fillEmbers, motionOk } from './embers.js';
 import { oil, finish } from './paint.js';
+import { createLivingSky } from './living-sky.js';
 const DESIGN_W = 1920, DESIGN_H = 1080;
 
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -434,6 +435,27 @@ function paintCrimsonClouds(canvas, litCanvas) {
     lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = 'rgb(238,241,250)'; lc.fillRect(0, 0, w * 2, h);
   }
 }
+// The sky that keeps being painted (ui/living-sky.js), on its own canvas over the still one. One still picture when
+// nothing may move. false: this browser cannot, or it lost the graphics card; the still painting is used then.
+let sky = null, skyOff = false;
+function livingSky() {
+  const canvas = document.getElementById('bg-sky');
+  if (skyOff) return false;
+  try {
+    if (!sky) {
+      sky = createLivingSky(canvas, { moonImage: MOON, moonR: MOON_R, still: !motionOk() });
+      if (!sky) throw new Error('no WebGL2');
+      sky.lost = () => { if (!skyOff) { skyOff = true; sky = null; delete document.body.dataset.sky; paintScene(); } };
+      sky.ready.then(() => canvas.classList.add('on'), e => { console.warn(e.message); sky?.lost(); });
+      document.body.dataset.sky = 'living';
+    } else sky.resize();
+    return true;
+  } catch (e) { console.warn(e.message); skyOff = true; sky = null; delete document.body.dataset.sky; return false; }
+}
+let skyPaused = false;
+/** No painting while the game is in front or another scene shows (app.js, paintScene). */
+export function pauseSky(on) { skyPaused = on; sky?.pause(on || document.body.dataset.theme !== 'crimson'); }
+
 // embers: blown up from a fire off screen on gusty air (ui/sky.js plans each one's winding path, speed, flicker and
 // cooling core), each a round spark. Web Animations on transform / opacity only: the graphics card moves them, nothing is repainted. None when the launcher draws in software or motion
 // is reduced.
@@ -455,6 +477,7 @@ export function shootMeteor() {
   const w = box.clientWidth, h = box.clientHeight;
   if (!w || !h) return;
   const p = meteorPath(w, h);
+  if (sky) { sky.meteor(p, w, h); return; }            // painted into the sky, behind its clouds
   const el = document.createElement('i');
   box.append(el);
   const at = (x, y) => `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) rotate(${p.deg.toFixed(1)}deg)`;
@@ -470,7 +493,8 @@ function clearCanvas(id) { const c = document.getElementById(id); c.getContext('
 // ---------- background scenes (a launcher theme's "scene" value, ui/themes.js; app.js sets body[data-scene]) ----------
 // Each theme paints the three layers (back / mid / front) and says whether the fire embers belong to it.
 export const THEMES = {
-  crimson: { name: 'Crimson moon', paint() { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'), document.getElementById('bg-cloudlit'));
+  crimson: { name: 'Crimson moon', paint() {
+    if (!livingSky()) { paintCrimsonSky(document.getElementById('bg-back')); paintCrimsonClouds(document.getElementById('bg-clouds'), document.getElementById('bg-cloudlit')); }
     clearCanvas('bg-mid'); clearCanvas('bg-front'); placeCrimsonEmbers(); }, embers: false },
   campfire: { name: 'Moonlit campfire', paint() { paintBack(document.getElementById('bg-back')); paintMid(document.getElementById('bg-mid'));
     paintFront(document.getElementById('bg-front')); placeEmbers(); }, embers: true },
@@ -482,13 +506,13 @@ export function paintScene() {
   const t0 = performance.now();
   if (['image', 'video', 'none'].includes(document.body.dataset.scene)) {        // the theme's own picture, or no scene: CSS only
     for (const c of ['bg-back', 'bg-clouds', 'bg-mid', 'bg-front']) clearCanvas(c);
-    document.body.dataset.theme = ''; document.getElementById('fire-embers').hidden = true;
+    document.body.dataset.theme = ''; document.getElementById('fire-embers').hidden = true; pauseSky(skyPaused);
     return Math.round(performance.now() - t0);
   }
   const id = currentTheme();
   document.body.dataset.theme = id;
   document.getElementById('fire-embers').hidden = !THEMES[id].embers;
-  THEMES[id].paint();
+  THEMES[id].paint(); pauseSky(skyPaused);
   return Math.round(performance.now() - t0);
 }
 addEventListener('sc6-theme', () => { window.__sceneMs = paintScene(); });

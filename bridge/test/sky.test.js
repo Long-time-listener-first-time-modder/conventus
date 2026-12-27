@@ -11,11 +11,11 @@ const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '
 const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
 
-test('embers: small, each with its own speed, size, path and flicker', () => {
+test('embers: small but bright enough to see on the painted sky, each with its own speed, size, path and flicker', () => {
   const plan = emberPlan();
-  assert.equal(plan.length, 70);
+  assert.equal(plan.length, 85);
   for (const e of plan) {
-    assert.ok(e.sz >= 1 && e.sz <= 2.6, `size ${e.sz}`);
+    assert.ok(e.sz >= 1.8 && e.sz <= 6.2, `size ${e.sz}`);
     assert.ok(e.d >= 3 && e.d <= 16, `duration ${e.d}`);
     assert.ok(e.delay <= 0 && e.delay > -e.d, 'already under way at start');
     assert.equal(e.pts.length, EMBER_STEPS + 1);

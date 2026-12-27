@@ -2843,3 +2843,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   rollbacks with unchanged inputs. Not looked into.
 - Recorder fault: columns 3 and 4 of the earlier keep-run files are garbage (fabsf without math.h). No entry used them.
 - hook/test_camstate.c: 11 checks, 9 fail with an empty fix. Not tested: a match between two PCs.
+
+## 2026-12-26 - Crimson moon: the sky is painted stroke by stroke and never stands still; the announcer on the title screen
+- The painted look was a finish over fixed cloud shapes that only slid sideways. `ui/living-sky.js` (WebGL2) replaces it: a small soft
+  picture of the scene (sky, moon, clouds that roll and change shape, red horizon), about 31,700 brush strokes laid over it, broad to fine, each
+  following the shapes, carried by the wind and painted over in turn, then light on the paint's ridges. Shooting stars pass behind the clouds.
+- 30 pictures a second at up to 1920 wide; stops while the game is in front or the page is hidden. Checked in hidden Edge on an RTX 3080 only:
+  page 145 fps at 2560 x 1440. The driver prepares the programs once (about 3 s, beside the page; page work 0.14 s). Not measured on a weak graphics card.
+- No WebGL2, or the graphics card is lost: the still painting as before (code path not tried). No motion wanted: one still picture.
+- The embers were still there (34 visible) but 2-4 px wide at 2560 x 1440, so they were lost on the painted sky: larger, brighter, 85 instead of 70.
+- "Soul Calibur VI" once per launcher start when the game has loaded and the title screen shows: cue NAR_TITLE_02 of VO_CMN.acb, decoded into the
+  music cache (stamp v6, so it is made again once). NAR_TITLE_12 is a second title recording. Not yet heard in the real launcher.

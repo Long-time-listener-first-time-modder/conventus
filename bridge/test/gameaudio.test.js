@@ -186,8 +186,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }]),
     AwbFile: makeAfs2([[0, hca]]),
   }]);
-  // the announcer: Mitsurugi (001), Inferno (013, damaged), a stage and a mirrored stage
-  const VO = ['NAR_CHANAME_001', 'NAR_CHANAME_013', 'NAR_STAGEINTRO_003', 'NAR_STAGEINTRO_106', 'NAR_STAGEINTRO_13'];
+  // the announcer: Mitsurugi (001), Inferno (013, damaged), a stage and a mirrored stage, the game's title
+  const VO = ['NAR_CHANAME_001', 'NAR_CHANAME_013', 'NAR_STAGEINTRO_003', 'NAR_STAGEINTRO_106', 'NAR_STAGEINTRO_13', 'NAR_TITLE_02', 'NAR_TITLE_12'];
   const voice = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
     CueNameTable: makeUtf('CueName', [{ name: 'CueName', type: 'str' }, { name: 'CueIndex', type: 'u16' }], VO.map((CueName, i) => ({ CueName, CueIndex: i === 1 ? 1 : 0 }))),
     CueTable: makeUtf('Cue', [{ name: 'ReferenceType', type: 'u8' }, { name: 'ReferenceIndex', type: 'u16' }], [{ ReferenceType: 1, ReferenceIndex: 0 }, { ReferenceType: 1, ReferenceIndex: 1 }]),
@@ -215,9 +215,10 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(m.sfx, { move: 'sfx/move.wav' });                       // decide is damaged, the rest missing: synthesized
   assert.deepEqual(m.sfxMissing, ['decide', 'cancel', 'tab', 'tick']);
   assert.equal(fs.readFileSync(path.join(outDir, 'sfx', 'move.wav')).readUInt32LE(40), 3072 * 2 * 2);
-  assert.match(m.stamp, /\|v5$/);
-  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' } });   // a damaged one is left out
+  assert.match(m.stamp, /\|v6$/);
+  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' }, title: 'voice/title.wav' });   // a damaged one is left out
   assert.equal(fs.readFileSync(path.join(outDir, m.voice.stages.STG006_R)).readUInt32LE(40), 3072 * 2 * 2);
+  assert.equal(fs.readFileSync(path.join(outDir, m.voice.title)).readUInt32LE(40), 3072 * 2 * 2);
   assert.deepEqual(m.steps, ['sfx/step0.wav', 'sfx/step1.wav']); for (const f of m.steps) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
   const wav = fs.readFileSync(path.join(outDir, 'menu.wav'));
   assert.equal(wav.readUInt32LE(40), 3072 * 2 * 2);
@@ -226,6 +227,6 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(await extractMusicAsync({ gameDir, outDir: path.join(gameDir, 'out2') }), m);
   const owner = extractMusic({ gameDir, outDir: path.join(gameDir, 'out3'), track: 'soulEdge' });
   assert.equal(owner.cue, '309_Gallery_BGM_SoulEdge'); assert.equal(owner.loopEnd, m.loopEnd, 'the first recording');
-  assert.match(owner.stamp, /\|v5\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
+  assert.match(owner.stamp, /\|v6\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
   await assert.rejects(extractMusicAsync({ gameDir: path.join(gameDir, 'nope'), outDir }), /ENOENT/);
 });

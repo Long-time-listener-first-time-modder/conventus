@@ -8,7 +8,7 @@ export function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 
 // out. Keyframes are evenly timed along the curve, so it never jerks or speeds up suddenly. Positions in vw / vh from
 // where the ember starts (y up is negative).
 export const EMBER_STEPS = 16;
-export function emberPlan(n = 70, seed = 4711) {
+export function emberPlan(n = 85, seed = 4711) {
   const r = rng(seed), out = [];
   for (let i = 0; i < n; i++) {
     const d = 3 + r() ** 1.3 * 13;                                    // 3-16 s across the screen
@@ -26,12 +26,12 @@ export function emberPlan(n = 70, seed = 4711) {
       for (const s of sway) { x += s.ax * (Math.sin(6.283 * s.f * t + s.px) - Math.sin(s.px)); y += s.ay * (Math.sin(6.283 * s.f * t + s.py) - Math.sin(s.py)); }
       pts.push({ t, x, y });
     }
-    const peak = 0.45 + r() * 0.55, fadeIn = 0.03 + r() * 0.08;
+    const peak = 0.6 + r() * 0.4, fadeIn = 0.03 + r() * 0.08;
     const alpha = [{ t: 0, o: 0 }, { t: fadeIn, o: peak }];
     for (let k = 1; k <= 3; k++) alpha.push({ t: fadeIn + (burn - fadeIn) * k / 4, o: peak * (0.6 + r() * 0.4) });   // a soft flicker
     alpha.push({ t: burn, o: 0 }, { t: 1, o: 0 });
     const coreEnd = fadeIn + (burn - fadeIn) * (0.4 + r() * 0.6);    // its bright core cools before it goes out
-    out.push({ left: x0, bottom: -y0, d, delay: -r() * d, sz: 1 + r() * 1.6, pts, alpha, peak, burn,
+    out.push({ left: x0, bottom: -y0, d, delay: -r() * d, sz: 1.8 + r() ** 2 * 4.4, pts, alpha, peak, burn,
       coreHold: fadeIn + (coreEnd - fadeIn) * r() * 0.7, coreEnd });
   }
   return out;

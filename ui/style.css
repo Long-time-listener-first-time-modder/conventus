@@ -451,7 +451,11 @@ body.fadein::after { content: ''; position: fixed; inset: 0; background: #000; z
 @keyframes fadein-cover { from { opacity: 1; } to { opacity: 0; } }
 
 /* ---------- theme: crimson moon (scene.js paints sky + moon + clouds; the red glow and the embers move on the GPU) ---------- */
-.crimson-clouds, .crimson-glow, .crimson-embers { display: none; }
+.crimson-clouds, .crimson-glow, .crimson-embers, .crimson-sky { display: none; }
+/* the sky that keeps being painted (living-sky.js): it has its own clouds and glow, so the still ones step aside */
+body[data-theme="crimson"][data-sky="living"] .crimson-sky { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s; }
+body[data-theme="crimson"] .crimson-sky.on { opacity: 1; }
+body[data-theme="crimson"][data-sky="living"] :is(.crimson-clouds, .crimson-cloudlit, .crimson-glow) { display: none; }
 body[data-theme="crimson"] .fog { display: none; }
 body[data-theme="crimson"] .crimson-clouds { display: block; position: absolute; left: 0; top: 0; width: 200%; height: 100%; opacity: .9; }
 /* the clouds, moonlit (scene.js paintCrimsonClouds): drift with them and show only over the moon and its halo, so a
@@ -480,8 +484,8 @@ body[data-theme="crimson"] .crimson-glow { display: block; position: absolute; l
   -webkit-mask-size: auto, 100% 100%; mask-size: auto, 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-composite: source-in; mask-composite: intersect; }
 body[data-theme="crimson"] .crimson-embers { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.crimson-embers i { position: absolute; bottom: -10px; width: var(--sz); height: var(--sz); border-radius: 50%; background: #e8742c;
-  box-shadow: 0 0 4px 1px rgba(255,110,30,.6); opacity: 0; will-change: transform, opacity; }
+.crimson-embers i { position: absolute; bottom: -10px; width: var(--sz); height: var(--sz); border-radius: 50%; background: #ff8a34;
+  box-shadow: 0 0 calc(var(--sz) * 1.4) calc(var(--sz) * .35) rgba(255,122,36,.75), 0 0 calc(var(--sz) * 5) calc(var(--sz) * 1.1) rgba(255,84,20,.30); opacity: 0; will-change: transform, opacity; }
 /* the ember's hot core: its own fade (scene.js), so the ember dims as well as thins out */
 .crimson-embers i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 3px 1px rgba(255,200,120,.8); }
 body:not(.lowfx)[data-theme="crimson"] .crimson-clouds, body:not(.lowfx)[data-theme="crimson"] .crimson-cloudlit canvas { animation: clouddrift 240s linear infinite; }

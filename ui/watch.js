@@ -29,8 +29,8 @@ export function installWatch({ S, $, esc, toast }) {
     if (on) vsTimer = setTimeout(() => { if (waiting) src?.stop(); }, 60000);
     if (on) { src.paintVs?.(); vs.classList.remove('vs-in'); void vs.offsetWidth; vs.classList.add('vs-in');
       // embers drifting up in front of the fighters: small ones, and a few big out-of-focus ones close to the eye
-      fillEmbers($('#wvs-embers'), emberPlan(46, 1913).map(e => ({ ...e, sz: e.sz * 1.6 })));
-      fillEmbers($('#wvs-embers-near'), emberPlan(9, 2207).map(e => ({ ...e, sz: 5 + e.sz * 3, d: e.d * 0.8 })), 'near'); $('#wvs-stop').focus({ preventScroll: true }); }
+      fillEmbers($('#wvs-embers'), emberPlan(46, 1913).map(e => ({ ...e, sz: e.sz * 0.85 })));
+      fillEmbers($('#wvs-embers-near'), emberPlan(9, 2207).map(e => ({ ...e, sz: 5 + e.sz * 1.5, d: e.d * 0.8 })), 'near'); $('#wvs-stop').focus({ preventScroll: true }); }
   }
 
   const msg = () => ({ t: 'spec-view', view, widget: src.widget, total, bar: src.bar() });
