@@ -100,7 +100,7 @@ export function insertAt(value, start, end, s, max = 240) {
 }
 
 /** The watch column's button hints (the column covers the launcher's bottom-right hints): the pad's A and View while the
- *  pad is in use (body.pad-nav), else the keyboard's Tab as a keycap. */
+ *  pad is in use (body.pad-used), else the keyboard's Tab as a keycap. */
 export function watchHintHtml(pad, typing) {
   if (pad) return `<span>${padIcon('A')}${typing ? 'Type' : 'Select'}</span><span>${padIcon('VIEW')}Fullscreen</span>`;
   return '<span><i class="pb">Tab</i>Fullscreen</span>';

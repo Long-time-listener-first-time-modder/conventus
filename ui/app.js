@@ -21,7 +21,8 @@ import { createGallery } from './gallery.js';
 import { createScreenSetup, setupDue } from './screen-setup.js';
 import { versionLine } from './version-line.js';
 import { installLockdown } from './lockdown.js';
-import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
+import { nearestInDirection, rowStep, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
+import { keySteers, pointedControl } from './input-mode.js';
 import { createOsk, isTextField } from './osk.js';
 import { padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
@@ -32,7 +33,7 @@ import { createEarTest, renderPath, madeSteps } from './eartest.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
 import { watchHintHtml, lobbyWatchBar, fightQueue, isResultOf } from './watch-view.js';
-import { valueKey, isValueControl, chevronSide } from './value-edit.js';
+import { valueKey, valueKind, stepIndex, holdRepeats, isValueControl, chevronSide } from './value-edit.js';
 import { hdrView, screenOptions } from './hdr-ui.js';
 import { fitZoom } from './fit.js';
 import { netBadge } from './lobby-net.js';
@@ -1376,6 +1377,16 @@ document.addEventListener('pointerover', e => {
   if (!el || el === lastSfxEl || el.disabled || performance.now() - lastKeyAt < 250) return;   // layout moved under a still mouse
   lastSfxEl = el; sfx.play('move');
 });
+/** The mouse steers: the focus follows it, so only one control is ever lit up (input-mode.js). Typing keeps its field. */
+function followMouse(t) {
+  if (document.body.classList.contains('pad-nav') || isTextField(document.activeElement)) return;
+  const el = pointedControl(t);
+  if (el && el !== document.activeElement && !isTextField(el)) el.focus({ preventScroll: true });
+}
+document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !e.buttons) followMouse(e.target); });
+// a screen that opens under the mouse puts the focus on its first option: back to what the mouse is on
+document.addEventListener('focusin', () => { if (!document.body.classList.contains('pad-nav')) requestAnimationFrame(() => followMouse([...document.querySelectorAll(':hover')].pop())); });
+addEventListener('keydown', e => { if (keySteers(e, isTextField(document.activeElement))) setPadNav(true, false); }, { capture: true });
 document.addEventListener('click', e => {
   const el = e.target.closest?.('button, summary, a[href], input[type=checkbox]');
   if (!el || el.disabled) return;
@@ -2224,6 +2235,7 @@ function showTab(btn) {
   const box = btn.closest('[data-tabs]'), root = box.parentElement;
   box.querySelectorAll('.tab').forEach(x => { x.classList.toggle('is-on', x === btn); x.setAttribute('aria-selected', x === btn); });
   root.querySelectorAll(':scope > [data-panel]').forEach(p => { p.hidden = p.dataset.panel !== btn.dataset.tab; });
+  aboutOption(null);
   renderHints();
 }
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
@@ -2254,22 +2266,29 @@ function switchTab(dir, sub = false) {
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
 const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), VIEW: padIcon('VIEW'), LBRB: padIcon('LB') + padIcon('RB'), LTRT: padIcon('LT') + padIcon('RT'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>', LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
+/** What changes the control el: left / right a dropdown or slider, A the rest. */
+function changeHint(el, press = 'Select') {
+  if (el?.dataset?.filter || el?.type === 'color') return [[HINT.A, 'Change']];
+  if (isValueControl(el)) return el.dataset.confirm !== undefined ? [[HINT.LR, 'Change'], [HINT.A, 'Apply']] : [[HINT.LR, 'Change']];
+  return [[HINT.A, el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : press]];
+}
 function renderHints() {
   const box = $('#pad-hints'); if (!box) return;
   const el = document.activeElement, h = [];
   const dlg = $('dialog[open]:not(#osk)');
   if (osk.isOpen()) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Type'], [HINT.B, 'Close'], [HINT.X, 'Delete'], [HINT.Y, 'Space'], [HINT.LT, 'Hold: Shift'], [HINT.L3, 'Caps lock'], [HINT.START, 'Done']);
   else if (dlg?.id === 'watch') {                  // the watch column covers this corner: its own hints, in the column (watch.js)
-    const wh = watchHintHtml(document.body.classList.contains('pad-nav'), isTextField(document.activeElement));
+    const wh = watchHintHtml(document.body.classList.contains('pad-used'), isTextField(document.activeElement));
     if ($('#w-hint').innerHTML !== wh) $('#w-hint').innerHTML = wh;
   }
   else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
   else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
   else if (dlg?.id === 'screen-setup') h.push(...(el?.id === 'ss-range' ? [[HINT.LR, 'Change'], [HINT.A, $('#ss-next').textContent]] : [[HINT.A, 'Select']]), [HINT.B, $('#ss-back').hidden ? 'Skip' : 'Back']);
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
-  else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
+  else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a color
+  else if (dlg?.id === 'stage-light') h.push([HINT.LBRB, 'Stage'], ...changeHint(el), [HINT.Y, 'Use suggested'], [HINT.X, 'Reset stage'], [HINT.B, 'Close']);
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'gallery') h.push([HINT.Y, 'More']); if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
-    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) || de?.dataset.filter ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads', 'invite-dialog', 'gallery', 'gallery-menu'].includes(dlg.id) ? 'Close' : dlg.id === 'invited-dialog' ? 'Decline' : 'Cancel']); }
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(...changeHint(de, dlg.id === 'downloads' ? 'Select' : 'Confirm'), [HINT.B, ['downloads', 'invite-dialog', 'gallery', 'gallery-menu'].includes(dlg.id) ? 'Close' : dlg.id === 'invited-dialog' ? 'Decline' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.screen === 'training' && (S.search || S.offer)) h.push(...(S.offer ? [[HINT.A, 'Select'], [HINT.B, 'Decline']] : [[HINT.B, 'Stop searching']]));
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
@@ -2281,7 +2300,7 @@ function renderHints() {
     if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);
     if ($(`#screen-${S.screen} .sub-tabs`)?.offsetParent) h.push([HINT.LTRT, 'Sections']);
     if (el?.closest?.('[data-player]')) h.push([HINT.Y, 'Player']);
-    h.push([HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : isTextField(el) ? 'Type' : 'Select']);
+    h.push(...changeHint(el));
     const sa = searchBackAction(S.search, S.offer);
     if (sa === 'cancel') h.push([HINT.B, 'Stop searching']);
     else if (sa === 'decline') h.push([HINT.B, 'Decline']);
@@ -2291,6 +2310,12 @@ function renderHints() {
   if (box.innerHTML !== html) box.innerHTML = html;
 }
 document.addEventListener('focusin', renderHints);
+// Options: what the highlighted setting does, under the list
+function aboutOption(el) {
+  const page = [...$$('#options-form [data-about]')].find(p => p.parentElement.offsetParent);
+  $('#opt-about').textContent = (el?.closest?.('.opt-list :is(.opt-row, .toggle-row)')?.querySelector('small') ?? page)?.textContent ?? '';
+}
+document.addEventListener('focusin', e => { if (S.screen === 'options') aboutOption(e.target); });
 setInterval(renderHints, 400);            // dialogs opening / closing, lock state
 
 // ---------- update banner ----------
@@ -2340,40 +2365,45 @@ function focusables(root = $(`#screen-${S.screen}`)) {
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
-function moveFocus(list, dir) {
+function moveFocus(list, dir, repeat = false) {
   if (!list.length) return false;
   const el = document.activeElement, cur = list.indexOf(el);
   if (cur < 0) { firstOption(list).focus(); return true; }
-  const box = x => (x.matches('.toggle') && x.closest('.toggle-row') || x).getBoundingClientRect();     // a switch is its whole row
-  const i = nearestInDirection(box(el), list.map((x, k) => (k === cur ? null : box(x))), dir);
+  const box = x => (x.closest('.opt-list .opt-row') || x.matches('.toggle') && x.closest('.toggle-row') || x).getBoundingClientRect();     // a switch, and a setting in a list, is its whole row
+  const boxes = list.map(box), free = isValueControl(el) && el.type !== 'color';        // left / right change it: up / down reach what is beside it too
+  let i = free ? rowStep(boxes, cur, dir) : -1;
+  if (i < 0) i = nearestInDirection(boxes[cur], boxes.map((b, k) => (k === cur ? null : b)), dir, { wrap: !repeat });
   if (i < 0) return false;
   list[i].focus();
   return true;
 }
+const OPEN_LIST = CSS.supports('selector(select:open)') ? 'select:open' : null;
 document.addEventListener('keydown', e => {
+  // an open dropdown list has its own keys; the pad only closes it (it steps the value without the list)
+  const list = OPEN_LIST && $(OPEN_LIST);
+  if (list) { if (!e.isTrusted) { e.preventDefault(); list.style.display = 'none'; void list.offsetWidth; list.style.display = ''; list.focus({ preventScroll: true }); } return; }
   const dlg = $('dialog[open]:not(#osk)');
   const del = document.activeElement;
   // a text field: the keyboard's left / right move the text cursor, up / down (and the pad's d-pad) leave the field
   const inText = isTextField(del);
   const caretKey = inText && e.isTrusted && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || (del.tagName === 'TEXTAREA' && /^Arrow/.test(e.key)));
-  // a dropdown / slider / colour: moved past like any control; A / Enter starts changing it (value-edit.js)
+  // a dropdown / slider: left / right change it, up / down move on; a colour: A / Enter starts changing it (value-edit.js)
   if (isValueControl(del) && !e.defaultPrevented && (S.screen !== 'select' || dlg)) {
-    const a = valueKey(valueEdit?.el === del, e.key);
+    const a = valueKey(valueEdit?.el === del, e.key, valueKind(del));
     if (a.action !== 'nav') {
       if (e.key !== 'Tab') e.preventDefault();
       if (a.action === 'start') startValueEdit(del);
-      else if (a.action === 'step') { if (del.type === 'color') look.stepColor(del, a.dir); else stepControl(del, a.dir); }
-      else if (a.action === 'confirm') endValueEdit();
-      else if (del.tagName === 'SELECT' && del.options.length > 20 && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) stepControl(del, e.key === 'ArrowUp' ? -10 : 10);   // a long list (fonts): ten at a time
+      else if (a.action === 'step') { if (del.type === 'color') look.stepColor(del, a.dir); else stepControl(del, a.dir, e.repeat, true); }
+      else if (a.action === 'confirm') { if (del.type === 'color') endValueEdit(); else if (del.dataset.confirm === undefined) stepControl(del, 1); else confirmPick(del); }
       renderHints();
       return;
     }
   }
-  if (['theme-editor', 'arrange', 'downloads'].includes(dlg?.id) && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
-    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : dlg.id === 'downloads' ? downloads.stepTab : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
+  if (['theme-editor', 'arrange', 'downloads', 'stage-light'].includes(dlg?.id) && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
+    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : dlg.id === 'downloads' ? downloads.stepTab : dlg.id === 'stage-light' ? d => stepControl($('#sl-stage'), d) : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
   }
   if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
-    if (DIRS[e.key] && !caretKey) { e.preventDefault(); moveFocus(focusables(dlg), DIRS[e.key]); }
+    if (DIRS[e.key] && !caretKey) { e.preventDefault(); if (!turnSwitch(del, e.key)) moveFocus(focusables(dlg), DIRS[e.key], e.repeat); }
     if (e.key === 'Escape' && !e.isTrusted) { if (dlg.id === 'rank-up') rankUp.press(); else dlg.close(); }   // the rank-up screen: B skips its show first
     return;
   }
@@ -2387,7 +2417,7 @@ document.addEventListener('keydown', e => {
     if ((e.key.startsWith('Page') && switchTab(dir, true)) || switchTab(dir)) { e.preventDefault(); return; }
   }
   if (DIRS[e.key] && !caretKey && !e.defaultPrevented) {
-    if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
+    if (turnSwitch(el, e.key) || moveFocus(focusables(), DIRS[e.key], e.repeat)) e.preventDefault();
     else if (DIRS[e.key] === 'up' || DIRS[e.key] === 'down') e.preventDefault();
   }
   if (e.key === 'Escape' && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
@@ -2411,16 +2441,29 @@ document.addEventListener('mousedown', e => { const sel = e.target.closest?.('se
 function startValueEdit(el) { valueEdit = { el }; el.classList.add('editing'); sfx.play('move'); }
 function endValueEdit() { const v = valueEdit; if (!v) return; valueEdit = null; v.el.classList.remove('editing'); }
 document.addEventListener('focusout', e => { if (valueEdit?.el === e.target) endValueEdit(); });
-/** A dropdown or slider moved one step (left / right while changing it): the native list is not usable with a pad. */
-function stepControl(el, dir) {
-  sfx.play('move');
+/** A switch in a list of settings: left is off, right is on. */
+function turnSwitch(el, key) {
+  if (el?.type !== 'checkbox' || !el.closest('.opt-list') || !['ArrowLeft', 'ArrowRight'].includes(key)) return false;
+  if (el.checked !== (key === 'ArrowRight')) el.click();
+  return true;
+}
+/** A dropdown whose choice does something big (data-confirm: the game restarts): the keys only show the next one, A picks
+ *  it, and leaving puts the old one back. */
+let pending = null;
+function confirmPick(el) { if (pending?.el !== el) return; const was = pending.was; pending = null; if (el.selectedIndex !== was) el.dispatchEvent(new Event('change', { bubbles: true })); }
+document.addEventListener('focusout', e => { if (pending?.el === e.target) { pending.el.selectedIndex = pending.was; pending = null; } });
+/** A dropdown or slider moved one step (left / right): the native list is not usable with a pad. keys: not a mouse click */
+function stepControl(el, dir, repeat = false, keys = false) {
   if (el.tagName === 'SELECT') {
-    const n = el.options.length; if (!n) return;
-    el.selectedIndex = (el.selectedIndex + dir + n) % n;
+    const n = el.options.length, to = stepIndex(el.selectedIndex, n, dir, repeat); if (!n || to === el.selectedIndex) return;
+    sfx.play('move');
+    if (keys && el.dataset.confirm !== undefined) { pending ??= { el, was: el.selectedIndex }; el.selectedIndex = to; return; }
+    el.selectedIndex = to;
     el.dispatchEvent(new Event('change', { bubbles: true }));
   } else {
     const step = Number(el.step) || 1, v = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + dir * step));
-    el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    if (v === Number(el.value)) return;
+    sfx.play('move'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 }
 // Enter on a switch turns it, as A does (the browser itself only knows Space)
@@ -2430,9 +2473,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && (e.default
 // Gamepad (standard mapping): d-pad / left stick = arrows, A = Enter/click, B = Escape, X / Y / Start (the on-screen
 // keyboard's delete / space / done; Start is Enter elsewhere), LB / RB = tabs, LT / RT = the lobby's windows.
 const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'Escape', 2: 'PadX', 3: 'PadY', 9: 'PadStart', 4: 'TabPrev', 5: 'TabNext', 6: 'ZonePrev', 7: 'ZoneNext', 10: 'PadL3' };
-const padPrev = {};
-function padKey(key) {
+const padPrev = {}, padHeld = {};                      // padHeld: per pad, the direction held down, since when, its last press
+function padKey(key, repeat = false) {
   if (osk.isOpen()) { osk.padKey(key); return; }
+  if ((key === 'PadY' || key === 'PadX') && slDlg.open) { $(key === 'PadY' ? '#sl-suggested' : '#sl-reset').click(); return; }
   if (key === 'PadY' && gallery.padMenu()) return;                     // Y in the gallery: what else can be done
   if (key === 'PadY' && pp?.padMenu(document.activeElement)) return;   // Y on a player's name: their menu
   if (key === 'PadX' || key === 'PadY' || key === 'PadL3') return;
@@ -2445,7 +2489,7 @@ function padKey(key) {
   // A clicks the focused control, also inside a pop-up on the select screen (the Created fighters window, Buy DLC):
   // a synthetic Enter can't press a button there, so A did nothing in those windows (2026-12-15)
   if (key === 'Enter' && el && el !== document.body && (inUpdateBanner(el) || inOpenDialog(el) || S.screen !== 'title' && S.screen !== 'select')) { el.click(); return; }
-  document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
 }
 /** The game, not the launcher, is what the player is using. */
 const gameInFront = () => S.gameShown && !document.hasFocus();
@@ -2477,22 +2521,28 @@ function pollPads() {
     if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);
     if (fresh.length) { const f = padFamily(gp.id); if (f !== localStorage.getItem('sc6.padSeen')) { showPadIcons(f); sendPads(); } }
     for (const key of fresh) padKey(key);
+    // a direction held down presses again and again (menus, lists, sliders)
+    const now = performance.now(), dir = fresh.find(k => DIRS[k]) ?? (down[padHeld[gp.index]?.key] ? padHeld[gp.index].key : null);
+    if (!dir) delete padHeld[gp.index];
+    else if (fresh.includes(dir)) padHeld[gp.index] = { key: dir, from: now, at: now };
+    else { const h = padHeld[gp.index]; if (holdRepeats(now - h.from, now - h.at, document.activeElement?.type === 'range')) { h.at = now; padKey(dir, true); } }
     if (Math.abs(ry) > 0.25) padScroll(ry * 18);
   }
   requestAnimationFrame(pollPads);
 }
-/** Pad in use: the mouse lets go of the launcher (pointer hidden, nothing highlighted or moved under it) so only the
- *  pad's selection shows; moving the mouse takes it back. The launcher page only: the game's own cursor is untouched. */
+/** Pad or arrow keys in use, and at the start: the mouse lets go of the launcher (pointer hidden, nothing highlighted or
+ *  moved under it) so only their selection shows; moving the mouse takes it back. pad-used: it is the pad, for the hints. The launcher page only: the game's own cursor is untouched. */
 let padNavAt = null;
-function setPadNav(on) {
+function setPadNav(on, pad = on) {
   if (on) padNavAt = null;
-  document.body.classList.toggle('pad-nav', on);
+  document.body.classList.toggle('pad-nav', on); document.body.classList.toggle('pad-used', pad);
 }
+setPadNav(true);
 addEventListener('mousemove', e => {
   if (!document.body.classList.contains('pad-nav')) return;
   // a real move (a few pixels), not the jitter or the synthetic move a layout change can cause
   padNavAt ??= { x: e.screenX, y: e.screenY };
-  if (Math.abs(e.screenX - padNavAt.x) + Math.abs(e.screenY - padNavAt.y) > 6) setPadNav(false);
+  if (Math.abs(e.screenX - padNavAt.x) + Math.abs(e.screenY - padNavAt.y) > 6) { setPadNav(false); followMouse(document.elementFromPoint(e.clientX, e.clientY)); }
 }, { capture: true });
 addEventListener('mousedown', () => setPadNav(false), { capture: true });
 /** The right stick scrolls the scrollable box nearest the focus (else the first one on screen or in the open dialog,

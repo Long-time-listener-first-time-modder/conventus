@@ -296,6 +296,7 @@ static int g_oa[OC_SEE] = { 194, 158, 128, 194, 128 };    /* panel 76%: the gold
 #define OV_HINT g_oc[OC_HINT]
 enum { OS_SQUARE, OS_ROUNDED, OS_CUT, OS_SCOOP, OS_NOTCH };
 static int g_ov_shape = OS_SQUARE, g_ov_corner = 16, g_ov_marks = 1, g_ov_linew = 1;     /* panels, sizes at 1080p */
+static int g_ov_paint = 1;                                                               /* brush strokes: rows, and a gold trim around panels (ov_finish) */
 static COLORREF g_ov_nfill[5], g_ov_nout = OV_SHADOW;                                     /* the player names' letters, top to bottom */
 static int g_ov_nfills;                                                                  /* 0: plain OV_GOLD */
 
@@ -314,6 +315,21 @@ static void ov_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
 static void ov_frame(HDC dc, int x, int y, int w, int h, int t, COLORREF c) {
     ov_fill(dc, x, y, w, t, c); ov_fill(dc, x, y + h - t, w, t, c);
     ov_fill(dc, x, y, t, h, c); ov_fill(dc, x + w - t, y, t, h, c);
+}
+/* what ov_finish paints after the drawing: a row or the selected row where its flat colour stands, and the trim of a panel */
+enum { OP_ROW, OP_SEL, OP_TRIM, OP_TRIM_SLIM, OP_TRIM_SEL };
+typedef struct { int x, y, w, h, kind; double s; } OvPaint;
+static OvPaint g_ov_pt[96];
+static int g_ov_npt;
+static void ov_paint_add(int x, int y, int w, int h, int kind, double s) {
+    if (!g_ov_paint || g_ov_npt >= (int)(sizeof(g_ov_pt) / sizeof(g_ov_pt[0]))) return;
+    OvPaint p = { x, y, w, h, kind, s }; g_ov_pt[g_ov_npt++] = p;
+}
+/* a menu row: flat here, a brush stroke once ov_finish has run */
+static void ov_row(HDC dc, int x, int y, int w, int h, int sel, double s) {
+    ov_fill(dc, x, y, w, h, sel ? OV_SEL : OV_BOX);
+    ov_paint_add(x, y, w, h, sel ? OP_SEL : OP_ROW, s);
+    if (sel) ov_paint_add(x, y, w, h, OP_TRIM_SEL, s);
 }
 /* the launcher's panel corners (ui/style.css body[data-look="game"] .frame::before/::after): on each corner a gold
  * bracket (2 px arms, 28 px long, 5 px outside the panel), a finer one inside it (1 px, 12 px, 7 px further in) and a
@@ -370,6 +386,11 @@ static void ov_panel(HDC dc, int x, int y, int w, int h, double s, int big) {
     int t = big ? bt * g_ov_linew : g_ov_linew ? bt : 0, in = big ? bt * (g_ov_linew + 3) : 4 * bt;     /* a slim bar keeps thin lines: text sits close to them */
     if (g_ov_shape == OS_SQUARE) {
         ov_fill(dc, x, y, w, h, OV_PANEL);
+        if (g_ov_paint) {                                          /* the launcher's painted frame: a brushed gold trim, a fine line inside it */
+            if (big && t) ov_frame(dc, x + in, y + in, w - 2 * in, h - 2 * in, t, OV_LINE);
+            ov_paint_add(x, y, w, h, big ? OP_TRIM : OP_TRIM_SLIM, s);
+            return;
+        }
         if (t) { ov_frame(dc, x, y, w, h, t, OV_LINE); ov_frame(dc, x + in, y + in, w - 2 * in, h - 2 * in, t, OV_LINE); }
         if (big && g_ov_marks) ov_corners(dc, x, y, w, h, s);
         return;
@@ -449,15 +470,15 @@ static void ov_text_grad(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w,
     }
     if (tmp) { SelectObject(dc, GetStockObject(SYSTEM_FONT)); DeleteObject(tmp); }
 }
-/* a player's name: in the pack's colours; else plain (tag: gold over the shadow) or, in the score bar, in the launcher
- * title's crimson-metal VI (ui/style.css .title-vi) */
+/* a player's name: in the pack's colours; else plain (tag: gold over the shadow) or, in the score bar, in the launcher's
+ * gold lettering: pale at the top, the titles' gold below (ui/style.css --goldtext) */
 static void ov_text_name(HDC dc, HFONT f, const wchar_t *s, int x, int y, int w, int h, UINT align, int vi) {
-    static const COLORREF V[5] = { RGB(236, 154, 132), RGB(216, 70, 58), RGB(168, 26, 30), RGB(200, 52, 44), RGB(140, 16, 22) };
-    static const int P[5] = { 0, 40, 62, 80, 100 };
+    static const int P[2] = { 15, 70 };
+    COLORREF c = OV_GOLD, V[2] = { RGB((GetRValue(c) * 35 + 255 * 65) / 100, (GetGValue(c) * 35 + 248 * 65) / 100, (GetBValue(c) * 35 + 224 * 65) / 100), c };
     if (g_ov_nfills) {
         int p[5]; for (int i = 0; i < g_ov_nfills; i++) p[i] = g_ov_nfills > 1 ? i * 100 / (g_ov_nfills - 1) : 0;
         ov_text_grad(dc, f, s, x, y, w, h, align, g_ov_nfill, p, g_ov_nfills, g_ov_nout);
-    } else if (vi) ov_text_grad(dc, f, s, x, y, w, h, align, V, P, 5, OV_SHADOW);
+    } else if (vi) ov_text_grad(dc, f, s, x, y, w, h, align, V, P, 2, OV_SHADOW);
     else ov_text_sh(dc, f, s, x, y, w, h, OV_GOLD, align);
 }
 /* loads a font file for this process only and checks that GDI really gives that face */
@@ -489,15 +510,16 @@ static void ov_parse_style(const char *s, int n, const wchar_t *dir) {
         { L"title", OC_GOLD }, { L"selected", OC_SEL }, { L"selectedText", OC_SELTEXT }, { L"text", OC_TEXT }, { L"dim", OC_DIMTEXT }, { L"hot", OC_HOT }, { L"hint", OC_HINT } };
     static const wchar_t *const SH[] = { L"square", L"rounded", L"cut", L"scoop", L"notch" };
     Js j = { s, s + n }; wchar_t key[16], t[32], font[2][128] = { L"", L"" }, face[2][32] = { L"", L"" };
-    int plate = 0, pline = 0;
+    int plate = 0, pline = 0, paint = -1, own = 0;
     js_ws(&j); if (j.p >= j.e || *j.p != '{') return;
     while (js_next_key(&j, key, 16)) {
         int i = 0, nc = (int)(sizeof(C) / sizeof(C[0]));
         while (i < nc && wcscmp(key, C[i].k)) i++;
-        if (i < nc) { COLORREF c; int a; if (ov_hex(&j, &c, &a)) { g_oc[C[i].c] = c; if (C[i].c < OC_SEE) g_oa[C[i].c] = a; plate |= C[i].c == OC_PLATE; pline |= C[i].c == OC_PLINE; } }
+        if (i < nc) { COLORREF c; int a; if (ov_hex(&j, &c, &a)) { g_oc[C[i].c] = c; if (C[i].c < OC_SEE) g_oa[C[i].c] = a; own |= C[i].c == OC_PANEL; plate |= C[i].c == OC_PLATE; pline |= C[i].c == OC_PLINE; } }
         else if (!wcscmp(key, L"shape")) { if (js_str(&j, t, 32)) { for (int k = 0; k < 5; k++) if (!wcscmp(t, SH[k])) g_ov_shape = k; } else js_skip(&j); }
         else if (!wcscmp(key, L"corner")) g_ov_corner = ov_clamp(js_int(&j), 0, 64);
         else if (!wcscmp(key, L"marks")) g_ov_marks = js_int(&j) != 0;
+        else if (!wcscmp(key, L"paint")) paint = js_int(&j) != 0;
         else if (!wcscmp(key, L"line")) g_ov_linew = ov_clamp(js_int(&j), 0, 5);
         else if (!wcscmp(key, L"font") || !wcscmp(key, L"nameFont")) { if (!js_str(&j, font[key[0] == L'n'], 128)) js_skip(&j); }
         else if (!wcscmp(key, L"face") || !wcscmp(key, L"nameFace")) { if (!js_str(&j, face[key[0] == L'n'], 32)) js_skip(&j); }
@@ -505,6 +527,7 @@ static void ov_parse_style(const char *s, int n, const wchar_t *dir) {
         else if (!wcscmp(key, L"nameFill")) { js_ws(&j); while (js_next_elem(&j)) { COLORREF c; if (ov_hex(&j, &c, NULL) && g_ov_nfills < 5) g_ov_nfill[g_ov_nfills++] = c; } }
         else js_skip(&j);
     }
+    if (paint >= 0 || own) g_ov_paint = paint > 0;                  /* a pack's own panels are plain unless it says so */
     if (!plate) { g_oc[OC_PLATE] = g_oc[OC_PANEL]; g_oa[OC_PLATE] = g_oa[OC_PANEL]; }
     if (!pline) { g_oc[OC_PLINE] = g_oc[OC_LINE]; g_oa[OC_PLINE] = g_oa[OC_LINE]; }
     /* every see-through part needs a colour of its own (ov_px_alpha) */
@@ -632,7 +655,7 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
     for (int i = 0; i < v->nitems; i++) {
         const OvItem *it = &v->items[i];
         if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt > 1 ? bt : 1, OV_LINE); y += seph; }
-        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_SEL : OV_BOX);
+        ov_row(dc, x0, y, iw, rowh, it->sel, s);
         int lx = x0 + pad, lw = iw * 11 / 20 - pad, lt = ov_text_w(dc, mid, it->label) + (int)(8 * s);
         if (lt < lw) lw = lt;                                   /* a wide font: the hint gets the room the label leaves */
         int hx = lx + lw + pad / 2, hw = iw - (hx - x0) - pad;
@@ -705,7 +728,7 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
     for (int i = 0; i < v->nitems; i++) {
         const OvItem *it = &v->items[i];
         if (it->sep && i) { ov_fill(dc, x0 + (int)(8 * s), y + seph / 2 - bt, iw - (int)(16 * s), bt, OV_LINE); y += seph; }
-        ov_fill(dc, x0, y, iw, rowh, it->sel ? OV_SEL : OV_BOX);
+        ov_row(dc, x0, y, iw, rowh, it->sel, s);
         int lx = x0 + pad, lw = iw / 2 - pad, hx = x0 + iw / 2, hw = iw / 2 - pad;
         COLORREF tc = it->sel ? OV_SELTEXT : it->dim ? OV_DIMTEXT : OV_TEXT, hc = tc;
         #define PT(f, t, x, w, c, al) do { if (it->sel) ov_text(dc, f, t, x, y, w, rowh, c, al); else ov_text_sh(dc, f, t, x, y, w, rowh, c, al); } while (0)
@@ -767,7 +790,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
         for (int i = 0; i < v->nitems; i++) {
             const OvItem *it = &v->items[i];
             int bx = px + pad, bw = pw - 2 * pad;
-            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_SEL : OV_BOX);
+            ov_row(dc, bx, y, bw, rowh, it->sel, s);
             int lx = bx + pad;
             if (it->mark) {                               /* the current stage: a Segoe UI arrow (the game serif has none) */
                 HFONT ar = CreateFontW(-(int)(24 * s), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
@@ -785,7 +808,7 @@ static void ov_draw_view(HDC dc, int W, int H, const OvView *v) {
         for (int i = 0; i < v->nitems; i++) {
             const OvItem *it = &v->items[i];
             int bx = px + pad + i * (bw + gap);
-            ov_fill(dc, bx, y, bw, rowh, it->sel ? OV_SEL : OV_BOX);
+            ov_row(dc, bx, y, bw, rowh, it->sel, s);
             if (it->sel) ov_text(dc, mid, it->label, bx, y, bw, rowh, OV_SELTEXT, DT_CENTER);
             else ov_text_sh(dc, mid, it->label, bx, y, bw, rowh, it->dim ? OV_DIMTEXT : OV_TEXT, DT_CENTER);
         }
@@ -864,7 +887,8 @@ static void ov_draw_perf(HDC dc, int H) {
         ov_text_sh(dc, f, t[i], x + lw[i], py, vw[i] + 2, ph, OV_TEXT, DT_LEFT);
         x += lw[i] + vw[i] + gap;
     }
-    DeleteObject(f); SetRect(&g_ov_perf_at, px, py, px + w, py + ph);
+    int m = (int)(6 * s) + 1;                                 /* the painted trim stands a little outside */
+    DeleteObject(f); SetRect(&g_ov_perf_at, px - m > 0 ? px - m : 0, py - m, px + w + m, py + ph + m);
 }
 
 /* a ranked search in Practice (PM_SEARCH): the launcher's gold compass (.training-card), small, turning slowly, with
@@ -1099,6 +1123,68 @@ static uint32_t ov_px_alpha(uint32_t c) {
     if (a == 255) return c | 0xFF000000u;
     return (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
 }
+/* ---------- the painted look: the launcher's brush strokes, worked out per pixel ---------- */
+static float ov_hash(int x, int y) {
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u;
+    return (float)((h ^ (h >> 16)) & 0xFFFFFF) / 16777215.0f;
+}
+static float ov_vn(float x, float y) {                        /* smooth noise, 0..1 */
+    int i = (int)floorf(x), j = (int)floorf(y); float u = x - i, v = y - j;
+    u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    return (ov_hash(i, j) * (1 - u) + ov_hash(i + 1, j) * u) * (1 - v) + (ov_hash(i, j + 1) * (1 - u) + ov_hash(i + 1, j + 1) * u) * v;
+}
+static float ov_01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+/* colour c times light, laid with cover m (0..1) over a premultiplied pixel */
+static uint32_t ov_lay(uint32_t under, COLORREF c, float light, float m) {
+    float k = 1 - m, a = 255 * m + (under >> 24) * k, r = GetRValue(c) * light, g = GetGValue(c) * light, b = GetBValue(c) * light;
+    r = (r > 255 ? 255 : r) * m + ((under >> 16) & 255) * k; g = (g > 255 ? 255 : g) * m + ((under >> 8) & 255) * k; b = (b > 255 ? 255 : b) * m + (under & 255) * k;
+    return ((uint32_t)(a + .5f) << 24) | ((uint32_t)(r + .5f) << 16) | ((uint32_t)(g + .5f) << 8) | (uint32_t)(b + .5f);
+}
+/* one row's stroke, pulled left to right: bristle lines along it, ragged ends, dry towards the right. Only where the row's flat
+ * colour still stands, so its words stay as drawn. */
+static float ov_row_at(const OvPaint *p, int i, int j, float *light) {
+    float s = (float)p->s, u = i / s, v = (j + .5f) / p->h, w = p->w / s, q = j / s, h = p->h / s; int n = p->y * 7;
+    float b = .5f * ov_vn(u * .011f + n, v * 10) + .32f * ov_vn(u * .03f + n, v * 21 + 50) + .18f * ov_vn(u * .11f, v * 34 + n);
+    *light = .62f + .78f * b;
+    float l = u - 9 * ov_vn(3.5f, v * 9 + n), r = w - u - 26 * ov_vn(9.5f, v * 12 + n) * ov_vn(1.5f, v * 5 + n);
+    float t = q - 2.4f * ov_vn(u * .02f, 7.5f + n), o = h - q - 1 - 2.4f * ov_vn(u * .017f, 3.5f + n);
+    float dry = ov_01((u / w - .72f) * 3.2f) * ov_01((b - .5f) * -5);
+    return ov_01(l / 2.5f + .5f) * ov_01(r / 3 + .5f) * ov_01(t * s + .5f) * ov_01(o * s + .5f) * (1 - .55f * dry);
+}
+/* a gold brush pulled along the four sides of a panel, over its edge; its ends run a little past the corners */
+static void ov_trim(uint32_t *px, int W, const RECT *d, const OvPaint *p) {
+    float s = (float)p->s, T = p->kind == OP_TRIM ? 3.2f : p->kind == OP_TRIM_SLIM ? 1.7f : 1.4f, past = p->kind == OP_TRIM ? 7.f : 3.5f;
+    int R = (int)((T * 1.6f + 1) * s + 1), E = (int)(past * s + 1);
+    for (int side = 0; side < 4; side++) {
+        int up = side & 1, far_ = side >> 1, len = up ? p->h : p->w, n = side * 37 + p->y;
+        for (int a = -E; a < len + E; a++) for (int c = -R; c <= R; c++) {
+            int x = up ? p->x + (far_ ? p->w - 1 : 0) + c : p->x + a, y = up ? p->y + a : p->y + (far_ ? p->h - 1 : 0) + c;
+            if (x < d->left || x >= d->right || y < d->top || y >= d->bottom) continue;
+            float A = a / s, C = c / s, L = len / s;
+            float mid = (ov_vn(A * .012f, n + .5f) - .5f) * T * .7f, half = T * (.72f + .5f * ov_vn(A * .03f, n + 9.5f));
+            float ends = past * ov_vn(C * 1.3f + n, 2.5f), m = ov_01((half - fabsf(C - mid)) * s + .5f) * ov_01((A + ends) * s) * ov_01((L + ends - A) * s);
+            if (m <= 0) continue;
+            float b = ov_vn(C * 1.5f + n, A * .025f) * .65f + ov_vn(C * 3.1f + n, A * .07f) * .35f;
+            uint32_t *q = &px[(size_t)y * W + x];
+            *q = ov_lay(*q, OV_GOLD, .58f + .66f * b - (C - mid) / T * .1f, m * (.8f + .2f * b));
+        }
+    }
+}
+/* the drawn pixels of d -> what is shown: alpha (ov_px_alpha), and the paint of the entries from `from` on */
+static void ov_finish(uint32_t *px, int W, const RECT *d, int from) {
+    for (int y = d->top; y < d->bottom; y++) for (int x = d->left; x < d->right; x++) {
+        uint32_t *q = &px[(size_t)y * W + x], c = *q & 0x00FFFFFF; const OvPaint *p = NULL;
+        if (g_ov_npt > from && (c == OV_PX(OV_BOX) || c == OV_PX(OV_SEL)))
+            for (int i = from; i < g_ov_npt; i++) {
+                const OvPaint *e = &g_ov_pt[i];
+                if (e->kind <= OP_SEL && x >= e->x && x < e->x + e->w && y >= e->y && y < e->y + e->h && c == OV_PX(e->kind ? OV_SEL : OV_BOX)) { p = e; break; }
+            }
+        if (!p) { *q = ov_px_alpha(c); continue; }
+        float light, m = ov_row_at(p, x - p->x, y - p->y, &light);
+        *q = ov_lay(ov_px_alpha(OV_PX(OV_PANEL)), p->kind ? OV_SEL : OV_BOX, light, m * (p->kind ? .96f : (g_oa[OC_BOX] + 40) / 295.f));
+    }
+    for (int i = from; i < g_ov_npt; i++) if (g_ov_pt[i].kind >= OP_TRIM) ov_trim(px, W, d, &g_ov_pt[i]);
+}
 /* the picture on the overlay window, kept while it shows: the countdown bar repaints a few columns of it */
 static HDC g_ov_mem;
 static HBITMAP g_ov_bm;
@@ -1154,7 +1240,7 @@ static int ov_take_view(const OvView *v, ULONGLONG now) {
 /* draw the current view or HUD and show it with per-pixel alpha (premultiplied, as UpdateLayeredWindow wants) */
 static void ov_present(HWND w, int W, int H) {
     if (W <= 0 || H <= 0 || !ov_surface(W, H)) return;
-    SetRectEmpty(&g_ov_bar);
+    SetRectEmpty(&g_ov_bar); g_ov_npt = 0;
     ov_fill(g_ov_mem, 0, 0, W, H, OV_KEY);
     EnterCriticalSection(&g_ov_cs);
     OvView v = g_ov_view;
@@ -1170,7 +1256,7 @@ static void ov_present(HWND w, int W, int H) {
         if (wt.view == 2) ov_draw_watch(g_ov_mem, W, H, &wt);
     }
     GdiFlush();
-    for (size_t i = 0, n = (size_t)W * H; i < n; i++) g_ov_px[i] = ov_px_alpha(g_ov_px[i]);
+    RECT all = { 0, 0, W, H }; ov_finish(g_ov_px, W, &all, 0);
     ov_show(w, NULL);
 }
 /* new numbers in the performance panel: only that corner is painted and handed to Windows, not the whole screen */
@@ -1178,9 +1264,10 @@ static void ov_perf_step(HWND w) {
     RECT d = g_ov_perf_at;
     if (!g_ov_px || !g_ov_perf.on || g_ov_view.shown || IsRectEmpty(&d) || d.right > g_ov_sz.cx || d.bottom > g_ov_sz.cy) return;
     ov_fill(g_ov_mem, d.left, d.top, d.right - d.left, d.bottom - d.top, OV_KEY);
+    int n = g_ov_npt;
     ov_draw_perf(g_ov_mem, g_ov_sz.cy);
     GdiFlush();
-    for (int y = d.top; y < d.bottom; y++) for (int x = d.left; x < d.right; x++) { uint32_t *q = &g_ov_px[(size_t)y * g_ov_sz.cx + x]; *q = ov_px_alpha(*q); }
+    ov_finish(g_ov_px, g_ov_sz.cx, &d, n); g_ov_npt = n;
     ov_show(w, &d);
 }
 /* the compass turns: its square only */

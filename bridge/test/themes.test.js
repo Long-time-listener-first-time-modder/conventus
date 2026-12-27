@@ -24,9 +24,9 @@ test('formatColor writes rgba with a short alpha', () => {
 test('the default theme is Moonlit, painted: the shipped health bar pack has the same colours, and so does the overlay without a pack', () => {
   const pack = readZip(fs.readFileSync(DEFAULT_PACK)), file = n => pack.find(e => e.name === n).data, { fontFile, ...look } = JSON.parse(file('bars.json').toString('utf8')).theme;
   const { font, buttonFinish, ...own } = BUILTIN.default.values;
-  const { selected, selectedText, ...rest } = own, { selected: row, selectedText: words, ...pack2 } = look;
+  const { selected, selectedText, ...rest } = own, { selected: row, selectedText: words, buttonFinish: paint, ...pack2 } = look;
   assert.deepEqual(rest, pack2); assert.equal(words, selected);   // in the game the selected row is a brighter blue with gold words, as a highlighted button is here
-  assert.equal(row, 'rgba(56,78,138,1)'); assert.equal(font, 'Cinzel Decorative'); assert.equal(BUILTIN.default.look, 'game'); assert.equal(buttonFinish, 'painted');
+  assert.equal(row, 'rgba(56,78,138,1)'); assert.equal(paint, 'painted'); assert.equal(font, 'Cinzel Decorative'); assert.equal(BUILTIN.default.look, 'game'); assert.equal(buttonFinish, 'painted');
   assert.equal(fullValues(BUILTIN.default).scene, 'crimson'); assert.equal(fullValues(BUILTIN.default).dim, 0);
   assert.ok(file(fontFile).equals(fs.readFileSync(new URL('../../ui/fonts/CinzelDecorative.ttf', import.meta.url))));   // the launcher's copy of the same font
   const css = fs.readFileSync(new URL('../../ui/style.css', import.meta.url), 'utf8');       // the first paint, before look.js: the same values

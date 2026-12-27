@@ -17,7 +17,7 @@ import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
 import { validatePack, frameIcon, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, timerPitch, oldPackFixes, arcGlow, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
-import { barsMethods, DEFAULT_PACK, BARS_BUILD } from '../src/healthbars-agent.js';
+import { barsMethods, DEFAULT_PACK, MORE_PACKS, BARS_BUILD } from '../src/healthbars-agent.js';
 import { readZip, writeZip } from '../src/themes.js';
 import { barsTiles, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
 
@@ -587,9 +587,10 @@ test('overlayStyle: plain values for the game overlay; nothing for a pack withou
   assert.equal(s.hint, '87847dff');                                                  // quiet text: half way between the text and the panel
   assert.equal(s.plate, '100e0db8'); assert.deepEqual(s.nameFill, ['fff4d6ff', 'c49c48ff']); assert.equal(s.nameOutline, '4e3e1dff');
   assert.equal(s.font, 'gilt\\name.ttf'); assert.equal(s.face, 'Gilt Face'); assert.equal(s.nameFace, 'Gilt Face');
-  assert.deepEqual([s.shape, s.corner, s.marks, s.line], ['cut', 10, 0, 2]);
+  assert.deepEqual([s.shape, s.corner, s.marks, s.line, s.paint], ['cut', 10, 0, 2, 0]);                                    // brush strokes only for a pack that asks for them
   const t = overlayStyle({ theme: { title: 'rgba(1,2,3,1)' } }, 'x', {});
   assert.equal(t.face, undefined); assert.equal(t.nameFill, undefined); assert.equal(t.marks, 1);
+  assert.equal(overlayStyle({ theme: { buttonFinish: 'painted' } }, 'x', {}).paint, 1);
 });
 
 test('barsApply writes the overlay look next to the packs, barsPrepare keeps it right, the game\'s own removes it', async () => {
@@ -702,4 +703,17 @@ test('/healthbars: index, game pictures, starter, apply, install, delete; change
     assert.equal((await post('/healthbars/apply', JSON.stringify({ id: null }))).body.applied, null);
     assert.equal(fs.existsSync(pakAt(a)), false);
   } finally { srv.close(); }
+});
+
+test('the other shipped packs join the list once, unchosen; a deleted one stays away; a newer copy replaces the old', async () => {
+  const f = defaultPack(), a = fakeAgent({ barsMore: [f] }), s = a.barsStore();
+  await a.barsFirstUse(); assert.ok(s.get('gilt')); assert.equal(readApplied(s.dir), null);
+  fs.writeFileSync(f, zipPack({ name: 'Gilt 2', pictures: { T_LifeGauge_Fill: 'a.png' } }, { 'a.png': readZip(fs.readFileSync(f)).find(e => e.name === 'a.png').data }));
+  await a.barsFirstUse(); assert.equal(s.get('gilt').name, 'Gilt 2');
+  s.remove('gilt'); await a.barsFirstUse(); assert.equal(s.get('gilt'), null);
+});
+
+test('Conventus Moonlit: a whole pack, the same pictures and look as Conventus Gilt', () => {
+  const [g, m] = [DEFAULT_PACK, MORE_PACKS[0]].map(p => { const s = createBarsStore(tmp()); return s.get(s.install(fs.readFileSync(p)).id); });
+  assert.equal(m.name, 'Conventus Moonlit'); assert.deepEqual(Object.keys(m.pictures).sort(), Object.keys(g.pictures).sort()); assert.deepEqual(m.theme, g.theme);
 });

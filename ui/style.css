@@ -206,7 +206,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .queue li:nth-child(-n+2) { color: var(--vellum); font-weight: 700; }
 .chat { display: flex; flex-direction: column; padding: 0; }
 .chat-log { flex: 1; overflow-y: auto; padding: var(--s4) var(--s5); }
-.chat-line { margin: 0 0 var(--s2); max-width: 72ch; }
+.chat-line { margin: 0 0 var(--s2); max-width: 72ch; overflow-wrap: anywhere; }   /* a link or a long word breaks instead of running out */
 .chat-line b { font-weight: 700; color: var(--gilt); margin-right: var(--s2); }
 .chat-line.me b { color: #9cc0ff; }
 .chat-line.sys { color: var(--vellum-dim); font-style: italic; }
@@ -565,7 +565,6 @@ body:has(.searching:not([hidden]) .offer:not([hidden])) .pad-hints { bottom: 156
 .options .game-gfx .hint, .options .game-gfx #gfx-apply, .options .game-gfx .toggle-row { grid-column: 1 / -1; }
 /* Sound tab: two of everything per row, also the 3D switch beside its button */
 .options .game-gfx .toggle-row.snd-half, .options #light-gfx .toggle-row { grid-column: auto; }
-.options #snd-find { width: 100%; }
 /* Screen tab: screen, resolution, display and V-Sync in one row; HDR below it, settings left and sliders right */
 .options .screen-gfx { display: grid; gap: var(--s3); }
 /* Launcher tab: theme and background across, then each sound switch beside its volume, the two privacy switches side by side */
@@ -896,7 +895,7 @@ dialog.arrange::backdrop { background: none; }
 .arrange-bar .row { align-items: end; gap: var(--s3); }
 .arrange-bar .te-tabs { flex-wrap: wrap; margin-top: 0; }
 .arrange-snap { margin: 0; display: flex; gap: var(--s2); align-items: center; }
-.arrange-snap select { width: auto; margin: 0; }
+.arrange-snap select { width: auto; min-width: 8em; margin: 0; }
 #theme-editor::backdrop { background: rgba(4,5,12,.15); }   /* the live preview stays visible behind the editor */
 #theme-editor .te-rows { display: grid; gap: 6px; max-height: calc(var(--vh) * 58); overflow-y: auto; padding-right: var(--s2); }
 #te-names { display: grid; gap: 6px; padding-right: var(--s2); }
@@ -947,7 +946,7 @@ body[data-look="game"] .osk-text { border-color: var(--t-border); background: va
 .firstrun-card li { margin: var(--s1) 0; }
 .firstrun-card .row { display: flex; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }
 
-/* the pad is in use (app.js setPadNav): the mouse lets go - no pointer, no hover highlight, nothing reacts under it,
+/* the pad or the arrow keys are in use (app.js setPadNav): the mouse lets go - no pointer, no hover highlight, nothing reacts under it,
    so only the pad's selection shows. The next mouse move brings it back. */
 body.pad-nav, body.pad-nav * { cursor: none !important; }
 body.pad-nav #app, body.pad-nav dialog { pointer-events: none; }
@@ -1032,7 +1031,7 @@ dialog.watch.full::backdrop { background: transparent; }
 .watch-bar span:first-child { text-align: right; }
 .watch-bar b { font-family: var(--display); font-size: 28px; color: var(--t-text, var(--vellum)); white-space: nowrap; }
 .watch-bar small { grid-column: 1 / -1; text-align: center; color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
-dialog.watch .chat-log { flex: 1; min-height: 0; }
+dialog.watch .chat-log { flex: 1; min-height: 0; margin: 14px 14px 0; padding: 0 var(--s3); }   /* clear of the painted trim: scrolled lines end before it */
 dialog.watch .chat-input { padding: var(--s3) var(--s4); }
 dialog.watch .chat-input input { flex: 1; min-width: 0; }
 .watch-actions { display: flex; gap: var(--s3); justify-content: center; padding: 0 var(--s4) var(--s2); }
@@ -1206,7 +1205,7 @@ body:not(.lowfx) #screen-match.vs-clouded.vs-in .vs-mid { animation: vs-moonrise
 
 
 /* a gamepad in use: the pad-hints legend shows the buttons, so the keyboard sentence under the select grid steps aside */
-body.pad-nav #cs-hint { visibility: hidden; }
+body.pad-used #cs-hint { visibility: hidden; }
 
 /* lobby: each member's status (looking to fight / just chatting / fighting) and the fights running now, each watchable */
 .member .lstat { font-size: 12px; white-space: nowrap; color: var(--vellum-dim); }
@@ -1669,3 +1668,45 @@ dialog.rank-up::backdrop { background: transparent; }
 #profile-card .pick-badges label.check { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 #profile-card .badge { flex: none; }
 #profile-card > .row { margin-top: var(--s2); }
+
+/* ---------- settings as one list (Options, Fighter lighting per stage) ----------
+   A setting a line: its name on the left, its value on the right, so on a controller up / down is the line and left / right
+   the value. What the highlighted one does stands under the list (#opt-about), not in every line. */
+.opt-list, .opt-list :is(.game-gfx, .screen-gfx, .hdr-opts, .hdr-sliders, .bind-grid, .perf-toggles) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-items: center; align-content: start; }
+.options .opt-list[data-panel] { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.opt-list[hidden], .opt-list [hidden] { display: none; }
+
+.opt-list :is(.hdr-sliders, .hint, .toggle-row, .opt-row, .game-gfx > *, .theme-btns > .btn) { grid-column: 1 / -1 !important; grid-row: auto !important; }
+.opt-list .opt-row, .options .opt-list label.opt-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.5em minmax(0, 46%); align-items: center; gap: 0 var(--s3); min-height: 37px; margin: 0; padding: 1px var(--s3); text-align: left;
+  font-size: 17px; color: var(--vellum); border-bottom: 1px solid rgb(from var(--t-border, #8a6a2f) r g b / .22); }
+.opt-list .opt-row:focus-within, .options .opt-list label.opt-row:focus-within { color: var(--hl); background: linear-gradient(90deg, rgb(from var(--t-buttonHover, #2b3352) r g b / .7), transparent 60%); }
+.opt-list .opt-row > small, .opt-list .toggle-row small { display: none; }
+.opt-list .opt-row > output, .options .opt-list label.opt-row > output { grid-column: 2; text-align: right; color: var(--vellum); }
+.opt-list .opt-row > :is(select, input, button), .options .opt-list label.opt-row > :is(select, input, button) { grid-column: 3; width: 100%; height: 34px; min-height: 0; margin: 0; padding-block: 0; justify-self: stretch; }
+.opt-list .toggle-row, .options .opt-list .toggle-row { flex-direction: row-reverse; justify-content: space-between; min-height: 37px; padding: 1px var(--s3); }
+.opt-list .toggle-row span { font-size: 17px; }
+.opt-list .opt-row > span { font: inherit; }
+.opt-list .bind-row, .options .opt-list label.bind-row { grid-template-columns: minmax(0, 1fr) 4.5em minmax(0, 46%); }
+.opt-list > .btn, .options .opt-list :is(.game-gfx, .hdr-opts) > .btn[id] { justify-self: end; width: 46%; margin: 1px 0; }
+.opt-list .theme-row, .opt-list .theme-btns { display: contents; }
+.opt-list .theme-btns .btn { justify-self: end; width: 46%; }
+.opt-list .hint { margin: 0; padding: 0 var(--s3); }
+.opt-list .row { margin: var(--s1) 0 0; justify-content: flex-end; }
+.options #opt-about { flex: none; min-height: 1.5em; margin: 0; padding: var(--s1) var(--s3) 0; text-align: center; }
+.stage-light .opt-list { width: 100%; }
+.stage-light { gap: var(--s2); }
+
+/* dropdown lists are part of the page (Edge 135 and later; older ones open the system's own list): the launcher's colours, never larger than
+   the window, on the side with room, with its own scrolling */
+@supports (appearance: base-select) {
+  select, body[data-look] select, ::picker(select) { appearance: base-select; }
+  select { justify-content: center; align-items: center; white-space: nowrap; }
+  select::picker-icon { display: none; }
+  ::picker(select) { box-sizing: border-box; min-width: anchor-size(self-inline); max-width: 90vw; max-height: 44vh; overflow-y: auto; margin: 2px 0; padding: 4px; border: 1px solid var(--t-selected, var(--gilt)); border-radius: 0;
+    background: rgb(from var(--t-panel, #12172b) r g b / .98); color: var(--t-text, var(--vellum)); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  select option { justify-content: center; min-height: 34px; padding: 4px var(--s3); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; }
+  body[data-look="game"] select option { background: none; }
+  select option::checkmark { display: none; }
+  select option:checked { color: var(--hl); }
+  select option:is(:hover:not(.pad-nav *), :focus-visible) { background: var(--t-buttonHover, #2b3352); color: var(--hl); outline: none; }
+}

@@ -532,8 +532,12 @@ sync. This only happens when game files are missing or damaged: in Steam, right-
 ## Options
 
 Options has seven tabs: Game, Sound, Controls, Launcher, Help, Account and Advanced. **LB / RB** switch between them on a pad.
-Advanced has three sections: Lighting and ground, Health bars, and Troubleshooting. **LT / RT** switch between those. Settings with a list of choices show as **‹ value ›**: step through them with Left / Right, or click the
-arrows.
+Game has two sections (Graphics, Screen and HDR) and Advanced has three (Lighting and ground, Health bars, Troubleshooting).
+**LT / RT** switch between those.
+
+Each tab is one list. **Up / Down** choose a setting, **Left / Right** change it; hold them to go faster. **A** turns a switch
+on or off and presses buttons. The line under the list says what the highlighted setting does. With the mouse, click the arrows of a **‹ value ›**,
+or its middle for the whole list.
 
 ### Game
 
@@ -552,8 +556,8 @@ arrows.
   about 8 ms later at 120 Hz and 15 ms at 144 Hz, but a button press counts at the same moment. Watching, replays and the
   game's own online modes stay at 60.
 - **Background blur** is the soft focus behind the fighters. Off makes the stage sharp.
-- **Screen** picks the monitor or TV for the game; the launcher moves there too. **Resolution**, **display mode**
-  (Borderless or Window) and **V-Sync** are here as well. These restart the game. The mod needs a normal window, so the
+- **Screen** (on Screen and HDR) picks the monitor or TV for the game: Left / Right to the one you want, then **A**. The launcher moves there too. **Resolution**, **Display**
+  (Borderless or Window) and **V-Sync** are on Graphics. These restart the game. The mod needs a normal window, so the
   launcher always starts the game borderless: if exclusive fullscreen was picked in the game's own Options, it switches
   back at the next start.
 - **HDR output** turns on the game's own HDR for that screen, if the screen supports it and HDR is on in Windows.
@@ -693,6 +697,8 @@ pasted on in dark places. Choose a stage, compare the game's own look with the s
 - **Stage colors**: gives those extra lights the colors of the stage, like orange at sunset or blue under the moon. One of them shines up
   from below in the color of the floor. On Astral Chaos this is the Firelight switch.
 
+On a controller, **LB / RB** go through the stages, **Y** is Use suggested and **X** is Reset stage.
+
 **Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
 also in a fight, and only on your screen.
 
@@ -704,8 +710,9 @@ Swap the game's health bars, timer and fight lettering for other pictures.
 
 ![Options: Health bars](docs/images/55-options-health-bars.jpg)
 
-- **Conventus Gilt** comes with the launcher and is on from the start. The button with its name opens all packs as
-  pictures; choose one to use it. The game loads health bars when it starts, so this restarts it (never during a match). **The game's own** puts the original bars back.
+- **Conventus Gilt** and **Conventus Moonlit** come with the launcher; Gilt is on from the start. Moonlit puts the painted moon behind the
+  timer, with silver-blue health and small moons for won rounds. The button with its name opens all packs as
+  pictures; choose one to use it. The game loads health bars when it starts, so choosing one restarts it (never during a match). **The game's own** puts the original bars back.
 - **More** (Y, or the Menu key) holds the rest. **See every picture** shows each one as **Game | Pack**.
 - **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
   its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
@@ -786,7 +793,8 @@ Button icons follow the controller you use (Xbox, PlayStation, Switch, or the bu
 
 If Share / View and Options / Menu do nothing on a fightstick, switch off its tournament lock, then run **Set up controller** again.
 
-Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad**:
+Every launcher screen works with the **mouse**, the **keyboard** and a **gamepad**. Whichever you used last steers, so only one
+thing is ever highlighted; the mouse pointer hides until you move it.
 
 | Action | Keyboard | Pad |
 |---|---|---|

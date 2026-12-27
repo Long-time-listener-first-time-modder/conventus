@@ -195,8 +195,12 @@
       </div>
       <!-- Game: the screen, the game's graphics and its HDR output (hdr-ui.js) -->
       <div class="tab-panel" data-panel="game" data-back-to="#screen-options .tab.is-on">
+        <div class="tabs sub-tabs" role="tablist" data-tabs>
+          <button type="button" role="tab" class="tab is-on" data-tab="graphics" aria-selected="true">Graphics</button>
+          <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen and HDR</button>
+        </div>
+        <div class="tab-panel opt-list" data-panel="graphics" data-back-to="#screen-options .sub-tabs .tab.is-on">
         <div class="game-gfx" id="game-gfx">
-          <label class="opt-row">Screen<select id="hdr-screen"></select></label>
           <label class="opt-row">Resolution<select id="gfx-res"></select></label>
           <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
           <label class="opt-row">V-Sync<select id="gfx-vsync"><option value="0">Off</option><option value="1">On</option></select></label>
@@ -209,7 +213,10 @@
           <button class="btn" type="button" id="gfx-apply">Apply (restarts the game)</button>
           <p class="hint" id="gfx-status">Resolution, Display, V-Sync and Quality need Apply; the rest does not. Lower Render scale if the frame rate drops.</p>
         </div>
+        </div>
+        <div class="tab-panel opt-list" data-panel="screen" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
         <div class="screen-gfx" id="screen-gfx">
+          <label class="opt-row">Screen<small>The screen the game runs on. A moves it there; the game restarts.</small><select id="hdr-screen" data-confirm></select></label>
           <div class="hdr-opts" id="hdr-opts">
             <label class="toggle-row"><input type="checkbox" class="toggle" id="hdr-on"><span>HDR output<small>The game's own HDR for this screen. The game restarts when you switch it.</small></span></label>
             <label class="opt-row">HDR curve<select id="hdr-curve"><option value="1000">1000 nits (monitors)</option><option value="2000">2000 nits (bright TVs)</option></select></label>
@@ -218,9 +225,10 @@
             <p class="hint" id="hdr-hint"></p>
           </div>
         </div>
+        </div>
       </div>
       <!-- Sound: levels, presets, sound delay and headphone 3D sound in the game (ui/sound.js, hook/sound.inc.c). Only on this PC. -->
-      <div class="tab-panel" data-panel="sound" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="sound" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="game-gfx" id="snd-gfx">
           <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <label class="opt-row">Preset<select id="snd-preset"><option value="game">Game default</option><option value="competitive">Competitive</option><option value="music">Music</option><option value="custom">Custom</option></select></label>
@@ -239,16 +247,15 @@
       </div>
       <!-- Controls: which game button each controller button presses in launcher fights (ui/binds.js, hook/binds.inc.c).
            The rows sit as on an Xbox-layout fightstick: top X Y RB LB, bottom A B RT LT (app.js renderBinds). -->
-      <div class="tab-panel" data-panel="controls" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="controls" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="row pad-row"><button class="btn" type="button" id="pad-setup">Set up controller</button><span class="hint" id="pad-status" role="status"></span></div>
         <label class="opt-row">Button icons<select id="pad-icons-pick"><option value="auto">Match my controller</option><option value="xbox">Xbox</option><option value="ps">PlayStation</option><option value="ns">Switch</option><option value="any">By position</option></select></label>
-        <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-on"><span>Use these buttons in fights<small>Off: the buttons you set in the game's own Options.</small></span></label>
+        <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-on"><span>Use these buttons in fights<small>Off: the buttons you set in the game's own Options. Changes apply at once, also in a fight; your opponent sees the moves you make, whatever you bound.</small></span></label>
         <div class="bind-grid" id="bind-grid"></div>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
         <div class="row"><button class="btn" type="button" id="bind-reset">Reset to the game's layout</button></div>
-        <p class="hint">Applies at once, also in a fight. Your opponent sees the moves you make, whatever either of you bound. Try them with Button check in any lobby.</p>
       </div>
-      <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
           <div class="opt-row"><span>Theme</span><button class="btn opt-pick" type="button" id="opt-theme">Default</button></div>
           <div class="theme-btns">
@@ -286,7 +293,7 @@
           <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
           <button type="button" role="tab" class="tab" data-tab="trouble" aria-selected="false">Troubleshooting</button>
         </div>
-        <div class="tab-panel" data-panel="lighting" data-back-to="#screen-options .sub-tabs .tab.is-on">
+        <div class="tab-panel opt-list" data-panel="lighting" data-back-to="#screen-options .sub-tabs .tab.is-on">
           <div class="game-gfx" id="light-gfx">
             <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-soft"><span>Soft shadows<small>Sharp at the feet, softer further away.</small></span></label>
             <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-contact"><span>Contact shadows<small>Grounds feet and grass.</small></span></label>
@@ -297,9 +304,9 @@
             <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-fire"><span>Firelight on Astral Chaos<small>The giant burning eye lights up the floor and the fighters.</small></span></label>
             <label class="opt-row">Brightness <output id="lit-bright-out"></output><small>Only for players without HDR. 100% is the original game.</small><input type="range" id="lit-bright" min="40" max="130" step="5"></label>
             <label class="opt-row">Lighter shadows <output id="lit-shade-out"></output><small>Only for players without HDR. It does nothing while HDR output is on.</small><input type="range" id="lit-shade" min="0" max="100" step="10"></label>
-            <div class="opt-row"><span>Fighter lighting per stage</span><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
-            <div class="opt-row"><span>Ground textures</span><button class="btn" type="button" id="ground-open">Download</button></div>
-            <p class="hint">The lighting applies at once and is off in the original game; if the frame rate drops, turn things off one by one. Switching ground textures restarts the game.</p>
+            <div class="opt-row"><span>Fighter lighting per stage</span><small>How strongly each stage lights the fighters, and in which colors.</small><button class="btn" type="button" id="stage-light-open">Adjust</button></div>
+            <div class="opt-row"><span>Ground textures</span><small>Sharper floors to download. Switching them restarts the game.</small><button class="btn" type="button" id="ground-open">Download</button></div>
+            <p class="hint" data-about hidden>The lighting applies at once and is off in the original game. If the frame rate drops, turn things off one by one.</p>
           </div>
         </div>
         <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
@@ -312,7 +319,7 @@
           <div class="bars-preview" id="bars-preview"></div>
           <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so choosing others restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up with the others.</p>
         </div>
-        <div class="tab-panel" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+        <div class="tab-panel opt-list" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
           <div class="perf-toggles">
             <p class="hint">Show in fights, at the bottom left:</p>
             <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-fps"><span>FPS<small>Frames per second.</small></span></label>
@@ -328,6 +335,7 @@
           <div class="row"><button class="btn" type="button" id="opt-server-reset">Reset to default</button><button class="btn btn-gilt" type="submit">Use this server</button></div>
         </div>
       </div>
+      <p class="hint" id="opt-about" aria-live="polite"></p><!-- what the highlighted setting does (its <small>) -->
     </form>
   </section>
 
@@ -679,15 +687,13 @@
   <!-- Fighter lighting per stage (ui/stage-light.js): the game's own look beside the suggested one, two sliders and the stage's colors -->
   <dialog class="frame training-card stage-light" id="stage-light" aria-labelledby="sl-title">
     <h2 id="sl-title">Fighter lighting per stage</h2>
-    <div class="sl-top">
-      <label class="opt-row sl-pick">Stage<select id="sl-stage"></select></label>
-      <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors<small>The fighter lights take the colors of the stage around them, and one shines up from the floor.</small></span></label>
-    </div>
+    <div class="opt-list"><label class="opt-row">Stage<select id="sl-stage"></select></label></div>
     <div class="sl-pics">
       <figure><img id="sl-own" alt="The stage with the game's own light" width="880" height="495"><figcaption>Game default</figcaption></figure>
       <figure><img id="sl-sug" alt="The stage with the suggested light" width="880" height="495"><figcaption id="sl-sug-cap"></figcaption></figure>
     </div>
-    <div class="sl-sliders">
+    <div class="opt-list">
+      <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors on the fighters</span></label>
       <label class="opt-row">Fighter lights <output id="sl-fighters-out"></output><input type="range" id="sl-fighters" min="0" max="100" step="5"></label>
       <label class="opt-row">Stage light <output id="sl-light-out"></output><input type="range" id="sl-light" min="100" max="200" step="10"></label>
     </div>

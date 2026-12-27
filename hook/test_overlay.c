@@ -357,14 +357,15 @@ static int look(const char *packs, const char *out, int W, int H) {
     fh.bfType = 0x4D42; fh.bfOffBits = sizeof(fh) + sizeof(bi.bmiHeader); fh.bfSize = fh.bfOffBits + W * H * N * 4;
     fwrite(&fh, sizeof(fh), 1, f); fwrite(&bi.bmiHeader, sizeof(bi.bmiHeader), 1, f);
     for (int k = 0; k < N; k++) {
-        ov_fill(dc, 0, 0, W, H, OV_KEY);
+        ov_fill(dc, 0, 0, W, H, OV_KEY); g_ov_npt = 0;
         OvView v;
         if (k == 0) ov_draw_hud(dc, W, H);
         else if (k == 3) ov_draw_watch(dc, W, H, &w);
         else { const char *j = k == 1 ? menu : prac; if (!ov_parse_view(j, (int)strlen(j), &v)) return 1; ov_draw_view(dc, W, H, &v); }
         GdiFlush();
+        RECT all = { 0, 0, W, H }; ov_finish(px, W, &all, 0);
         for (int i = 0; i < W * H; i++) {                  /* as UpdateLayeredWindow would: over a bluish-grey scene, light to dark */
-            uint32_t c = ov_px_alpha(px[i]), a = c >> 24; int y = i / W, x = i % W, s = 40 + (x * 120 / W) + (y * 50 / H) + ((x / 40 + y / 40) & 1) * 8;
+            uint32_t c = px[i], a = c >> 24; int y = i / W, x = i % W, s = 40 + (x * 120 / W) + (y * 50 / H) + ((x / 40 + y / 40) & 1) * 8;
             uint32_t r = ((c >> 16) & 255) + s * (255 - a) / 255, g = ((c >> 8) & 255) + (s + 8) * (255 - a) / 255, b = (c & 255) + (s + 24) * (255 - a) / 255;
             px[i] = (r << 16) | (g << 8) | b;
         }

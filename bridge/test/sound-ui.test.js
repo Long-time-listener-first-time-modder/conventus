@@ -14,7 +14,7 @@ test('Sound tab: every control once; Game volume moved here and keeps its saved 
   const p = panel('sound');
   for (const id of ['gfx-vol', 'snd-preset', 'snd-music', 'snd-effects', 'snd-voices', 'snd-announcer', 'snd-delay', 'snd-hrtf', 'snd-profile', 'snd-find', 'snd-spread', 'snd-distance', 'snd-status']) {
     assert.match(p, new RegExp(`id="${id}"`), id); assert.equal(html.split(`id="${id}"`).length, 2, id + ' once'); }
-  assert.doesNotMatch(panel('game'), /gfx-vol|game volume/i);
+  assert.doesNotMatch(html.slice(html.indexOf('data-panel="game"'), html.indexOf('data-panel="sound"')), /gfx-vol|game volume/i);
   assert.match(app, /localStorage\.getItem\('sc6\.gameVolume'\)/);
   for (const id of ['music', 'effects', 'voices', 'announcer']) assert.match(p, new RegExp(`id="snd-${id}" min="0" max="150" step="5"`));
   assert.match(p, /id="snd-spread" min="0" max="200" step="5"/); assert.match(p, /id="snd-distance" min="0" max="100" step="5"/);

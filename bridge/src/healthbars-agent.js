@@ -21,12 +21,15 @@ import { artStamp } from './gameart/extract.js';
 export const DEFAULT_BARS_DIR = path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'SC6Netplay', 'healthbars');
 /** the pack the launcher ships with: on from the first game start, until the player chooses in Options (launcher.js sets barsDefault) */
 export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-gilt.sc6bars', import.meta.url));
+/** shipped beside it, to choose in Options (launcher.js sets barsMore) */
+export const MORE_PACKS = [fileURLToPath(new URL('./healthbars-packs/conventus-moonlit.sc6bars', import.meta.url))];
 /** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed; 3: older Conventus packs
  *  brought in line, healthbars.js oldPackFixes): an applied pack is rebuilt at the next game start. */
 export const BARS_BUILD = '|bars4';
 const BUNDLED = '.bundled';                             // in a pack folder: the hash of the shipped pack it holds
 const markBundled = (store, id, buf) => fs.writeFileSync(path.join(store.folder(id), BUNDLED), crypto.createHash('sha256').update(buf).digest('hex'));
 const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once
+const ADDED = '.added-';                                // + pack id, in the packs folder: a shipped pack was put in the list once (deleted since: it stays away)
 const LOCKED = ['EBUSY', 'EPERM', 'EACCES'];
 const GAME_PICS = '.game';                              // inside the packs folder: the game's own pictures (a cache)
 
@@ -104,7 +107,9 @@ export const barsMethods = {
 
   /** before a game start, until a choice was made: the shipped pack is installed and put on. Never stops the start. */
   async barsFirstUse() {
+    this.barsAddShipped();
     this.barsRefreshDefault();
+    for (const f of this.barsMore ?? []) this.barsRefreshDefault(f);
     try {
       const store = this.barsStore(), chosen = path.join(store.dir, CHOSEN);
       if (!this.barsDefault || fs.existsSync(chosen)) return;
@@ -117,15 +122,25 @@ export const barsMethods = {
     } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
   },
 
+  /** the other shipped packs join the list, each once */
+  barsAddShipped() {
+    for (const f of this.barsMore ?? []) try {
+      const store = this.barsStore(), id = path.parse(f).name, mark = path.join(store.dir, ADDED + id);
+      if (fs.existsSync(mark)) continue;
+      if (!store.get(id)) { const buf = fs.readFileSync(f); store.install(buf, { id }); markBundled(store, id, buf); }
+      fs.writeFileSync(mark, '');
+    } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
+  },
+
   /** before a game start: the shipped pack, once installed, is kept as this launcher ships it (a launcher update can
    *  fix its pictures). A copy from a launcher before this check counts when its name is the shipped pack's. Never stops
    *  the start. */
-  barsRefreshDefault() {
+  barsRefreshDefault(file = this.barsDefault) {
     try {
-      if (!this.barsDefault) return;
-      const store = this.barsStore(), id = path.parse(this.barsDefault).name, have = store.get(id);
+      if (!file) return;
+      const store = this.barsStore(), id = path.parse(file).name, have = store.get(id);
       if (!have) return;
-      const buf = fs.readFileSync(this.barsDefault), hash = crypto.createHash('sha256').update(buf).digest('hex');
+      const buf = fs.readFileSync(file), hash = crypto.createHash('sha256').update(buf).digest('hex');
       let was = null; try { was = fs.readFileSync(path.join(store.folder(id), BUNDLED), 'utf8'); } catch {}
       if (was === hash) return;
       if (was === null) {                                   // installed before this check: ours only when the name is ours
@@ -168,6 +183,7 @@ export const barsMethods = {
     const store = this.barsStore(), p = url.pathname;
     if (req.method === 'GET') {
       if (p === '/healthbars/index.json') {
+        this.barsAddShipped();
         const a = readApplied(store.dir);
         return json(200, { packs: store.list(), applied: a?.id ?? null, dir: store.dir, game: this.barsGamePictures(), last: this._barsLast ?? null });
       }

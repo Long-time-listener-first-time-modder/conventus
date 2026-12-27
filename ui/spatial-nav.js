@@ -47,6 +47,19 @@ export function nearestInDirection(from, rects, dir, { wrap = true } = {}) {
   return best;
 }
 
+/** Up / down from a dropdown or slider, whose left / right change its value: first the controls beside it, in reading order.
+ *  Index of the one to go to, or -1: nothing beside it on that side (nearestInDirection decides). */
+export function rowStep(rects, cur, dir) {
+  if (dir !== 'up' && dir !== 'down') return -1;
+  const a = rects[cur], sign = dir === 'down' ? 1 : -1;
+  let best = -1, bestD = Infinity;
+  rects.forEach((r, i) => {
+    const y = center(r).y, d = (r.left - a.left) * sign;
+    if (i !== cur && y > a.top && y < a.bottom && d > 1 && d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
 export const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 /** B / Esc one level up: the control a region (data-back-to="selector, selector") hands focus back to, or null when the

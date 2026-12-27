@@ -466,15 +466,16 @@ test('Options: the Game tab holds the screen, the graphics and HDR, with one App
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs.slice(0, 10), ['game', 'sound', 'controls', 'launcher', 'help', 'account', 'advanced', 'lighting', 'bars', 'trouble']);   // the last three: the sections of Advanced
-  const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
-  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'screen-setup-open']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
+  assert.deepEqual(tabs.slice(0, 12), ['game', 'sound', 'controls', 'launcher', 'help', 'account', 'advanced', 'graphics', 'screen', 'lighting', 'bars', 'trouble']);   // the last five: the sections of Game and Advanced
+  const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel', i + 10)); };
+  for (const id of ['hdr-screen', 'hdr-opts', 'screen-setup-open']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on Screen and HDR');
+  for (const p of ['graphics', 'screen']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="game"') && html.indexOf(`data-panel="${p}"`) < html.indexOf('data-panel="sound"'));
   for (const id of ['stage-light-open', 'ground-open']) assert.match(panel('lighting'), new RegExp(`id="${id}"`), id); assert.match(panel('trouble'), /id="opt-server"/);
   for (const p of ['lighting', 'bars', 'trouble']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="advanced"')); assert.match(html, /data-panel="bars" data-back-to="#screen-options \.sub-tabs \.tab\.is-on"/, 'B goes to the section, then to the tab');
   assert.match(app, /switchTab\(e\.key === 'ZonePrev' \? -1 : 1, true\)/, 'LT / RT step through the sections'); assert.match(app, /querySelectorAll\(':scope > \[data-panel\]'\)/, 'a tab only switches its own pages');
-  for (const id of ['gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-apply']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
-  assert.match(panel('game'), /<option value="200">Overkill \(200%\)<\/option>/);
-  assert.match(panel('game'), /<option value="steady">Steady TAA<\/option>/);
+  for (const id of ['gfx-res', 'gfx-mode', 'gfx-vsync', 'gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-apply']) assert.match(panel('graphics'), new RegExp(`id="${id}"`), id + ' on Graphics');
+  assert.match(panel('graphics'), /<option value="200">Overkill \(200%\)<\/option>/);
+  assert.match(panel('graphics'), /<option value="steady">Steady TAA<\/option>/);
   assert.match(css, /\.options \{ max-width: 1100px;/);
   assert.match(app, /t: 'game-aa', mode: gameAa\(\)/, 'anti-aliasing sent on connect');
   assert.match(app, /scale: Number\(\$\('#gfx-scale'\)\.value\)/, 'render scale saved with the screen profile');
@@ -485,7 +486,7 @@ test('Options > Lighting: seven switches, all off by default, sent on change and
   const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
   const i = html.indexOf('data-panel="lighting"');
   assert.ok(i > 0, 'the panel is there');
-  const panel = html.slice(i, html.indexOf('<div class="tab-panel"', i + 10));
+  const panel = html.slice(i, html.indexOf('<div class="tab-panel', i + 10));
   for (const [k, name] of [['soft', 'Soft shadows'], ['contact', 'Contact shadows'], ['distant', 'Distant shadows'], ['ambient', 'Deeper ambient shading'], ['bounce', 'Brighter bounce light'], ['glow', 'Glowing eyes and weapons'], ['fire', 'Firelight on Astral Chaos']]) {
     assert.match(panel, new RegExp(`<label class="toggle-row"><input type="checkbox" class="toggle" id="lit-${k}"><span>${name}<small>`), name);
   }

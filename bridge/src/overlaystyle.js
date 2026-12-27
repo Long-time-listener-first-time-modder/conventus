@@ -95,7 +95,7 @@ export function overlayStyle(pack, id, fonts) {
   for (const [k, from] of [['panel', 'panel'], ['border', 'border'], ['title', 'title'], ['text', 'text'], ['button', 'button'], ['selected', 'selected'], ['selectedText', 'selectedText'], ['hot', 'highlight']]) if (pack.theme) o[k] = hex(c(from));
   if (pack.theme) {
     o.hint = hex(mix(muted, panel, muted.a)); o.dim = hex(mix(text, panel, 0.42));
-    Object.assign(o, { shape: v.panelShape, corner: v.panelCorner, marks: v.cornerMarks === 'on' ? 1 : 0, line: v.borderWidth });
+    Object.assign(o, { shape: v.panelShape, corner: v.panelCorner, marks: v.cornerMarks === 'on' ? 1 : 0, line: v.borderWidth, paint: v.buttonFinish === 'painted' ? 1 : 0 });
   }
   const p = pack.playerName ?? {}, put = (file, a, b) => { if (file && fonts[file]) { o[a] = `${id}\\${file}`; o[b] = fonts[file]; } };
   put(pack.theme?.fontFile, 'font', 'face'); put(p.font, 'nameFont', 'nameFace');

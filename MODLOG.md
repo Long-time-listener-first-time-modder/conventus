@@ -2948,3 +2948,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   part over 2.5 s; fighters at 420 / 640 ms, the VS at 1.1 s. The names' burnt edge (vs-char.js) is gone with the fire. A synthesized wind replaces the whoosh there; the challenger banner still burns.
 - The mirror is CSS -webkit-box-reflect (Edge has it). Its mask is laid over the element before it is turned over, so the mask picture is upside down: opaque at the bottom.
 - Checked in Edge at 1920x1080, 1280x720, 2560x1080 and 1024x768 with eight fighters. The spectators' VS screen gets the floor but keeps its zoom-out.
+
+## 2026-12-27 - In-game menus painted, Conventus Moonlit health bars, one highlight at a time
+- Overlay: rows are brush strokes and the panels' trim is a brushed gold line, drawn into the finished pixels (hook/overlay.inc.c ov_finish) after GDI and before the see-through colours are turned
+  into alpha. Only square panels, and only when the look asks for it (overlay.json "paint"): other packs' panels stay as they were. Names in the score bar without a pack are gold, not red.
+- Health bar pack "Conventus Moonlit" (tools/art/make_moon_bars.py): the Conventus Gilt pictures recoloured and restroked, with the launcher's own moon and clouds. The launcher puts it in the
+  list once, not chosen; deleted, it stays away.
+- Highlight: body.pad-nav now means "pad or arrow keys steer" and is on from the start; body.pad-used says it is the pad (hints). While the mouse steers, the focus follows it (ui/input-mode.js), so a
+  control lit up earlier goes dark. Not in the gallery, where the focused tile is the chosen one, nor while a text field is being typed in. Checked in Edge with real mouse and key events: one control lit at every step.
+
+## 2026-12-27 - Options for a controller, dropdown lists, spectator chat
+- Options pages and Fighter lighting per stage are one list (.opt-list): left / right step a dropdown or slider at once (ui/value-edit.js), up / down move on. A held direction repeats (0.38 s, then
+  every 0.11 s; a slider every 0.045 s after 1.4 s). Before, the pad had no repeat and a value had to be entered with A. Colours in the theme editor still are, they have a slider beside them.
+- A dropdown with data-confirm (Screen: the game restarts) only shows the next choice; A picks it, leaving puts the old one back.
+- Dropdown lists are drawn in the page (appearance: base-select, Edge 135+) in the theme's colours. Tested by opening all 25 and picking from them with mouse events at 1024x768, 1280x720, 1366x768,
+  1600x900, 1920x1080, 2560x1080 and 2560x1440: all inside the window, no cut-off names. Esc did not close an open list, because the launcher's own keys took it; an open list now keeps its keys.
+- Spectator chat: side by side, the score bar moves above the game and the chat started at the window's top edge, under the painted trim. It now keeps 14 px clear, and long words and links wrap.
+- Checked with a simulated pad in Edge: down reaches every setting on every tab. Not checked: a real controller, and lists on an Edge older than 135.
