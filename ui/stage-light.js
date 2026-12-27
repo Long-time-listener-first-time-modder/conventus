@@ -53,5 +53,21 @@ export function normalizeStageLight(v) {
 }
 export const stageLightOf = (all, code) => all[code] ?? OWN;
 export const withStageLight = (all, code, v) => normalizeStageLight({ ...all, [code]: v });
-/** The two pictures of a stage: the game's own look, the suggested values. */
-export const picsOf = code => [`stage-light/${code}-own.webp`, `stage-light/${code}-suggested.webp`];
+/** A stage's pictures, all of one moment, from the game: its own look (own); the fighter lights off (dark); that with the
+ *  stage light at 200 % (sun); the fighter lights in the stage's colors (tint). On Astral Chaos the colors change the stage
+ *  light as well, so it has dark and sun a second time for them. */
+export const picsOf = code => Object.fromEntries(['own', 'dark', 'sun', 'tint', ...(code === 'STG004' ? ['tint-dark', 'tint-sun'] : [])].map(k => [k, `stage-light/${code}-${k}.webp`]));
+/** The three pictures a setting is mixed from: the fighter lights off, on, and off with the stage light at 200 %. */
+export function mixOf(code, v) { const p = picsOf(code); return [v.tint && p['tint-dark'] || p.dark, v.tint ? p.tint : p.own, v.tint && p['tint-sun'] || p.sun]; }
+const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2), OUT = Uint8ClampedArray.from({ length: 4097 }, (_, i) => Math.round(255 * (i / 4096) ** (1 / 2.2)));
+/** The stage as a setting shows it. Lights add up, so the parts do too (as light, not as picture values): dark + the fighter
+ *  lights' share + the stage light's extra. dark, lit, sun, out: RGBA pixels of the same size. */
+export function mixLight(dark, lit, sun, v, out) {
+  const f = v.fighters / 100, s = (v.stage - 100) / 100;
+  for (let i = 0; i < out.length; i++) {
+    if ((i & 3) === 3) { out[i] = 255; continue; }
+    const d = LIN[dark[i]], x = d + f * (LIN[lit[i]] - d) + s * (LIN[sun[i]] - d);
+    out[i] = OUT[x <= 0 ? 0 : x >= 1 ? 4096 : Math.round(x * 4096)];
+  }
+  return out;
+}

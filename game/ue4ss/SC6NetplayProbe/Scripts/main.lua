@@ -2397,6 +2397,14 @@ do
   end)
 end
 
+-- an object the mod loaded itself stays loaded until the game closes (the DLL marks it); no object: can that be done?
+local function keepLoaded(o)
+  local keep = package.loadlib(MOD_DIR .. "sc6hook.dll", "sc6hook_keep")
+  if not keep or not o then return keep ~= nil end
+  local f = io.open(MOD_DIR .. "sc6hook_keep.txt", "w"); f:write(string.format("%x", o:GetAddress())); f:close(); keep()
+  return true
+end
+
 -- Ruins of the Creators (STG013, Character Creation's test stage): day, evening and night, one round each, then day again. The game's
 -- other changing stages do this in their level blueprint; this one lists its evening and night levels but never loads them. They are
 -- loaded hidden during the intro, so a round only shows one set and hides the other. By round number: the same on both PCs. Looks
@@ -2483,8 +2491,12 @@ do
         local s = flowLauncher:GetBattleStageCode()
         if (type(s) == "string" and s or safe(function() return s:ToString() end)) ~= "STG013" then birds = false; return end
         if #living() == 0 then                                             -- a rematch on the loaded stage still has them
+          if not keepLoaded() then error("cannot be kept") end
           for _, p in ipairs({ GULLS .. "BP_Seagull.BP_Seagull", GULLS .. "BP_ReservableTargetPoint.BP_ReservableTargetPoint", FLOCK }) do LoadAsset(p) end   -- without _C: that name only exists once it is loaded
           local ps = StaticFindObject(FLOCK)
+          -- kept for the whole session: after this stage the game would drop them but not their packages, and then Gairyu Isle,
+          -- which has them too, stops the game ("Missing Dependency, request for BP_ReservableTargetPoint_C")
+          for _, p in ipairs({ GULLS .. "BP_Seagull.BP_Seagull_C", GULLS .. "BP_ReservableTargetPoint.BP_ReservableTargetPoint_C", FLOCK }) do local o = StaticFindObject(p); if valid(o) then keepLoaded(o) end end
           if not valid(ps) or not putOut(bm) then log("ruins: no seagulls in this game"); birds = false; return end
           StaticFindObject("/Script/Engine.Default__GameplayStatics"):SpawnEmitterAtLocation(bm, ps, { X = -2293, Y = -8423, Z = 1825 }, { Pitch = 0, Yaw = 165, Roll = 0 }, false)
         end
@@ -2503,6 +2515,41 @@ do
       end
     end)
     if not ok then birds = false; log("ruins: seagulls: error " .. tostring(err)) end
+  end)
+end
+
+-- Ruins of the Creators' ring-out sides (bridge/src/ringedge.js). The launcher puts a second edge file beside the game's
+-- own, under another name; the stage's path list decides which one a fight loads. Character Creation keeps the game's own
+-- (its test fight has no ring outs), every other scene gets the open sides. The list is loaded once and kept, so a stage
+-- load finds this one. sc6probe_edge.txt tells the launcher that it worked.
+do
+  local LIST, OWN, OPEN = "/Game/Battle/AssetPaths/Stage/SP_013.SP_013", "Battle/stage/STG013_Hit.hit", "Battle/stage/STG013_Open.hit"
+  local state, kept = MOD_DIR .. "sc6probe_edge.txt", nil
+  os.remove(state)
+  local text = function(v) return type(v) == "string" and v or v:ToString() end
+  gameLoop(200, function()
+    local scene = tostring(lastScene)
+    if kept == false or not (kept or scene:find("^MainMenuScene")) then return end
+    local ok, err = pcall(function()
+      if not kept then
+        kept = false                                                       -- one try: a fault here must not repeat
+        if not readAll(MOD_DIR .. "sc6probe_edge_on.txt") then return end   -- the launcher has not made the file
+        LoadAsset(LIST)
+        local list = StaticFindObject(LIST)
+        if not valid(list) or text(list.RawAssets[1].Path) ~= OWN then error("the stage's path list is not as expected") end
+        if not keepLoaded(list) then error("it cannot be kept") end
+        kept = list
+      end
+      local want = scene:find("^Creation") and OWN or OPEN
+      if text(kept.RawAssets[1].Path) ~= want then
+        kept.RawAssets[1].Path = want
+        local now = text(kept.RawAssets[1].Path)
+        if now ~= want then error("the path did not change: " .. now) end
+        log("ruins: edge file " .. now .. " (" .. scene .. ")")
+      end
+      if want == OPEN and not readAll(state) then local f = io.open(state, "w"); f:write("open"); f:close() end
+    end)
+    if not ok then kept = false; os.remove(state); log("ruins: edges stay as the game has them: " .. tostring(err)) end
   end)
 end
 

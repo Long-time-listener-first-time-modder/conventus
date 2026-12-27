@@ -143,6 +143,11 @@ export function openGame(gameDir) {
       const e = all.get(p.toLowerCase()); if (!e) return null;
       return { uasset: e.pak.read(stem(e) + '.uasset'), uexp: e.pak.read(e.entry), bulk: () => e.pak.read(stem(e) + '.ubulk') };
     },
+    /** any file's bytes by its path in the game folder ("SoulcaliburVI/Content/..."), or null (a later pak wins) */
+    file(p) {
+      for (const pk of [...opened].reverse()) for (const n of pk.entries.keys()) if ((pk.mount.replace(/^(\.\.\/)+/, '') + n).replace(/^\/+/, '').toLowerCase() === p.toLowerCase()) return pk.read(n);
+      return null;
+    },
     /** the path the game knows the file by, under ../../../ (the pak's mount point plus its entry name) */
     gamePath(e, ext) { return (e.pak.mount.replace(/^(\.\.\/)+/, '') + stem(e) + ext).replace(/^\/+/, ''); },
     close() { for (const pk of opened) pk.close(); key.fill(0); },

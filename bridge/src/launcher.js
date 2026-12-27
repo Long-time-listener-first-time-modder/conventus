@@ -86,7 +86,7 @@ const agent = new Agent({
   versionGuard: fake ? null : { bundleDir: ROOT },   // the mod files this launcher shipped with (repo / installed app)
   netsim: netsimFromEnv(),                        // test harness only (SC6_HARNESS=1 + SC6_NETSIM), never in a normal launcher
 });
-if (!fake && !noGame) agent.barsDefault = DEFAULT_PACK, agent.barsMore = MORE_PACKS;   // the in-game look this launcher ships with (healthbars-agent.js)
+if (!fake && !noGame) agent.barsDefault = DEFAULT_PACK, agent.barsMore = MORE_PACKS, agent.ringEdges = path.join(path.dirname(PROFILE), 'ring-edge.json');   // the in-game look this launcher ships with (healthbars-agent.js)
 // a fake-game launcher keeps the game's settings and hdr.json in its own mod folder: never this PC's real files
 if (fake) Object.assign(agent, fake.settingsFiles(), { downloadsDir: path.join(modDir, 'downloads'), downloadsNet: process.env.SC6_DOWNLOADS ? { base: process.env.SC6_DOWNLOADS } : undefined });   // SC6_DOWNLOADS: a test server instead of the release page
 agent.logsDir = path.dirname(sessionLog.path);                    // Send report reads this session's logs

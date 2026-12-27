@@ -21,14 +21,15 @@ import { createGallery } from './gallery.js';
 import { createScreenSetup, setupDue } from './screen-setup.js';
 import { versionLine } from './version-line.js';
 import { installLockdown } from './lockdown.js';
-import { nearestInDirection, rowStep, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
-import { keySteers, pointedControl } from './input-mode.js';
+import { nearestInDirection, rowStep, DIRS, backTarget, backStep, firstOption, isTab } from './spatial-nav.js';
+import { menuInfoHtml, menuPic } from './menu-info.js';
+import { keySteers, launcherKey, pointedControl } from './input-mode.js';
 import { createOsk, isTextField } from './osk.js';
-import { padIcon } from './pad-icons.js';
+import { dpadIcon, padIcon } from './pad-icons.js';
 import { STICK_ROWS, ACTIONS, normalizeBinds, defaultBinds } from './binds.js';
 import { LEVELS, normalizeSound, withPreset, withLevel } from './sound.js';
 import { parseMhr, RATE } from './ears.js';
-import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from './stage-light.js';
+import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf, mixOf, mixLight } from './stage-light.js';
 import { createEarTest, renderPath, madeSteps } from './eartest.js';
 import { stickHtml, boardView, paintBoard } from './btncheck.js';
 import { ASK, CONTROLS, createSetup, gamepads, padBusy, padId, padName, padFamily, FAMILIES, rawGamepads, saveMap, savedMaps, unknownPads } from './pads.js';
@@ -193,7 +194,7 @@ const H = {
   },
   kicked(m) { clearToken(serverUrl()); S.me = null; S.search = null; renderSearch(); $('.topbar').hidden = true; go('login'); toast(m.reason); },
   stats(m) {
-    S.stats = m;
+    S.stats = m; renderMenuInfo();
     $('#presence').textContent = `${m.online} online · ${m.lobbies} lobbies · ${m.inMatch} matches in progress`;
   },
   profile(m) { noteAvatars(m.player); if (m.player.id === S.me?.id) { S.me = m.player; renderMe(); } },
@@ -360,9 +361,13 @@ const H = {
     else toast(why);
   },
   leaderboard(m) {
+    S.lbTop = { ...S.lbTop, [m.ladder ?? 'purist']: m.top[0] }; renderMenuInfo();
+    if (S.screen !== 'leaderboard') return;
     if (m.ladder && m.ladder !== (S.lbLadder ?? 'purist')) return;   // an answer for the other tab
     $('#lb-rows').innerHTML = m.top.map(p => `<tr data-player="${esc(p.id)}" data-name="${esc(p.username)}"><td>${esc(p.rank)}</td><td>${playerLink(p.id, p.username)}</td><td class="tier">${rankIcon(p.rankName ?? p.tier)}${esc(p.rankName ?? p.tier)} ${badgeHtml(p.shownBadges)}</td><td>${esc(p.rating)}</td><td>${esc(p.wins)}–${esc(p.losses)}</td></tr>`).join('');
     $('#lb-empty').hidden = m.top.length > 0;
+    if (S.screen === 'leaderboard' && S.lbFresh && !$('dialog[open]')) focusPage($('#lb-tabs .is-on')) || $('#screen-leaderboard .back').focus();   // the first row, once it is there
+    S.lbFresh = false;
   },
   logged_out() {},
 };
@@ -391,7 +396,9 @@ function go(name) {
   S.screen = name; document.body.dataset.screen = name;
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
   if (name === 'browser') send({ t: 'lobby.list' });
-  if (name === 'leaderboard') send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
+  if (name === 'ranked') for (const ladder of ['purist', 'nhb']) send({ t: 'leaderboard', ladder });
+  renderMenuInfo();
+  if (name === 'leaderboard') S.lbFresh = true, send({ t: 'leaderboard', ladder: S.lbLadder ?? 'purist' });
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') { renderOptions(); if (CONFIG?.launcher) { healthBars.render(); downloads.render(); } }   // once per visit: a redraw would drop its message
@@ -401,7 +408,7 @@ function go(name) {
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
   const back = openedBy[name]; delete openedBy[name];           // coming back to a menu: the item that was opened from it
   setTimeout(() => (back?.offsetParent && !back.disabled ? back
-    : $$(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`).find(x => x.offsetParent) ?? ($(`#screen-${name} .back`) ? firstOption(focusables()) : $(`#screen-${name} [data-autofocus]`)))?.focus({ preventScroll: true }), 0);
+    : $$(`#screen-${name} .menu-item:not([disabled]), #screen-${name} #press-start`).find(x => x.offsetParent) ?? ($(`#screen-${name} .back`) ? firstOption(focusables().filter(x => x.closest('.screen'))) : $(`#screen-${name} [data-autofocus]`)))?.focus({ preventScroll: true }), 0);
   if (name !== 'select' && name !== 'match') S.spectate = null;
   if (S.match) S.watchStop?.();                           // a match of my own: the watch view (tournament.js) ends
   renderHints();
@@ -448,7 +455,18 @@ function logout(tell = true) {
   $('.topbar').hidden = true; go('title');
 }
 
+/** The panel beside the menu: about the item highlighted now, else the last one (menu-info.js). */
+function renderMenuInfo(el = document.activeElement) {
+  const scr = $(`#screen-${S.screen}`), box = scr?.querySelector('.menu-info'); if (!box) return;
+  const items = [...scr.querySelectorAll('[data-info]')].filter(x => x.offsetParent);
+  const key = (items.includes(el) ? el : items.find(x => x.dataset.info === box.dataset.key) ?? items[0])?.dataset.info; if (!key) return;
+  const img = box.querySelector('img'), html = menuInfoHtml(key, { stats: S.stats, ladders: S.me?.ladders, top: S.lbTop }, { esc, rankIcon }), text = box.querySelector('.mi-text');
+  if (box.dataset.key !== key) { box.dataset.key = key; img.src = menuPic(key); for (const x of [img, text]) { x.classList.remove('mi-in'); void x.offsetWidth; x.classList.add('mi-in'); } }
+  if (text.innerHTML !== html) text.innerHTML = html;
+}
+document.addEventListener('focusin', e => { if (e.target.dataset?.info) renderMenuInfo(e.target); });
 function renderMe() {
+  renderMenuInfo();
   const p = S.me; if (!p) return;
   $('#me-plate').innerHTML = `${avatarHtml(p, 'sm')}<b>${esc(p.username)}</b> ${badgeHtml(p.shownBadges)}<small>${esc(p.id)} · ${esc(p.rank ?? p.tier)} ${esc(p.rating)}</small>`;
   const titles = p.titles ?? [], badges = p.badges ?? [];
@@ -863,7 +881,7 @@ async function lockPrepared(m) {
   S.rpLast = p; clearTimeout(p.timer);
   showTrainingSplash({ ...rpShown(p), right: m.opponent?.username ?? 'your opponent', stage: null });
   $('#ts-title').textContent = 'Match found'; $('#ts-status').textContent = 'Waiting for your opponent…';
-  if (p.left !== 'creation') { S.locked = true; send(lockMessage(id, p, ownedList())); return; }
+  if (p.left !== 'creation') { S.locked = true; send(lockMessage(id, p, ownedList(), S.ringEdge)); return; }
   await creationPicked({ index: p.leftCreation }, p.wish);
   if (S.match?.id === id && !S.locked) pickByHand();       // it could not be read (creationPicked says so)
 }
@@ -948,7 +966,7 @@ function renderOnlineStage() {
   const on = !!S.match?.stageStep;
   $('#cs-stage').hidden = !on;
   $('#cs-lock').textContent = on ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
-  $('#cs-hint').textContent = on ? 'Arrows to move, Enter to choose the stage, Esc to change your fighter.' : 'Arrows to move, Enter to confirm, Esc to change.';
+  $('#cs-hint').textContent = on ? 'WASD to move, Enter to choose the stage, Backspace to change your fighter.' : 'WASD to move, Enter to confirm, Backspace to change.';
   if (!on) return;
   renderStagePanel(gridItems()[S.cursor]);
 }
@@ -1029,7 +1047,7 @@ function buildGrid() {
   if (isTraining()) $('#cs-step').textContent = stepOf().title;
   else if (!S.match) $('#cs-step').textContent = '';
   $('#cs-lock').textContent = isTraining() ? { fighter: 'Confirm fighter', dummy: 'Confirm dummy', stage: S.match.ladder ? 'Search in Practice' : 'Start Training' }[stepOf().id] : S.match?.stageStep ? 'Confirm stage' : S.locked ? 'Change fighter' : 'Confirm fighter';
-  $('#cs-hint').textContent = isTraining() ? 'Arrows to move, Enter to confirm, Esc to go back.' : 'Arrows to move, Enter to confirm, Esc to change.';
+  $('#cs-hint').textContent = isTraining() ? 'WASD to move, Enter to confirm, Backspace to go back.' : 'WASD to move, Enter to confirm, Backspace to change.';
   renderArtNote();
   if (S.look) renderLook();                  // rebuilt while choosing a colour / weapon (art or DLC list arrived)
 }
@@ -1063,7 +1081,7 @@ function lock() {
   const then = fn => item.stage ? fn({}) : openLook(item.id, fn);
   if (S.match.mode === 'practice') return then(look => startPractice(item.id, look));
   if (isTraining()) return then(look => trainingNext(look));
-  then(look => { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: item.id, owned: ownedList(), stages: true, ...look }); $('#cs-lock').textContent = 'Change fighter'; renderHints(); });
+  then(look => { S.locked = true; send({ t: 'cs.lock', matchId: S.match.id, charId: item.id, owned: ownedList(), stages: true, ruins: S.ringEdge, ...look }); $('#cs-lock').textContent = 'Change fighter'; renderHints(); });
 }
 
 // ---------- colour and weapon: A through Color -> Weapon -> Confirm, B steps back (Back at Color: the grid again) ----------
@@ -1106,7 +1124,7 @@ function renderLook() {
   $$('.cs-look-row').forEach(row => { const r = Number(row.dataset.row); row.classList.toggle('is-active', r === L.step); row.classList.toggle('is-done', r < L.step); });
   $('#cs-look-title').textContent = L.step < 2 ? nameOf(L.charId) : `${nameOf(L.charId)} · Color ${L.color + 1} · Weapon ${L.weapon + 1}`;
   $('#cs-lock').textContent = ['Select color', 'Select weapon', 'Confirm'][L.step];
-  $('#cs-hint').textContent = L.step < 2 ? 'Left / right to choose, Enter to select, Esc to go back.' : 'Enter to confirm, Esc to go back.';
+  $('#cs-hint').textContent = L.step < 2 ? 'A / D to choose, Enter to select, Backspace to go back.' : 'Enter to confirm, Backspace to go back.';
   const focus = L.step < 2 ? $(`.look-opt[data-look="${L.step ? 'weapon' : 'color'}"][data-v="${L.step ? L.weapon : L.color}"]`) : $('#cs-lock');
   focus?.focus({ preventScroll: true });
   renderHints();
@@ -1185,7 +1203,7 @@ async function creationPicked(t, stage) {   // stage: chosen before a ranked sea
   S.myCreation = { index: t.index };
   S.locked = true;
   if (c.thumb) send({ t: 'cs.thumb', matchId: S.match.id, png: c.thumb });   // the opponent's screen shows its picture
-  send({ ...creationLock(S.match.id, c, ownedList()), stages: true, ...(stage ? { stage } : {}) });
+  send({ ...creationLock(S.match.id, c, ownedList()), stages: true, ruins: S.ringEdge, ...(stage ? { stage } : {}) });
   $('#cs-lock').textContent = 'Change fighter'; renderHints();
 }
 function unlock() {
@@ -1386,7 +1404,15 @@ function followMouse(t) {
 document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !e.buttons) followMouse(e.target); });
 // a screen that opens under the mouse puts the focus on its first option: back to what the mouse is on
 document.addEventListener('focusin', () => { if (!document.body.classList.contains('pad-nav')) requestAnimationFrame(() => followMouse([...document.querySelectorAll(':hover')].pop())); });
-addEventListener('keydown', e => { if (keySteers(e, isTextField(document.activeElement))) setPadNav(true, false); }, { capture: true });
+addEventListener('keydown', e => { if (keySteers(e, isTextField(document.activeElement))) { S.keysLast = true; setPadNav(true, false); } }, { capture: true });
+// the keyboard's keys (input-mode.js) go on as the controller's presses. On the document: the window's own listeners (push to talk,
+// the on-screen keyboard) come first
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || (OPEN_LIST && $(OPEN_LIST))) return;                  // an open dropdown list has its own keys
+  const key = launcherKey(e, isTextField(document.activeElement)); if (!key) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (key !== 'none') (document.activeElement ?? document).dispatchEvent(new KeyboardEvent('keydown', { key, repeat: e.repeat, bubbles: true, cancelable: true }));
+}, { capture: true });
 document.addEventListener('click', e => {
   const el = e.target.closest?.('button, summary, a[href], input[type=checkbox]');
   if (!el || el.disabled) return;
@@ -1570,7 +1596,7 @@ function onBridge(m) {
   }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
-  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; tellGame(); renderGame(); bootUpdate(); rpGameReady(); return; }
+  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; S.ringEdge = m.ringEdge !== false; tellGame(); renderGame(); bootUpdate(); rpGameReady(); return; }
   if (m.t === 'practice-search') { onPracticeSearch(!!m.run); return; }
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
@@ -1913,10 +1939,33 @@ function setFirelight(on) { localStorage.setItem('sc6.light.fire', on ? '1' : '0
 const slNow = c => ({ ...stageLightOf(stageLight(), c), tint: c === FIRE_STAGE ? gameLight('fire') : stageLightOf(stageLight(), c).tint === true });
 function slSet(c, v) { if (c === FIRE_STAGE) { if (gameLight('fire') !== !!v.tint) setFirelight(!!v.tint); v = { ...v, tint: false }; } saveStageLight(withStageLight(stageLight(), c, v)); }
 function renderStageLight() {
-  const code = $('#sl-stage').value, v = slNow(code), sug = SUGGESTED[code], [own, pic] = picsOf(code);
+  const code = $('#sl-stage').value, v = slNow(code), sug = SUGGESTED[code], { own } = picsOf(code);
   $('#sl-fighters').value = v.fighters; $('#sl-fighters-out').textContent = v.fighters + '%'; $('#sl-light').value = v.stage; $('#sl-light-out').textContent = v.stage + '%'; $('#sl-tint').checked = v.tint;
-  if ($('#sl-own').getAttribute('src') !== own) { $('#sl-own').src = own; $('#sl-sug').src = pic; }
-  $('#sl-sug-cap').textContent = `Suggested: fighters ${sug.fighters}%, stage ${sug.stage}%, stage colors`;
+  if ($('#sl-own').getAttribute('src') !== own) $('#sl-own').src = own;
+  $('#sl-now-cap').textContent = v.fighters === sug.fighters && v.stage === sug.stage && v.tint ? 'Your setting (suggested)' : v.fighters === 100 && v.stage === 100 && !v.tint ? 'Your setting (game default)' : 'Your setting';
+  if (!slDrawing) { slDrawing = true; requestAnimationFrame(() => { slDrawing = false; drawStageLight(); }); }
+}
+// the right picture follows the sliders: mixed from the stage's pictures (mixLight), at most once a frame
+let slDrawing = false;
+const slPix = new Map();                                     // the shown stage's pictures: address -> promise of its pixels
+function slPixels(src, { width, height }) {
+  if (!slPix.has(src)) slPix.set(src, (async () => {
+    const im = new Image(); im.src = src; await im.decode();
+    const c = document.createElement('canvas'); c.width = width; c.height = height; const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(im, 0, 0, width, height); return g.getImageData(0, 0, width, height).data;
+  })());
+  return slPix.get(src);
+}
+async function drawStageLight() {
+  const code = $('#sl-stage').value, c = $('#sl-now'), mine = Object.values(picsOf(code));
+  if (!code) return;
+  for (const k of [...slPix.keys()]) if (!mine.includes(k)) slPix.delete(k);
+  try {
+    const px = await Promise.all(mixOf(code, slNow(code)).map(p => slPixels(p, c)));
+    if ($('#sl-stage').value !== code) return;               // another stage was chosen meanwhile
+    const g = c.getContext('2d'), out = g.createImageData(c.width, c.height);
+    mixLight(...px, slNow(code), out.data); g.putImageData(out, 0, 0);
+  } catch { slPix.clear(); }                                 // a picture could not be read: the last one stays
 }
 function openStageLight() {
   const name = c => S.stages?.find(s => s.code === c && s.name !== c)?.name ?? STAGE_NAMES[c], pick = $('#sl-stage'), was = pick.value;
@@ -2239,8 +2288,8 @@ function showTab(btn) {
   renderHints();
 }
 $$('[data-tabs] .tab').forEach(t => t.addEventListener('click', () => showTab(t)));
-$$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
-/** Lobby: LT / RT (Page Up / Page Down, Q / E) jump between the chat, the Looking to fight list and the Not searching list; the first
+$$('#lb-tabs .tab').forEach(t => t.addEventListener('click', () => { S.lbLadder = t.dataset.tab; S.lbFresh = true; $('#lb-rows').innerHTML = ''; send({ t: 'leaderboard', ladder: S.lbLadder }); }));
+/** Lobby: LT / RT (< / >, Page Up / Page Down) jump between the chat, the Looking to fight list and the Not searching list; the first
  *  control there gets focus (the chat's text box, a Challenge / Watch button, else the list itself). */
 function lobbyZone(dir) {
   const zones = [...$$('#screen-lobby [data-zone]')];
@@ -2254,18 +2303,36 @@ function lobbyZone(dir) {
   renderHints();
   return true;
 }
-/** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (PgUp / PgDn), the sections inside a tab (Options > Advanced). */
+/** The page a tab belongs to: where the highlight goes once the tab is open (the tabs themselves are not highlighted by the d-pad). */
+function tabPage(t) {
+  if (t.dataset.tnTab) return $('#tn-panel-' + t.dataset.tnTab);
+  if (t.dataset.tnSide) return $('#tn-bracket-frame');
+  return S.screen === 'leaderboard' ? $('#lb-rows') : S.screen === 'login' ? $('#login-form') : [...$$(`#screen-${S.screen} [data-panel="${t.dataset.tab}"]`)].find(p => p.offsetParent) ?? null;
+}
+function focusPage(t) {
+  const page = tabPage(t), list = focusables().filter(x => page?.contains(x));
+  if (list.length) firstOption(list).focus({ preventScroll: true }); else document.activeElement?.blur();
+  return list.length > 0;
+}
+/** The tabs of the current screen that LB / RB step through; sub: the ones for LT / RT (the sections inside a tab, a bracket's sides). */
+const screenTabs = sub => [...$$(sub ? `#screen-${S.screen} :is(.sub-tabs, .tn-sides) [role=tab]` : `#screen-${S.screen} :is(.tabs:not(.sub-tabs), .tn-tabs) [role=tab]`)].filter(t => t.offsetParent !== null);
+/** LB / RB (K / L, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (< / >, PgUp / PgDn), the sections inside a tab (Options > Advanced). */
 function switchTab(dir, sub = false) {
-  const tabs = [...$$(`#screen-${S.screen} ${sub ? '.sub-tabs' : '.tabs:not(.sub-tabs)'} .tab`)].filter(t => t.offsetParent !== null);
+  const tabs = screenTabs(sub);
   if (tabs.length < 2) return false;
-  const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
+  const i = Math.max(0, tabs.findIndex(t => t.getAttribute('aria-selected') === 'true'));
   const t = tabs[(i + dir + tabs.length) % tabs.length];
-  t.click(); t.focus({ preventScroll: true });
+  t.click(); focusPage(t);
   return true;
 }
 
 // ---------- button hints (bottom right, every screen): what each controller button does right now ----------
-const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), VIEW: padIcon('VIEW'), LBRB: padIcon('LB') + padIcon('RB'), LTRT: padIcon('LT') + padIcon('RT'), DPAD: '<i class="pb pb-d">✚</i>', LR: '<i class="pb pb-d">◀▶</i>', LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
+const HINT = { A: padIcon('A'), B: padIcon('B'), X: padIcon('X'), Y: padIcon('Y'), START: padIcon('MENU'), VIEW: padIcon('VIEW'), LBRB: padIcon('LB') + padIcon('RB'), LTRT: padIcon('LT') + padIcon('RT'), DPAD: dpadIcon('up', 'right', 'down', 'left'), LR: dpadIcon('left', 'right'), LT: padIcon('LT'), L3: '<i class="pb pb-d">L3</i>' };
+const cap = (...k) => k.map(x => `<i class="pb">${x}</i>`).join('');
+/** The same prompts for the keyboard ('' = no key of its own: the control is reached with WASD). In a text field the keys type. */
+const KEY_HINT = new Map([[HINT.A, cap('Enter')], [HINT.B, cap('Backspace')], [HINT.VIEW, cap('Backspace')], [HINT.DPAD, cap('W', 'A', 'S', 'D')], [HINT.LR, cap('A', 'D')], [HINT.LBRB, cap('K', 'L')], [HINT.LTRT, cap('&lt;', '&gt;')], [HINT.X, ''], [HINT.Y, '']]);
+const TYPE_HINT = new Map([[HINT.B, cap('Esc')], [HINT.LBRB, cap('PgUp', 'PgDn')], [HINT.LTRT, cap('PgUp', 'PgDn')]]);
+const keyHints = (h, typing) => [...(typing ? [[cap('↑', '↓'), 'Leave the field']] : []), ...h.filter(([k, t]) => !(typing && t === 'Type')).map(([k, t]) => [(typing ? TYPE_HINT.get(k) : null) ?? KEY_HINT.get(k) ?? k, t]).filter(([k]) => k)];
 /** What changes the control el: left / right a dropdown or slider, A the rest. */
 function changeHint(el, press = 'Select') {
   if (el?.dataset?.filter || el?.type === 'color') return [[HINT.A, 'Change']];
@@ -2296,9 +2363,9 @@ function renderHints() {
   else if (S.screen === 'select' && S.match?.stageStep) h.push([HINT.DPAD, 'Move'], [HINT.A, 'Choose stage'], [HINT.B, 'Change fighter']);
   else if (S.screen === 'select') { h.push([HINT.DPAD, 'Move'], [HINT.A, S.locked ? 'Locked' : 'Lock in']); if (S.locked || ['practice', 'training'].includes(S.match?.mode)) h.push([HINT.B, S.locked ? 'Change' : 'Back']); }
   else {
-    if ($$(`#screen-${S.screen} .tabs .tab`).length > 1) h.push([HINT.LBRB, 'Tabs']);
+    if (screenTabs().length > 1) h.push([HINT.LBRB, 'Tabs']);
     if (S.screen === 'lobby') h.push([HINT.LTRT, 'Switch window']);
-    if ($(`#screen-${S.screen} .sub-tabs`)?.offsetParent) h.push([HINT.LTRT, 'Sections']);
+    if (screenTabs(true).length > 1) h.push([HINT.LTRT, 'Sections']);
     if (el?.closest?.('[data-player]')) h.push([HINT.Y, 'Player']);
     h.push(...changeHint(el));
     const sa = searchBackAction(S.search, S.offer);
@@ -2306,7 +2373,7 @@ function renderHints() {
     else if (sa === 'decline') h.push([HINT.B, 'Decline']);
     else if (backTarget(el) || $(`#screen-${S.screen} .back`) || S.screen === 'login' || (S.screen === 'match' && $('#m-leave'))) h.push([HINT.B, 'Back']);
   }
-  const html = h.map(([k, t]) => `<span>${k}${t}</span>`).join('');
+  const html = (S.keysLast && !osk.isOpen() ? keyHints(h, isTextField(el)) : h).map(([k, t]) => `<span>${k}${t}</span>`).join('');
   if (box.innerHTML !== html) box.innerHTML = html;
 }
 document.addEventListener('focusin', renderHints);
@@ -2362,12 +2429,13 @@ function focusables(root = $(`#screen-${S.screen}`)) {
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href], .bars-card';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
   const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel), ...(S.screen === 'friends' ? [] : [$('#friends-btn')])];
-  return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
+  return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null && !isTab(el));
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
 function moveFocus(list, dir, repeat = false) {
   if (!list.length) return false;
   const el = document.activeElement, cur = list.indexOf(el);
+  if (isTab(el) && !el.closest('dialog') && focusPage(el)) return true;      // a tab clicked with the mouse: into its page
   if (cur < 0) { firstOption(list).focus(); return true; }
   const box = x => (x.closest('.opt-list .opt-row') || x.matches('.toggle') && x.closest('.toggle-row') || x).getBoundingClientRect();     // a switch, and a setting in a list, is its whole row
   const boxes = list.map(box), free = isValueControl(el) && el.type !== 'color';        // left / right change it: up / down reach what is beside it too
@@ -2399,8 +2467,8 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
-  if (['theme-editor', 'arrange', 'downloads', 'stage-light'].includes(dlg?.id) && (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!inText && !valueEdit && (e.key === 'q' || e.key === 'e')))) {
-    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : dlg.id === 'downloads' ? downloads.stepTab : dlg.id === 'stage-light' ? d => stepControl($('#sl-stage'), d) : look.stepTab)(['TabPrev', 'PageUp', 'q'].includes(e.key) ? -1 : 1); return;
+  if (['theme-editor', 'arrange', 'downloads', 'stage-light'].includes(dlg?.id) && ['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key)) {
+    e.preventDefault(); (dlg.id === 'arrange' ? look.stepScreen : dlg.id === 'downloads' ? downloads.stepTab : dlg.id === 'stage-light' ? d => stepControl($('#sl-stage'), d) : look.stepTab)(['TabPrev', 'PageUp'].includes(e.key) ? -1 : 1); return;
   }
   if (dlg) {   // arrows / d-pad move between the dialog's controls (Enter = A clicks, Esc = B closes)
     if (DIRS[e.key] && !caretKey) { e.preventDefault(); if (!turnSwitch(del, e.key)) moveFocus(focusables(dlg), DIRS[e.key], e.repeat); }
@@ -2411,8 +2479,8 @@ document.addEventListener('keydown', e => {
   if (S.screen === 'select') return;                      // the grid has its own keys
   const el = document.activeElement;
   if (['ZonePrev', 'ZoneNext'].includes(e.key)) { if (S.screen === 'lobby') { e.preventDefault(); lobbyZone(e.key === 'ZonePrev' ? -1 : 1); } else if (switchTab(e.key === 'ZonePrev' ? -1 : 1, true)) e.preventDefault(); return; }
-  if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key) || (!/^(INPUT|TEXTAREA)$/.test(el?.tagName) || el.type === 'checkbox' || el.type === 'range') && (e.key === 'q' || e.key === 'e')) {
-    const dir = e.key === 'TabPrev' || e.key === 'PageUp' || e.key === 'q' ? -1 : 1;
+  if (['TabPrev', 'TabNext', 'PageUp', 'PageDown'].includes(e.key)) {
+    const dir = e.key === 'TabPrev' || e.key === 'PageUp' ? -1 : 1;
     if (S.screen === 'lobby') { if (!e.key.startsWith('Tab') && lobbyZone(dir)) e.preventDefault(); return; }
     if ((e.key.startsWith('Page') && switchTab(dir, true)) || switchTab(dir)) { e.preventDefault(); return; }
   }
@@ -2518,7 +2586,7 @@ function pollPads() {
     if (osk.isOpen()) osk.setHeld((gp.buttons[6]?.value ?? 0) > 0.5 || !!gp.buttons[6]?.pressed);   // LT held: Shift
     const ry = gp.axes[3] ?? 0;                    // right stick: scroll the list on screen (there are no scroll bars)
     const fresh = Object.keys(down).filter(key => !prev[key]);
-    if (fresh.length || Math.abs(ry) > 0.25) setPadNav(true);
+    if (fresh.length || Math.abs(ry) > 0.25) { S.keysLast = false; setPadNav(true); }
     if (fresh.length) { const f = padFamily(gp.id); if (f !== localStorage.getItem('sc6.padSeen')) { showPadIcons(f); sendPads(); } }
     for (const key of fresh) padKey(key);
     // a direction held down presses again and again (menus, lists, sliders)

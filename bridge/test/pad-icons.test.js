@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAMILY_ICONS, PAD_ICONS, padIcon } from '../../ui/pad-icons.js';
+import { FAMILY_ICONS, PAD_ICONS, dpadIcon, padIcon } from '../../ui/pad-icons.js';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
 
@@ -19,6 +19,13 @@ test('padIcon: the icon as a mask painted in the text colour, with a label for s
   assert.match(h, /--xb:url\(icons\/pad\/a\.png\)/);
   assert.match(h, /aria-label="A"/);
   assert.equal(padIcon('Z'), '');
+});
+
+test('dpadIcon: a cross; the directions that do nothing are faded, the others have an arrow', () => {
+  const lr = dpadIcon('left', 'right'), all = dpadIcon('up', 'right', 'down', 'left');
+  assert.equal(lr.match(/class="pbd-off"/g).length, 2); assert.equal(lr.match(/class="pbd-a"/g).length, 2);
+  assert.doesNotMatch(all, /pbd-off/); assert.equal(all.match(/class="pbd-a"/g).length, 4);
+  assert.match(lr, /aria-label="D-pad left right"/);
 });
 
 test('icon sets: every file is there, each icon carries all its looks, and the page picks one', () => {

@@ -22,6 +22,10 @@ pub(crate) const STAGES: [&str; 24] = ["STG001", "STG002", "STG003", "STG004", "
     "STG011", "STG012", "STG013", "STG014", "STG011_R", "STG006_R", "STG015", "STG015_R", "STG016", "STG017", "STG018",
     "STG001_V", "STG011_R_V", "STG006_V", "STG017_V"];
 
+/// Ruins of the Creators: its ring-out sides are opened on each player's PC (bridge/src/ringedge.js), and the fight reads
+/// them, so a match gets this stage only when both launchers say theirs are in place (`ruins` in cs.lock).
+const RUINS: &str = "STG013";
+
 /// The ladder whose numbers a match shows: its own for ranked, Purist (the main rating) otherwise.
 fn match_ladder(m: &Value) -> &'static str { if m["mode"] == "ranked" { crate::ladders::ladder_name(m.get("ladder")) } else { "purist" } }
 
@@ -162,6 +166,8 @@ impl Hub {
         let cr = if ch == "creation" { Some(self.creation_pick(&mid, &me, msg)?) } else { None };
         let m = self.matches.get_mut(&mid).unwrap();
         m["picks"][me.as_str()] = ch;
+        if m.get("ruins").map(Value::is_null).unwrap_or(true) { m["ruins"] = json!({}); }
+        m["ruins"][me.as_str()] = json!(msg["ruins"] == true);
         // a stage chosen before the search (`stage`): this player is not asked, the match draws one of the choices (to_connect)
         let wish = msg["stage"].as_str().filter(|s| m["mode"] != "tournament" && (*s == "random" || STAGES.contains(s)));
         if m.get("stageWish").map(Value::is_null).unwrap_or(true) { m["stageWish"] = json!({}); }
@@ -299,6 +305,12 @@ impl Hub {
             let i = ((self.random() * choices.len() as f64).floor() as usize).min(choices.len() - 1);
             let st = if choices[i] == "random" { self.random_stage() } else { choices[i].clone() };
             self.matches.get_mut(mid).unwrap()["stage"] = st;
+        }
+        let m = &self.matches[mid];
+        if m["stage"] == RUINS && !players.iter().all(|p| m["ruins"][p.as_str()] == true) {
+            let others: Vec<&str> = STAGES.iter().copied().filter(|s| *s != RUINS).collect();
+            let st = others[((self.random() * others.len() as f64).floor() as usize).min(others.len() - 1)];
+            self.matches.get_mut(mid).unwrap()["stage"] = json!(st);
         }
         let m = self.matches.get_mut(mid).unwrap();
         m["phase"] = json!("connecting");

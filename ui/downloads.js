@@ -94,7 +94,7 @@ export function createDownloads({ toast = () => {}, onInstalled = () => {} } = {
         + `<button class="btn${b.here ? ' dl-here' : ' btn-gilt'}" type="button" data-dl="${esc(i.key)}"${b.here ? ' aria-disabled="true"' : b.off ? ' disabled' : ''}>${esc(b.text)}</button></div>`; }).join('');
   }
   const byKey = k => [...list.querySelectorAll('[data-dl]')].find(e => e.dataset.dl === k && !e.disabled);
-  const first = () => list.querySelector('[data-dl]:not([disabled])') ?? (ix?.job ? $('#dl-cancel') : $('#dl-again').hidden ? dlg.querySelector('.tab.is-on') : $('#dl-again'));
+  const first = () => list.querySelector('[data-dl]:not([disabled])') ?? (ix?.job ? $('#dl-cancel') : $('#dl-again').hidden ? $('#dl-done') : $('#dl-again'));
   const show = t => { tab = t; message = ''; shown = null; list.scrollTop = 0; draw(); };
 
   async function start(key) {

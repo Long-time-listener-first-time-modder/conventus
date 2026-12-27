@@ -1,6 +1,6 @@
 // Options > Advanced > Lighting > Fighter lighting per stage: the numbers, the file for the mod, the pictures and the screen's wiring.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf } from '../../ui/stage-light.js';
+import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf, mixOf, mixLight } from '../../ui/stage-light.js';
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 
 test('stage light: the game\'s own look is 100 / 100 and is never stored; numbers are kept in range', () => {
@@ -19,11 +19,19 @@ test('stage light: the stage\'s colour is a third value: only true counts, kept 
   assert.equal(OWN.tint, undefined, 'the default stays the game\'s own lighting');
   assert.deepEqual(withStageLight({ STG002: SUGGESTED.STG002 }, 'STG002', OWN), {}, 'a reset takes the colour away too');
 });
-test('stage light: every stage has a suggestion and its two pictures, together under 6 MB', () => {
+test('stage light: every stage has a suggestion and its pictures, together under 9 MB', () => {
   assert.equal(STAGE_CODES.length, 24); assert.deepEqual(Object.keys(STAGE_NAMES).sort(), [...STAGE_CODES].sort(), 'every stage has a name'); let bytes = 0;
   for (const c of STAGE_CODES) { const v = SUGGESTED[c]; assert.ok(v && v.fighters >= 0 && v.fighters <= 100 && v.stage >= 100 && v.stage <= 200, c);
-    for (const p of picsOf(c)) bytes += fs.statSync(new URL('../../ui/' + p, import.meta.url)).size; }
-  assert.ok(bytes < 6e6, bytes + ' bytes');
+    for (const p of Object.values(picsOf(c))) bytes += fs.statSync(new URL('../../ui/' + p, import.meta.url)).size; }
+  assert.ok(bytes < 9e6, bytes + ' bytes');
+});
+test('stage light: the picture is mixed from the stage\'s own pictures and is one of them at the ends of the sliders', () => {
+  assert.deepEqual(mixOf('STG002', { tint: false }), ['dark', 'own', 'sun'].map(k => `stage-light/STG002-${k}.webp`)); assert.deepEqual(mixOf('STG002', { tint: true }), ['dark', 'tint', 'sun'].map(k => `stage-light/STG002-${k}.webp`));
+  assert.deepEqual(mixOf('STG004', { tint: true }), ['tint-dark', 'tint', 'tint-sun'].map(k => `stage-light/STG004-${k}.webp`)); assert.deepEqual(mixOf('STG004', { tint: false })[0], 'stage-light/STG004-dark.webp');
+  const px = (...v) => Uint8ClampedArray.from([...v, 255]), dark = px(10, 40, 0), lit = px(200, 90, 255), sun = px(60, 40, 128), near = (a, b, why) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) <= 1, `${why}: ${[...a]} / ${[...b]}`));
+  const mix = (fighters, stage) => mixLight(dark, lit, sun, { fighters, stage }, new Uint8ClampedArray(4));
+  near(mix(0, 100), dark, 'lights off'); near(mix(100, 100), lit, 'lights on'); near(mix(0, 200), sun, 'stage light doubled');
+  const half = mix(50, 100); assert.ok(half[0] > 105 && half[0] < 200, 'half the light, not half the number'); assert.equal(mix(100, 200)[2], 255, 'never past white'); assert.equal(half[3], 255);
 });
 test('Agent: stage light goes to the mod\'s file, known stages and numbers only; a reset takes the lines out', async () => {
   const { Agent } = await import('../src/agent.js');
@@ -45,7 +53,7 @@ test('stage light screen: opened from Lighting, sent on connect and on change, b
   const html = read('../../ui/index.html'), app = read('../../ui/app.js');
   const p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="bars"')); assert.match(p, /id="stage-light-open"/);
   const d = html.slice(html.indexOf('id="stage-light"'), html.indexOf('</dialog>', html.indexOf('id="stage-light"')));
-  for (const id of ['sl-stage', 'sl-own', 'sl-sug', 'sl-fighters', 'sl-light', 'sl-tint', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
+  for (const id of ['sl-stage', 'sl-own', 'sl-now', 'sl-fighters', 'sl-light', 'sl-tint', 'sl-suggested', 'sl-reset', 'sl-reset-all', 'sl-done']) assert.match(d, new RegExp(`id="${id}"`), id);
   assert.match(app, /S\.bridge\.send\(\{ t: 'stage-light', stages: stageLight\(\) \}\)/, 'on connect'); assert.match(app, /S\.bridge\?\.send\?\.\(\{ t: 'stage-light'/, 'on change');
   assert.match(app, /slDlg\.addEventListener\('close', [^\n]*#stage-light-open/);
 });

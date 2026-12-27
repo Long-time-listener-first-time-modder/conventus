@@ -142,7 +142,27 @@ body.launcher .login-extra { display: flex; }
 body:not(.offline) .offline-only, body.offline .needs-server, body.offline #profile-card { display: none; }
 
 /* ---------- home ---------- */
-#screen-home { display: grid; grid-template-columns: 1fr 360px; gap: var(--s6); align-items: start; }
+#screen-home { display: grid; grid-template-columns: 1fr 360px; gap: var(--s5); align-items: start; }
+.screen:has(> .menu-info) { max-width: 1640px; }
+#screen-home { padding-top: 84px; }                    /* room under the header */
+:is(#screen-casual, #screen-ranked) { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(0, 1fr); gap: 0 var(--s6); align-items: start; align-content: start; }
+:is(#screen-casual, #screen-ranked)[hidden], #screen-home[hidden] { display: none; }
+:is(#screen-casual, #screen-ranked) > .screen-head { grid-column: 1 / -1; }
+/* beside a menu: a picture of the highlighted item and what there is to know about it (menu-info.js) */
+.menu-info { padding: 0; margin: 0; min-width: 0; }
+.menu-info img { display: block; width: calc(100% - 28px); margin: 14px 14px 0; aspect-ratio: 16 / 9; object-fit: cover; }
+:is(#screen-casual, #screen-ranked) .menu-info img { aspect-ratio: 2.35; object-position: 50% 40%; }      /* clear of the search bar */
+.menu-info .mi-text { padding: var(--s4) var(--s5) var(--s5); }
+.menu-info h3 { margin: 0 0 var(--s2); font-size: 26px; }
+.menu-info p { margin: 0; color: var(--vellum); }
+.menu-info dl { display: grid; grid-template-columns: auto 1fr; margin: var(--s3) 0 0; }
+.menu-info :is(dt, dd) { margin: 0; padding: var(--s2) 0; border-top: 1px solid var(--t-border, var(--bronze)); }
+.menu-info dt { padding-right: var(--s4); font-family: var(--display); color: var(--gilt); }
+.menu-info dd { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); text-align: right; }
+.menu-info dd .rank-ic { width: 28px; height: 28px; }
+.mi-in { animation: mi-in .25s ease; }
+@keyframes mi-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mi-in { animation: none; } }
 .home-side { display: flex; flex-direction: column; gap: var(--s3); }   /* the profile card, Send report under it */
 .menu { display: flex; flex-direction: column; gap: var(--s2); }
 .menu-item {
@@ -357,7 +377,7 @@ body[data-screen="friends"] #friends-btn { color: var(--gilt); border-color: var
 .menu-item.is-soon:hover:not(.pad-nav *) b { color: var(--vellum); }
 .menu-item:focus { border-left-color: var(--gilt); background: linear-gradient(90deg, rgba(230,195,111,.18), rgba(230,195,111,0)); outline: none; }
 .menu-item:focus b { color: var(--gilt); }
-#screen-casual .menu, #screen-ranked .menu { max-width: 720px; margin-top: var(--s5); }
+#screen-casual .menu, #screen-ranked .menu { margin-top: 0; }
 .options { max-width: 1100px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .options .check { display: flex; align-items: center; gap: var(--s2); }
 .vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
@@ -545,16 +565,19 @@ body.launcher .server-field { display: none; }
   font-family: var(--display); font-size: 15px; color: var(--vellum); text-shadow: 0 1px 3px #000; }
 .pad-hints span { display: inline-flex; align-items: center; gap: 6px; }
 /* controller buttons: the icons in ui/icons/pad as masks painted in the text colour (letters cut out), with the hint text's
-   dark shadow; the d-pad / left-right chips (no icon) are solid text-colour keys with a dark glyph to match */
+   dark shadow; the key chips (no icon) are solid text-colour keys with a dark glyph to match */
 .pbw { display: inline-flex; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px rgba(0,0,0,.7)); }
 .pbi { --i: var(--xb); display: inline-block; width: 26px; height: 26px; background: var(--vellum);
   -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 :root[data-pad=ps] .pbi { --i: var(--ps, var(--xb)); }
 :root[data-pad=ns] .pbi { --i: var(--ns, var(--xb)); }
 :root[data-pad=any] .pbi, :root .padsetup .pbi { --i: var(--any, var(--xb)); }   /* by position; the setup of an unknown controller always asks by position */
+.pbd { width: 26px; height: 26px; fill: var(--vellum); }   /* the d-pad cross: directions not in use are faded */
+.pbd-off { opacity: .28; }
+.pbd-a { fill: var(--lacquer); }
 .pbw + .pbw { margin-left: 2px; }
 .pb { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px; font-style: normal;
-  font: 700 12px/1 var(--display); color: var(--lacquer); background: var(--vellum); box-shadow: 0 1px 3px #000; }
+  font: 700 12px/1 var(--display); font-feature-settings: 'calt' 0, 'swsh' 0, 'liga' 0; text-shadow: none; color: var(--lacquer); background: var(--vellum); box-shadow: 0 1px 3px #000; }
 body:has(.searching:not([hidden])) .pad-hints { bottom: 116px; }
 body:has(.searching:not([hidden]) .offer:not([hidden])) .pad-hints { bottom: 156px; }
 /* Options: tabs, every tab fits without scrolling */
@@ -1365,8 +1388,8 @@ dialog.stage-light { width: 1180px; max-width: 94vw; max-height: 92vh; padding: 
 .stage-light .sl-top, .stage-light .sl-pics, .stage-light .sl-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); width: 100%; }
 .stage-light .sl-top { align-items: center; }
 .stage-light figure { margin: 0; }
-.stage-light img { display: block; width: 100%; height: auto; max-height: 44vh; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--bronze); }
-@media (max-height: 800px) { .stage-light img { max-height: 32vh; } }
+.stage-light img, .stage-light canvas { display: block; width: 100%; height: auto; max-height: 44vh; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--bronze); }
+@media (max-height: 800px) { .stage-light img, .stage-light canvas { max-height: 32vh; } }
 .stage-light figcaption { margin-top: var(--s2); color: var(--vellum); }
 .stage-light .sl-sliders label { grid-template-columns: auto 1fr; text-align: left; }
 .stage-light .sl-sliders output { text-align: right; }
@@ -1653,16 +1676,21 @@ dialog.rank-up::backdrop { background: transparent; }
 /* ---------- the main menu's right column ---------- */
 /* it ends above the pad-hints legend: the two ranked modes sit side by side */
 @media (min-width: 901px) {
-  #screen-home { grid-template-columns: 1fr 440px; }
-  #screen-home .home-side { max-height: calc(var(--vh) * 100 - 172px); }
+  #screen-home { grid-template-columns: minmax(390px, 1fr) minmax(0, 1.05fr) 480px; }
+  #screen-home .home-side { max-height: calc(var(--vh) * 100 - 230px); }
 }
-#profile-card { flex: none; padding-block: var(--s3); }
+@media (max-aspect-ratio: 3/2) { #screen-home { grid-template-columns: 1fr 480px; } #screen-home > .menu-info { display: none; } }   /* 4:3 and the like: no room for three */
+#profile-card { padding: var(--s5); }
+#profile-card .av-lg { width: 104px; height: 104px; margin-right: var(--s5); } #profile-card .av-lg b { font-size: 48px; }
+#profile-card .pname { font-size: 36px; line-height: 1.1; } #profile-card .pid { font-size: 17px; }
+#profile-card .prof-rows { font-size: 18px; } #profile-card .prof-rows dt.lad { font-size: 15px; } #profile-card .prank small { font-size: 14px; } #profile-card .prank .rank-ic { width: 46px; height: 46px; }
+#profile-card { flex: none; }
 #profile-card .prof-rows { grid-template-columns: 1fr 1fr; column-gap: var(--s3); }
 #profile-card .prof-rows dt.lad, #profile-card .prof-rows dd.prank { grid-column: 1; }
 #profile-card .prof-rows dt.lad { grid-row: 3; } #profile-card .prof-rows dd.prank { grid-row: 4; }
 #profile-card dt.lad ~ dt.lad, #profile-card dd.prank ~ dd.prank { grid-column: 2; }
 #profile-card .btn { white-space: nowrap; }
-#profile-card dt.lad { font-size: 13px; white-space: nowrap; } #profile-card .prank small { font-size: 12px; }
+#profile-card dt.lad { white-space: nowrap; }
 #profile-card .pick-title { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s3); margin: var(--s2) 0 0; }
 #profile-card .pick-badges { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin: var(--s2) 0 0; padding: 2px var(--s3) var(--s2); }
 #profile-card .pick-badges label.check { display: inline-flex; align-items: center; gap: 4px; margin: 0; }

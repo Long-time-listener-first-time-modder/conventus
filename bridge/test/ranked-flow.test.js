@@ -30,7 +30,7 @@ test('what the Practice menu changed is what the match gets; the rest stays', ()
 });
 test('the pick for the match carries the stage, and still offers to choose it for older servers', () => {
   const p = prepared('purist', PICKS, { dummy: 'taki', anyone, stages });
-  assert.deepEqual(lockMessage('m1', p, ['amy']), { t: 'cs.lock', matchId: 'm1', charId: 'mitsurugi', owned: ['amy'], stages: true, stage: 'STG003', color: 2, weapon: 1 });
+  assert.deepEqual(lockMessage('m1', p, ['amy'], true), { t: 'cs.lock', matchId: 'm1', charId: 'mitsurugi', owned: ['amy'], stages: true, ruins: true, stage: 'STG003', color: 2, weapon: 1 });
 });
 test('created fighters: No Holds Barred only, in the select before Practice too', () => {
   assert.equal(creationsAllowed({ mode: 'training', ladder: 'purist' }), false);

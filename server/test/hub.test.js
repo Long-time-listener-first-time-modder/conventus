@@ -1301,6 +1301,17 @@ test('stage chosen before the search: nobody is asked, and the match draws one o
   assert.ok(seen.STG003 >= 4 && seen.STG018 >= 4, `both come up: ${JSON.stringify(seen)}`);
 });
 
+test('Ruins of the Creators only when both launchers have its ring-out sides, else another stage for both', () => {
+  for (const [ra, rb] of [[true, true], [true, undefined], [undefined, true], [undefined, undefined]]) {
+    const { a, b, matchId } = wishMatch(null);
+    a.send({ t: 'cs.lock', matchId, charId: 'taki', stages: true, stage: 'STG013', ruins: ra });
+    b.send({ t: 'cs.lock', matchId, charId: 'kilik', stages: true, stage: 'STG013', ruins: rb });
+    const st = a.last('match.start').stage;
+    assert.equal(st, b.last('match.start').stage);
+    if (ra && rb) assert.equal(st, 'STG013'); else assert.match(st, /^STG(?!013)\d{3}/);
+  }
+});
+
 test('stage chosen before the search against an older launcher: its pick is one of the choices; a bad code is ignored', () => {
   const got = new Set();
   for (const rnd of [0.1, 0.9]) for (const oldFirst of [true, false]) {

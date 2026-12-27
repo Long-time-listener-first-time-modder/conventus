@@ -73,10 +73,12 @@ export function backTarget(el, visible = x => x.offsetParent !== null) {
   return null;
 }
 
-/** The control a screen starts on: its marked or chosen one (data-autofocus, the open tab), else the first that is not the
- *  Menu / return button. Only a screen with nothing else starts on that button. */
+/** A tab: the d-pad and the arrow keys pass over it, LB / RB (tabs) and LT / RT (the sections inside one) open it. */
+export const isTab = el => !!el?.matches?.('[role=tab]');
+
+/** The control a screen starts on: its marked one (data-autofocus), else the first that is not the Menu / return button. Only a screen with nothing else starts on that button. */
 export function firstOption(list) {
-  return list.find(x => x.matches('[data-autofocus], .tab.is-on')) ?? list.find(x => !x.matches('.back')) ?? list[0] ?? null;
+  return list.find(x => x.matches('[data-autofocus]')) ?? list.find(x => !x.matches('.back')) ?? list[0] ?? null;
 }
 
 /** B / Esc on a screen with a Menu / return button: 'focus' highlights it, a second press on it is 'leave'. */

@@ -241,7 +241,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   }
   let tab = 'colours';
   const rows = $('#te-rows');
-  function openTab(id) { tab = id; renderEditor(); rows.scrollTop = 0; $(`#te-tabs [data-te="${id}"]`).focus(); sfx?.play('tab'); }
+  function openTab(id) { tab = id; renderEditor(); rows.scrollTop = 0; (rows.querySelector('button, input, select') ?? $('#te-name')).focus({ preventScroll: true }); sfx?.play('tab'); }
   $('#te-tabs').addEventListener('click', e => { const id = e.target.dataset?.te; if (id) openTab(id); });
   /** LB / RB, Page Up / Down: the editor's tab before or after. */
   function stepTab(dir) { const i = EDITOR_TABS.findIndex(([id]) => id === tab), n = EDITOR_TABS.length; openTab(EDITOR_TABS[(i + dir + n) % n][0]); }
@@ -397,7 +397,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   const TOUR = [
     ['The theme editor', 'Everything you change shows at once behind this window. Nothing is kept until you save. This tour takes a minute; Close ends it any time.', null, '#te-title'],
     ['Name and maker', 'Give the theme a name. "Made by" is your account\'s name and cannot be changed. When you edit someone else\'s theme their name stays, and yours is added as "Edited by".', null, '#te-names'],
-    ['Tabs', 'The settings are on tabs. Click one, or use LB / RB on a controller, Page Up / Page Down on a keyboard.', null, '#te-tabs'],
+    ['Tabs', 'The settings are on tabs. Click one, or use LB / RB on a controller, K / L on a keyboard.', null, '#te-tabs'],
     ['Colours', 'Every colour of the launcher. The square picks a colour; the slider beside it sets how see-through it is. With a controller: A, then left / right steps through ready-made colours.', 'colours', '#te-rows'],
     ['Font', 'Pick any font on this PC. Fonts whose maker allows sharing go into the theme, so others see them without installing anything. Or add a font file of your own.', 'font', '#te-rows'],
     ['Background', 'A built-in scene, your own picture, or your own videos: one each for 16:9, 21:9 and 48:9 screens. The launcher plays the one that fits the window best, without sound.', 'background', '#te-rows'],
@@ -520,11 +520,12 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   }, true);
   function hint() {
     const b = aMode && blocksOf(aScreen).find(x => x.key === aMode.key);
-    $('#arrange-hint').textContent = b ? `${aMode.kind === 'move' ? 'Moving' : 'Sizing'} "${b.label}": arrows or d-pad, A for ${aMode.kind === 'move' ? 'size' : 'done'}, B to stop.`
-      : 'Drag a block to move it, its corner to size it. With keys or a pad: A on a block, then the arrows. LB / RB: other screens.';
+    $('#arrange-hint').textContent = b ? `${aMode.kind === 'move' ? 'Moving' : 'Sizing'} "${b.label}": WASD or the d-pad, Enter / A for ${aMode.kind === 'move' ? 'size' : 'done'}, Backspace / B to stop.`
+      : 'Drag a block to move it, its corner to size it. With keys or a pad: Enter / A on a block, then WASD or the d-pad. K / L or LB / RB: other screens.';
   }
-  $('#arrange-tabs').addEventListener('click', e => { const s = e.target.dataset?.screen; if (s) { aMode = null; showScreen(s); hint(); $(`#arrange-tabs [data-screen="${s}"]`).focus(); sfx?.play('tab'); } });
-  function stepScreen(dir) { const i = LAYOUT.findIndex(([id]) => id === aScreen), n = LAYOUT.length; aMode = null; showScreen(LAYOUT[(i + dir + n) % n][0]); hint(); $(`#arrange-tabs [data-screen="${aScreen}"]`).focus(); sfx?.play('tab'); }
+  $('#arrange-tabs').addEventListener('click', e => { const s = e.target.dataset?.screen; if (s) { aMode = null; showScreen(s); hint(); firstBlock(); sfx?.play('tab'); } });
+  function firstBlock() { (aBlocks.querySelector('[data-block]') ?? $('#arrange-done')).focus(); }
+  function stepScreen(dir) { const i = LAYOUT.findIndex(([id]) => id === aScreen), n = LAYOUT.length; aMode = null; showScreen(LAYOUT[(i + dir + n) % n][0]); hint(); firstBlock(); sfx?.play('tab'); }
   $('#arrange-snap').onchange = () => drawHandles();
   $('#arrange-flip').onclick = () => $('#arrange-bar').classList.toggle('top');
   $('#arrange-reset').onclick = () => { const l = structuredClone(layoutOf()); delete l[aScreen]; draft.values = { ...draft.values, layout: cleanLayout(l) }; if (!draft.values.layout) delete draft.values.layout; aMode = null; preview(); requestAnimationFrame(placeHandles); hint(); };
@@ -532,7 +533,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   function openArrange() {
     arranging = true; hidden0 = [...document.querySelectorAll('.screen')].map(el => [el, el.hidden]); screen0 = document.body.dataset.screen;
     $('#theme-editor').close(); aMode = null;
-    aDlg.showModal(); showScreen(aScreen); hint(); $(`#arrange-tabs [data-screen="${aScreen}"]`).focus();
+    aDlg.showModal(); showScreen(aScreen); hint(); firstBlock();
   }
   aDlg.addEventListener('close', () => {                      // Done, Esc or B: back to the editor, on its Layout tab
     for (const [el, h] of hidden0 ?? []) el.hidden = h;

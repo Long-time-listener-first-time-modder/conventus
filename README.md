@@ -183,7 +183,8 @@ Practice runs the game's own Training mode, but the launcher does the setup and 
 2. Pick the stage. The last tile is **Random stage**. **Ruins of the Creators** is the stage where Character Creation tests your
    fighter; the game itself has it in no other mode. In a match its light changes with every round: day, evening, night, then
    day again. Practice stays on day. Seagulls
-   stand at the edge by day and in the evening, and fly off when a fighter comes close.
+   stand at the edge by day and in the evening, and fly off when a fighter comes close. The left and right sides are open for
+   ring outs; the stairs and the rock side are closed. In Character Creation the stage stays as the game has it, with no ring outs.
 
    ![Stage select](docs/images/30-stage-select.jpg)
 
@@ -693,7 +694,7 @@ All are off in the original game. They apply at once; if the frame rate drops, t
 is on they do nothing, since HDR has sliders of its own. Each screen keeps its own values.
 
 **Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
-pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders and a switch:
+pasted on in dark places. Choose a stage and set two sliders and a switch; the right picture follows them, beside the game's own look:
 
 - **Fighter lights**: how strong those extra lights are, from 0 to 100% of the game's own.
 - **Stage light**: the stage's sun, moon or window light, from 100 to 200%. It falls on the fighters too.
@@ -803,18 +804,21 @@ thing is ever highlighted; the mouse pointer hides until you move it.
 
 | Action | Keyboard | Pad |
 |---|---|---|
-| Move | Arrow keys | D-pad / left stick |
+| Move | W A S D | D-pad / left stick |
 | Select / confirm | Enter | A |
-| Highlight the Menu / return button; again: go back | Esc | B |
-| Cancel a window | Esc | B |
-| Switch tabs | Page Up / Page Down, or Q / E | LB / RB |
-| Lobby: next or previous window (chat, Looking to fight, Not searching) | Page Up / Page Down | LT / RT |
+| Highlight the Menu / return button; again: go back | Backspace (Esc in a text field) | B |
+| Cancel a window | Backspace or Esc | B |
+| Switch tabs (Options, Leaderboard, tournaments, …) | K / L | LB / RB |
+| Switch the sections inside a tab, or a bracket's side | < / > | LT / RT |
+| Lobby: next or previous window (chat, Looking to fight, Not searching) | < / > | LT / RT |
 | A player's menu: profile, challenge, add friend | Menu key, or right-click | Y |
+| Leave a text field | Up / Down arrow, or Tab | D-pad |
 | Open the Practice menu | Tab | Start, or Back + X |
 | Reset positions in Practice | — | Back + A |
 | Fullscreen or side by side (spectating) | Tab | Back / View |
 
-The prompts in the bottom-right corner show what each button does on the current screen.
+The prompts in the bottom-right corner show what each button or key does on the current screen. On the D-pad prompt the directions
+that do nothing there are faded. While you type in a text field, Page Up / Page Down switch the tabs.
 
 ## Troubleshooting
 

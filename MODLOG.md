@@ -3005,3 +3005,28 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - 24 textures: 51 MB to download, 111 MB on the drive, built in 17 s, longest pause 0.11 s. Real game: Practice and 3 rounds, looks like the lab version, 59-60 fps on the counter.
 - The list calls it "ground-layers": launchers up to 0.3.18 do not know that type and leave it out. As "ground" it would have stopped their whole ground download with an error.
 - Not checked: the download from the release page itself (nothing uploaded), switching it on and off in the launcher, HDR.
+
+## 2026-12-27 - Ring outs on Ruins of the Creators, left and right side
+- Why there were none: every side of STG013_Hit.hit is type 300003c1 (nobody passes, launched or not). Stages with ring outs use 300003a1 there, and a plane of type 300003a0 0.5 below the floor (300003c0 further down).
+- bridge/src/ringedge.js reads the file from the player's own game, turns the 12 triangles beside the starting spots into 300003a1 and STG013's low plane (300003c0 at -3) into 300003a0 at -0.5, and writes it as
+  STG013_Open.hit into ~mods/zzz_ConventusRingEdge_P.pak before a game start (0.7 s, once per game version). The result must have one known sha256. The stairs side (STG013_Step at 5, -1265) and the rocks stay closed.
+- Which file a fight loads is in the asset SP_013 (LuxStageAssetPaths, RawAssets[1].Path). main.lua loads it on the main menu, has the DLL keep it in memory (sc6hook_keep, root flag), and sets the path: the game's own
+  in every Creation* scene, ours elsewhere. The game's own file is never replaced.
+- Online: the fight reads this file, so both need it. The launcher says ruins: true in cs.lock only when the running game reported the open file (sc6probe_edge.txt); the server draws another stage unless both did.
+- Real game, Nightmare against a standing Sophitia. Practice: running into the edge stops at 926 cm; stop, then down-forward + B at the edge: over it, RING OUT, 2 of 2 in one run (the same move on STG010, a stage with ring outs,
+  as a control). Weak hits and moves out of a run do not send anybody over on either stage. Mock Battle in Character Creation: log says STG013_Hit.hit, launched at the edge the dummy comes down inside it.
+- Not checked: the left side in the game (same data, mirrored), an online match on this stage, a rematch, Practice after Character Creation in one session.
+
+## 2026-12-27 - Fighter lighting: the right picture follows the sliders
+- Per stage four pictures of one frozen moment, from the game: its own look, fighter lights 0, that with stage light 200 %, fighter lights in the stage's colors. ui/stage-light.js mixes them as light
+  (gamma 2.2): dark + fighters * (lit - dark) + (stage - 1) * (sun - dark). Astral Chaos has dark and sun twice, since its color switch is Firelight, which changes the stage as well.
+- Checked against a real picture at 50 % / 130 % / colors on: Snow-Capped Showdown differs by 4.8 of 255 on average (own look against that setting: 15.5). An approximation: the game's exposure and glow are not linear.
+- Taken in Practice, HUD off, game paused, skeletons frozen (bPauseAnims + bNoSkeletonUpdate; the pause alone lets hair, cloth and the idle pose move). Some stages' cameras still drift a few pixels (Astral Chaos up to 32):
+  the pictures are laid over each other by their matching points.
+- The overlay's d-pad cross: a see-through arm over the overlay's key colour shows that colour (magenta). Its arms are drawn on solid dark instead.
+
+## 2026-12-27 - Crash: Gairyu Isle after Ruins of the Creators in one session (fixed)
+- "Missing Dependency, request for BP_ReservableTargetPoint_C but it hasn't been created yet" (AsyncLoading.cpp 3013). Every time Gairyu Isle loaded after Ruins of the Creators: main.lua had loaded Gairyu Isle's gulls there.
+  Most likely the game drops such objects after the stage but still counts their packages as loaded. Never in a release: the gulls are newer than 0.3.18-alpha.
+- Fix: the two gull classes and the flock stay loaded until the game closes (keepLoaded in main.lua, sc6hook_keep in the DLL). If the DLL cannot do that, no gulls are loaded.
+- Real game, one session each: Ruins, Gairyu = crash before the fix; Ruins, Gairyu, Ruins, Gairyu and Gairyu, Ruins, Gairyu = fine after it. Rule: whatever the mod loads from another stage has to be kept.

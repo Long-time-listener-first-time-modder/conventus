@@ -169,6 +169,16 @@ static void cr_root(uint8_t *obj, int on) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { hlog("creation: root fault"); }
 }
 
+/* the mod asks to keep one object it loaded (main.lua, Ruins of the Creators' edge path): its address is in keep.txt */
+__declspec(dllexport) int sc6hook_keep(void *L) {
+    (void)L;
+    wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_keep.txt", g_dir);
+    FILE *f = _wfopen(p, L"r"); unsigned long long a = 0;
+    if (f) { if (fscanf(f, "%llx", &a) != 1) a = 0; fclose(f); DeleteFileW(p); }
+    if (a) cr_root((uint8_t *)a, 1);
+    return 0;
+}
+
 /* builds one side from creation_<side>.txt; returns the product or NULL, with the result word and reason */
 static uint8_t *cr_build_side(int side, const char **res, char *why, size_t wn) {
     *res = "refused"; why[0] = 0;

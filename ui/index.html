@@ -103,7 +103,7 @@
       <h1 class="title">SOUL CALIBUR<br><span class="title-vi">VI</span></h1>
       <p class="title-sub">Conventus</p>
     </div>
-    <form class="frame login-card" id="login-form" autocomplete="on" data-back-to="#screen-login .tab.is-on">
+    <form class="frame login-card" id="login-form" autocomplete="on">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" class="tab is-on" data-mode="login" aria-selected="true">Log in</button>
         <button type="button" role="tab" class="tab" data-mode="register" aria-selected="false">Create account</button>
@@ -126,15 +126,16 @@
   <!-- HOME -->
   <section class="screen" id="screen-home" hidden>
     <nav class="menu" aria-label="Main menu">
-      <button class="menu-item offline-only" id="offline-login"><b>Log in</b><span>Offline. Log in or create an account to play online.</span></button>
-      <button class="menu-item offline-only" id="offline-practice"><b>Practice</b><span>The game's Training mode. No account or server needed.</span></button>
-      <button class="menu-item needs-server" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
-      <button class="menu-item needs-server" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
-      <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Double elimination brackets up to 500 players, with staff roles and stream tools.</span></button>
-      <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
-      <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
-      <button class="menu-item" id="exit-btn" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
+      <button class="menu-item offline-only" id="offline-login" data-info="login"><b>Log in</b><span>Offline. Log in or create an account to play online.</span></button>
+      <button class="menu-item offline-only" id="offline-practice" data-info="practice"><b>Practice</b><span>The game's Training mode. No account or server needed.</span></button>
+      <button class="menu-item needs-server" data-go="casual" data-info="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
+      <button class="menu-item needs-server" data-go="ranked" data-info="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
+      <button class="menu-item needs-server" data-go="tournaments" data-info="tournament"><b>Tournament</b><span>Double elimination brackets up to 500 players, with staff roles and stream tools.</span></button>
+      <button class="menu-item" id="creator-btn" data-info="creator"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
+      <button class="menu-item" data-go="options" data-info="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
+      <button class="menu-item" id="exit-btn" data-info="exit" hidden><b>Exit</b><span>Close the launcher and the game.</span></button>
     </nav>
+    <aside class="frame menu-info" aria-hidden="true"><img alt=""><div class="mi-text"></div></aside>
     <div class="home-side">
       <aside class="frame profile" id="profile-card" data-back-to="#screen-home .menu-item"></aside>
       <button class="btn wide" id="report-home" type="button" hidden title="Something went wrong? Send the mod's logs to the developers.">Send report</button>
@@ -164,20 +165,22 @@
   <section class="screen" id="screen-casual" hidden>
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Casual</h2></div>
     <nav class="menu" aria-label="Casual">
-      <button class="menu-item" data-queue="casual"><b>Quick match</b><span>Fight anyone who is searching.</span></button>
-      <button class="menu-item" data-go="browser"><b>Lobby browser</b><span>Find a room, chat, fight or watch.</span></button>
-      <button class="menu-item" id="practice-btn"><b>Practice</b><span>The game's Training mode, with the launcher's own menu. Exit returns here.</span></button>
+      <button class="menu-item" data-queue="casual" data-info="quick"><b>Quick match</b><span>Fight anyone who is searching.</span></button>
+      <button class="menu-item" data-go="browser" data-info="browser"><b>Lobby browser</b><span>Find a room, chat, fight or watch.</span></button>
+      <button class="menu-item" id="practice-btn" data-info="practice"><b>Practice</b><span>The game's Training mode, with the launcher's own menu. Exit returns here.</span></button>
     </nav>
+    <aside class="frame menu-info" aria-hidden="true"><img alt=""><div class="mi-text"></div></aside>
   </section>
 
   <!-- RANKED -->
   <section class="screen" id="screen-ranked" hidden>
     <div class="screen-head"><button class="back" data-go="home">‹ Menu</button><h2>Ranked</h2></div>
     <nav class="menu" aria-label="Ranked">
-      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="purist"><b>Purist Ranked</b><span>The standard cast, DLC included. No Inferno, no created fighters. Its own leaderboard.</span></button>
-      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own and your created fighters. Its own leaderboard.</span></button>
-      <button class="menu-item" data-go="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
+      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="purist" data-info="purist"><b>Purist Ranked</b><span>The standard cast, DLC included. No Inferno, no created fighters. Its own leaderboard.</span></button>
+      <button class="menu-item hl-desc" data-queue="ranked" data-ladder="nhb" data-info="nhb"><b>No Holds Barred Ranked</b><span>Anything goes: Inferno and every fighter you own and your created fighters. Its own leaderboard.</span></button>
+      <button class="menu-item" data-go="leaderboard" data-info="leaderboard"><b>Leaderboard</b><span>The top fighters of each ranked mode.</span></button>
     </nav>
+    <aside class="frame menu-info" aria-hidden="true"><img alt=""><div class="mi-text"></div></aside>
   </section>
 
   <!-- OPTIONS -->
@@ -194,12 +197,12 @@
         <button type="button" role="tab" class="tab" data-tab="advanced" aria-selected="false">Advanced</button>
       </div>
       <!-- Game: the screen, the game's graphics and its HDR output (hdr-ui.js) -->
-      <div class="tab-panel" data-panel="game" data-back-to="#screen-options .tab.is-on">
+      <div class="tab-panel" data-panel="game">
         <div class="tabs sub-tabs" role="tablist" data-tabs>
           <button type="button" role="tab" class="tab is-on" data-tab="graphics" aria-selected="true">Graphics</button>
           <button type="button" role="tab" class="tab" data-tab="screen" aria-selected="false">Screen and HDR</button>
         </div>
-        <div class="tab-panel opt-list" data-panel="graphics" data-back-to="#screen-options .sub-tabs .tab.is-on">
+        <div class="tab-panel opt-list" data-panel="graphics">
         <div class="game-gfx" id="game-gfx">
           <label class="opt-row">Resolution<select id="gfx-res"></select></label>
           <label class="opt-row">Display<select id="gfx-mode"><option value="borderless">Borderless (fullscreen)</option><option value="windowed">Window</option></select></label>
@@ -214,7 +217,7 @@
           <p class="hint" id="gfx-status">Resolution, Display, V-Sync and Quality need Apply; the rest does not. Lower Render scale if the frame rate drops.</p>
         </div>
         </div>
-        <div class="tab-panel opt-list" data-panel="screen" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+        <div class="tab-panel opt-list" data-panel="screen" hidden>
         <div class="screen-gfx" id="screen-gfx">
           <label class="opt-row">Screen<small>The screen the game runs on. A moves it there; the game restarts.</small><select id="hdr-screen" data-confirm></select></label>
           <div class="hdr-opts" id="hdr-opts">
@@ -228,7 +231,7 @@
         </div>
       </div>
       <!-- Sound: levels, presets, sound delay and headphone 3D sound in the game (ui/sound.js, hook/sound.inc.c). Only on this PC. -->
-      <div class="tab-panel opt-list" data-panel="sound" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="sound" hidden>
         <div class="game-gfx" id="snd-gfx">
           <label class="opt-row">Game volume <output id="gfx-vol-out"></output><input type="range" id="gfx-vol" min="0" max="100" step="5"></label>
           <label class="opt-row">Preset<select id="snd-preset"><option value="game">Game default</option><option value="competitive">Competitive</option><option value="music">Music</option><option value="custom">Custom</option></select></label>
@@ -247,7 +250,7 @@
       </div>
       <!-- Controls: which game button each controller button presses in launcher fights (ui/binds.js, hook/binds.inc.c).
            The rows sit as on an Xbox-layout fightstick: top X Y RB LB, bottom A B RT LT (app.js renderBinds). -->
-      <div class="tab-panel opt-list" data-panel="controls" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="controls" hidden>
         <div class="row pad-row"><button class="btn" type="button" id="pad-setup">Set up controller</button><span class="hint" id="pad-status" role="status"></span></div>
         <label class="opt-row">Button icons<select id="pad-icons-pick"><option value="auto">Match my controller</option><option value="xbox">Xbox</option><option value="ps">PlayStation</option><option value="ns">Switch</option><option value="any">By position</option></select></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-on"><span>Use these buttons in fights<small>Off: the buttons you set in the game's own Options. Changes apply at once, also in a fight; your opponent sees the moves you make, whatever you bound.</small></span></label>
@@ -255,7 +258,7 @@
         <label class="toggle-row"><input type="checkbox" class="toggle" id="bind-stick"><span>Left stick moves your fighter<small>Off: only the d-pad moves you (a fightstick's lever in d-pad mode), so a stick that drifts can't.</small></span></label>
         <div class="row"><button class="btn" type="button" id="bind-reset">Reset to the game's layout</button></div>
       </div>
-      <div class="tab-panel opt-list" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel opt-list" data-panel="launcher" hidden>
         <div class="theme-row">
           <div class="opt-row"><span>Theme</span><button class="btn opt-pick" type="button" id="opt-theme">Default</button></div>
           <div class="theme-btns">
@@ -273,27 +276,27 @@
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-chat-filter" checked><span>Filter chat<small>Strong swearing and slurs in chat show as ****. Only on this PC.</small></span></label>
         <label class="toggle-row"><input type="checkbox" class="toggle" id="opt-steam-picture" checked><span>Show my Steam picture<small>Your Steam profile picture shows beside your name. Your Steam name is never used.</small></span></label>
       </div>
-      <div class="tab-panel" data-panel="help" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel" data-panel="help" hidden>
         <button class="btn btn-gilt" type="button" id="report-btn">Send report</button>
         <p class="hint">Something went wrong? Sends the mod's own logs to the developers - you see the list first.</p>
         <button class="btn" type="button" id="test-opponent-btn">Test match vs scripted opponent</button>
         <p class="hint">Checks the netplay path on this PC: a GGPO match against a scripted opponent.</p>
       </div>
-      <div class="tab-panel" data-panel="account" data-back-to="#screen-options .tab.is-on" hidden>
+      <div class="tab-panel" data-panel="account" hidden>
         <div class="row"><button class="btn btn-gilt" type="button" id="opt-edit-profile">Edit profile</button><button class="btn" type="button" id="opt-view-profile">View my profile</button><button class="btn" type="button" id="opt-logout">Log out</button></div>
         <p class="hint">Edit profile picks the theme other players see on your profile page and on the match offer.</p>
         <h4 class="danger-head">Delete account</h4>
         <p class="hint">Erases this account for good: its name, ranks, record, titles, badges and friends. Its name becomes free, and the place it takes among the 5 accounts a network can have opens up again.</p>
         <button class="btn" type="button" id="opt-delete-account">Delete account…</button>
       </div>
-      <!-- Advanced: its own row of sections (LT / RT, Page Up / Page Down) -->
-      <div class="tab-panel" data-panel="advanced" data-back-to="#screen-options .tab.is-on" hidden>
+      <!-- Advanced: its own row of sections (LT / RT, < / >) -->
+      <div class="tab-panel" data-panel="advanced" hidden>
         <div class="tabs sub-tabs" role="tablist" data-tabs>
           <button type="button" role="tab" class="tab is-on" data-tab="lighting" aria-selected="true">Lighting and ground</button>
           <button type="button" role="tab" class="tab" data-tab="bars" aria-selected="false">Health bars</button>
           <button type="button" role="tab" class="tab" data-tab="trouble" aria-selected="false">Troubleshooting</button>
         </div>
-        <div class="tab-panel opt-list" data-panel="lighting" data-back-to="#screen-options .sub-tabs .tab.is-on">
+        <div class="tab-panel opt-list" data-panel="lighting">
           <div class="game-gfx" id="light-gfx">
             <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-soft"><span>Soft shadows<small>Sharp at the feet, softer further away.</small></span></label>
             <label class="toggle-row"><input type="checkbox" class="toggle" id="lit-contact"><span>Contact shadows<small>Grounds feet and grass.</small></span></label>
@@ -311,7 +314,7 @@
         </div>
         <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
              bridge/src/healthbars-agent.js). Only this PC's game shows them. -->
-        <div class="tab-panel" data-panel="bars" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+        <div class="tab-panel" data-panel="bars" hidden>
           <div class="opt-row"><span>Health bars</span><button class="btn opt-pick" type="button" id="bars-open">The game's own</button></div>
           <input type="file" id="bars-file" accept=".sc6bars" hidden>
           <p class="hint" id="bars-status"></p>
@@ -319,7 +322,7 @@
           <div class="bars-preview" id="bars-preview"></div>
           <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so choosing others restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up with the others.</p>
         </div>
-        <div class="tab-panel opt-list" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
+        <div class="tab-panel opt-list" data-panel="trouble" hidden>
           <div class="perf-toggles">
             <p class="hint">Show in fights, at the bottom left:</p>
             <label class="toggle-row"><input type="checkbox" class="toggle" id="perf-fps"><span>FPS<small>Frames per second.</small></span></label>
@@ -448,10 +451,10 @@
         <label class="toggle-row" id="tn-cr-row"><input type="checkbox" class="toggle" id="tn-cr"><span id="tn-cr-text"></span></label>
         <div class="tn-roles" id="tn-roles" aria-label="Your role in this tournament"></div>
         <div class="tn-tabs" id="tn-tabs" role="tablist"></div>
-        <div class="tn-panel" id="tn-panel-players" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button">
+        <div class="tn-panel" id="tn-panel-players">
           <input class="tn-find" id="tn-people-q" maxlength="16" placeholder="Find a player" autocomplete="off" aria-label="Find a player" hidden>
           <ul id="tn-entrants"></ul><p class="hint" id="tn-people-more" hidden></p></div>
-        <div class="tn-panel" id="tn-panel-organizer" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+        <div class="tn-panel" id="tn-panel-organizer" hidden>
           <div class="tn-btns"><button class="btn" id="tn-public"></button><button class="btn" id="tn-pause"></button></div>
           <h4>Invite codes</h4>
           <div class="tn-btns"><select id="tn-invite-uses" aria-label="Uses per code"><option value="1">1 use</option><option value="4">4 uses</option><option value="16">16 uses</option></select><button class="btn" id="tn-invite">Make code</button></div>
@@ -469,7 +472,7 @@
           <h4>Action log</h4><ul class="tn-list tn-log" id="tn-log"></ul>
           <h4>Still to come</h4><div class="tn-organizer" id="tn-organizer"></div>
         </div>
-        <div class="tn-panel" id="tn-panel-crew" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+        <div class="tn-panel" id="tn-panel-crew" hidden>
           <p class="hint">Put a set on stream: every Stream watches it and Commentators follow.</p>
           <ul class="tn-list" id="tn-crew"></ul>
           <h4>Sets</h4><ul class="tn-list tn-cards" id="tn-stream-sets"></ul><p class="hint" id="tn-stream-more" hidden></p>
@@ -480,12 +483,12 @@
           </div>
         </div>
         <!-- the Stream role: what their game shows (the Stream Tech decides) -->
-        <div class="tn-panel" id="tn-panel-stream" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+        <div class="tn-panel" id="tn-panel-stream" hidden>
           <p id="tn-stream-now"></p>
           <p class="hint" id="tn-stream-chat"></p>
         </div>
         <!-- commentary (ui/commentary.js): a Commentator's microphone, a Stream Tech's receiving launcher and OBS -->
-        <div class="tn-panel" id="tn-panel-commentary" data-back-to="#tn-tabs [aria-selected=true], #tn-tabs button" hidden>
+        <div class="tn-panel" id="tn-panel-commentary" hidden>
           <div id="cm-commentator" hidden>
             <p class="hint" id="cm-c-hint"></p>
             <label class="cm-row">Microphone <select id="cm-mic"><option value="">Windows default</option></select></label>
@@ -546,7 +549,7 @@
       <div class="head-tools"><button class="btn" id="lobby-invite" type="button">Invite friends</button><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
-         LT / RT (Page Up / Page Down) jump between the three (app.js lobbyZone). -->
+         LT / RT (< / >) jump between the three (app.js lobbyZone). -->
     <div class="lobby-grid">
       <div class="frame chat" data-back-to="#toggle-queue" id="lz-chat" data-zone="chat" tabindex="-1">
         <h3 class="lz-title">Chat</h3>
@@ -595,7 +598,7 @@
       <div class="cs-grid-wrap">
         <div class="cs-grid" id="cs-grid" role="grid" aria-label="Choose your fighter"></div>
       </div>
-      <div class="cs-actions"><button class="btn" id="cs-back" data-sfx="cancel" hidden>Back</button><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">Arrows to move, Enter to confirm, Esc to change.</span></div>
+      <div class="cs-actions"><button class="btn" id="cs-back" data-sfx="cancel" hidden>Back</button><button class="btn btn-gilt" id="cs-lock">Confirm fighter</button><span class="hint" id="cs-hint">WASD to move, Enter to confirm, Backspace to change.</span></div>
     </div>
     <div class="cs-side p2"><div class="cs-portrait" id="cs-p2-art"></div><div class="cs-who" id="cs-p2-who"></div><div class="cs-name" id="cs-p2-name"></div><div class="cs-state" id="cs-p2-state"></div></div>
   </section>
@@ -690,7 +693,7 @@
     <div class="opt-list"><label class="opt-row">Stage<select id="sl-stage"></select></label></div>
     <div class="sl-pics">
       <figure><img id="sl-own" alt="The stage with the game's own light" width="880" height="495"><figcaption>Game default</figcaption></figure>
-      <figure><img id="sl-sug" alt="The stage with the suggested light" width="880" height="495"><figcaption id="sl-sug-cap"></figcaption></figure>
+      <figure><canvas id="sl-now" role="img" aria-label="The stage with your setting" width="880" height="495"></canvas><figcaption id="sl-now-cap"></figcaption></figure>
     </div>
     <div class="opt-list">
       <label class="toggle-row"><input type="checkbox" class="toggle" id="sl-tint"><span>Stage colors on the fighters</span></label>

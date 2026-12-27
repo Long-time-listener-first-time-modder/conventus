@@ -695,6 +695,7 @@ static void ov_draw_menu(HDC dc, int W, int H, const OvView *v) {
 }
 
 #include "padicons.inc.c"
+#define OV_PI_LR OV_PI_COUNT                          /* the d-pad's left and right: drawn, not in the icon file */
 static void ov_pad_icon(HDC dc, int x, int y, int sz, int id);
 static void ov_keycap(HDC dc, int x, int y, int w, int h, const wchar_t *key, HFONT kf);
 static void ov_prompt(HDC dc, const RECT *r, int icon, const wchar_t *key, int cw, const wchar_t *label, COLORREF lc, HFONT kf, HFONT lf, double s);
@@ -754,8 +755,7 @@ static void ov_draw_keys(HDC dc, int W, int H, const OvView *v) {
         int a = !wcscmp(k->k, L"a"), b = !wcscmp(k->k, L"b"), lr = !wcscmp(k->k, L"lr");
         const wchar_t *key = a ? L"Enter" : b ? L"Esc" : lr ? L"\x2190 \x2192" : L"Q E";
         int two = padu && !a && !b && !lr;                             /* LB RB: two icons */
-        int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : two ? OV_PI_RB : -1) : -1;
-        if (padu && lr) key = L"D-pad \x2194";
+        int icon = padu ? (a ? OV_PI_A : b ? OV_PI_B : lr ? OV_PI_LR : OV_PI_RB) : -1;
         HFONT use = kf, seg = NULL;
         if (lr) use = seg = CreateFontW(-(int)(18 * s), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
         int cw = icon >= 0 ? ch : ov_text_w(dc, use, key) + (int)(18 * s);
@@ -1017,12 +1017,25 @@ static uint32_t *ov_dib(HDC dc, int *w, int *h) {
 }
 /* a controller button icon (ui/icons/pad), sz px square at (x, y): the launcher's look - the icon in the text colour with
  * the letter dark, over a soft dark edge (black blended into the transparent key colour turns see-through, ov_px_alpha) */
+/* the d-pad as a cross, like the launcher's (ui/pad-icons.js): left and right solid with a dark arrow, up and down faded */
+static const unsigned char *ov_dpad_lr(void) {
+    static unsigned char m[OV_PI_SIZE * OV_PI_SIZE]; static int done;
+    if (done) return m;
+    for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) {
+        int dx = abs(2 * i - 63), dy = abs(2 * j - 63);                     /* from the middle, in half pixels */
+        int lr = dy <= 17 && dx <= 57 && dx >= dy, ud = dx <= 17 && dy <= 57 && dy > dx;
+        int arrow = lr && dx >= 31 && dx <= 47 && dy * 16 <= (47 - dx) * 11;
+        m[j * 64 + i] = (unsigned char)(lr ? 0xF0 | (arrow ? 15 : 0) : ud ? 0x60 : 0);
+    }
+    done = 1;
+    return m;
+}
 static void ov_pad_icon(HDC dc, int x, int y, int sz, int id) {
     int W, H; uint32_t *px;
-    if (id < 0 || id >= OV_PI_COUNT || sz < 4) return;
+    if (id < 0 || id > OV_PI_LR || sz < 4) return;
     GdiFlush();
     if (!(px = ov_dib(dc, &W, &H))) return;
-    const unsigned char *m = g_padicon[ov_pad_family()][id];
+    const unsigned char *m = id == OV_PI_LR ? ov_dpad_lr() : g_padicon[ov_pad_family()][id];
     enum { MAXZ = 160 };
     static unsigned char cov[MAXZ * MAXZ], let[MAXZ * MAXZ];
     if (sz > MAXZ) sz = MAXZ;
@@ -1041,6 +1054,7 @@ static void ov_pad_icon(HDC dc, int x, int y, int sz, int id) {
             if (u >= 0 && v >= 0 && u < sz && v < sz && cov[v * sz + u] > a) a = cov[v * sz + u];
         }
         if (!a) continue;
+        if (id == OV_PI_LR) a = 255;                                       /* its faded arms on solid dark: half over the key colour would show that colour */
         uint32_t c = px[(size_t)Y * W + X];
         px[(size_t)Y * W + X] = ((((c >> 16) & 255) * (255 - a) / 255) << 16) | ((((c >> 8) & 255) * (255 - a) / 255) << 8) | ((c & 255) * (255 - a) / 255);
     }

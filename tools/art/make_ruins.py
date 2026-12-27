@@ -5,8 +5,8 @@
 
 picture: our own screenshot (no fighters, no HUD), painted (painterly.py), round with a soft edge like the game's pictures.
 shape: the launcher's mask (white, see-through = shape; the theme colours it) in the style of the game's shape pictures. The
-outline and the walls are the arena's own, from its collision file: an octagon, a double line where there is a wall (the
-four corner columns and the rock side), nothing where a fighter can fall into the sea."""
+outline is the arena's own, from its collision file: an octagon, a double line where there is a wall (the four corner
+columns, the stairs and the rock side), nothing on the left and right, which the mod opens for ring outs."""
 import os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -32,7 +32,7 @@ def picture(src):
 
 # the arena in the game's units (x to the right, z down), and its walls
 ARENA = [(-4.4, -9.8), (4.4, -9.8), (6.2, -8.2), (8.3, -6.2), (9.8, -4.6), (9.8, 4.6), (8.3, 6.2), (6.2, 8.2), (5.7, 9.0), (-5.7, 9.0), (-6.2, 8.2), (-8.3, 6.2), (-9.8, 4.6), (-9.8, -4.6)]
-WALLS = [[(-8.3, -6.2), (-6.2, -8.2)], [(6.2, -8.2), (8.3, -6.2)], [(8.3, 6.2), (6.2, 8.2), (5.4, 9.0), (-5.4, 9.0), (-6.2, 8.2), (-8.3, 6.2)]]
+WALLS = [[(-8.3, -6.2), (-6.2, -8.2), (-4.4, -9.8), (4.4, -9.8), (6.2, -8.2), (8.3, -6.2)], [(8.3, 6.2), (6.2, 8.2), (5.4, 9.0), (-5.4, 9.0), (-6.2, 8.2), (-8.3, 6.2)]]
 
 
 def shape():

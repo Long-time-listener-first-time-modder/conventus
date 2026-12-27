@@ -165,6 +165,9 @@ int main(void) {
         CHECK(OV_PI_COUNT == 10 && OV_PI_SIZE == 64, "ten icons, 64 px");
         CHECK((g_padicon[ov_pad_family()][OV_PI_A][0] >> 4) == 0 && (g_padicon[ov_pad_family()][OV_PI_A][32 * 64 + 4] >> 4) == 15, "A: corner empty, ring solid");
         CHECK((g_padicon[ov_pad_family()][OV_PI_A][20 * 64 + 30] & 15) > 8, "A: the letter is marked (drawn dark)");
+        const unsigned char *lr = ov_dpad_lr();
+        CHECK((lr[32 * 64 + 6] >> 4) == 15 && (lr[32 * 64 + 57] >> 4) == 15 && (lr[6 * 64 + 32] >> 4) == 6 && (lr[57 * 64 + 32] >> 4) == 6 && !lr[0], "d-pad cross: left and right solid, up and down faded");
+        CHECK((lr[32 * 64 + 13] & 15) == 15 && (lr[32 * 64 + 50] & 15) == 15 && !(lr[13 * 64 + 32] & 15), "d-pad cross: an arrow on the arms in use");
         /* drawn in the prompts: the text colour fill and the dark letter, straight into the frame */
         OvWatch pd = w; pd.pad = 1;
         ov_fill(mem, 0, 0, W, H, OV_KEY); ov_draw_watch(mem, W, H, &pd); GdiFlush();

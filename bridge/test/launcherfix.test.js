@@ -9,7 +9,7 @@ import http from 'node:http';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
 import { blockedKey, navButton } from '../../ui/lockdown.js';
-import { nearestInDirection, backTarget, firstOption, backStep } from '../../ui/spatial-nav.js';
+import { nearestInDirection, backTarget, firstOption, backStep, isTab } from '../../ui/spatial-nav.js';
 import { oskApply, isTextField, OSK_PAGES } from '../../ui/osk.js';
 import { appArgs } from '../src/appwindow.js';
 import { Agent } from '../src/agent.js';
@@ -110,8 +110,7 @@ test('B: inside a region it goes back to the region\'s control; at the top level
   assert.equal(backTarget(queue === input ? input : { closest: () => chat, ...queue }, () => true), queue);
   const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
   assert.match(html, /class="frame chat" data-back-to="#toggle-queue"/, 'lobby chat -> Join the queue');
-  assert.match(html, /data-panel="game" data-back-to="#screen-options \.tab\.is-on"/, 'Options settings -> their tab');
-  assert.match(html, /id="login-form"[^>]*data-back-to=/);
+  assert.doesNotMatch(html, /data-back-to="[^"]*(\.tab|#tn-tabs)/, 'B never stops on a tab: it goes to Menu / return');
 });
 
 // ---------- 1: on-screen keyboard ----------
@@ -286,7 +285,7 @@ test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the 
   // ... which means shown and the launcher unfocused: while the game boots it is "shown" behind the launcher's cover,
   // and A on the title screen must still work
   assert.match(app, /const gameInFront = \(\) => S\.gameShown && !document\.hasFocus\(\);/);
-  assert.match(app, /if \(fresh\.length \|\| Math\.abs\(ry\) > 0\.25\) setPadNav\(true\)/);
+  assert.match(app, /if \(fresh\.length \|\| Math\.abs\(ry\) > 0\.25\) \{ S\.keysLast = false; setPadNav\(true\); \}/);
   assert.match(app, /S\.gameShown = m\.state === 'show'/);
   const css = fs.readFileSync(path.join(UI, 'style.css'), 'utf8');
   assert.match(css, /body\.pad-nav, body\.pad-nav \* \{ cursor: none !important; \}/);
@@ -321,7 +320,7 @@ test('after a fighter: Color then Weapon then Confirm (A / Enter), B / Esc back 
   assert.match(app, /const then = fn => item\.stage \? fn\(\{\}\) : openLook\(item\.id, fn\);/);
   assert.match(app, /then\(look => startPractice\(item\.id, look\)\)/);
   assert.match(app, /then\(look => trainingNext\(look\)\)/);
-  assert.match(app, /send\(\{ t: 'cs\.lock', matchId: S\.match\.id, charId: item\.id, owned: ownedList\(\), stages: true, \.\.\.look \}\)/);
+  assert.match(app, /send\(\{ t: 'cs\.lock', matchId: S\.match\.id, charId: item\.id, owned: ownedList\(\), stages: true, ruins: S\.ringEdge, \.\.\.look \}\)/);
   // keys / pad (the pad sends the same keys): left / right choose, Enter next, Esc back; clicks pick and move on
   assert.match(app, /if \(S\.look\) \{[^]*?ArrowLeft: -1, ArrowRight: 1[^]*?lookNext\(\)[^]*?lookBack\(\)/);
   assert.match(app, /\$\('#cs-lock'\)\.onclick = \(\) => S\.look \? lookNext\(\)/);
@@ -471,7 +470,7 @@ test('Options: the Game tab holds the screen, the graphics and HDR, with one App
   for (const id of ['hdr-screen', 'hdr-opts', 'screen-setup-open']) assert.match(panel('screen'), new RegExp(`id="${id}"`), id + ' on Screen and HDR');
   for (const p of ['graphics', 'screen']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="game"') && html.indexOf(`data-panel="${p}"`) < html.indexOf('data-panel="sound"'));
   for (const id of ['stage-light-open', 'ground-open']) assert.match(panel('lighting'), new RegExp(`id="${id}"`), id); assert.match(panel('trouble'), /id="opt-server"/);
-  for (const p of ['lighting', 'bars', 'trouble']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="advanced"')); assert.match(html, /data-panel="bars" data-back-to="#screen-options \.sub-tabs \.tab\.is-on"/, 'B goes to the section, then to the tab');
+  for (const p of ['lighting', 'bars', 'trouble']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="advanced"'));
   assert.match(app, /switchTab\(e\.key === 'ZonePrev' \? -1 : 1, true\)/, 'LT / RT step through the sections'); assert.match(app, /querySelectorAll\(':scope > \[data-panel\]'\)/, 'a tab only switches its own pages');
   for (const id of ['gfx-res', 'gfx-mode', 'gfx-vsync', 'gfx-quality', 'gfx-aa', 'gfx-scale', 'gfx-blur', 'gfx-apply']) assert.match(panel('graphics'), new RegExp(`id="${id}"`), id + ' on Graphics');
   assert.match(panel('graphics'), /<option value="200">Overkill \(200%\)<\/option>/);
@@ -510,9 +509,13 @@ test('Dropdowns show left and right chevrons and step with a click on a chevron'
 
 test('a screen starts on its first option, never on Menu / return; B highlights that button, then leaves', () => {
   const el = (...cls) => ({ matches: sel => cls.some(c => sel.split(', ').includes(c)) });
-  const back = el('.back'), a = el(), tab = el('.tab.is-on'), marked = el('[data-autofocus]');
+  const back = el('.back'), a = el(), tab = el('[role=tab]'), marked = el('[data-autofocus]');
   assert.equal(firstOption([back, a, el()]), a);
-  assert.equal(firstOption([back, a, tab]), tab);
+  assert.equal(isTab(tab), true); assert.equal(isTab(a), false);
+  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8');
+  assert.match(app, /offsetParent !== null && !isTab\(el\)\)/, 'the d-pad passes over the tabs');
+  assert.match(app, /t\.click\(\); focusPage\(t\);/, 'LB / RB, LT / RT open a tab and highlight its first option');
+  for (const f of ['index.html', 'look.js', 'tournament.js']) for (const m of fs.readFileSync(path.join(UI, f), 'utf8').matchAll(/<button[^>]*class="tab\b[^>]*>/g)) assert.match(m[0], /role="tab"/, f);
   assert.equal(firstOption([back, a, marked]), marked);
   assert.equal(firstOption([back]), back);
   assert.equal(firstOption([]), null);

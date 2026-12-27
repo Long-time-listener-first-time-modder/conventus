@@ -39,6 +39,7 @@ import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, S
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
+import { ringEdgeMethods } from './ringedge.js';
 import { downloadMethods } from './downloads-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
@@ -408,6 +409,7 @@ export class Agent {
     this.hdrPrepare();                                     // HDR output: Engine.ini read at the start (hdr-agent.js)
     await this.barsFirstUse();                             // the launcher's own health bars until the player chooses
     this.barsPrepare();                                    // health bar pak in line with the game files (healthbars-agent.js)
+    this.edgePrepare();                                    // Ruins of the Creators' ring-out sides (ringedge.js)
     await this.groundPrepare();                            // the ground texture paks too, when they are on (downloads-agent.js)
     await this.launch(this.log);
     return true;
@@ -446,6 +448,7 @@ export class Agent {
       } catch {}
     }
     const state = proc ? stateForScene(scene) : 'missing';
+    if (this.edgeLoaded(proc)) this.toUi(this.gameMessage(state, scene));
     if (this.firstRunPending) {                          // first run: report the state only; no hiding, cover or relaunch
       if (state !== this.game.state || scene !== this.game.lastScene) this.toUi(this.gameMessage(state, scene));
       this.game.state = state; this.game.scene = scene; this.game.lastScene = scene;
@@ -1134,6 +1137,7 @@ export class Agent {
 
   gameMessage(state = this.gameState(), scene = this.game.lastScene ?? null) {
     return { t: 'game', state, scene, launching: state === 'missing' && Date.now() - this.lastRelaunch < 90000,
+             ringEdge: !this.ringEdges || this.edgeOk === true,   // Ruins of the Creators may be drawn online (ringedge.js)
              ctype: this.ctype ?? null };   // ctype: ranked search
   }
 
@@ -1511,7 +1515,7 @@ export class Agent {
   openMenu(m, won) {
     const fighters = pickable(ROSTER, { mode: m.mode, ladder: m.ladder, owned: readOwned(this.modDir, ROSTER) })
       .filter(r => !m.peerFighters || m.peerFighters.includes(r.id)).map(r => ({ id: r.id, name: r.name }));
-    const stages = this.stagesList().filter(st => !m.peerStages || m.peerStages.includes(st.code));
+    const stages = this.onlineStages().filter(st => !m.peerStages || m.peerStages.includes(st.code));
     m.pb = new PostBattle({ side: m.side === 2 ? 2 : 1, now: Date.now(), stage: m.stage, chars: m.chars, stages,
       fighters, won, rated: m.rated, guardMs: this.pbGuardMs, leaveHint: m.mode === 'lobby' ? 'Back to the lobby' : 'Back to search',
       ...(m.pbOpts ?? {}) });
@@ -2215,7 +2219,7 @@ export class Agent {
       const ka = setInterval(() => {
         if (this.match !== m || !m.udp) return;
         m.udp.send(Buffer.from(JSON.stringify({ t: 'ka', matchId: m.id, from: m.me, ct: this.ctype ?? '?',
-          fi: ROSTER.filter(r => r.gameId !== null).map(r => r.id), sl: this.stagesList().map(st => st.code) })), m.peerAddr.port, m.peerAddr.address);
+          fi: ROSTER.filter(r => r.gameId !== null).map(r => r.id), sl: this.onlineStages().map(st => st.code) })), m.peerAddr.port, m.peerAddr.address);
         if (++m.kaCount % 2 === 0) this.sendHud(m);
       }, 1000);
       m.kaCount = 0;
@@ -2297,7 +2301,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods, barsMethods, downloadMethods, practiceMethods, commentaryMethods);
+Object.assign(Agent.prototype, hdrMethods, barsMethods, ringEdgeMethods, downloadMethods, practiceMethods, commentaryMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

@@ -19,8 +19,8 @@ export function afterChange(p, m) {
 
 /** The pick for a found match. stage: the server draws between both players' stages; one that does not know it lets the
  *  first player choose (stages: true), and the launcher answers that with the same stage. */
-export function lockMessage(matchId, p, owned) {
-  return { t: 'cs.lock', matchId, charId: p.left, owned, stages: true, stage: p.wish, ...(p.leftColor != null ? { color: p.leftColor } : {}), ...(p.leftWeapon != null ? { weapon: p.leftWeapon } : {}) };
+export function lockMessage(matchId, p, owned, ruins = false) {
+  return { t: 'cs.lock', matchId, charId: p.left, owned, stages: true, ruins, stage: p.wish, ...(p.leftColor != null ? { color: p.leftColor } : {}), ...(p.leftWeapon != null ? { weapon: p.leftWeapon } : {}) };
 }
 
 /** The announcer's recordings for a match.start: the fighters left to right, then the stage (_V: the same stage at
