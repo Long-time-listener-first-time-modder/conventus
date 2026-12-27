@@ -2884,3 +2884,10 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   shortcuts, the Steam entry and the uninstall entry. Conventus.exe keeps its first icon (installer/starter.ico), so its hash stays the one in starter.sha256.
 - Steam artwork: the logo now has the whole title. steamshortcut.js copies the artwork over an entry that is there already even when Steam is open and
   the player does not want it closed; before, the old pictures stayed.
+
+## 2026-12-26 - Upload of 0.3.18-alpha prepared
+- 65-astral-all-on now shows lighting only, on the game's own floor: the Astral Chaos ground pack stays out of the first download.
+- Ground packs for the release "downloads": 10 stages (828 MB). Left out until their carved floors are drawn anew: Kunpaetku, Cave Azure Horizon and Wicked
+  Depths, Astral Chaos, Indian Port, Ostrheinsburg Castle, Grand Labyrinth.
+- Lobby server built as 0.3.18-alpha (draws the stage from both players' choices, no announcements). NETCODE stays 1: 0.3.16 and 0.3.18 can still play each other, but a ranked
+  match between them has no agreed input delay. `--min-version 0.3.18-alpha` on the public lobby keeps the older ones out.

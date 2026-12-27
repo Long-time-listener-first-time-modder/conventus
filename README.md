@@ -672,7 +672,7 @@ brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of
 A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that stage light up the floor and the fighters.
 All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
 
-| The game's own look | Every switch on, with ground textures |
+| The game's own look | Every lighting switch on, suggested fighter lighting |
 |---|---|
 | ![Astral Chaos as the game draws it](docs/images/64-astral-own.jpg) | ![Astral Chaos with every lighting switch on](docs/images/65-astral-all-on.jpg) |
 
@@ -690,7 +690,7 @@ pasted on in dark places. Choose a stage, compare the game's own look with the s
 **Use suggested** takes the suggested values for that stage, **Reset stage** and **Reset all** go back to the game's own look. Changes apply at once,
 also in a fight, and only on your screen.
 
-**Ground textures** opens [Downloads](#downloads), where you get sharper ground for 16 stages. The button then shows whether they are on or off.
+**Ground textures** opens [Downloads](#downloads), where you get sharper ground for 10 stages. The button then shows whether they are on or off.
 
 ### Advanced: health bars
 
@@ -728,7 +728,7 @@ Uninstalling Conventus deletes it. Pack format: [docs/design/specs/2026-12-20-he
 Extra ground textures, themes and health bars, straight from this project's release page. The window opens with **Ground
 textures** and with **Get more** at the health bars, both in Options > Advanced, and with **Get more** in Options > Launcher.
 
-- **Ground textures** are sharper ground pictures for 16 stages, drawn new for Conventus: about 1.6 GB to download and 1.9 GB on your
+- **Ground textures** are sharper ground pictures for 10 stages, drawn new for Conventus: about 0.8 GB to download and 1 GB on your
   drive. They stay off until you switch them on, and switching restarts the game. **Remove** frees the space again.
 - **Themes** and **health bars** are installed as soon as they are downloaded. You then pick them in Options.
 - **Cancel** stops a download. It goes on where it stopped when you start it again, also after a lost connection.
