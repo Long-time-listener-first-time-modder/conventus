@@ -34,7 +34,7 @@ WizardStyle=modern dark
 WizardBackColor=#0e1220
 WizardImageBackColor=#0e1220
 UninstallDisplayName=Conventus (pre-alpha)
-UninstallDisplayIcon={app}\app\Conventus.exe
+UninstallDisplayIcon={app}\app\Conventus.ico
 CloseApplications=no
 
 [Tasks]
@@ -45,8 +45,9 @@ Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createalls
 Source: "{#Stage}\game\*"; DestDir: "{code:GameDir}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"
-Name: "{autodesktop}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"
+; the icon is a file of its own: Conventus.exe stays the same file in every release (starter.sha256)
+Name: "{autoprograms}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\Conventus.ico"
+Name: "{autodesktop}\Conventus"; Filename: "{app}\app\Conventus.exe"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\Conventus.ico"
 
 [Run]
 Filename: "{app}\app\Conventus.exe"; Description: "Start Conventus"; Flags: postinstall nowait skipifsilent
@@ -385,7 +386,7 @@ procedure AddToSteam;
 var Node, Params: String; Code: Integer;
 begin
   Node := ExpandConstant('{app}\app\node\node.exe');
-  Params := '"' + ExpandConstant('{app}\app\bridge\src\steamshortcut.js') + '" --exe "' + ExpandConstant('{app}\app\Conventus.exe') + '" --art "' + ExpandConstant('{app}\app\steam-art') + '"';
+  Params := '"' + ExpandConstant('{app}\app\bridge\src\steamshortcut.js') + '" --exe "' + ExpandConstant('{app}\app\Conventus.exe') + '" --icon "' + ExpandConstant('{app}\app\Conventus.ico') + '" --art "' + ExpandConstant('{app}\app\steam-art') + '"';
   if not Exec(Node, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
   if Code = 3 then begin
     if SuppressibleMsgBox('Steam has to close for a moment to add Conventus to your library. It opens again by itself.' + #13#10#13#10 +

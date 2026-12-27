@@ -672,6 +672,10 @@ brighter bounce light. A sixth, **Glowing eyes and weapons**, makes the parts of
 A seventh, **Firelight on Astral Chaos**, lets the giant burning eye behind that stage light up the floor and the fighters.
 All are off in the original game. They apply at once; if the frame rate drops, turn them off one by one.
 
+| The game's own look | Every switch on, with ground textures |
+|---|---|
+| ![Astral Chaos as the game draws it](docs/images/64-astral-own.jpg) | ![Astral Chaos with every lighting switch on](docs/images/65-astral-all-on.jpg) |
+
 **Lighter shadows** is a slider that brings out more detail in the dark parts of the picture. It is only for players without HDR: while HDR output
 is on it does nothing, since HDR has sliders of its own.
 
@@ -764,6 +768,8 @@ It sends nothing about you. The ground files hold only our own pictures: the lau
   **lobby server** address. Only change the server to test another one; both players must use the same server.
 
 ![Options: Advanced](docs/images/17-options-advanced.jpg)
+
+![The performance panel in a fight](docs/images/66-performance-panel.jpg)
 
 ## Controls
 

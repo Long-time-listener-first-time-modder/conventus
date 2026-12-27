@@ -1,7 +1,10 @@
 // steamshortcut.js: Steam's binary shortcuts.vdf, read, add/update Conventus, write (installer "Add to Steam library")
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVdf, writeVdf, addShortcut, shortcutAppId, gridFiles, SHORTCUT_NAME } from '../src/steamshortcut.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseVdf, writeVdf, addShortcut, hasShortcut, copyArt, shortcutAppId, gridFiles, SHORTCUT_NAME } from '../src/steamshortcut.js';
 
 const EXE = 'C:\\Program Files\\Conventus\\app\\Conventus.exe';
 
@@ -24,6 +27,31 @@ test('an empty or missing file gets one Conventus entry, and the bytes read back
   assert.equal(e.appid, shortcutAppId(EXE, SHORTCUT_NAME));
   assert.ok(e.appid < 0, 'top bit set, stored as a signed int');
   assert.deepEqual(writeVdf(root), buf);
+});
+
+test('the entry gets its own icon file when there is one', () => {
+  const ico = EXE.replace('.exe', '.ico');
+  const old = addShortcut(null, { exe: EXE });
+  assert.equal(parseVdf(addShortcut(old, { exe: EXE, icon: ico })).shortcuts['0'].icon, ico);
+});
+
+test('knows whether Conventus is in the library already', () => {
+  assert.equal(hasShortcut(addShortcut(null, { exe: EXE }), EXE), true);
+  assert.equal(hasShortcut(writeVdf({ shortcuts: { 0: { AppName: 'Other', Exe: '"C:\\o.exe"' } } }), EXE), false);
+  assert.equal(hasShortcut(null, EXE), false);
+  assert.equal(hasShortcut(Buffer.from([0, 1, 2]), EXE), false);
+});
+
+test('new artwork replaces the pictures an older version put in', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6-art-'));
+  try {
+    const art = path.join(dir, 'art'), config = path.join(dir, 'config'), files = gridFiles(shortcutAppId(EXE, SHORTCUT_NAME));
+    fs.mkdirSync(art); fs.mkdirSync(path.join(config, 'grid'), { recursive: true });
+    for (const f of Object.keys(files)) fs.writeFileSync(path.join(art, f), 'new ' + f);
+    fs.writeFileSync(path.join(config, 'grid', files['cover.jpg']), 'old');
+    copyArt(art, config, EXE);
+    for (const [f, to] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(config, 'grid', to), 'utf8'), 'new ' + f);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('other shortcuts are kept, and a second run updates instead of adding a duplicate', () => {

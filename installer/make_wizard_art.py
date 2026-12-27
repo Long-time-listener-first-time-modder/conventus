@@ -1,5 +1,5 @@
 # Makes the installer's own artwork from pictures of the launcher's painted sky (installer/art, taken from ui/living-sky.js;
-# no game-derived art) and writes installer/steam-art/{cover,hero,wide}.jpg, installer/wizard*.bmp (side picture, 4 DPI sizes) and installer/wizard-small*.bmp
+# no game-derived art) and writes installer/steam-art/{cover,hero,wide}.jpg + logo.png, installer/wizard*.bmp (side picture, 4 DPI sizes) and installer/wizard-small*.bmp
 # (top-right badge, 4 sizes). Lettering: white with a gold outline, Windows' Georgia Bold.
 # Usage: python -I installer/make_wizard_art.py      (needs Pillow)
 import os, random
@@ -139,4 +139,8 @@ for name, w, h, part, cy in (('cover', 600, 900, 0.90, 0.67), ('hero', 3840, 124
         lt = title(lw)
         img.paste(lt, ((w - lw) // 2, int(h * cy - lt.height / 2)), lt)
     img.save(os.path.join(HERE, 'steam-art', f'{name}.jpg'), quality=90)
-print('wrote', len(SIDE) + len(SMALL) + 3, 'images to', HERE)
+logo = Image.new('RGBA', (1280, 720), (0, 0, 0, 0))       # Steam lays it over the hero picture
+name = title(1180)
+logo.paste(name, (50, (720 - name.height) // 2))
+logo.save(os.path.join(HERE, 'steam-art', 'logo.png'))
+print('wrote', len(SIDE) + len(SMALL) + 4, 'images to', HERE)

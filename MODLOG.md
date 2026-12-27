@@ -2878,3 +2878,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   them 39-hdr-adjust with the old background at its edge, and the profile pages, which have a background of their own.
 - Installer side picture and the Steam library pictures (cover, wide, hero) made from two pictures of ui/living-sky.js (installer/art) by
   installer/make_wizard_art.py, which writes the Steam ones as well.
+- Then from the real game (offline Practice, 100 % scale; 3 starts): 39-hdr-adjust (HDR on, Kaer Morhen, default values), 64 / 65 Astral Chaos as the game
+  draws it and with every lighting switch, the suggested fighter lighting and the ground pack on (HUD hidden by a test-only line in main.lua). 66 performance panel is from the panel test earlier the same day.
+- New icon from the painted moon and sky (installer/make_icon.py), smaller sizes drawn with a thicker ring and star. It ships as app\Conventus.ico for the
+  shortcuts, the Steam entry and the uninstall entry. Conventus.exe keeps its first icon (installer/starter.ico), so its hash stays the one in starter.sha256.
+- Steam artwork: the logo now has the whole title. steamshortcut.js copies the artwork over an entry that is there already even when Steam is open and
+  the player does not want it closed; before, the old pictures stayed.
