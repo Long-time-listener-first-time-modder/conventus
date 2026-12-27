@@ -1,8 +1,8 @@
 // The crimson moon's sky as a painting that keeps being painted (WebGL2). Three steps per picture:
 //   1. a small, soft picture of the scene: night sky, moon and its glow, billowing clouds lit by the moon that roll and
 //      change shape as they drift, the red glow at the horizon (alpha = how much cloud there is)
-//   2. thousands of brush strokes laid over it, broad to fine: each takes the colour under it, follows the shapes, is
-//      brushed on, carried along by the wind, and painted over by the next one. The fine ones only go where there is
+//   2. thousands of brush strokes laid over it, broad to fine: each takes the colour under it, lies along the shapes and
+//      the strokes round it, is brushed on, rides on its cloud, and is painted over by the next one. The fine ones only go where there is
 //      something to paint, so quiet sky stays quiet
 //   3. the paint's ridges lit from the upper left, the stars and the shooting stars behind the clouds
 // 30 pictures a second at up to 1920 wide; nothing at all while the page is hidden or paused.
@@ -13,10 +13,10 @@ const FPS = 30, REF_H = 360, MAX_W = 1920;
 // broad to fine: how many strokes (at 16:9), half length and half width (of the height), how long one stays (s), and how
 // much there must be to paint (0 = strokes everywhere)
 export const LAYERS = [
-  { n: 1500, len: 0.105, wid: 0.024, life: 18, need: 0, lod: 3.4 },
-  { n: 5200, len: 0.052, wid: 0.0115, life: 13, need: 0.010, lod: 2 },
-  { n: 13000, len: 0.027, wid: 0.0056, life: 10, need: 0.028, lod: 0.8 },
-  { n: 12000, len: 0.0155, wid: 0.0029, life: 8, need: 0.060, lod: 0 },
+  { n: 1500, len: 0.105, wid: 0.024, life: 26, need: 0 },
+  { n: 5200, len: 0.052, wid: 0.0115, life: 20, need: 0.010 },
+  { n: 13000, len: 0.027, wid: 0.0056, life: 16, need: 0.028 },
+  { n: 12000, len: 0.0155, wid: 0.0029, life: 13, need: 0.060 },
 ];
 
 const QUAD = `#version 300 es
@@ -35,8 +35,8 @@ vec2 h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q += dot(q
 float domes(vec2 p, float t){
   vec2 i = floor(p), f = p-i; float m = 0.;
   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y), o = h2(i+g);
-    vec2 c = g+.5+.36*vec2(sin(t*(.6+o.x)+o.y*6.28), cos(t*(.6+o.y)+o.x*6.28))-f;
-    float R = .62+.28*o.x*(1.+.35*sin(t*.8+o.y*9.)), z = 1.-dot(c,c)/(R*R); m = max(m, z > 0. ? sqrt(z)*(.75+.25*o.y) : 0.); }
+    vec2 c = g+.16+.68*o+.13*vec2(sin(t*(.35+.4*o.y)+o.x*40.), sin(t*(.25+.3*o.x)+o.y*40.))-f;
+    float R = .62+.28*o.x*(1.+.45*sin(t*(.6+.5*o.x)+o.y*50.)), z = 1.-dot(c,c)/(R*R); m = max(m, z > 0. ? sqrt(z)*(.75+.25*o.y) : 0.); }
   return m;
 }
 // how high the cloud stands towards us at p; below 0 = open sky
@@ -49,7 +49,7 @@ float cloud(vec2 p){
   float bank = fbm(vec3(q*vec2(1.15,2.3)+2.4, T*.013)), y = p.y;
   float where_ = .20*smoothstep(.0,.55,y) - .30*smoothstep(.80,1.,y) - .26*exp(-pow(r/.26,4.));
   vec2 v = q*vec2(1.,1.35)+.05*cu.yx;
-  float b = domes(v*3.5, T*.10)*.64 + domes(v*7.6+3.7, T*.15)*.27 + domes(v*16.+8.1, T*.22)*.075;
+  float b = domes(v*3.5, T*.10)*.64 + domes(v*7.6+3.7, T*.12)*.27 + domes(v*16.+8.1, T*.14)*.075;
   return (bank-.575+where_)*2.2 + b*.62 - .25;
 }
 void main(){
@@ -85,44 +85,70 @@ void main(){
   o = vec4(c, k);
 }`;
 
+// What each stroke remembers from picture to picture, one texel each: where it is, its direction and curve, its paint.
+// It is laid down along the shapes and the strokes round it and keeps that: it rides on its cloud, may lean over a
+// little (never spin) and its paint blends slowly. The clouds change because new strokes go over the old ones.
+const MEMORY = `#version 300 es
+precision highp float; precision highp int;
+layout(location=0) out vec4 place; layout(location=1) out vec4 paint; layout(location=2) out vec4 born;      // x, y, direction, curve; colour, how much it shows; which turn
+uniform sampler2D scene, seeds, kinds, place0, paint0, born0; uniform float T, dt, asp; uniform vec3 moon;
+float h(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec4 at(vec2 p, float l){ return textureLod(scene, vec2(p.x/asp, 1.-p.y), l); }
+float lum(vec2 p, float l){ return dot(at(p,l).rgb, vec3(.35,.5,.15)); }
+vec2 slope(vec2 p, float e, float l){ return vec2(lum(p+vec2(e,0.),l)-lum(p-vec2(e,0.),l), lum(p+vec2(0.,e),l)-lum(p-vec2(0.,e),l)); }
+// the way the brush goes at p: along the shapes; where there are none round the moon, level towards the horizon
+float way(vec2 p, float e, float l){
+  vec2 d = p-moon.xy, g = slope(p,e,l); float around = atan(d.x,-d.y), level = .22*sin(p.x*5.+p.y*9.), along = atan(g.x,-g.y), w = length(g)/(length(g)+.010);
+  vec2 ev = mix(vec2(cos(2.*around),sin(2.*around)), vec2(cos(2.*level),sin(2.*level)), smoothstep(.55,.9,p.y));
+  vec2 v = mix(ev, vec2(cos(2.*along),sin(2.*along)), w); return .5*atan(v.y,v.x);
+}
+float turnTo(float a){ return a-3.14159265*floor(a/3.14159265+.5); }                       // the short way round: a stroke has no front or back
+void main(){
+  ivec2 id = ivec2(gl_FragCoord.xy); vec4 seed = texelFetch(seeds,id,0), kind = texelFetch(kinds,id,0), P = texelFetch(place0,id,0), C = texelFetch(paint0,id,0);
+  float layer = floor(seed.w*8.), s3 = fract(seed.w*8.), life = kind.z*(.75+.5*seed.z), turn = floor(T/life+s3*37.);
+  vec2 rnd = vec2(h(seed.xy*91.7+turn), h(seed.yx*57.3+turn*1.31)), rn2 = vec2(h(seed.zy*77.1+turn*.77+s3), h(seed.yz*33.9+turn*2.13+s3));
+  bool fresh = dt <= 0. || abs(texelFetch(born0,id,0).x-turn) > .5;
+  float l = layer < .5 ? 3.4 : layer < 1.5 ? 2. : layer < 2.5 ? .8 : 0., e = kind.y*1.6, need = kind.w;
+  vec2 p = fresh ? (rnd*1.12-.06)*vec2(asp,1.) : P.xy;
+  if (!fresh) {                                                                            // on a cloud: along with it, round the moon as it goes
+    vec2 d = p-moon.xy; float sw = .80*exp(-length(d)*1.8);
+    p += mat2(cos(sw),sin(sw),-sin(sw),cos(sw))*vec2(-.0085,0.)*dt*smoothstep(.15,.7,at(p,1.5).a);
+  }
+  float lay = min(l+1.4, 4.), dir = way(p,e,lay), want = dir+(rn2.x-.5)*(layer < .5 ? .42 : .22);
+  float len = kind.x*(.65+.8*seed.x); vec2 u = vec2(cos(dir),sin(dir))*len*.75;
+  float curve = clamp(turnTo(way(p+u,e,lay)-way(p-u,e,lay))*.30,-.42,.42)+(rn2.y-.5)*.14;     // bent as the strokes at its two ends lie
+  vec4 here = at(p,l); vec3 c = here.rgb; float gs = length(slope(p,kind.y*.9,l));
+  if (need > 0.) gs += length(c-at(p,l+2.6).rgb)*.45;
+  float show = need > 0. ? smoothstep(need*.55, need*1.5, gs+smoothstep(1.35,.9,length(p-moon.xy)/moon.z)*.05) : 1.;
+  if (fresh) { place = vec4(p, rn2.y > .5 ? want+3.14159265 : want, curve); paint = vec4(c, show); }
+  else {
+    float lean = clamp(turnTo(want-P.z)*.10, -.035, .035)*dt;                                // at most 2 degrees a second
+    place = vec4(p, P.z+lean, mix(P.w, curve, 1.-exp(-dt*.18)));
+    paint = vec4(mix(C.rgb, c, 1.-exp(-dt*.55)), mix(C.a, show, 1.-exp(-dt*.7)));
+  }
+  born = vec4(turn,0.,0.,1.);
+}`;
+
 const STROKE_V = `#version 300 es
-precision highp float;
-layout(location=0) in vec4 seed; layout(location=1) in vec4 kind; layout(location=2) in vec2 more;   // seed: 4 random; kind: half length, half width, life, need; more: lod, layer
-uniform sampler2D scene; uniform float T, asp; uniform vec3 moon;
+precision highp float; precision highp int;
+uniform sampler2D seeds, kinds, place0, paint0; uniform float T, asp; uniform int across;
 out vec2 st; flat out vec4 paint; flat out vec4 look; out float wet;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-vec3 at(vec2 p, float l){ return textureLod(scene, vec2(p.x/asp, 1.-p.y), l).rgb; }
-float lum(vec2 p, float l){ return dot(at(p,l), vec3(.35,.5,.15)); }
 void main(){
-  float life = kind.z*(.75+.5*seed.z), age = T/life+seed.w*37., turn = floor(age), t = fract(age);
-  vec2 rnd = vec2(h(seed.xy*91.7+turn), h(seed.yx*57.3+turn*1.31)), rn2 = vec2(h(seed.zw*77.1+turn*.77), h(seed.wz*33.9+turn*2.13));
-  vec2 p = (rnd*1.12-.06)*vec2(asp,1.);
-  p.x -= (t-.5)*life*.0085;                                                                 // carried by the same wind as the clouds
-  float e = kind.y*.9, l = more.x;
-  vec2 g = vec2(lum(p+vec2(e,0.),l)-lum(p-vec2(e,0.),l), lum(p+vec2(0.,e),l)-lum(p-vec2(0.,e),l));
-  float gs = length(g), need = kind.w;
-  vec3 c = at(p,l); float nearMoon = smoothstep(1.35,.9,length(p-moon.xy)/moon.z);
-  if (need > 0.) { vec3 b = at(p, l+2.6); gs += length(c-b)*.45; }
-  float show = need > 0. ? smoothstep(need*.55, need*1.5, gs+nearMoon*.05) : 1.;
-  // along the shapes; where there are none, round the moon, and level towards the horizon
-  vec2 d = p-moon.xy; float around = atan(d.x,-d.y), level = .22*sin(p.x*5.+p.y*9.), lowr = smoothstep(.55,.9,p.y);
-  vec2 ev = mix(vec2(cos(2.*around),sin(2.*around)), vec2(cos(2.*level),sin(2.*level)), lowr);
-  float along = atan(g.x,-g.y), w = length(g)/(length(g)+.006);
-  vec2 dv = mix(ev, vec2(cos(2.*along),sin(2.*along)), w);
-  float th = .5*atan(dv.y,dv.x) + (rn2.x-.5)*(more.y < .5 ? .5 : .24);
-  if (rn2.y > .5) th += 3.14159;
+  ivec2 id = ivec2(gl_InstanceID%across, gl_InstanceID/across); vec4 seed = texelFetch(seeds,id,0), kind = texelFetch(kinds,id,0), P = texelFetch(place0,id,0), C = texelFetch(paint0,id,0);
+  float layer = floor(seed.w*8.), s3 = fract(seed.w*8.), life = kind.z*(.75+.5*seed.z), age = T/life+s3*37., turn = floor(age), t = fract(age);
+  float r1 = h(seed.xy*91.7+turn), r2 = h(seed.yz*33.9+turn*2.13+s3);
   int seg = gl_VertexID/2; float u = float(seg)/7.*2.-1., v = float(gl_VertexID%2)*2.-1.;
   float len = kind.x*(.65+.8*seed.x), wid = kind.y*(.7+.65*seed.y);
-  float bend = (rn2.x+rn2.y-1.)*(more.y < 1.5 ? .55 : .35);
-  vec2 q = vec2(u*len, bend*len*(u*u-.33)); vec2 nrm = normalize(vec2(-2.*bend*u, 1.)); q += nrm*v*wid;
-  vec2 w2 = p + mat2(cos(th),sin(th),-sin(th),cos(th))*q;
-  gl_Position = show < .02 ? vec4(2.) : vec4(w2.x/asp*2.-1., 1.-w2.y*2., 0., 1.);
+  vec2 q = vec2(u*len, P.w*len*(u*u-.33)) + normalize(vec2(-2.*P.w*u, 1.))*v*wid;
+  vec2 w2 = P.xy + mat2(cos(P.z),sin(P.z),-sin(P.z),cos(P.z))*q;
+  gl_Position = C.a < .02 ? vec4(2.) : vec4(w2.x/asp*2.-1., 1.-w2.y*2., 0., 1.);
   st = vec2(u,v)*.5+.5; wet = smoothstep(0.,.13,t)*1.35;                                     // laid down from one end to the other
   // no two strokes of quite the same mix
-  float val = 1.+(seed.x-.5)*(more.y < 1.5 ? .24 : .15), warm = (rn2.y-.5)*(more.y < 1.5 ? 1. : .5);
-  c = c*val + (seed.z-.5)*.010; c *= vec3(1.+warm*.15, 1.+(seed.w-.5)*.07, 1.-warm*.15);
-  paint = vec4(max(c,0.), show*smoothstep(1.,.80,t));
-  look = vec4(floor(rnd.x*8.), .55+.45*seed.y, more.y, 0.);
+  float val = 1.+(seed.x-.5)*(layer < 1.5 ? .24 : .15), warm = (r2-.5)*(layer < 1.5 ? 1. : .5);
+  vec3 c = C.rgb*val + (seed.z-.5)*.010; c *= vec3(1.+warm*.15, 1.+(s3-.5)*.07, 1.-warm*.15);
+  paint = vec4(max(c,0.), C.a*smoothstep(1.,.80,t));
+  look = vec4(floor(r1*8.), .55+.45*seed.y, layer, 0.);
 }`;
 const STROKE_F = `#version 300 es
 precision highp float; in vec2 st; flat in vec4 paint; flat in vec4 look; in float wet;
@@ -203,7 +229,7 @@ function paintStars(W, H) {
  *  when the programs do not work here). */
 export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still = false } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
-  if (!gl) return null;
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) return null;      // the strokes' memory
   const progs = [], prog = (v, f) => {
     const p = gl.createProgram();
     for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
@@ -217,7 +243,7 @@ export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still =
       for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
     }
   };
-  const scene = prog(QUAD, SCENE.replaceAll('MOONR', moonR.toFixed(5))), stroke = prog(STROKE_V, STROKE_F), fin = prog(QUAD, FINISH.replaceAll('MOONR', moonR.toFixed(5))), ground = prog(QUAD, GROUND);
+  const scene = prog(QUAD, SCENE.replaceAll('MOONR', moonR.toFixed(5))), stroke = prog(STROKE_V, STROKE_F), fin = prog(QUAD, FINISH.replaceAll('MOONR', moonR.toFixed(5))), ground = prog(QUAD, GROUND), memory = prog(QUAD, MEMORY);
   const tex = (w, h, data = null, { mip = false, repeat = false } = {}) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     if (data instanceof HTMLElement) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, data); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -228,9 +254,12 @@ export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still =
   };
   const B = brushes(), brushTex = tex(B.W, B.H, B.data, { mip: true });
   const moonTex = moonImage?.naturalWidth ? tex(0, 0, moonImage, { mip: true }) : tex(1, 1, new Uint8Array(4));
-  const empty = gl.createVertexArray(), vao = gl.createVertexArray();
-  let size = null, count = 0, timer = 0, paused = false, met = null, buf = null;
+  const empty = gl.createVertexArray();
+  let size = null, count = 0, timer = 0, paused = false, met = null, lastT = null;
 
+  // numbers per stroke, ACROSS strokes to a row; the memory is there twice: one is read while the other is written
+  const ACROSS = 256, cells = data => { const t = gl.createTexture(), H = Math.ceil(count / ACROSS); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ACROSS, H, 0, gl.RGBA, gl.FLOAT, data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2), w0 = Math.max(1, Math.round(innerWidth * dpr)), h0 = Math.max(1, Math.round(innerHeight * dpr)), k = Math.min(1, MAX_W / w0);
     const W = Math.round(w0 * k), H = Math.round(h0 * k), asp = W / H;
@@ -242,13 +271,12 @@ export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still =
     const fRef = fbo([ref]), fPaint = fbo([col, hgt]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const stars = tex(0, 0, paintStars(W, H)); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     size = { W, H, asp, rw, ref, col, hgt, stars, fRef, fPaint, tex: [ref, col, hgt, stars], fbo: [fRef, fPaint] };
-    const r = rng(77), rows = [];
-    LAYERS.forEach((L, i) => { for (let n = Math.round(L.n * asp / (16 / 9)); n > 0; n--) rows.push(r(), r(), r(), r(), L.len, L.wid, L.life, L.need, L.lod, i); });
-    count = rows.length / 10;
-    if (buf) gl.deleteBuffer(buf);
-    gl.bindVertexArray(vao); buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rows), gl.STATIC_DRAW);
-    [[4, 0], [4, 16], [2, 32]].forEach(([n, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, o); gl.vertexAttribDivisor(i, 1); });
-    gl.bindVertexArray(null);
+    const r = rng(77), seed = [], kind = [];
+    LAYERS.forEach((L, i) => { for (let n = Math.round(L.n * asp / (16 / 9)); n > 0; n--) { seed.push(r(), r(), r(), (i + r() * 0.999) / 8); kind.push(L.len, L.wid, L.life, L.need); } });
+    count = seed.length / 4;
+    const all = a => { const f = new Float32Array(Math.ceil(count / ACROSS) * ACROSS * 4); f.set(a); return cells(f); };
+    const seeds = all(seed), kinds = all(kind), mem = [0, 1].map(() => { const t = [cells(null), cells(null), cells(null)]; return { t, f: fbo(t) }; });
+    Object.assign(size, { seeds, kinds, mem }); size.tex.push(seeds, kinds, ...mem.flatMap(m => m.t)); size.fbo.push(...mem.map(m => m.f)); lastT = null;
   }
   const bind = (unit, t, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, unit); };
   function draw(T) {
@@ -259,12 +287,18 @@ export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still =
     gl.uniform1f(scene.u.T, T); gl.uniform1f(scene.u.asp, asp); gl.uniform3f(scene.u.moon, ...m); gl.uniform1f(scene.u.hasMoon, moonImage?.naturalWidth ? 1 : 0); bind(0, moonTex, scene.u.moonTex);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, size.ref); gl.generateMipmap(gl.TEXTURE_2D);
+    const dt = lastT === null || T < lastT || T - lastT > 3 ? 0 : T - lastT; lastT = T;             // 0: every stroke anew
+    const [was, now_] = size.mem; size.mem.reverse();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, now_.f); gl.viewport(0, 0, ACROSS, Math.ceil(count / ACROSS)); gl.useProgram(memory.p);
+    gl.uniform1f(memory.u.T, T); gl.uniform1f(memory.u.dt, dt); gl.uniform1f(memory.u.asp, asp); gl.uniform3f(memory.u.moon, ...m);
+    bind(0, size.ref, memory.u.scene); bind(1, size.seeds, memory.u.seeds); bind(2, size.kinds, memory.u.kinds); bind(3, was.t[0], memory.u.place0); bind(4, was.t[1], memory.u.paint0); bind(5, was.t[2], memory.u.born0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, size.fPaint); gl.viewport(0, 0, W, H); 
     gl.useProgram(ground.p); bind(0, size.ref, ground.u.scene); gl.drawArrays(gl.TRIANGLES, 0, 3);      // the ground tone: no bare canvas between the strokes
     gl.useProgram(stroke.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform1f(stroke.u.T, T); gl.uniform1f(stroke.u.asp, asp); gl.uniform3f(stroke.u.moon, ...m);
-    bind(0, size.ref, stroke.u.scene); bind(1, brushTex, stroke.u.brush);
-    gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 16, count); gl.bindVertexArray(empty); gl.disable(gl.BLEND);
+    gl.uniform1f(stroke.u.T, T); gl.uniform1f(stroke.u.asp, asp); gl.uniform1i(stroke.u.across, ACROSS);
+    bind(0, now_.t[0], stroke.u.place0); bind(1, brushTex, stroke.u.brush); bind(2, now_.t[1], stroke.u.paint0); bind(3, size.seeds, stroke.u.seeds); bind(4, size.kinds, stroke.u.kinds);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 16, count); gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(fin.p);
     bind(0, size.col, fin.u.paint); bind(1, size.hgt, fin.u.hgt); bind(2, size.ref, fin.u.scene); bind(3, size.stars, fin.u.stars); bind(4, moonTex, fin.u.moonTex); gl.uniform1f(fin.u.hasMoon, moonImage?.naturalWidth ? 1 : 0);
     gl.uniform2f(fin.u.px, 1 / W, 1 / H); gl.uniform1f(fin.u.T, T); gl.uniform1f(fin.u.asp, asp); gl.uniform3f(fin.u.moon, ...m);

@@ -2855,3 +2855,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - "Soul Calibur VI", then "The legend will never die", once per launcher start when the game has loaded and the title screen shows: cues NAR_TITLE_02
   and NAR_TITLE_12 of VO_CMN.acb (words told by the owner), decoded into the music cache (stamp v6, so it is made again once). Not yet heard in the
   real launcher.
+
+## 2026-12-26 - Living sky: the strokes no longer spin
+- Seen by the owner: strokes turned in place like wheels, most at the clouds' moonlit edges. Two causes: each stroke was aimed anew every picture at the
+  light under it (and turned end for end where the angle wraps), and the cloud heads moved on small circles.
+- Each stroke now has a memory (32-bit float textures, two in turn): laid down along the shapes and curved to the strokes at its ends, it keeps that, rides
+  on its cloud round the moon, leans at most 2 degrees a second, and its paint blends slowly. New strokes over old ones make the change. The heads
+  swell, sink and wander at uneven paces. Strokes stay 13-26 s instead of 8-18 s.
+- Pictures one second apart, old and new, compared by eye: the same strokes stay recognisable now. Needs EXT_color_buffer_float; without it the
+  still painting shows.
