@@ -2965,3 +2965,4 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   1600x900, 1920x1080, 2560x1080 and 2560x1440: all inside the window, no cut-off names. Esc did not close an open list, because the launcher's own keys took it; an open list now keeps its keys.
 - Spectator chat: side by side, the score bar moves above the game and the chat started at the window's top edge, under the painted trim. It now keeps 14 px clear, and long words and links wrap.
 - Checked with a simulated pad in Edge: down reaches every setting on every tab. Not checked: a real controller, and lists on an Edge older than 135.
+- Seen in the real game (Practice, Sophitia against Nightmare, Astral Chaos, render scale 100, HDR off): the painted Practice menu and the Conventus Moonlit bars draw as in the test pictures. Online and after-battle menus were only seen in test pictures.
