@@ -2966,3 +2966,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Spectator chat: side by side, the score bar moves above the game and the chat started at the window's top edge, under the painted trim. It now keeps 14 px clear, and long words and links wrap.
 - Checked with a simulated pad in Edge: down reaches every setting on every tab. Not checked: a real controller, and lists on an Edge older than 135.
 - Seen in the real game (Practice, Sophitia against Nightmare, Astral Chaos, render scale 100, HDR off): the painted Practice menu and the Conventus Moonlit bars draw as in the test pictures. Online and after-battle menus were only seen in test pictures.
+
+## 2026-12-27 - The creator's test stage (STG013) loads as a normal stage
+- Scene `creation_battle` uses /Game/Stage/STG013. Practice on STG013 (Sophitia against Nightmare) opened, drew and closed normally: a mosaic floor by the sea with broken columns and cliffs.
+  It is missing from the launcher's list only because the game has no name for it (main.lua leaves out names that are still an *ID_...*); the bridge and the server already accept the code.
+  Not checked: ring edges, a match between two PCs, stage music, the select-screen picture (the game may have none).
