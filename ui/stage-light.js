@@ -6,7 +6,7 @@ export const OWN = Object.freeze({ fighters: 100, stage: 100 });
 export const SUGGESTED = {
   STG001: { fighters: 50, stage: 100, tint: true }, STG002: { fighters: 25, stage: 160, tint: true }, STG003: { fighters: 50, stage: 100, tint: true }, STG004: { fighters: 50, stage: 100, tint: true },
   STG005: { fighters: 35, stage: 100, tint: true }, STG006: { fighters: 50, stage: 100, tint: true }, STG008: { fighters: 35, stage: 100, tint: true }, STG009: { fighters: 50, stage: 100, tint: true },
-  STG010: { fighters: 50, stage: 100, tint: true }, STG011: { fighters: 25, stage: 100, tint: true }, STG012: { fighters: 35, stage: 100, tint: true }, STG014: { fighters: 35, stage: 100, tint: true },
+  STG010: { fighters: 50, stage: 100, tint: true }, STG011: { fighters: 25, stage: 100, tint: true }, STG012: { fighters: 35, stage: 100, tint: true }, STG013: { fighters: 50, stage: 100, tint: true }, STG014: { fighters: 35, stage: 100, tint: true },
   STG015: { fighters: 50, stage: 100, tint: true }, STG016: { fighters: 50, stage: 100, tint: true }, STG017: { fighters: 50, stage: 100, tint: true }, STG018: { fighters: 35, stage: 100, tint: true },
   STG006_R: { fighters: 50, stage: 100, tint: true }, STG011_R: { fighters: 35, stage: 100, tint: true }, STG015_R: { fighters: 35, stage: 100, tint: true }, STG001_V: { fighters: 50, stage: 100, tint: true },
   STG006_V: { fighters: 50, stage: 100, tint: true }, STG011_R_V: { fighters: 50, stage: 100, tint: true }, STG017_V: { fighters: 25, stage: 100, tint: true },
@@ -24,6 +24,7 @@ export const STAGE_NAMES = {
   STG010: "Sunken Desert Ruins",
   STG011: "Cursed Moonlit Woods",
   STG012: "Replica Kaer Morhen",
+  STG013: "Ruins of the Creators",
   STG014: "City Ruins",
   STG015: "Faraway Meadow",
   STG016: "Gairyu Isle",

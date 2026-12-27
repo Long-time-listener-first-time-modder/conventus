@@ -180,7 +180,9 @@ Practice runs the game's own Training mode, but the launcher does the setup and 
 
    ![Choosing the training dummy](docs/images/29-practice-select.jpg)
 
-2. Pick the stage. The last tile is **Random stage**.
+2. Pick the stage. The last tile is **Random stage**. **Ruins of the Creators** is the stage where Character Creation tests your
+   fighter; the game itself has it in no other mode. In a match its light changes with every round: day, evening, night, then
+   day again. Practice stays on day.
 
    ![Stage select](docs/images/30-stage-select.jpg)
 

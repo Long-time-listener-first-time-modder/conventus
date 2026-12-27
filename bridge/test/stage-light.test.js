@@ -20,7 +20,7 @@ test('stage light: the stage\'s colour is a third value: only true counts, kept 
   assert.deepEqual(withStageLight({ STG002: SUGGESTED.STG002 }, 'STG002', OWN), {}, 'a reset takes the colour away too');
 });
 test('stage light: every stage has a suggestion and its two pictures, together under 6 MB', () => {
-  assert.equal(STAGE_CODES.length, 23); assert.deepEqual(Object.keys(STAGE_NAMES).sort(), [...STAGE_CODES].sort(), 'every stage has a name'); let bytes = 0;
+  assert.equal(STAGE_CODES.length, 24); assert.deepEqual(Object.keys(STAGE_NAMES).sort(), [...STAGE_CODES].sort(), 'every stage has a name'); let bytes = 0;
   for (const c of STAGE_CODES) { const v = SUGGESTED[c]; assert.ok(v && v.fighters >= 0 && v.fighters <= 100 && v.stage >= 100 && v.stage <= 200, c);
     for (const p of picsOf(c)) bytes += fs.statSync(new URL('../../ui/' + p, import.meta.url)).size; }
   assert.ok(bytes < 6e6, bytes + ' bytes');
@@ -101,4 +101,11 @@ test('Faraway Meadow: its tile is searched for on that stage only (a failed sear
   const gate = b.indexOf('if not onMeadow() then'), find = b.indexOf('StaticFindObject(SPARE)');
   assert.ok(gate > 0 && gate < find, 'the stage is asked before the search');
   assert.match(b, /== "STG015"/); assert.match(b, /InitScene/, 'never asked during the boot logos');
+});
+test('Ruins of the Creators: day, evening and night by round number, other stages and Practice left alone', () => {
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Ruins of the Creators (STG013'); assert.ok(at > 0);
+  const b = lua.slice(at, lua.indexOf('-- ---------- test bots', at)), gate = b.indexOf('~= "STG013"');
+  assert.ok(gate > 0 && gate < b.indexOf('sets = find()'), 'the stage is asked before the search');
+  assert.match(b, /TIMES, PARTS = \{ "Day", "Eve", "Ngt" \}/); assert.match(b, /round % #TIMES \+ 1/); assert.match(b, /find\("\^Training"\)/);
+  assert.match(b, /mode == 6 or mode == 7/); for (const k of ['STG013_Eve', 'STG013_Ngt']) assert.ok(lua.includes(`${k} = { {`), k);
 });

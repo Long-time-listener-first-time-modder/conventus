@@ -1402,6 +1402,7 @@ do
     STG010 = { { 255, 205, 150 }, { 255, 220, 185 } },
     STG011 = { { 110, 165, 255 }, { 145, 200, 255 } },
     STG012 = { { 255, 222, 190 }, { 248, 250, 228 } },
+    STG013 = { { 255, 238, 205 }, { 240, 228, 195 } }, STG013_Eve = { { 255, 196, 130 }, { 255, 214, 165 } }, STG013_Ngt = { { 130, 180, 245 }, { 170, 205, 255 } },
     STG014 = { { 150, 225, 240 }, { 215, 240, 250 } },
     STG015 = { { 255, 250, 225 }, { 222, 250, 155 } },
     STG016 = { { 255, 225, 190 }, { 255, 236, 200 } },
@@ -1429,6 +1430,7 @@ do
     local code = stageCode()
     local f, g, tint = 100, 100, nil
     for c, a, b, more in want:gmatch("fit (%S+) (%d+) (%d+)([^\n]*)") do if c == code then f, g = tonumber(a), tonumber(b); tint = more:find("tint", 1, true) and TINT[c] or nil end end
+    local function tintOf(name) return code == "STG013" and TINT[code .. (name:match("STG013_Lighting(_%a%a%a)") or "")] or tint end   -- its evening and night
     local lit = fire and code == "STG004"
     local seen, n, m = {}, 0, 0
     local first = {}                                                      -- set of lights -> its strongest fighter light
@@ -1450,7 +1452,7 @@ do
         if ch.bChannel1 and not ch.bChannel0 then p = f; n = n + 1 elseif ch.bChannel0 and o.CastShadows then p = g; m = m + 1 end
         local a = lit and FIRE[name:match("PersistentLevel%.([%w_]+)%.") or ""] or nil
         local nr = tint and p and ch.bChannel1 and not ch.bChannel0 and (first[setOf(name)].name == name and 1 or 2) or nil
-        local t = nr and tint[nr]
+        local t = nr and tintOf(name)[nr]
         if p and (p ~= 100 or a or t or own[key]) then
           own[key] = own[key] or { i = o.Intensity, r = o.LightColor.R, g = o.LightColor.G, b = o.LightColor.B }
           local w, col = own[key], o.LightColor
@@ -2158,7 +2160,9 @@ gameLoop(1000, function()
     for _, code in ipairs(codes) do
       if code and code:find("^STG%d%d%d") then
         local okN, name = pcall(function() return strOf(gc:GetStageNameByStageCode(code)) end)
-        -- a name that is still a localisation id (*ID_...*, STG013) marks a stage the game does not offer: left out
+        -- the creator's test stage has no name in the game: ours (owner 2026-12-27)
+        if code == "STG013" then okN, name = true, "Ruins of the Creators" end
+        -- a name that is still a localisation id (*ID_...*) marks a stage the game does not offer: left out
         if okN and name and name ~= "" and not name:find("^%*") then lines[#lines + 1] = code .. "\t" .. name end
       end
     end
@@ -2390,6 +2394,57 @@ do
       if f then f:write(table.concat(t, "\n") .. "\n"); f:close(); log("interp: map written, " .. n .. " components, " .. left .. " left out") end
     end)
     if not ok then log("interp: error " .. tostring(err)) end
+  end)
+end
+
+-- Ruins of the Creators (STG013, Character Creation's test stage): day, evening and night, one round each, then day again. The game's
+-- other changing stages do this in their level blueprint; this one lists its evening and night levels but never loads them. They are
+-- loaded hidden during the intro, so a round only shows one set and hides the other. By round number: the same on both PCs. Looks
+-- only: the fight reads none of it. Practice stays on day.
+do
+  local TIMES, PARTS = { "Day", "Eve", "Ngt" }, { "BGBase", "BGVFX", "Lighting" }
+  local battle, sets, shown, pending, tries, wait, lastError = nil, nil, 1, nil, 0, 0, nil
+  local function find()
+    local all, n = {}, 0
+    for _, cls in ipairs({ "LevelStreamingAlwaysLoaded", "LevelStreamingKismet" }) do
+      for _, o in ipairs(FindAllOf(cls) or {}) do
+        local name = valid(o) and safe(function() return o:GetWorldAssetPackageFName():ToString() end) or ""
+        local part, time = name:match("/STG013_(%a+)_(%a+)$")
+        if part then all[time] = all[time] or {}; if not all[time][part] then n = n + 1 end; all[time][part] = o end
+      end
+    end
+    return n == #TIMES * #PARTS and all or nil
+  end
+  local function each(i, fn) for _, p in ipairs(PARTS) do local o = sets[TIMES[i]][p]; if not valid(o) or fn(o) == false then return false end end; return true end
+  gameLoop(50, function()
+    local bm = battleManager()
+    if not bm then battle, sets, pending = nil, nil, nil; return end
+    local ok, err = pcall(function()
+      if battle ~= bm:GetAddress() then battle, sets, shown, pending, tries, wait = bm:GetAddress(), nil, 1, nil, 0, 0 end
+      if not sets then
+        if tries >= 10 then return end                                   -- another stage, or its levels are not there
+        wait = wait - 1; if wait > 0 then return end
+        wait = 10; tries = tries + 1
+        if not valid(flowLauncher) or tostring(lastScene):find("^Training") or tostring(lastScene):find("^Creation") then return end
+        local s = flowLauncher:GetBattleStageCode()
+        if (type(s) == "string" and s or safe(function() return s:ToString() end)) ~= "STG013" then tries = 10; return end
+        sets = find(); if not sets then return end
+        for i = 2, #TIMES do each(i, function(o) o.bShouldBeVisible = false; o.bShouldBeLoaded = true end) end
+        log("ruins: evening and night levels loading")
+      end
+      local mode, round = tonumber(bm.BattleMode), tonumber(bm.BattleTickInfo and bm.BattleTickInfo.InputRound)
+      if pending then                                                    -- the new set is there: now the old one goes
+        if each(shown, function(o) return o:IsLevelVisible() == true end) then each(pending, function(o) o.bShouldBeVisible = false end); pending = nil end
+        return
+      end
+      if not mode or not round or mode == 6 or mode == 7 then return end   -- intros: the round number is not set yet
+      local want = round % #TIMES + 1
+      if want == shown or not each(want, function(o) return o:IsLevelLoaded() == true end) then return end
+      each(want, function(o) o.bShouldBeVisible = true end)
+      pending, shown = shown, want
+      log(string.format("ruins: round %d, %s (mode %d)", round + 1, TIMES[want], mode))
+    end)
+    if not ok then tries = 10; sets = nil; if tostring(err) ~= lastError then lastError = tostring(err); log("ruins: error " .. lastError) end end
   end)
 end
 

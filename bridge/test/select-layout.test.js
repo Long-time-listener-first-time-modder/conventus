@@ -43,6 +43,9 @@ test('stageShape: the arena shape from the manifest, null without one (an older 
   assert.equal(stageShape({ shapes: {} }, 'STG015'), '/stages/STG015-shape.png');
   assert.equal(stageShape(null, 'STG015'), '/stages/STG015-shape.png');
   assert.ok(existsSync(new URL('../../ui/stages/STG015-shape.png', import.meta.url)));
+  // Ruins of the Creators: neither picture nor shape in the game
+  for (const f of ['STG013.png', 'STG013-shape.png']) assert.ok(existsSync(new URL('../../ui/stages/' + f, import.meta.url)), f);
+  assert.equal(stageArt({ stages: {} }, 'STG013'), '/stages/STG013.png'); assert.equal(stageShape(null, 'STG013'), '/stages/STG013-shape.png');
   assert.equal(stageShape(MAN, 'STG003'), null);
   assert.equal(stageShape(null, 'STG003'), null);
 });

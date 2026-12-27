@@ -2976,3 +2976,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - DEFAULT_PACK is Moonlit, Gilt ships beside it. A new player starts with Moonlit. A player from before keeps the bars that are on (the launcher cannot tell "Gilt because it was the default" from "Gilt by choice")
   and finds Moonlit in the list; a Gilt they deleted is not put back.
 - STG013's own files: levels for day, evening and night (STG013_Day / _Eve / _Ngt, each with sky, lighting and water), parts called BattleFloor, Hashira (pillar), Tower, Mountains, Water. No display name anywhere.
+
+## 2026-12-27 - Ruins of the Creators (STG013): a playable stage, its light changes every round
+- The creator's test stage is in the stage list under a name of our own (main.lua gives it one, the game has none). Picture, arena shape and the two lighting pictures are ours (tools/art/make_ruins.py).
+- Day / evening / night: STG013 lists its Eve and Ngt levels (LevelStreamingKismet, BGBase + BGVFX + Lighting) but has no level script to load them. main.lua sets bShouldBeLoaded on them in the intro
+  (hidden) and at each round's start sets bShouldBeVisible on one set, then hides the old one once the new one is visible. Chosen by BattleTickInfo.InputRound: 0 day, 1 evening, 2 night, 3 day...
+- Real game, offline match started like a launcher match, Sophitia (idle) against the game's CPU as Nightmare, render scale 100, HDR off: day, evening, night on rounds 1-3, the new light is there when the round is
+  announced; the same on all four runs, no errors. The fighter lights follow (TINT has a set of colours for evening and night). 60 fps on the counter in the pictures.
+  Not checked: a match between two PCs (both go by the round number, nothing is sent), round 4 and later, a rematch without reloading the stage, HDR.
+- Arena shapes come from Content/Battle/stage/STGxxx_Hit.hit: count at 0x2C, that many 64-byte triangles at the file's end (three corners x, y, z + a flag word each, then normal + distance). First flag word c1030030 / a1030030 = open edge
+  (a fighter can go over it), the others with height = walls. Checked against the game's own shape pictures (hexagon with two walls, the plain rectangles). STG013: an octagon 19.6 x 18.8 units, walls at the four
+  corner columns and along the rock side, the other three sides open.
