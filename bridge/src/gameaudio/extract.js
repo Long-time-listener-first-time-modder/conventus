@@ -21,7 +21,7 @@ const VOICE = /\/CMN_Voice\/VO_CMN\.acb$/i;                // the announcer, for
 // the fighters' recordings are named by the game's fighter codes: roster gameId -> code (sc6probe_charcodes.txt, 2026-12-26)
 const NAME_CODES = { 0: '001', 1: '002', 2: '003', 3: '004', 4: '005', 5: '006', 6: '007', 7: '00B', 8: '00C', 9: '00D', 10: '00F', 11: '011', 12: '012', 13: '014', 14: '015', 15: '016', 16: '023', 17: '024',
   19: '062', 20: '064', 21: '065', 22: '066', 26: '013', 28: '060', 29: '017', 30: '030', 31: '028', 32: '061', 33: '022', 34: '009' };
-const TITLE_CUE = 'NAR_TITLE_02';
+const TITLE_CUES = ['NAR_TITLE_02', 'NAR_TITLE_12'];        // "Soul Calibur VI", "The legend will never die": the title screen, in this order
 const MENU_CUE = /(^|_)Main_Menu$/;
 // the launcher's track for owners of the DLC it came with (dlc.js MUSIC_DLC): the first of the cue's two recordings
 const SOUL_EDGE = /\/309_Gallery_BGM_SoulEdge\.acb$/i;
@@ -33,7 +33,7 @@ export const musicStamp = (gameDir, track = 'main') => artStamp(gameDir) + '|v6'
 
 /** Decodes the menu music (track 'main': the game's main menu theme, 'soulEdge': the Soul Edge track) into outDir/menu.wav and the menu sound effects into outDir/sfx/*.wav, + index.json
  *  ({ stamp, file, sampleRate, loopStart, loopEnd (s), sfx: { name: 'sfx/name.wav' }, sfxMissing: [names], steps: ['sfx/step0.wav', 'sfx/step1.wav'] or null,
- *  voice: { names: { fighterId: file }, stages: { stageCode: file }, title: file or null } }). */
+ *  voice: { names: { fighterId: file }, stages: { stageCode: file }, title: [files] } }). */
 export function extractMusic({ gameDir, outDir, track = 'main' }) {
   const paks = fs.readdirSync(path.join(gameDir, PAKS)).filter(f => /\.pak$/i.test(f)).sort().map(f => path.join(gameDir, PAKS, f));
   if (!paks.length) throw new Error('no pak files in ' + path.join(gameDir, PAKS));
@@ -81,14 +81,14 @@ export function extractMusic({ gameDir, outDir, track = 'main' }) {
     steps = STEP_CUES.map((c, i) => { const w = stage.get(c)?.find(x => x.data && x.encodeType === 2), f = `sfx/step${i}.wav`; fs.writeFileSync(path.join(outDir, f), encodeWav(decodeHca(w.data, { window }))); return f; });
   } catch {}                                             // the launcher makes them itself
   // the announcer: every recording that is there and can be read; the VS screen leaves the others out
-  const voice = { names: {}, stages: {}, title: null };
+  const voice = { names: {}, stages: {}, title: [] };
   try {
     const said = found.voice ? parseAcb(found.voice).cues : new Map(), byCode = new Map(ROSTER.filter(r => NAME_CODES[r.gameId]).map(r => [NAME_CODES[r.gameId], r.id]));
     fs.mkdirSync(path.join(outDir, 'voice'), { recursive: true });
-    try {                                                // "Soul Calibur VI", for the title screen
-      const w = said.get(TITLE_CUE)?.find(x => x.data && x.encodeType === 2);
-      if (w) { fs.writeFileSync(path.join(outDir, 'voice', 'title.wav'), encodeWav(decodeHca(w.data, { window }))); voice.title = 'voice/title.wav'; }
-    } catch {}
+    TITLE_CUES.forEach((cueName, i) => {
+      const w = said.get(cueName)?.find(x => x.data && x.encodeType === 2), file = `voice/title${i}.wav`;
+      if (w) try { fs.writeFileSync(path.join(outDir, file), encodeWav(decodeHca(w.data, { window }))); voice.title.push(file); } catch {}
+    });
     for (const [cueName, waves] of said) {
       const [, what, code] = /^NAR_(CHANAME|STAGEINTRO)_([0-9A-F]{3})$/.exec(cueName) ?? [];
       const w = waves.find(x => x.data && x.encodeType === 2), name = what === 'CHANAME';

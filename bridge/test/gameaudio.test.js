@@ -216,9 +216,9 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(m.sfxMissing, ['decide', 'cancel', 'tab', 'tick']);
   assert.equal(fs.readFileSync(path.join(outDir, 'sfx', 'move.wav')).readUInt32LE(40), 3072 * 2 * 2);
   assert.match(m.stamp, /\|v6$/);
-  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' }, title: 'voice/title.wav' });   // a damaged one is left out
+  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' }, title: ['voice/title0.wav', 'voice/title1.wav'] });   // a damaged one is left out
   assert.equal(fs.readFileSync(path.join(outDir, m.voice.stages.STG006_R)).readUInt32LE(40), 3072 * 2 * 2);
-  assert.equal(fs.readFileSync(path.join(outDir, m.voice.title)).readUInt32LE(40), 3072 * 2 * 2);
+  for (const f of m.voice.title) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
   assert.deepEqual(m.steps, ['sfx/step0.wav', 'sfx/step1.wav']); for (const f of m.steps) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
   const wav = fs.readFileSync(path.join(outDir, 'menu.wav'));
   assert.equal(wav.readUInt32LE(40), 3072 * 2 * 2);

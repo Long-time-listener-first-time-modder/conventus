@@ -2852,5 +2852,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   page 145 fps at 2560 x 1440. The driver prepares the programs once (about 3 s, beside the page; page work 0.14 s). Not measured on a weak graphics card.
 - No WebGL2, or the graphics card is lost: the still painting as before (code path not tried). No motion wanted: one still picture.
 - The embers were still there (34 visible) but 2-4 px wide at 2560 x 1440, so they were lost on the painted sky: larger, brighter, 85 instead of 70.
-- "Soul Calibur VI" once per launcher start when the game has loaded and the title screen shows: cue NAR_TITLE_02 of VO_CMN.acb, decoded into the
-  music cache (stamp v6, so it is made again once). NAR_TITLE_12 is a second title recording. Not yet heard in the real launcher.
+- "Soul Calibur VI", then "The legend will never die", once per launcher start when the game has loaded and the title screen shows: cues NAR_TITLE_02
+  and NAR_TITLE_12 of VO_CMN.acb (words told by the owner), decoded into the music cache (stamp v6, so it is made again once). Not yet heard in the
+  real launcher.

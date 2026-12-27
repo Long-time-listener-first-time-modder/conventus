@@ -2552,11 +2552,11 @@ function bootUpdate() {
   else if (!bootTimer) bootTimer = setInterval(bootUpdate, 250);
   sayTitle();
 }
-/** "Soul Calibur VI": the game's announcer, once per launcher start, when the game has loaded and the title screen shows. */
+/** "Soul Calibur VI. The legend will never die.": the game's announcer, once per launcher start, when the game has loaded and the title screen shows. */
 let titleSaid = false;
 function sayTitle() {
-  if (titleSaid || !CONFIG?.launcher || S.screen !== 'title' || S.gameShown || S.game !== 'ready' || !S.voice?.title) return;
-  titleSaid = true; sfx.speak([S.voice.title], { delay: 0.3 });
+  if (titleSaid || !CONFIG?.launcher || S.screen !== 'title' || S.gameShown || S.game !== 'ready' || !S.voice?.title?.length) return;
+  titleSaid = true; sfx.speak(S.voice.title, { delay: 0.3 });
 }
 
 // ---------- background: moonlit valley ----------
