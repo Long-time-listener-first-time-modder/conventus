@@ -28,6 +28,8 @@
       <path d="M0-80 L8-8 L80 0 L8 8 L0 80 L-8 8 L-80 0 L-8-8Z" fill="none" stroke="currentColor" stroke-width="1.2"/>
       <circle r="10" fill="none" stroke="currentColor" stroke-width="1.2"/>
     </symbol>
+    <!-- the closing screen's fighter in the scene's moonlight: cooler and darker in the middle tones, the lights stay, so it keeps its contrast (ui/goodbye.js) -->
+    <filter id="moonlight" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="0.8583 0.1287 0.0130 0 0 0.0383 0.9487 0.0130 0 0 0.0383 0.1287 0.8330 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="gamma" amplitude=".76" exponent="1.55"/><feFuncG type="gamma" amplitude=".87" exponent="1.4"/><feFuncB type="gamma" amplitude="1" exponent="1.2"/></feComponentTransfer></filter>
     <symbol id="blade" viewBox="0 0 24 24"><path d="M12 1 L14 15 L12 23 L10 15Z M6 16 H18" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
   </defs>
 </svg>

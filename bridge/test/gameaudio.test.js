@@ -188,12 +188,13 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   }]);
   // the announcer: Mitsurugi (001), Inferno (013, damaged), a stage and a mirrored stage, the game's title
   const VO = ['NAR_CHANAME_001', 'NAR_CHANAME_013', 'NAR_STAGEINTRO_003', 'NAR_STAGEINTRO_106', 'NAR_STAGEINTRO_13', 'NAR_TITLE_02', 'NAR_TITLE_12'];
-  const voice = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
+  const voiceFile = VO => makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
     CueNameTable: makeUtf('CueName', [{ name: 'CueName', type: 'str' }, { name: 'CueIndex', type: 'u16' }], VO.map((CueName, i) => ({ CueName, CueIndex: i === 1 ? 1 : 0 }))),
     CueTable: makeUtf('Cue', [{ name: 'ReferenceType', type: 'u8' }, { name: 'ReferenceIndex', type: 'u16' }], [{ ReferenceType: 1, ReferenceIndex: 0 }, { ReferenceType: 1, ReferenceIndex: 1 }]),
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }, { EncodeType: 2, MemoryAwbId: 1 }]),
     AwbFile: makeAfs2([[0, hca], [1, Buffer.from('damaged, not HCA')]]),
   }]);
+  const voice = voiceFile(VO), byeLine = voiceFile(['CHR_030_080_D_10_V030', 'x', 'CHR_030_080_D_20_V064']);
   // the Soul Edge track: a cue with two recordings, the first is the launcher's (the second has another loop here)
   const hca2 = Buffer.concat([makeHcaHeader({ ...HDR, channels: 2, frameSize: 600, frames: 3, loop: { start: 0, end: 1 } }), fr, fr, fr]);
   const se = makeUtf('Header', [{ name: 'CueNameTable', type: 'data' }, { name: 'CueTable', type: 'data' }, { name: 'SynthTable', type: 'data' }, { name: 'WaveformTable', type: 'data' }, { name: 'AwbFile', type: 'data' }], [{
@@ -203,8 +204,10 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
     WaveformTable: makeUtf('Waveform', [{ name: 'EncodeType', type: 'u8' }, { name: 'MemoryAwbId', type: 'u16' }], [{ EncodeType: 2, MemoryAwbId: 0 }, { EncodeType: 2, MemoryAwbId: 1 }]),
     AwbFile: makeAfs2([[0, hca], [1, hca2]]),
   }]);
-  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), { 'SoulcaliburVI/Content/DLC/03/Sound/_resource/BGM/BGM_DLC_SE/309_Gallery_BGM_SoulEdge.acb': { data: se, zlib: true }, 'SoulcaliburVI/Content/Sound/_resource/BGM/BGM.acb': { data: acb, zlib: true },
-    'SoulcaliburVI/Content/Sound/_resource/SE/System/System.acb': sys, 'SoulcaliburVI/Content/Sound/_resource/SE/BG/BG_CMN.acb': stage, 'SoulcaliburVI/Content/Sound/_resource/Voice/CMN_Voice/VO_CMN.acb': voice }, KEY);
+  // the SoulCalibur 2 tracks: the launcher's, and the closing screen's (named like the Soul Edge one)
+  const sc2 = Buffer.from(se.toString('latin1').replaceAll('309_Gallery_BGM_SoulEdge', '405_Gallery_BGM_SoulCali'), 'latin1');
+  makePak(path.join(gameDir, 'Content', 'Paks', 'pakchunk0-WindowsNoEditor.pak'), { 'SoulcaliburVI/Content/DLC/05/Sound/_resource/BGM/BGM_DLC_SC2/405_Gallery_BGM_SoulCalibur2.acb': { data: sc2, zlib: true }, 'SoulcaliburVI/Content/DLC/05/Sound/_resource/BGM/BGM_DLC_SC2/410_Gallery_BGM_SoulCalibur2.acb': { data: sc2, zlib: true }, 'SoulcaliburVI/Content/DLC/03/Sound/_resource/BGM/BGM_DLC_SE/309_Gallery_BGM_SoulEdge.acb': { data: se, zlib: true }, 'SoulcaliburVI/Content/Sound/_resource/BGM/BGM.acb': { data: acb, zlib: true },
+    'SoulcaliburVI/Content/Sound/_resource/SE/System/System.acb': sys, 'SoulcaliburVI/Content/Sound/_resource/SE/BG/BG_CMN.acb': stage, 'SoulcaliburVI/Content/Sound/_resource/Voice/CMN_Voice/VO_CMN.acb': voice, 'SoulcaliburVI/Content/DLC/04/Sound/_resource/Voice/US/Story_Voice/Dramatic_Voice/E_VO_SV_030_080.acb': byeLine }, KEY);
   const tables = Buffer.alloc(0x600, 0x55);
   WIN.forEach((v, i) => tables.writeFloatLE(v, 0x100 + i * 4)); [0, 2 / 3, 2 / 5, 2 / 7].forEach((v, i) => tables.writeFloatLE(v, 0x400 + i * 4));
   fs.writeFileSync(path.join(gameDir, 'Binaries', 'Win64', 'SoulcaliburVI.exe'), Buffer.concat([crypto.randomBytes(3000), Buffer.from('\0' + KEY.toString('hex') + '\0', 'latin1'), tables]));
@@ -215,8 +218,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(m.sfx, { move: 'sfx/move.wav' });                       // decide is damaged, the rest missing: synthesized
   assert.deepEqual(m.sfxMissing, ['decide', 'cancel', 'tab', 'tick']);
   assert.equal(fs.readFileSync(path.join(outDir, 'sfx', 'move.wav')).readUInt32LE(40), 3072 * 2 * 2);
-  assert.match(m.stamp, /\|v6$/);
-  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' }, title: ['voice/title0.wav', 'voice/title1.wav'] });   // a damaged one is left out
+  assert.match(m.stamp, /\|v7$/);
+  assert.deepEqual(m.voice, { names: { mitsurugi: 'voice/name_001.wav' }, stages: { STG003: 'voice/stage_003.wav', STG006_R: 'voice/stage_106.wav' }, title: ['voice/title0.wav', 'voice/title1.wav'], bye: 'voice/bye.wav' });   // a damaged one is left out
   assert.equal(fs.readFileSync(path.join(outDir, m.voice.stages.STG006_R)).readUInt32LE(40), 3072 * 2 * 2);
   for (const f of m.voice.title) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
   assert.deepEqual(m.steps, ['sfx/step0.wav', 'sfx/step1.wav']); for (const f of m.steps) assert.equal(fs.readFileSync(path.join(outDir, f)).readUInt32LE(40), 3072 * 2 * 2);
@@ -227,6 +230,8 @@ test('extractMusic decodes the main menu cue from a (synthetic) game install int
   assert.deepEqual(await extractMusicAsync({ gameDir, outDir: path.join(gameDir, 'out2') }), m);
   const owner = extractMusic({ gameDir, outDir: path.join(gameDir, 'out3'), track: 'soulEdge' });
   assert.equal(owner.cue, '309_Gallery_BGM_SoulEdge'); assert.equal(owner.loopEnd, m.loopEnd, 'the first recording');
-  assert.match(owner.stamp, /\|v6\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
+  assert.match(owner.stamp, /\|v7\|soulEdge$/); assert.equal(owner.stamp, musicStamp(gameDir, 'soulEdge')); assert.deepEqual(owner.sfx, m.sfx);
+  const two = extractMusic({ gameDir, outDir: path.join(gameDir, 'out4'), track: 'soulCalibur2' });
+  assert.match(two.cue, /^405_/); assert.equal(two.loopEnd, m.loopEnd, 'the first recording'); assert.deepEqual(two.exit, { file: 'exit.wav', loopStart: m.loopStart, loopEnd: m.loopEnd }); assert.equal(fs.readFileSync(path.join(gameDir, 'out4', 'exit.wav')).readUInt32LE(40), 3072 * 2 * 2); assert.equal(m.exit, null); assert.equal(two.stamp, musicStamp(gameDir, 'soulCalibur2')); assert.deepEqual(two.sfx, m.sfx);
   await assert.rejects(extractMusicAsync({ gameDir: path.join(gameDir, 'nope'), outDir }), /ENOENT/);
 });

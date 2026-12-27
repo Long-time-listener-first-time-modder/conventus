@@ -9,6 +9,7 @@ import { looksOf, colorPic, weaponPic } from './looks.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
 import { prepared, afterChange, lockMessage, announcerLines, stoppedReason } from './ranked-practice.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain, searchFromStatus } from './mode-nav.js';
+import { createGoodbye, HOLD_MS } from './goodbye.js';
 import { createMusic } from './music.js';
 import { createSfx } from './sfx.js';
 import { createBurn } from './burn.js';
@@ -1343,6 +1344,7 @@ function trainingBack() {
 // ---------- menu music: the game's own main menu track, decoded by the bridge from the player's game files ----------
 const musicPrefs = () => ({ on: localStorage.getItem('sc6.musicOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.musicVolume') ?? 60))) });
 const music = createMusic(musicPrefs());
+const goodbye = createGoodbye({ music, say: () => sfx.speak([S.voice?.bye], { delay: 0.3 }) });   // the closing screen
 async function onMusic(m) {
   S.musicState = m.state; S.musicText = m.text ?? null;
   if (m.state === 'ready') { try { const man = await (await fetch('/music/index.json', { cache: 'no-store' })).json(); S.musicCue = man.cue; S.voice = man.voice; music.setReady(man); sfx.load(man); sayTitle(); } catch {} }
@@ -1358,7 +1360,7 @@ function renderMusicOptions() {
   $('#opt-sfx-on').checked = q.on; $('#opt-sfx-vol').value = q.volume; $('#opt-sfx-vol-out').textContent = q.volume + '%'; $('#opt-sfx-vol').disabled = !q.on;
   $('#opt-music-status').textContent = S.musicState === 'failed' ? `The menu music couldn't be read from your game files (${S.musicText ?? 'unknown error'}).`
     : S.musicState === 'preparing' ? 'Preparing the menu music from your game files…'
-    : S.musicState === 'ready' ? `${/SoulEdge/.test(S.musicCue) ? 'A Soul Edge track' : 'The main menu theme'} from your own copy of the game. It fades out while the game is on screen.` : 'Menu music plays when the launcher runs the game.';
+    : S.musicState === 'ready' ? `${/SoulCalibur2/.test(S.musicCue) ? 'A SoulCalibur 2 track' : /SoulEdge/.test(S.musicCue) ? 'A Soul Edge track' : 'The main menu theme'} from your own copy of the game. It fades out while the game is on screen.` : 'Menu music plays when the launcher runs the game.';
 }
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.unlock(), { capture: true });
 
@@ -1604,6 +1606,7 @@ function onBridge(m) {
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
   if (m.t === 'music') { onMusic(m); return; }
+  if (m.t === 'bye') { goodbye.leave(m.ms); return; }
   // watching is not a match of mine (no S.start): these come before the match-only messages below. They were after
   // them, so a view switched in the game (Back / Tab) never reached the column: it stayed hidden (2026-12-11).
   if (m.t === 'spec-view-state') { S.watch?.onState?.(m.view, m.reason); return; }
@@ -2635,12 +2638,12 @@ let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); }
 
 // ---------- exit (launcher) ----------
-$('#exit-btn').onclick = () => { const d = $('#exit-dialog'); d.showModal(); $('#exit-no').focus(); };
+$('#exit-btn').onclick = () => { goodbye.prepare(); const d = $('#exit-dialog'); d.showModal(); $('#exit-no').focus(); };
 $('#exit-no').onclick = () => $('#exit-dialog').close();
 $('#exit-yes').onclick = () => {
   $('#exit-dialog').close();
-  document.body.innerHTML = '<p class="closing">Closing SOUL CALIBUR VI Conventus…</p>';
-  if (S.bridge?.live) S.bridge.send({ t: 'quit' }); else window.close();
+  goodbye.show();
+  if (S.bridge?.live) S.bridge.send({ t: 'quit', hold: HOLD_MS }); else setTimeout(() => window.close(), HOLD_MS);
 };
 
 // ---------- game boot progress (launcher) ----------

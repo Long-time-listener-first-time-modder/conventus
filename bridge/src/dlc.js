@@ -25,8 +25,13 @@ export function parseDlc(text, roster) {
   return roster.filter(c => ids.has(c.id)).map(c => c.id);
 }
 
-/** The DLC the launcher's menu track came with (DLC3: Character Creation Set A, with the Soul Edge music). */
-export const MUSIC_DLC = '874341';
+/** The launcher's menu tracks, best first, and the DLC each came with (DLC5: Character Creation Set B, with the SoulCalibur 2
+ *  music; DLC3: Set A, with the Soul Edge music). */
+const MUSIC_TRACKS = [['soulCalibur2', '874343'], ['soulEdge', '874341']];
+/** The DLC the closing screen's spoken line came with (DLC4: Amy, a line of her story). */
+export const BYE_LINE_DLC = '874340';
+/** The menu track for this player: the first one whose DLC they own, else 'main' (the game's main menu theme). */
+export const musicTrack = modDir => MUSIC_TRACKS.find(([, appid]) => ownsDlc(modDir, appid))?.[0] ?? 'main';
 /** Does this player own the DLC with this Steam app id? Unknown (the game has not run with the mod yet) = no. */
 export function ownsDlc(modDir, appid) {
   try { return fs.readFileSync(path.join(modDir, 'sc6hook_dlc.txt'), 'utf8').split(/\r?\n/).some(l => l.startsWith(appid + '\t1\t')); } catch { return false; }

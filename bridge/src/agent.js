@@ -34,7 +34,7 @@ import { extractArt as realExtractArt, artStamp as realArtStamp, extractFont as 
 import { extractMusicAsync as realExtractMusic, musicStamp as realMusicStamp } from './gameaudio/extract.js';
 import { ROSTER } from '../../server/src/roster.js';
 import { resolveLooks } from '../../ui/looks.js';
-import { MUSIC_DLC, ownsDlc, readOwned, pickable, ownedChange } from './dlc.js';
+import { BYE_LINE_DLC, musicTrack, ownsDlc, readOwned, pickable, ownedChange } from './dlc.js';
 import { readCreations, creationOf, thumbTile, thumbFull, writeMatchCreations, STYLES, fighterForStyle, readCreationStatus } from './creations.js';
 import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
@@ -278,7 +278,7 @@ function steamLibraryFiles() {
   return roots.map(r => path.join(r, 'steamapps', 'libraryfolders.vdf'));
 }
 
-const MIME = { '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.webm': 'video/webm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const THEME_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
@@ -633,11 +633,12 @@ export class Agent {
     }
     if (url.pathname.startsWith('/obs/')) { res.writeHead(404); return res.end(); }
     if (url.pathname === '/music/index.json') {          // the menu music's manifest, or its state while there is none
-      const body = this.music.state === 'ready' && this.music.manifest ? this.music.manifest : { state: this.music.state, text: this.music.text };
+      const body = this.music.state === 'ready' && this.music.manifest ? { ...this.music.manifest, ...(this.music.manifest.voice && !ownsDlc(this.modDir, BYE_LINE_DLC) ? { voice: { ...this.music.manifest.voice, bye: null } } : {}) } : { state: this.music.state, text: this.music.text };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(body));
     }
-    if (url.pathname === '/music/menu.wav' && this.music.state === 'ready') {
-      return fs.readFile(path.join(this.musicDir, 'menu.wav'), (err, data) => {
+    const mm = url.pathname.match(/^\/music\/((?:menu|exit)\.wav)$/);
+    if (mm && this.music.state === 'ready') {                // the menu track, and the closing screen's
+      return fs.readFile(path.join(this.musicDir, mm[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
       });
@@ -649,7 +650,7 @@ export class Agent {
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }); res.end(data);
       });
     }
-    const vm = url.pathname.match(/^\/music\/(voice\/(?:(?:name|stage)_[0-9A-F]{3}|title[01])\.wav)$/);
+    const vm = url.pathname.match(/^\/music\/(voice\/(?:(?:name|stage)_[0-9A-F]{3}|title[01]|bye)\.wav)$/);
     if (vm && this.music.state === 'ready') {                // the announcer (VS screen, title), same cache
       return fs.readFile(path.join(this.musicDir, vm[1]), (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
@@ -963,7 +964,7 @@ export class Agent {
     if (msg.t === 'update-open') return this.update && this.openUrl(this.update.url);     // the URL is the stored release page, never the page's
     if (msg.t === 'releases-open') return this.openUrl?.(this.update?.url ?? RELEASES_PAGE);   // version guard banner: the GitHub releases page
     if (msg.t === 'update-dismiss') { if (this.update) { this.updateChecker?.dismiss(this.update.version); this.update = null; } return; }
-    if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
+    if (msg.t === 'quit' && this.uiDir && this.onQuit) { this.quitHold = msg.hold; this.end('launcher exit'); return this.onQuit(); }   // launcher menu: Exit
     if (msg.t === 'window' && (msg.state === 'show' || msg.state === 'hide')) {
       if (this.trainingMode) this.trainingMode.hidden = msg.state === 'hide';   // mm.found during Practice; shown again when that match does not start
       return this.setWindow(msg.state);
@@ -1193,10 +1194,10 @@ export class Agent {
 
   setMusic(state, extra = {}) { this.music = { ...this.music, state, text: undefined, ...extra }; this.toUi(this.musicMessage()); }
 
-  /** At launcher start, and when the owned DLC are read: the Soul Edge track for owners of the DLC it came with, else the main menu
-   *  theme. Uses the cache if it matches the game's files, else decodes it on a worker thread. Once per run and track. */
+  /** At launcher start, and when the owned DLC are read: the SoulCalibur 2 or Soul Edge track for owners of the DLC it came with, else
+   *  the main menu theme (dlc.js musicTrack). Uses the cache if it matches the game's files, else decodes it on a worker thread. Once per run and track. */
   ensureMusic() {
-    const track = ownsDlc(this.modDir, MUSIC_DLC) ? 'soulEdge' : 'main';
+    const track = musicTrack(this.modDir);
     if (!this.musicOn || this.music.job || this.music.track === track) return;
     this.music.track = track;
     let stamp;
@@ -1382,6 +1383,18 @@ export class Agent {
     this.setWindow('hide');
     this.match = null;
     this.log(`bridge: match ${m.id} closed (${reason}); override removed${m.netplay ? ', netplay off' : ''}`);
+  }
+
+  /** How long the page's closing screen (ui/goodbye.js) wants to stand; 0 without one. */
+  holdMs() { const h = Number(this.quitHold); return h > 0 ? Math.min(h, 8000) : 0; }
+
+  /** Exit: waits for work (the game closing) and the closing screen's time, then lets the page fade out. */
+  async goodbye(work) {
+    const hold = this.holdMs(), wait = ms => new Promise(r => setTimeout(r, ms));
+    await Promise.all([work, hold && wait(hold)]);
+    if (!hold || !this.ui) return;
+    const ms = this.byeMs ?? 1000;
+    this.toUi({ t: 'bye', ms }); await wait(ms);
   }
 
   async close() {

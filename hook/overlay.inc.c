@@ -1219,9 +1219,24 @@ static int ov_surface(int W, int H) {
     g_ov_mem = mem; g_ov_bm = bm; g_ov_bm0 = SelectObject(mem, bm); g_ov_sz.cx = W; g_ov_sz.cy = H;
     return 1;
 }
+/* a menu, the search panel or the watch view that opens fades in; the health bars do not: a fight starts under them.
+ * Returns how solid the overlay is now (0-255). */
+#define OV_FADE_MS 180
+static int g_ov_solid = 255;
+static int ov_fade(const OvView *v, int search, int watch, double now) {
+    static uint32_t was; static double from = -1e9;
+    uint32_t k = 0;
+    if (v->shown) {
+        if (!v->hold) { k = 2166136261u; for (const wchar_t *p = v->title; *p; p++) k = (k ^ *p) * 16777619u; k = k << 2 | 1; }
+    } else k = (search ? 2u : 0) | (watch ? 4u : 0);
+    if (k && k != was) from = now;
+    was = k;
+    double t = (now - from) / OV_FADE_MS;
+    return !k || t >= 1 ? 255 : t <= 0 ? 0 : (int)(255 * t * (2 - t));
+}
 static void ov_show(HWND w, const RECT *dirty) {              /* dirty: only this part changed (NULL: all of it) */
     POINT src = { 0, 0 };
-    BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+    BLENDFUNCTION bf = { AC_SRC_OVER, 0, (BYTE)g_ov_solid, AC_SRC_ALPHA };
     UPDATELAYEREDWINDOWINFO u; memset(&u, 0, sizeof(u));
     u.cbSize = sizeof(u); u.psize = &g_ov_sz; u.hdcSrc = g_ov_mem; u.pptSrc = &src; u.pblend = &bf; u.dwFlags = ULW_ALPHA; u.prcDirty = dirty;
     UpdateLayeredWindowIndirect(w, &u);
@@ -1676,8 +1691,10 @@ static DWORD WINAPI ov_thread(LPVOID arg) {
                 }
             } else if (shown) { ShowWindow(g_ov_wnd, SW_HIDE); shown = 0; ov_surface_free(); }
         }
+        int solid = g_ov_solid;
+        if (shown) g_ov_solid = ov_fade(&g_ov_view, g_ov_search, g_ov_watch.view == 2, ov_ms());
         if (dirty && shown) ov_present(g_ov_wnd, placed.right - placed.left, placed.bottom - placed.top);
-        else if (shown) { if (perf) ov_perf_step(g_ov_wnd); ov_search_step(g_ov_wnd); ov_bar_step(g_ov_wnd); }
+        else if (shown) { if (perf) ov_perf_step(g_ov_wnd); ov_search_step(g_ov_wnd); ov_bar_step(g_ov_wnd); if (solid != g_ov_solid && g_ov_px) ov_show(g_ov_wnd, NULL); }
         Sleep(16);
     }
     return 0;

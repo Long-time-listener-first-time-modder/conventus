@@ -381,7 +381,17 @@ body[data-screen="friends"] #friends-btn { color: var(--gilt); border-color: var
 .options { max-width: 1100px; margin-top: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .options .check { display: flex; align-items: center; gap: var(--s2); }
 .vs-mode { text-align: center; font-family: var(--display); color: var(--vellum-dim); letter-spacing: .2em; text-transform: uppercase; margin: var(--s5) 0 0; }
-.closing { display: grid; place-items: center; height: calc(var(--vh) * 100); margin: 0; font-family: var(--display); color: var(--gilt); font-size: 28px; letter-spacing: .1em; }
+/* the closing screen (goodbye.js): the scene stays behind, the fighter stands before it, the words in front */
+body.is-closing :is(#app, dialog, .pad-hints, .toast) { display: none !important; }
+.goodbye { position: fixed; inset: 0; z-index: 9000; overflow: hidden; text-align: center; cursor: none; animation: menu-in .6s ease-out; }
+.goodbye::before { content: ''; position: absolute; left: 50%; bottom: 3vh; width: 60vh; height: 5vh; translate: -50% 0; background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
+.goodbye video { position: absolute; left: 50%; bottom: calc(5vh - var(--low, 0) * 100vh); height: calc(var(--h, .7) * 100vh); translate: -50% 0; filter: url(#moonlight); opacity: 0; transition: opacity .5s ease-in-out; }
+.goodbye video.on { opacity: 1; }
+.goodbye video[data-fighter="inferno"] { filter: none; }   /* made of fire: gives its own light */
+.goodbye :is(h1, p) { position: absolute; left: 0; right: 0; margin: 0; font-family: var(--display); }
+.goodbye h1 { top: 11vh; font-size: 6.7vh; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--gilt); text-shadow: 0 0 3px #000, 0 3px 14px rgba(0,0,0,.75); }
+.goodbye p { top: 20.2vh; font-size: 2.8vh; font-weight: 600; color: var(--vellum); text-shadow: 0 0 3px #000, 0 2px 8px #000; }
+.goodbye-out { position: fixed; inset: 0; z-index: 9999; background: #000; animation: menu-in 1s ease-in both; }
 
 /* ---------- wide screens (21:9): content stays centred, the background fills the sides ---------- */
 .cs { max-width: 1760px; margin: 0 auto; }
@@ -471,6 +481,11 @@ dialog.filters { max-width: 720px; padding: var(--s5); text-align: center; }
 .badge.ms { background: var(--vellum-dim); border-radius: 50%; clip-path: none; }
 .pname .title { font-size: 14px; color: var(--gilt); font-style: italic; }
 .pick-badges { border: 1px solid var(--bronze); margin-top: var(--s3); }
+
+/* ---------- every screen, tab and popup fades in when it opens (a hidden one that is shown again starts over) ---------- */
+@keyframes menu-in { from { opacity: 0; } }
+.screen, .tab-panel, .tn-panel, dialog[open], dialog[open]::backdrop { animation: menu-in .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .screen, .tab-panel, .tn-panel, dialog[open], dialog[open]::backdrop, .goodbye { animation: none; } }
 
 /* ---------- fade back in when the game hands the screen back (the game fades to black first) ---------- */
 body.fadein::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 9999; pointer-events: none; animation: fadein-cover .45s ease-out forwards; }

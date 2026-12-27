@@ -95,7 +95,8 @@ Under the login form are three more buttons, for when the server can't be reache
   Exit. Online modes stay hidden until you pick **Log in** there.
 - **Server…** changes the lobby server address, for example to a friend's or your own server. **Default** goes back
   to the address the launcher came with.
-- **Exit** closes the launcher and the game.
+- **Exit** closes the launcher and the game. A closing screen with the fighters, one after another, its own music and a
+  line from the game stands while the game shuts down. The music needs DLC5 and the line DLC4.
 
 ![The offline menu](docs/images/40-offline.jpg)
 
@@ -672,7 +673,9 @@ that. The next four are the ones most like your pick, and after three choices yo
   - **Apply** to try it in a fight, then **Export** to share it as a `.sc6bars` file. **Conventus Gilt** is a full
     example, and its menu colours are those of the launcher's Default look.
 - **Background**: the theme's own, or another scene.
-- **Menu music** and **interface sounds** come from your own game files, each with its own volume.
+- **Menu music** and **interface sounds** come from your own game files, each with its own volume. The menu track is one of
+  SOULCALIBUR II if you own DLC5 (Character Creation Set B), one of SOUL EDGE if you own DLC3 (Set A), else the game's main
+  menu theme.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
   lobby.
 - **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC. Words with a space between each letter count too.
@@ -916,8 +919,8 @@ Conventus is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps its
 
 SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
 endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or
-fonts. The pictures on this page, and the launcher's pictures of outfits and weapons, are screenshots of the launcher and
-the game running; the characters and art in them belong to Bandai Namco Entertainment.
+fonts. The pictures on this page, the launcher's pictures of outfits and weapons, and the fighters on its closing screen are
+screenshots and recordings of the launcher and the game running; the characters and art in them belong to Bandai Namco Entertainment.
 
 The ear profiles for headphone 3D sound (ui/ears) come from the [IRCAM Listen HRTF database](http://recherche.ircam.fr/equipes/salles/listen/) (Olivier Warusfel, Room
 Acoustics Team, IRCAM, Paris), "public and available for any use". Thanks to kcat for [OpenAL Soft](https://github.com/kcat/openal-soft) and

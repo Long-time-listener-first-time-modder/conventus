@@ -69,6 +69,19 @@ int main(void) {
     OvWatch w;
     const char *ok = "{\"view\":\"full\",\"unread\":3,\"widget\":true,\"bar\":{\"left\":\"Alpha\",\"right\":\"Bravo\",\"sl\":2,\"sr\":1,\"ft\":3}}";
     CHECK(ov_parse_watch(ok, (int)strlen(ok), &w), "watch parse");
+    {   /* a menu that opens fades in; the same one redrawn, a new row or the countdown does not; the next menu does */
+        OvView v; memset(&v, 0, sizeof(v));
+        CHECK(ov_fade(&v, 0, 0, 1000) == 255, "fade: nothing up");
+        v.shown = 1; wcscpy(v.title, L"YOU WIN");
+        CHECK(ov_fade(&v, 0, 0, 2000) == 0, "fade: a menu starts see-through");
+        int half = ov_fade(&v, 0, 0, 2000 + OV_FADE_MS / 2); CHECK(half > 100 && half < 255, "fade: half way");
+        CHECK(ov_fade(&v, 0, 0, 2000 + OV_FADE_MS) == 255, "fade: done");
+        v.items[1].sel = 1; v.timer = 9; v.tab = 2; CHECK(ov_fade(&v, 0, 0, 3000) == 255, "fade: not again while it stays");
+        wcscpy(v.title, L"STAGE"); CHECK(ov_fade(&v, 0, 0, 4000) == 0, "fade: the next menu");
+        v.hold = 1; CHECK(ov_fade(&v, 0, 0, 5000) == 255, "fade: hold draws nothing");
+        v.shown = 0; CHECK(ov_fade(&v, 1, 0, 6000) == 0 && ov_fade(&v, 1, 0, 7000) == 255, "fade: the search panel");
+        CHECK(ov_fade(&v, 0, 1, 8000) == 0 && ov_fade(&v, 0, 1, 9000) == 255 && ov_fade(&v, 0, 0, 9100) == 255, "fade: the watch view, then nothing up");
+    }
     CHECK(w.view == 2 && w.unread == 3 && w.widget == 1 && w.bar == 1, "watch view / unread / widget / bar");
     CHECK(!wcscmp(w.left, L"Alpha") && !wcscmp(w.right, L"Bravo") && w.sl == 2 && w.sr == 1 && w.ft == 3, "watch bar fields");
     const char *side = "{\"view\":\"side\",\"unread\":0,\"widget\":false}";

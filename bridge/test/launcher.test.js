@@ -246,6 +246,19 @@ test('foreign origins are refused; malformed paths do not crash (I8)', async () 
   } finally { await s.done(); }
 });
 
+test('goodbye: the closing screen stands for its time and until the game is closed, then the page is told to fade out', async () => {
+  let gone = null, close; const work = new Promise(r => { close = r; });
+  const s = await setup({ onQuit: () => { s.agent.goodbye(work).then(() => { gone = Date.now(); }); } });
+  try {
+    s.ui.send({ t: 'quit', hold: 150 }); await sleep(300);
+    assert.ok(!s.ui.inbox.some(m => m.t === 'bye'), 'the game is still closing');
+    s.agent.byeMs = 100; close(); const m = await s.ui.until(x => x.t === 'bye'); assert.equal(m.ms, 100); const at = Date.now();
+    while (!gone) await sleep(10); assert.ok(gone - at >= 60, 'the fade has its time');
+    s.agent.quitHold = 1e9; assert.ok(s.agent.holdMs() <= 8000, 'never for long');
+    s.agent.quitHold = 0; s.ui.inbox.length = 0; await s.agent.goodbye(Promise.resolve()); await sleep(50); assert.ok(!s.ui.inbox.some(x => x.t === 'bye'), 'no closing screen: at once');
+  } finally { await s.done(); }
+});
+
 test('quit from the launcher UI calls onQuit (only in launcher mode)', async () => {
   let quits = 0;
   const s = await setup({ onQuit: () => { quits++; } });
@@ -478,16 +491,22 @@ test('music: decoded once at start, served at /music; an up-to-date cache is reu
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('music: the Soul Edge track for owners of its DLC, else the main menu theme; it changes once ownership is known', async () => {
+test('music: the SoulCalibur 2 track for owners of its DLC, else the Soul Edge one, else the main menu theme; it changes once ownership is known', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6music-')), tracks = [];
-  const extractMusic = async ({ outDir, track }) => { tracks.push(track); fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'menu.wav'), track);
-    const m = { stamp: 'M|' + track, file: 'menu.wav', cue: track, loopStart: 0, loopEnd: 1 }; fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m)); return m; };
+  const extractMusic = async ({ outDir, track }) => { tracks.push(track); fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'menu.wav'), track); fs.writeFileSync(path.join(outDir, 'exit.wav'), 'bye');
+    const m = { voice: { bye: 'voice/bye.wav' }, stamp: 'M|' + track, file: 'menu.wav', cue: track, loopStart: 0, loopEnd: 1 }; fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(m)); return m; };
   const s = await setup({ music: true, musicDir: dir, gameDir: 'G:/fake-game', musicStamp: (g, t) => 'M|' + t, extractMusic });
   try {
     await s.ui.until(m => m.t === 'music' && m.state === 'ready', 3000); assert.deepEqual(tracks, ['main']);
     fs.writeFileSync(path.join(s.agent.modDir, 'sc6hook_dlc.txt'), '874341\t1\tDLC3\n'); s.agent.music.state === 'ready' && s.agent.ensureMusic();
     for (let i = 0; i < 40 && s.agent.music.manifest.cue !== 'soulEdge'; i++) await new Promise(r => setTimeout(r, 25));
     assert.deepEqual(tracks, ['main', 'soulEdge']); s.agent.ensureMusic(); await new Promise(r => setTimeout(r, 50)); assert.equal(tracks.length, 2, 'once');
+    fs.writeFileSync(path.join(s.agent.modDir, 'sc6hook_dlc.txt'), '874341\t1\tDLC3\n874343\t1\tDLC5\n'); s.agent.ensureMusic();
+    for (let i = 0; i < 40 && s.agent.music.manifest.cue !== 'soulCalibur2'; i++) await new Promise(r => setTimeout(r, 25));
+    assert.deepEqual(tracks, ['main', 'soulEdge', 'soulCalibur2']);
+    assert.equal((await get(`http://127.0.0.1:${s.agent.wsPort}/music/exit.wav`)).status, 200);
+    const bye = async () => JSON.parse((await get(`http://127.0.0.1:${s.agent.wsPort}/music/index.json`)).body).voice.bye;
+    assert.equal(await bye(), null, 'a line of DLC4: its owners only'); fs.appendFileSync(path.join(s.agent.modDir, 'sc6hook_dlc.txt'), '874340\t1\tDLC4\n'); assert.equal(await bye(), 'voice/bye.wav');
   } finally { await s.done(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

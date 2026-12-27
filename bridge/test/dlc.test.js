@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { MUSIC_DLC, ownsDlc, parseDlc, readOwned } from '../src/dlc.js';
+import { musicTrack, ownsDlc, parseDlc, readOwned } from '../src/dlc.js';
 import { ROSTER } from '../../server/src/roster.js';
 
 test('parseDlc maps owned character DLC to roster ids', () => {
@@ -14,9 +14,10 @@ test('parseDlc maps owned character DLC to roster ids', () => {
 test('ownsDlc: by Steam app id; a missing list owns nothing', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dlc-')), f = path.join(d, 'sc6hook_dlc.txt');
   try {
-    assert.equal(ownsDlc(d, MUSIC_DLC), false);
-    fs.writeFileSync(f, '874340\t1\tDLC4\n874341\t0\tSOULCALIBUR VI - DLC3: Character Creation Set A\n'); assert.equal(ownsDlc(d, MUSIC_DLC), false);
-    fs.writeFileSync(f, '874341\t1\tSOULCALIBUR VI - DLC3: Character Creation Set A\r\n'); assert.equal(ownsDlc(d, MUSIC_DLC), true);
+    assert.equal(ownsDlc(d, '874341'), false);
+    fs.writeFileSync(f, '874340\t1\tDLC4\n874341\t0\tSOULCALIBUR VI - DLC3: Character Creation Set A\n'); assert.equal(ownsDlc(d, '874341'), false);
+    fs.writeFileSync(f, '874341\t1\tSOULCALIBUR VI - DLC3: Character Creation Set A\r\n'); assert.equal(ownsDlc(d, '874341'), true);
+    assert.equal(musicTrack(d), 'soulEdge'); fs.writeFileSync(f, '874343\t1\tDLC5\n'); assert.equal(musicTrack(d), 'soulCalibur2'); fs.writeFileSync(f, '874343\t0\tDLC5\n'); assert.equal(musicTrack(d), 'main');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 

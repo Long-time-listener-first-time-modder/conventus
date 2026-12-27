@@ -69,3 +69,24 @@ test('menu music: a theme track plays even when the game track is not ready', as
   m.setOverride('/themes/sea/m.ogg'); await settle();
   assert.deepEqual(a.log.fetched, ['/themes/sea/m.ogg']); assert.equal(a.log.started, 1);
 });
+
+test('closing music: takes over from the menu track, then everything fades to silence', async () => {
+  const a = fakeAudio();
+  const m = createMusic({ on: true, volume: 50 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+  m.setReady({ file: 'menu.wav', loopStart: 0, loopEnd: 9, exit: { file: 'exit.wav', loopStart: 2, loopEnd: 8 } }); await settle();
+  await m.farewell();
+  assert.equal(a.log.fetched.at(-1), '/music/exit.wav'); assert.equal(a.log.started, 2);
+  assert.deepEqual(a.log.ramps.slice(-2).map(r => r[0]).sort(), [0, 0.25], 'the menu track out, the closing one in');
+  m.fadeOut(1); assert.deepEqual(a.log.ramps.at(-1), [0, 11]);
+  const n = a.log.ramps.length; m.setPrefs({ volume: 100 }); m.setGameShown(false); assert.equal(a.log.ramps.length, n, 'nothing brings it back');
+});
+
+test('closing music: without the track, or with a theme\'s own music, what plays stays and fades out; music off stays silent', async () => {
+  for (const [on, exit, over] of [[true, null, null], [true, { file: 'exit.wav' }, 'blob:x'], [false, { file: 'exit.wav' }, null]]) {
+    const a = fakeAudio(), m = createMusic({ on, volume: 50 }, { Ctx: a.Ctx, fetchFn: a.fetchFn });
+    if (over) m.setOverride(over);
+    m.setReady({ file: 'menu.wav', loopStart: 0, loopEnd: 9, exit }); await settle();
+    await m.farewell(); assert.ok(!a.log.fetched.includes('/music/exit.wav'));
+    m.fadeOut(1); if (on) assert.deepEqual(a.log.ramps.at(-1), [0, 11]);
+  }
+});

@@ -171,9 +171,7 @@ async function quit() {
   agent.log('launcher: exit requested');
   try { fs.writeFileSync(EXIT_MARKER, 'exit\n'); } catch {}   // the watchdog: a clean Exit, it leaves the game to us
   agent.quitting = true;   // no watchdog restart of the game while (and after) it is closed
-  if (!fake && (agent.startedGame || agent.lastRelaunch > 0)) {
-    await closeGame();
-  }
+  await agent.goodbye(!fake && (agent.startedGame || agent.lastRelaunch > 0) ? closeGame() : null);
   if (browser) await run('powershell', ['-NoProfile', '-Command', `${windowProcesses(browser, PROFILE)} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
   shutdown();
 }
