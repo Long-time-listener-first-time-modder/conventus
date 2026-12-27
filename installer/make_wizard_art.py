@@ -7,7 +7,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-LACQUER = (14, 18, 32)                                   # ui/style.css --lacquer
+LACQUER = (10, 17, 41)                                   # the installer's background (sc6netplay.iss)
 GILT, BRONZE, WHITE = (230, 195, 111), (184, 145, 74), (255, 255, 255)
 SIDE = [(164, 314), (192, 386), (246, 459), (328, 604)]     # Inno Setup's sizes for 100 / 125 / 150 / 200 % scaling
 SMALL = [(55, 55), (64, 68), (83, 80), (110, 106)]

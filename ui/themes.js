@@ -34,6 +34,7 @@ export const TOKENS = [
   { key: 'cornerMarks', kind: 'choice', label: 'Corner marks', def: 'on', choices: [['on', 'On (square panels)'], ['off', 'Off']] },
   { key: 'buttonShape', kind: 'choice', label: 'Button shape', def: 'slanted', choices: [['slanted', 'Slanted'], ['square', 'Square'], ...CORNERS, ['pill', 'Pill'], ['pointed', 'Pointed ends']] },
   { key: 'buttonCorner', kind: 'number', label: 'Button corner size', def: 8, min: 2, max: 24, step: 1 },
+  { key: 'buttonFinish', kind: 'choice', label: 'Button look', def: 'plain', choices: [['plain', 'Plain'], ['painted', 'Brush strokes']] },
   { key: 'borderWidth', kind: 'number', label: 'Border thickness', def: 1, min: 0, max: 5, step: 1 },
   { key: 'layout', kind: 'layout', label: 'Screen layout' },
   { key: 'music', kind: 'file', ext: 'music', label: 'Menu music' },
@@ -91,14 +92,21 @@ export function layoutCss(l) {
 
 const BY_KEY = Object.fromEntries(TOKENS.map(t => [t.key, t]));
 
-/** The default look: Conventus Gilt, as in the shipped health bar pack (its "theme"); bridge/test/themes.test.js keeps the two the same. */
+/** The default look: Moonlit, the colours of the painted sky, with brushed buttons. The shipped health bar pack (its "theme") and the in-game menus
+ *  (hook/overlay.inc.c) use the same colours; bridge/test/themes.test.js keeps them the same. */
+const MOONLIT = { panel: 'rgba(9,16,40,0.76)', border: 'rgba(168,176,200,0.5)', title: 'rgba(226,190,112,1)', text: 'rgba(246,243,236,1)',
+  muted: 'rgba(210,218,238,0.78)', outline: 'rgba(4,7,20,0.92)', button: 'rgba(40,58,108,0.62)', buttonHover: 'rgba(66,90,150,0.78)',
+  selected: 'rgba(228,188,98,1)', selectedText: 'rgba(10,10,20,1)', highlight: 'rgba(222,70,56,1)', glow: 'rgba(120,165,255,0.28)',
+  font: 'Cinzel Decorative', panelShape: 'square', panelCorner: 16, cornerMarks: 'on', borderWidth: 1, buttonShape: 'slanted', buttonCorner: 8, buttonFinish: 'painted' };
+/** The default before Moonlit: black and gold. */
 const GILT = { panel: 'rgba(15,14,12,0.72)', border: 'rgba(196,156,72,0.6)', title: 'rgba(196,156,72,1)', text: 'rgba(255,250,237,1)', muted: 'rgba(255,250,237,0.68)',
   outline: 'rgba(6,5,5,0.9)', button: 'rgba(78,62,29,0.5)', buttonHover: 'rgba(127,101,47,0.62)', selected: 'rgba(232,195,90,1)', selectedText: 'rgba(8,7,6,1)',
   highlight: 'rgba(216,70,58,1)', glow: 'rgba(255,210,122,0.25)', font: 'Cinzel Decorative', panelShape: 'square', panelCorner: 16, cornerMarks: 'on', borderWidth: 1,
   buttonShape: 'slanted', buttonCorner: 8 };
 /** look: 'game' = the token-driven style (style.css body[data-look="game"]); 'dark' = the launcher's original style */
 export const BUILTIN = {
-  default: { id: 'default', builtin: true, look: 'game', format: 1, name: 'Default', author: 'Conventus', values: GILT },
+  default: { id: 'default', builtin: true, look: 'game', format: 1, name: 'Default', author: 'Conventus', values: MOONLIT },
+  'conventus-gilt': { id: 'conventus-gilt', builtin: true, look: 'game', format: 1, name: 'Gilt', author: 'Conventus', values: GILT },
   'conventus-classic': { id: 'conventus-classic', builtin: true, look: 'game', format: 1, name: 'Classic', author: 'Conventus', values: {} },   // the default before Gilt
   dark: { id: 'dark', builtin: true, look: 'dark', format: 1, name: 'Dark', author: 'Conventus', values: { scene: 'crimson' } },
 };
@@ -198,6 +206,8 @@ export function fullValues(theme) {
   return { ...v, ...(theme?.values ?? {}) };
 }
 
+/** Whether buttons and menu bars are painted with brush strokes. */
+export const paintOn = theme => fullValues(theme).buttonFinish === 'painted';
 /** Whether panels wear the gold corner marks: they are drawn for square corners only. */
 export const marksOn = theme => { const v = fullValues(theme); return v.cornerMarks === 'on' && v.panelShape === 'square'; };
 /** The theme's background video nearest to the window's shape (its width / height): a setting's key, or null. */

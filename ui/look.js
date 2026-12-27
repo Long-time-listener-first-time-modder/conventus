@@ -1,6 +1,6 @@
 // Launcher themes in the page: picks, applies, installs, exports and deletes themes, and the theme editor (Options >
 // Launcher). The values and checks are ui/themes.js; installed themes live with the bridge (/themes, bridge/src/themes.js).
-import { BUILTIN, TOKENS, fullValues, themeVars, colorHex, fromHex, parseColor, nextSwatch, fontStack, isFont, FONT_NAME, THEME_FONT, sameName, nextVersion, isVideo, marksOn, nearestVideo, EDITOR_TABS, editorTab, LIMITS, LAYOUT, layoutCss, cleanLayout, credits } from './themes.js';
+import { BUILTIN, TOKENS, fullValues, themeVars, colorHex, fromHex, parseColor, nextSwatch, fontStack, isFont, FONT_NAME, THEME_FONT, sameName, nextVersion, isVideo, marksOn, paintOn, nearestVideo, EDITOR_TABS, editorTab, LIMITS, LAYOUT, layoutCss, cleanLayout, credits } from './themes.js';
 import { themeTiles } from './gallery.js';
 import { motionOk } from './embers.js';
 
@@ -30,6 +30,20 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
     let st = $('#theme-layout');
     if (!st) { st = document.createElement('style'); st.id = 'theme-layout'; document.head.appendChild(st); }
     if (st.textContent !== css) st.textContent = css;
+  }
+  // the painted trim around windows: the picture is in the default look's gold; another theme gets it in its own "Selected item" colour
+  let trimFor = BUILTIN.default.values.selected;
+  async function tintTrim(colour) {
+    const own = colour ?? BUILTIN.default.values.selected; if (own === trimFor) return;
+    trimFor = own;
+    if (own === BUILTIN.default.values.selected) return document.body.style.removeProperty('--fi');
+    const img = new Image(); img.src = 'stroke-frame.webp'; try { await img.decode(); } catch { return; }
+    if (own !== trimFor) return;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), to = parseColor(own), from = parseColor(BUILTIN.default.values.selected);
+    for (let i = 0; i < d.data.length; i += 4) { d.data[i] *= to.r / from.r; d.data[i + 1] *= to.g / from.g; d.data[i + 2] *= to.b / from.b; }
+    g.putImageData(d, 0, 0); document.body.style.setProperty('--fi', `url("${c.toDataURL()}")`);
   }
   let face = null, faceUrl = null;
   /** The font file inside the theme, loaded by the launcher itself (null: none). */
@@ -66,11 +80,12 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
     for (const k of [...b.style]) if (k.startsWith('--t-')) b.style.removeProperty(k);
     for (const [k, val] of Object.entries(vars)) b.style.setProperty(k, val);
     const sceneChanged = b.dataset.scene !== scene;
-    b.dataset.look = look; b.dataset.scene = scene; b.dataset.marks = marksOn(theme) ? 'on' : 'off';
+    b.dataset.look = look; b.dataset.scene = scene; b.dataset.marks = marksOn(theme) ? 'on' : 'off'; b.dataset.paint = look === 'game' && paintOn(theme) ? 'on' : 'off';
     if (persist) {
       const cached = Object.fromEntries(Object.entries(vars).filter(([k]) => k !== '--t-bgimage'));
-      localStorage.setItem(CACHE, JSON.stringify({ look, scene: scene === 'image' || scene === 'video' ? 'none' : scene, marks: b.dataset.marks, layout: look === 'game' ? layoutCss(v.layout) : '', vars: cached }));
+      localStorage.setItem(CACHE, JSON.stringify({ look, scene: scene === 'image' || scene === 'video' ? 'none' : scene, marks: b.dataset.marks, paint: b.dataset.paint, layout: look === 'game' ? layoutCss(v.layout) : '', vars: cached }));
     }
+    tintTrim(b.dataset.paint === 'on' ? v.selected : null);
     if (sceneChanged) dispatchEvent(new CustomEvent('sc6-theme'));
     const sounds = {};
     for (const t of TOKENS) if (t.sfx && fileUrl(t.key)) sounds[t.sfx] = fileUrl(t.key);
@@ -112,7 +127,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   async function themePicture(id) {   // a small panel with its title and button, in the theme's own colours
     const t = await load(id); if (!t) return '<span class="gal-none">No picture</span>';
     const v = fullValues(t), bg = t.id && v.background && !Object.hasOwn(BUILTIN, id) ? `url("${url(id, v.background)}")` : '';
-    const s = document.createElement('span'); s.className = 'gal-theme'; s.innerHTML = '<span class="gt-panel"><i>Aa</i><em>Text</em><u>Button</u></span>';
+    const s = document.createElement('span'); s.className = 'gal-theme'; if (paintOn(t)) s.dataset.paint = 'on'; s.innerHTML = '<span class="gt-panel"><i>Aa</i><em>Text</em><u>Button</u></span>';
     for (const [k, val] of Object.entries(themeVars(t))) s.style.setProperty(k, val);
     if (bg) s.style.backgroundImage = bg;
     return s.outerHTML;

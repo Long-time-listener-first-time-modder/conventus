@@ -57,6 +57,7 @@ game (or any other game) in a theme.**
 | `cornerMarks` | Corner marks | one of the choices listed | `on` | The gold brackets and studs at the corners of square panels (`on` (On (square panels)), `off` (Off)) |
 | `buttonShape` | Button shape | one of the choices listed | `slanted` | The shape of buttons and menu entries (`slanted` (Slanted), `square` (Square), `rounded` (Rounded), `cut` (Cut corners), `scoop` (Scooped corners), `notch` (Notched corners), `pill` (Pill), `pointed` (Pointed ends)) |
 | `buttonCorner` | Button corner size | number | `8` | How far buttons slant, or how big their corners are, in pixels (2 to 24) |
+| `buttonFinish` | Button look | one of the choices listed | `plain` | Plain plates, or brush strokes in the theme's own colours like the default look (the shape and border of buttons are then the paint's) (`plain` (Plain), `painted` (Brush strokes)) |
 | `borderWidth` | Border thickness | number | `1` | How thick the lines around panels and buttons are, in pixels (0 = none) (0 to 5) |
 | `layout` | Screen layout | layout | none | Where the blocks of each screen sit and how big they are. Made with Layout > Arrange screens in the launcher's editor |
 | `music` | Menu music | file name of a file in the theme (see "Files") | none | The menu music, instead of the game's (OGG, MP3 or WAV, up to 20 MB) |

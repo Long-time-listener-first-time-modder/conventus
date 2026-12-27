@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readZip } from '../src/themes.js';
 import { DEFAULT_PACK } from '../src/healthbars-agent.js';
-import { TOKENS, BUILTIN, parseColor, formatColor, validateTheme, themeVars, fontStack, themeId, fullValues, LIMITS }
+import { TOKENS, BUILTIN, paintOn, parseColor, formatColor, validateTheme, themeVars, fontStack, themeId, fullValues, LIMITS }
   from '../../ui/themes.js';
 
 test('parseColor reads hex and rgb(a), rejects anything else', () => {
@@ -21,14 +21,16 @@ test('formatColor writes rgba with a short alpha', () => {
   assert.equal(formatColor({ r: 1, g: 2, b: 3, a: 1 }), 'rgba(1,2,3,1)');
 });
 
-test('the default theme is Conventus Gilt: the shipped health bar pack\'s look, on the moon background', () => {
+test('the default theme is Moonlit, painted: the shipped health bar pack has the same colours, and so does the overlay without a pack', () => {
   const pack = readZip(fs.readFileSync(DEFAULT_PACK)), file = n => pack.find(e => e.name === n).data, { fontFile, ...look } = JSON.parse(file('bars.json').toString('utf8')).theme;
-  const { font, ...own } = BUILTIN.default.values;
-  assert.deepEqual(own, look); assert.equal(font, 'Cinzel Decorative'); assert.equal(BUILTIN.default.look, 'game');
+  const { font, buttonFinish, ...own } = BUILTIN.default.values;
+  const { selected, selectedText, ...rest } = own, { selected: row, selectedText: words, ...pack2 } = look;
+  assert.deepEqual(rest, pack2); assert.equal(words, selected);   // in the game the selected row is a brighter blue with gold words, as a highlighted button is here
+  assert.equal(row, 'rgba(56,78,138,1)'); assert.equal(font, 'Cinzel Decorative'); assert.equal(BUILTIN.default.look, 'game'); assert.equal(buttonFinish, 'painted');
   assert.equal(fullValues(BUILTIN.default).scene, 'crimson'); assert.equal(fullValues(BUILTIN.default).dim, 0);
   assert.ok(file(fontFile).equals(fs.readFileSync(new URL('../../ui/fonts/CinzelDecorative.ttf', import.meta.url))));   // the launcher's copy of the same font
   const css = fs.readFileSync(new URL('../../ui/style.css', import.meta.url), 'utf8');       // the first paint, before look.js: the same values
-  const first = css.slice(css.indexOf('the default theme (ui/themes.js GILT)')).split('}')[0], vars = themeVars(BUILTIN.default);
+  const first = css.slice(css.indexOf('the default theme (ui/themes.js MOONLIT)')).split('}')[0], vars = themeVars(BUILTIN.default);
   for (const t of TOKENS.filter(t => t.kind === 'color')) assert.ok(first.includes(`--t-${t.key}: ${vars['--t-' + t.key]};`), t.key);
 });
 
@@ -36,6 +38,18 @@ test('titles in the default font, small text in the game\'s serif; another font 
   const v = themeVars(BUILTIN.default);
   assert.match(v['--t-font'], /^'Cinzel Decorative'/); assert.match(v['--t-bodyFont'], /^'SC6 Game Serif'/); assert.equal(v['--t-kerning'], 'none');
   const g = themeVars({ values: { font: 'Georgia' } }); assert.equal(g['--t-bodyFont'], g['--t-font']); assert.equal(g['--t-kerning'], 'auto');
+});
+
+test('the overlay without a pack: the default look\'s colours', () => {
+  const c = fs.readFileSync(new URL('../../hook/overlay.inc.c', import.meta.url), 'utf8').split('g_oc[OC_N] = {')[1].split('};')[0];
+  const got = [...c.matchAll(/RGB\((\d+), (\d+), (\d+)\)/g)].map(m => m.slice(1, 4).map(Number)), v = BUILTIN.default.values;
+  ['panel', 'button', 'border', 'panel', 'border', 'title', null, 'selected', 'text', null, 'highlight'].forEach((k, i) => { if (k) { const p = parseColor(v[k]); assert.deepEqual(got[i], [p.r, p.g, p.b], k); } });
+});
+
+test('Gilt, the default before Moonlit, can still be chosen, with plain buttons', () => {
+  const g = BUILTIN['conventus-gilt']; assert.equal(g.name, 'Gilt'); assert.equal(g.values.panel, 'rgba(15,14,12,0.72)');
+  assert.equal(paintOn(g), false); assert.equal(paintOn(BUILTIN.default), true); assert.equal(paintOn({ values: {} }), false);   // a player's own theme stays plain
+  assert.equal(validateTheme({ name: 'A', values: { buttonFinish: 'painted' } }).theme.values.buttonFinish, 'painted');
 });
 
 test('Classic is the default from before Gilt, and what a theme file leaves out', () => {
@@ -82,7 +96,7 @@ test('font names are limited to plain names', () => {
 
 test('themeVars maps every colour and the fonts to custom properties', () => {
   const vars = themeVars(BUILTIN.default);
-  assert.equal(vars['--t-panel'], 'rgba(15,14,12,0.72)');
+  assert.equal(vars['--t-panel'], 'rgba(9,16,40,0.76)');
   assert.match(vars['--t-font'], /SC6 Game Serif/);
   for (const t of TOKENS.filter(t => t.kind === 'color')) assert.ok(vars['--t-' + t.key], t.key);
   assert.equal(vars['--t-dim'], String(fullValues(BUILTIN.default).dim));

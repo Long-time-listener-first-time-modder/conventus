@@ -36,6 +36,7 @@ export const PARTS = {
   cornerMarks: 'The gold brackets and studs at the corners of square panels',
   buttonShape: 'The shape of buttons and menu entries',
   buttonCorner: 'How far buttons slant, or how big their corners are, in pixels',
+  buttonFinish: 'Plain plates, or brush strokes in the theme\'s own colours like the default look (the shape and border of buttons are then the paint\'s)',
   borderWidth: 'How thick the lines around panels and buttons are, in pixels (0 = none)',
   layout: 'Where the blocks of each screen sit and how big they are. Made with Layout > Arrange screens in the launcher\'s editor',
   music: 'The menu music, instead of the game\'s',

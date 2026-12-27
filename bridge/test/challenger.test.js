@@ -151,10 +151,10 @@ test('VS: the burnt foot of a name: a thin dark edge, at the lower end of each l
   assert.ok(Math.abs(letterBurn(m(20), 100, 0.7) - letterBurn(m(0), 100, 0.7) - 0.2) < 1e-9);   // a g burns at its tail
 });
 
-test('VS: the names come out of the fire red hot and cool to white with a charred lower edge', () => {
-  assert.match(css, /\.vs-char \{[^}]*--n1: #fff; --n2: #fff;/);
+test('VS: the names come out of the fire red hot and cool to gold with a charred lower edge', () => {
+  assert.match(css, /\.vs-char \{[^}]*--n1: color-mix\(in srgb, var\(--t-title[^}]*--n2: var\(--t-title/);
   assert.match(css, /\.vs-char i \{[^}]*background-clip: text;/);
-  assert.match(css, /@keyframes vs-forge \{\s*0%, 40% \{ --n1: #ff8a34;[\s\S]*?100% \{ --n1: #fff; --n2: #fff;/);
+  assert.match(css, /@keyframes vs-forge \{\s*0%, 40% \{ --n1: #ff8a34;[\s\S]*?100% \{ --n1: color-mix\(in srgb, var\(--t-title/);
   for (const s of ['p1', 'p2']) assert.match(css, new RegExp(`\\.vs-side\\.${s} \\.vs-char \\{ animation-delay: ${VS_FIRE[s]}ms;`));
 });
 

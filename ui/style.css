@@ -680,12 +680,12 @@ textarea:focus { border-color: var(--gilt); outline: none; }
   --t-buttonClip: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); --t-itemClip: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   --t-font: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif;
 }
-/* the default theme (ui/themes.js GILT) until look.js has put the chosen theme's values on the body */
+/* the default theme (ui/themes.js MOONLIT) until look.js has put the chosen theme's values on the body */
 body[data-look="game"] {
-  --t-panel: rgba(15,14,12,0.72); --t-button: rgba(78,62,29,0.5); --t-buttonHover: rgba(127,101,47,0.62);
-  --t-selected: rgba(232,195,90,1); --t-selectedText: rgba(8,7,6,1); --t-highlight: rgba(216,70,58,1); --t-border: rgba(196,156,72,0.6);
-  --t-text: rgba(255,250,237,1); --t-muted: rgba(255,250,237,0.68); --t-title: rgba(196,156,72,1);
-  --t-outline: rgba(6,5,5,0.9); --t-glow: rgba(255,210,122,0.25);
+  --t-panel: rgba(9,16,40,0.76); --t-button: rgba(40,58,108,0.62); --t-buttonHover: rgba(66,90,150,0.78);
+  --t-selected: rgba(228,188,98,1); --t-selectedText: rgba(10,10,20,1); --t-highlight: rgba(222,70,56,1); --t-border: rgba(168,176,200,0.5);
+  --t-text: rgba(246,243,236,1); --t-muted: rgba(210,218,238,0.78); --t-title: rgba(226,190,112,1);
+  --t-outline: rgba(4,7,20,0.92); --t-glow: rgba(120,165,255,0.28);
   --t-font: 'Cinzel Decorative', 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif; --t-bodyFont: 'SC6 Game Serif', 'FOT-Fontaine', Georgia, 'Times New Roman', serif; --t-kerning: none;
 }
 body[data-look="game"] {
@@ -795,7 +795,7 @@ body[data-look="game"] :is(.back:hover:not(.pad-nav *), .back:focus-visible) { c
 /* fields */
 body[data-look="game"] :is(input, select, textarea) { background: var(--t-button); border: 1px solid var(--t-border); color: var(--t-text); }
 body[data-look="game"] :is(input, textarea):focus { border-color: var(--t-selected); }
-body[data-look="game"] select option { background: #26211a; }
+body[data-look="game"] select option { background: rgb(from var(--t-panel) r g b); }
 body[data-look="game"] input.toggle { background: var(--t-button); border-color: var(--t-border); }
 body[data-look="game"] input.toggle::after { background: var(--t-muted); }
 body[data-look="game"] input.toggle:checked { background: var(--t-selected); border-color: var(--t-selected); }
@@ -831,6 +831,36 @@ body[data-look="game"] .btn:not(.osk-key) { border-width: var(--t-borderW); bord
 body[data-look="game"] .menu-item { border-radius: var(--t-buttonR); corner-shape: var(--t-buttonK); clip-path: var(--t-itemClip); }
 body[data-look="game"][data-marks="off"] .frame::before, body[data-look="game"][data-marks="off"] .frame::after { display: none; }
 body[data-look="game"] .vs-art { border-radius: max(0px, var(--t-panelR) - 6px); corner-shape: var(--t-panelK); }
+
+/* "Button look: Brush strokes" (tools/art/make_strokes.py): the plate is a block of paint in the theme's colour behind the words. The picture's
+   alpha is its ragged shape, its grey the light on the paint. Never on the words themselves: they stay clear. */
+body[data-paint="on"] { --sb: url(stroke-button.webp); --fi: url(stroke-frame.webp); }   /* --fi: look.js puts another theme's colour in */
+:where(body[data-paint="on"]) :where(.btn, .tab, .menu-item, .toggle-row) { position: relative; }
+body[data-look="game"][data-paint="on"] :is(.btn:not(.osk-key), .menu-item, .tab.is-on, .toggle-row) { background: none !important; border-color: transparent; clip-path: none; isolation: isolate; --sc: var(--t-button); --so: .72; }
+body[data-look="game"][data-paint="on"] :is(.btn:not(.osk-key), .menu-item, .tab.is-on, .toggle-row)::before { content: ''; position: absolute; inset: -2px; z-index: -1; pointer-events: none;
+  background: var(--sb) center / 100% 100%, rgb(from var(--sc) r g b); opacity: var(--so); background-blend-mode: soft-light; -webkit-mask: var(--sb) center / 100% 100% no-repeat; mask: var(--sb) center / 100% 100% no-repeat; }
+body[data-look="game"][data-paint="on"] .btn:nth-child(even)::before { transform: scaleX(-1); }
+body[data-look="game"][data-paint="on"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus) { --sc: var(--t-buttonHover); --so: .9; }
+body[data-look="game"][data-paint="on"][data-paint] :is(.btn-gilt, .tab.is-on) { --sc: var(--t-selected); --so: 1; }
+/* menu bars and switch rows: the paint thins out to the right */
+body[data-look="game"][data-paint="on"][data-paint] :is(.menu-item, .toggle-row) { --sb: url(stroke-bar.webp); }
+body[data-look="game"][data-paint="on"][data-paint] :is(.menu-item, .toggle-row)::before { inset: -1px 0;
+  -webkit-mask: var(--sb) center / 100% 100% no-repeat, linear-gradient(90deg, #000 40%, transparent 97%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+body[data-look="game"][data-paint="on"][data-paint] :is(.menu-item:not(.is-soon):hover:not(.pad-nav *), .menu-item:not(.is-soon):focus, .menu-item:not(.is-soon):focus-visible, .toggle-row:focus-within) { --sc: var(--t-buttonHover); --so: 1; }
+/* the highlighted control, everywhere: a brighter blue stroke, gold words and a gold brush edge (the rest is white on blue). Also on the gold
+   plates, whose gold would swallow the words */
+body[data-look="game"][data-paint="on"][data-paint][data-paint] { --hl: var(--t-selected); --hl-ol: var(--t-outline); }
+body[data-look="game"][data-paint="on"][data-paint][data-paint] :is(.btn:not(.osk-key):hover:not(.pad-nav *), .btn:not(.osk-key):focus-visible, .pad-nav .btn:not(.osk-key):focus, .tab.is-on:focus-visible, .pad-nav .tab.is-on:focus):not(:disabled) { --sc: var(--t-buttonHover); --so: 1; filter: none; }
+body[data-look="game"][data-paint="on"][data-paint][data-paint] :is(.menu-item:not(.is-soon):hover:not(.pad-nav *), .menu-item:not(.is-soon):focus, .btn:not(.osk-key):hover:not(.pad-nav *), .btn:not(.osk-key):focus-visible, .pad-nav .btn:not(.osk-key):focus):not(:disabled)::after {
+  content: ''; position: absolute; inset: -5px; z-index: 1; pointer-events: none; border: 12px solid transparent; border-image: var(--fi) 60 / 12px stretch; }
+body[data-look="game"][data-paint="on"][data-paint][data-paint] .osk-key:focus { background: var(--t-buttonHover); }
+
+/* the gold trim around windows is a pull of the brush too (a border-image); scrolling lists carry it on their own border, without pseudo-elements */
+body[data-look="game"][data-paint="on"][data-marks="on"] .frame:not(:is(.table-wrap, .tn-bracket, .members)) { border-color: transparent; outline-offset: -9px; }
+body[data-look="game"][data-paint="on"][data-marks="on"] .frame::before { inset: -10px; z-index: 1; background: none; border: 20px solid transparent; border-image: var(--fi) 60 / 20px stretch; }
+body[data-look="game"][data-paint="on"][data-marks="on"] .frame::after { display: none; }
+body[data-look="game"][data-paint="on"][data-marks="on"] dialog.watch.frame { outline: 0; }
+body[data-look="game"][data-paint="on"][data-marks="on"] dialog.watch::before { inset: -3px; }
 
 /* Options > Launcher > Theme */
 .theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: end; }
@@ -984,8 +1014,11 @@ dialog.cc { max-width: 760px; }
 /* in-game spectator chat selector (tournament chat panel, shown while watching in the game) */
 /* ---------- watch view: the chat column beside the spectated game (ui/watch.js) ---------- */
 dialog.watch { position: fixed; inset: 0 auto 0 auto; margin: 0; height: 100vh; max-height: none; max-width: none; padding: 0;
-  display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze);
-  background: linear-gradient(180deg, rgba(9,8,13,.98) 0, rgba(6,6,11,.99)); }   /* near black, like the game's own menus */
+  display: none; flex-direction: column; color: var(--vellum); border-width: 0 0 0 2px; border-color: var(--bronze); background: var(--w-bg); }
+body { --goldtext: linear-gradient(180deg, color-mix(in srgb, var(--t-title, var(--gilt)) 30%, #fff8e0) 12%, var(--t-title, var(--gilt)) 55%, color-mix(in srgb, var(--t-title, var(--gilt)) 70%, #5a3a10) 95%); }
+body { --w-bg: linear-gradient(180deg, rgba(9,8,13,.98) 0, rgba(6,6,11,.99)); }   /* near black, like the game's own menus */
+body[data-look="game"] { --w-bg: rgb(from var(--t-panel) r g b / .97); }              /* the theme's panel colour, hardly see-through: the game is beside it */
+body[data-look="game"] dialog.watch.frame { background: var(--w-bg); }
 dialog.watch[open] { display: flex; }
 dialog.watch.strips { overflow: visible; }
 dialog.watch::backdrop { background: rgba(2,2,6,.8); }
@@ -994,10 +1027,10 @@ dialog.watch.full::backdrop { background: transparent; }
 .watch-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s2) var(--s3); padding: var(--s4) var(--s4) var(--s3);
   border-bottom: 1px solid rgba(184,145,74,.45); }
 .watch-bar span { font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .03em; color: transparent;
-  background: linear-gradient(180deg, #ec9a84 0%, #d8463a 40%, #a81a1e 62%, #c8342c 80%, #8c1016 100%);   /* the title's crimson VI (.title-vi; the game overlay's ov_text_vi) */
+  background: var(--goldtext); text-shadow: none;   /* the players' names in gold, as on the VS screen */
   -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch-bar span:first-child { text-align: right; }
-.watch-bar b { font-family: var(--display); font-size: 28px; color: var(--gilt); white-space: nowrap; }
+.watch-bar b { font-family: var(--display); font-size: 28px; color: var(--t-text, var(--vellum)); white-space: nowrap; }
 .watch-bar small { grid-column: 1 / -1; text-align: center; color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 dialog.watch .chat-log { flex: 1; min-height: 0; }
 dialog.watch .chat-input { padding: var(--s3) var(--s4); }
@@ -1118,14 +1151,20 @@ body[data-look="game"] .frame:is(.table-wrap, .tn-bracket, .members) { --fo: 9px
 #screen-match .vs-art .mono, .watch-vs .vs-art .mono { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 220px; color: rgba(255,255,255,.06); }
 #screen-match .vs-char, #screen-match .vs-player, .watch-vs .vs-char, .watch-vs .vs-player { position: relative; z-index: 1; }
 #screen-match .vs-char, .watch-vs .vs-char { display: block; margin-top: -.52em; font-family: var(--display); font-weight: 900; font-size: min(clamp(40px, calc(var(--vw) * 5), 76px), calc(var(--vw) * 33 / var(--ems, 6))); line-height: 1; white-space: pre;   /* --ems: the name's length (app.js), so a long one stays on one line */
-  /* white lettering, each letter (an i) burnt at its foot: --char, --at and --from come from vs-char.js; --n1 / --n2: the metal's colour, top and bottom */
-  --n1: #fff; --n2: #fff; --edge: var(--t-selected, #c9a14a); --shine: rgba(255,225,170,.3); text-shadow: none; -webkit-text-stroke: 0;
+  /* gold lettering, each letter (an i) burnt at its foot: --char, --at and --from come from vs-char.js; --n1 / --n2: the metal's colour, top and bottom */
+  --n1: color-mix(in srgb, var(--t-title, var(--gilt)) 35%, #fff8e0); --n2: var(--t-title, var(--gilt)); --edge: var(--t-outline, #140c06); --shine: rgba(255,225,170,.3); text-shadow: none; -webkit-text-stroke: 0;
   filter: drop-shadow(1px 1px 0 var(--edge)) drop-shadow(-1px -1px 0 var(--edge)) drop-shadow(0 2px 1px rgba(0,0,0,.7)) drop-shadow(0 0 9px var(--shine)); }   /* a thin rim outside the letters, then the glow */
 #screen-match .vs-char i, .watch-vs .vs-char i { display: inline-block; font-style: normal; padding: 0 .06em .3em; margin: 0 -.06em -.3em; color: transparent;
   background: var(--char, none) var(--from, 0) var(--at, 0) / 12em .5em no-repeat, linear-gradient(180deg, var(--n1) 15%, var(--n2) 62%); -webkit-background-clip: text; background-clip: text; }
-#screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--t-border, rgba(201,161,74,.45)); font-family: var(--display); font-size: 22px; color: var(--vellum); letter-spacing: .04em; }
-#screen-match .vs-mid, .watch-vs .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1;
-  color: #fff; -webkit-text-stroke: 3px #c9a14a; paint-order: stroke fill; text-shadow: 0 0 14px rgba(255,255,255,.35), 0 0 40px rgba(200,30,50,.55), 0 5px 0 rgba(0,0,0,.6); }
+#screen-match .vs-player, .watch-vs .vs-player { display: block; margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--t-border, rgba(201,161,74,.45)); font-family: var(--display); font-size: 22px; color: var(--t-title, var(--gilt)); letter-spacing: .04em; }
+#screen-match .vs-mid, .watch-vs .vs-mid { align-self: center; z-index: 2; padding: 0 var(--s3); font-family: var(--display); font-weight: 900; font-size: clamp(90px, calc(var(--vh) * 18), 170px); line-height: 1; text-shadow: none;   /* the outline all text has would cover the letters' fill */
+  color: transparent; background: var(--goldtext); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(1px 1px 0 var(--t-outline, #140c06)) drop-shadow(-1px -1px 0 var(--t-outline, #140c06)) drop-shadow(0 4px 2px rgba(0,0,0,.7)) drop-shadow(0 0 22px rgba(200,30,50,.5)); }
+/* the fighter's name stands on a stroke of the panels' blue, over the picture and its gold edge: nothing runs through the letters */
+#screen-match :is(.vs-char, .vs-player), .watch-vs :is(.vs-char, .vs-player) { z-index: 4; }
+body[data-look="game"][data-paint="on"] .vs-frame.frame::after { --nh: clamp(40px, calc(var(--vw) * 5), 76px); display: block; inset: auto -2% calc(var(--nh) * -.62); height: calc(var(--nh) * 1.24); z-index: 2;
+  background: url(stroke-bar.webp) center / 100% 100%, rgb(from var(--t-panel) r g b); background-blend-mode: soft-light; opacity: .93;
+  -webkit-mask: url(stroke-bar.webp) center / 100% 100% no-repeat; mask: url(stroke-bar.webp) center / 100% 100% no-repeat; }
 #screen-match .match-panel { align-self: center; z-index: 2; margin-top: var(--s4); min-width: min(640px, 90%); text-align: center; }
 /* the zoom-out from the select's close-up to the face-off */
 #screen-match.vs-in .versus, .watch-vs.vs-in .versus { animation: vs-pull .7s cubic-bezier(.2,.7,.2,1) both; }
@@ -1159,7 +1198,7 @@ body:not(.lowfx) #screen-match.vs-fiery.vs-in .vs-side.p2 .vs-char { animation-d
 @keyframes vs-forge {
   0%, 40% { --n1: #ff8a34; --n2: #f02a0a; --edge: #ff7a20; --shine: rgba(255,60,10,1); }
   70% { --n1: #ffdca8; --n2: #ff8436; --edge: #eda145; --shine: rgba(255,100,25,.75); }
-  100% { --n1: #fff; --n2: #fff; --edge: var(--t-selected, #c9a14a); --shine: rgba(255,225,170,.3); }
+  100% { --n1: color-mix(in srgb, var(--t-title, var(--gilt)) 35%, #fff8e0); --n2: var(--t-title, var(--gilt)); --edge: var(--t-outline, #140c06); --shine: rgba(255,225,170,.3); }
 }
 /* the frame comes out of the fire glowing and cools down */
 @keyframes vs-scorch { 0%, 25% { box-shadow: 0 0 46px 12px rgba(255,120,30,.75), inset 0 0 60px rgba(255,120,30,.55); } 100% { box-shadow: 0 0 0 0 rgba(255,90,20,0), inset 0 0 0 rgba(255,90,20,0); } }
@@ -1224,17 +1263,26 @@ body[data-look="game"] .pad-nav .emoji-picker .emoji:focus, body[data-look="game
 /* watch view, side by side: the strips above and below the game (the launcher's dark watch panel with a gold rule on
    the game's side). Top: the name plate, larger than in the column; bottom: the lobby's other fights + button hints. */
 dialog.watch .watch-strip { position: fixed; display: flex; flex-direction: column; justify-content: center;
-  background: linear-gradient(180deg, rgba(9,8,13,.98) 0, rgba(6,6,11,.99)); overflow: hidden; }
+  background: var(--w-bg); overflow: hidden; }
 dialog.watch .watch-strip[hidden] { display: none; }
 dialog.watch .watch-strip.top { top: 0; border-bottom: 2px solid var(--bronze); }
 dialog.watch .watch-strip.bottom { border-top: 2px solid var(--bronze); flex-direction: row; align-items: center; gap: var(--s5); padding: 0 var(--s5); }
+/* the launcher's own sky shows in the strips: the moon rises from behind the game at the top, the clouds run on below (watch-view.js skyCss) */
+body:has(dialog.watch.strips[open]:not(.full)) > #app { visibility: hidden; }
+body:has(dialog.watch.strips[open]:not(.full)) .bg { transform-origin: 0 0; transform: var(--w-sky, none); }
+dialog.watch.strips::backdrop { background: transparent; }
+dialog.watch .watch-strip { background: none; }
+/* the rule on the game's side, painted: one edge of the trim, the others outside the strip */
+body[data-look="game"][data-paint="on"][data-marks="on"] dialog.watch .watch-strip { border-color: transparent; }
+body[data-look="game"][data-paint="on"][data-marks="on"] dialog.watch .watch-strip::after { content: ''; position: absolute; inset: -40px -40px -6px; border: 20px solid transparent; border-image: var(--fi) 60 / 20px stretch; pointer-events: none; }
+body[data-look="game"][data-paint="on"][data-marks="on"] dialog.watch .watch-strip.bottom::after { inset: -6px -40px -40px; }
 dialog.watch .watch-strip.top .watch-bar { border-bottom: 0; padding: 0 var(--s5); }
 dialog.watch .watch-strip.top .watch-bar span { font-size: clamp(22px, 3.2vh, 40px); }
 dialog.watch .watch-strip.top .watch-bar b { font-size: clamp(30px, 4.4vh, 56px); }
 dialog.watch .watch-strip.top .watch-bar small { font-size: 14px; }
 .w-others { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); flex: 1; min-width: 0; }
 .w-others li { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
-.w-others li span { font-family: var(--display); color: var(--vellum); } .w-others li i { font-style: normal; color: var(--gilt); margin: 0 4px; }
+.w-others li:not(.w-others-h) span { font-family: var(--display); color: var(--t-title, var(--gilt)); } .w-others li i { font-style: normal; color: var(--t-text, var(--vellum)); margin: 0 4px; }
 .w-others .w-others-h { color: var(--vellum-dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 .w-others button { font-size: 13px; padding: 3px var(--s3); }
 dialog.watch .watch-strip.bottom .watch-hints { margin: 0; flex: none; }
@@ -1293,6 +1341,9 @@ body:not(.lowfx) .vs-in .wvs-stage { animation: wvs-push 24s ease-out both; }
 .profile .prank { justify-content: flex-start; } .profile .prank > span { text-align: left; }
 .profile .prank .rank-ic { width: 34px; height: 34px; }
 
+/* the painted trim on scrolling lists (see .frame above) */
+body[data-look="game"][data-paint="on"][data-marks="on"] .frame:is(.table-wrap, .tn-bracket, .members) { background: linear-gradient(var(--t-panel), var(--t-panel)) left 9px top 9px / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  border-image: var(--fi) 60 / 20px / 1px stretch; }
 /* scrolling lists in a theme without corner marks (another panel shape, or marks off): no layers drawn in the band, just the
    rule as an outline that follows the corners */
 body[data-look="game"][data-marks="off"] .frame:is(.table-wrap, .tn-bracket, .members) { border-width: calc(var(--fo) + 3px); background: var(--t-panel) padding-box;
@@ -1468,9 +1519,10 @@ dialog.gallery { width: 1240px; max-width: 94vw; padding: var(--s4) var(--s5); }
 .hud-life.p2 { left: auto; right: 2.9%; transform: scaleX(-1); }
 .hud-time { left: 44.75%; top: 6%; width: 10.5%; }
 /* a theme in small */
-.gal-theme { display: grid; place-items: center; width: 100%; height: 100%; background: radial-gradient(circle at 70% 20%, #6d1a1c, #14080c 70%) center / cover; }
+.gal-theme { display: grid; place-items: center; width: 100%; height: 100%; background: radial-gradient(circle at 70% 20%, #24457f, #0a1230 45%, #3a0d10) center / cover; }
 .gt-panel { display: grid; justify-items: center; gap: 2px; padding: 5px 18px; background: var(--t-panel); border: var(--t-borderW, 1px) solid var(--t-border); font-family: var(--t-bodyFont); }
 .gt-panel i { font: 18px/1.1 var(--t-font); color: var(--t-title); } .gt-panel em { font-style: normal; font-size: 11px; color: var(--t-text); }
+body .gal-theme[data-paint="on"] u { background: var(--gs) center / 100% 100%, var(--t-selected); background-blend-mode: soft-light; -webkit-mask: var(--gs) center / 100% 100% no-repeat; mask: var(--gs) center / 100% 100% no-repeat; --gs: url(stroke-button.webp); }
 .gt-panel u { text-decoration: none; font-size: 10px; padding: 1px 10px; background: var(--t-selected); color: var(--t-selectedText); }
 .bars-preview { display: grid; gap: var(--s3); max-height: calc(var(--vh) * 30); overflow: auto; }
 .bars-shot { max-width: 100%; max-height: calc(var(--vh) * 28); object-fit: contain; justify-self: start; border: 1px solid var(--line, rgba(255,255,255,.2)); }

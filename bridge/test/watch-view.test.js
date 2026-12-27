@@ -1,7 +1,7 @@
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockLayout, columnCss, stripsCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml, fightQueue, isResultOf } from '../../ui/watch-view.js';
+import { dockLayout, columnCss, stripsCss, skyCss, lobbyWatchBar, watchBar, watchFor, watchKeys, EMOJI, insertAt, watchHintHtml, fightQueue, isResultOf } from '../../ui/watch-view.js';
 
 const TABLE = [
   [2560, 1440, { x: 0, y: 187, w: 1895, h: 1065 }, { x: 1895, w: 665 }],
@@ -131,4 +131,13 @@ test('isResultOf: the result line of the watched pair only', () => {
   assert.ok(!isResultOf('Ann defeats Bobby!', 'Ann', 'Bob'));
   assert.ok(!isResultOf('Ann challenges Bob!', 'Ann', 'Bob'));
   assert.ok(!isResultOf('Cat defeats Bob!', 'Ann', 'Bob'));
+});
+
+test('the sky behind the strips: the moon looks over the game, and no edge of the sky shows', () => {
+  for (const share of [0.08, 0.13, 0.2]) {
+    const [, x, y, k] = skyCss(share).match(/translate\((.+)%, (.+)%\) scale\((.+)\)/).map(Number);
+    const top = y / 100 + k * (0.30 - 0.17);
+    assert.ok(top > 0 && top < share / 2, `the moon's upper edge is in the strip: ${top}`);
+    assert.ok(k >= 1 && x <= 0 && y <= 0 && x / 100 + k > 0.999 && y / 100 + k > 0.999);
+  }
 });

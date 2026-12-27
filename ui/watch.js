@@ -4,7 +4,7 @@
 // chat widget and the names/score bar over the game). The bridge owns the view; this sends spec-view and follows
 // spec-view-state. Mouse, keyboard (Tab: switch, Esc: back from fullscreen, H: hide/show the score in fullscreen) and
 // pad (d-pad / A; Back and Y are read by the mod).
-import { columnCss, stripsCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
+import { columnCss, stripsCss, skyCss, watchKeys, EMOJI, insertAt } from './watch-view.js';
 import { fillEmbers } from './embers.js';
 import { emberPlan } from './sky.js';
 
@@ -47,6 +47,7 @@ export function installWatch({ S, $, esc, toast }) {
     const top = $('#w-top'), bot = $('#w-bottom'), bar = dlg.querySelector('.watch-bar'), hint = $('#w-hint');
     top.hidden = bot.hidden = !fits;
     dlg.classList.toggle('strips', fits);
+    if (fits) document.body.style.setProperty('--w-sky', skyCss(s.top * dpr * zoom / Math.round(innerHeight * dpr)));
     if (fits) {
       // the dialog (a framed panel) is their containing block: left of it by the column's offset
       const bx = -c.left - dlg.clientLeft, by = -dlg.clientTop;   // from the dialog's padding box (its borders)

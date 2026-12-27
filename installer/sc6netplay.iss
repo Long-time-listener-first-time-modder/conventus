@@ -29,10 +29,10 @@ WizardImageFile=wizard.bmp,wizard-192.bmp,wizard-246.bmp,wizard-328.bmp
 WizardSmallImageFile=wizard-small.bmp,wizard-small-64.bmp,wizard-small-83.bmp,wizard-small-110.bmp
 Compression=lzma2/max
 SolidCompression=yes
-; forced dark style tinted to the launcher's night lacquer (ui/style.css --lacquer); headings gold in [Code] ThemeWizard
+; forced dark style tinted to the launcher's night-blue panels (ui/themes.js MOONLIT); headings gold in [Code] ThemeWizard
 WizardStyle=modern dark
-WizardBackColor=#0e1220
-WizardImageBackColor=#0e1220
+WizardBackColor=#0a1129
+WizardImageBackColor=#0a1129
 UninstallDisplayName=Conventus (pre-alpha)
 UninstallDisplayIcon={app}\app\Conventus.ico
 CloseApplications=no

@@ -271,15 +271,15 @@ static void ov_parse_hud(const char *s, int n) {
 /* The look: these defaults, or the chosen health bar pack's (ov_load_style). The first five are see-through. */
 enum { OC_PANEL, OC_BOX, OC_LINE, OC_PLATE, OC_PLINE, OC_SEE, OC_GOLD = OC_SEE, OC_SEL, OC_SELTEXT, OC_TEXT, OC_DIMTEXT, OC_HOT, OC_HINT, OC_N };
 static COLORREF g_oc[OC_N] = {
-    RGB(16, 15, 14),                     /* panel background: a smoky black like the game's weapon-icon display in a match (the launcher's --t-panel) */
-    RGB(62, 55, 38),                     /* button / unlit bar background */
-    RGB(146, 130, 95),                   /* border gold (the game's weapon-icon frame) */
-    RGB(16, 15, 14), RGB(146, 130, 95),  /* the name tags' plate and its line */
-    RGB(196, 156, 72), RGB(196, 156, 72),/* solid gold: titles; the selected button */
-    RGB(18, 14, 22),                     /* text on the selected (gold) button */
-    RGB(236, 230, 214), RGB(110, 104, 96), RGB(232, 64, 56),
-    RGB(188, 178, 156) };                /* the after-battle menu's row hints: quieter than labels, still legible */
-static int g_oa[OC_SEE] = { 173, 120, 140, 173, 140 };    /* panel 68%: the gold-brown at 37% read far too bright next to the game's own panels (2026-12-11) */
+    RGB(9, 16, 40),                      /* panel background: the night blue of the launcher's default look (ui/themes.js MOONLIT) */
+    RGB(40, 58, 108),                    /* button / unlit bar background */
+    RGB(168, 176, 200),                  /* border: silver-blue */
+    RGB(9, 16, 40), RGB(168, 176, 200),  /* the name tags' plate and its line */
+    RGB(226, 190, 112), RGB(56, 78, 138),/* solid: gold titles; the selected button, a brighter blue */
+    RGB(228, 188, 98),                   /* text on the selected button: gold */
+    RGB(246, 243, 236), RGB(108, 111, 122), RGB(222, 70, 56),
+    RGB(166, 174, 194) };                /* the after-battle menu's row hints: quieter than labels, still legible */
+static int g_oa[OC_SEE] = { 194, 158, 128, 194, 128 };    /* panel 76%: the gold-brown at 37% read far too bright next to the game's own panels (2026-12-11) */
 #define OV_PANEL g_oc[OC_PANEL]
 #define OV_BOX g_oc[OC_BOX]
 #define OV_LINE g_oc[OC_LINE]
@@ -288,6 +288,8 @@ static int g_oa[OC_SEE] = { 173, 120, 140, 173, 140 };    /* panel 68%: the gold
 #define OV_GOLD g_oc[OC_GOLD]
 #define OV_SEL g_oc[OC_SEL]
 #define OV_SELTEXT g_oc[OC_SELTEXT]
+/* the letters on the light button chips and keycaps: the selected text's colour where that is dark, else a night blue */
+#define OV_INK (GetRValue(OV_SELTEXT) + GetGValue(OV_SELTEXT) + GetBValue(OV_SELTEXT) < 240 ? OV_SELTEXT : RGB(10, 10, 20))
 #define OV_TEXT g_oc[OC_TEXT]
 #define OV_DIMTEXT g_oc[OC_DIMTEXT]
 #define OV_HOT g_oc[OC_HOT]
@@ -1018,7 +1020,7 @@ static void ov_pad_icon(HDC dc, int x, int y, int sz, int id) {
         uint32_t c = px[(size_t)Y * W + X];
         px[(size_t)Y * W + X] = ((((c >> 16) & 255) * (255 - a) / 255) << 16) | ((((c >> 8) & 255) * (255 - a) / 255) << 8) | ((c & 255) * (255 - a) / 255);
     }
-    const int fr = GetRValue(OV_TEXT), fg = GetGValue(OV_TEXT), fb = GetBValue(OV_TEXT), lr = GetRValue(OV_SELTEXT), lg = GetGValue(OV_SELTEXT), lb = GetBValue(OV_SELTEXT);
+    const int fr = GetRValue(OV_TEXT), fg = GetGValue(OV_TEXT), fb = GetBValue(OV_TEXT), lr = GetRValue(OV_INK), lg = GetGValue(OV_INK), lb = GetBValue(OV_INK);
     for (int j = 0; j < sz; j++) for (int i = 0; i < sz; i++) {
         int X = x + i, Y = y + j, a = cov[j * sz + i], l = let[j * sz + i];
         if (!a || X < 0 || Y < 0 || X >= W || Y >= H) continue;
@@ -1039,7 +1041,7 @@ static void ov_keycap(HDC dc, int x, int y, int w, int h, const wchar_t *key, HF
     RoundRect(dc, x - 1, y, x + w + 2, y + h + 3, rad, rad);
     SelectObject(dc, fill); RoundRect(dc, x, y, x + w + 1, y + h + 1, rad, rad);
     SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(edge); DeleteObject(fill);
-    ov_text(dc, kf, key, x, y, w, h, OV_SELTEXT, DT_CENTER);
+    ov_text(dc, kf, key, x, y, w, h, OV_INK, DT_CENTER);
 }
 /* one prompt: the pad icon (icon >= 0) or the keycap, then its label */
 static void ov_prompt(HDC dc, const RECT *r, int icon, const wchar_t *key, int cw, const wchar_t *label, COLORREF lc, HFONT kf, HFONT lf, double s) {

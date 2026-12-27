@@ -23,6 +23,7 @@
     "cornerMarks": "on",
     "buttonShape": "slanted",
     "buttonCorner": 8,
+    "buttonFinish": "plain",
     "borderWidth": 1
   }
 }

@@ -2929,3 +2929,16 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   0.14-0.27. Astral Chaos: median -0.07 to +0.10, but the fire never stands still, so single points differ by about a stop and only the overall level is compared.
 - Windows' SDR white asked with DisplayConfigGetDeviceInfo type 11: 228 nits, the same as measured. Takes about 1 s through PowerShell.
 - Not checked: a real older monitor without HDR, and an HDR screen other than the 27GL850.
+
+## 2026-12-27 - Default look: Moonlit, painted
+- The default theme is midnight blue with silver-blue lines and softer gold (ui/themes.js MOONLIT). The old default stays as "Gilt". The overlay's own colours and the shipped health bar pack's
+  "theme" and name plate carry the same values; the pack's pictures are unchanged. The installer's background follows.
+- Brush strokes (tools/art/make_strokes.py): buttons and menu bars are one grey picture blended (soft-light) with the theme's colour and masked by its alpha, in a ::before under the words,
+  so the words are never masked. Short dabs like the sky's looked like cobbles at button size; long pulls with bristle lines read as paint.
+- The trim around windows is a border-image in the default gold; ui/look.js tints it on a canvas for another theme. Scrolling lists carry it on their own border (pseudo-elements would scroll).
+- New theme setting "Button look" (plain / brush strokes), plain when a theme does not say: players' own themes look as before.
+- Names on the watch bar and the VS screen are gold. Text filled through background-clip needs text-shadow: none, or the inherited outline covers the fill.
+- A highlighted control is a brighter blue with gold words and a gold brushed edge, never red; at rest its words are white. Gold plates keep dark words. The in-game rows follow (selected row
+  rgb 56,78,138, gold words). Checked by focusing 527 controls over the screens the layout check opens: every highlighted button, tab, menu item and switch row had gold words.
+- VS screen: the names sit on a brush stroke above the portraits, so no picture or frame line runs through the letters.
+- Checked: layout check at 1280x720 and 1920x1080, VS screen and a stand-in watch view in Edge. Not checked: the overlay's new colours in the real game.

@@ -4,8 +4,8 @@
 // - A picture marked data-gone-on-error is removed when it fails to load (was onerror="this.remove()", which the same
 //   policy blocks). Load errors do not bubble, so this listens in the capture phase.
 (function () { var b = document.body, c = null; try { c = JSON.parse(localStorage.getItem('sc6.lookCache')); } catch (e) {}
-  if (!c || (c.look !== 'game' && c.look !== 'dark')) c = { look: 'game', scene: 'crimson', vars: {} };
-  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson'; b.dataset.marks = c.marks || 'on';
+  if (!c || (c.look !== 'game' && c.look !== 'dark')) c = { look: 'game', scene: 'crimson', paint: 'on', vars: {} };
+  b.dataset.look = c.look; b.dataset.scene = c.scene || 'crimson'; b.dataset.marks = c.marks || 'on'; b.dataset.paint = c.paint || 'off';
   if (c.layout) { var st = document.createElement('style'); st.id = 'theme-layout'; st.textContent = c.layout; document.head.appendChild(st); }
   for (var k in c.vars || {}) if (/^--t-[A-Za-z]+$/.test(k)) b.style.setProperty(k, c.vars[k]); })();
 window.addEventListener('error', function (e) {

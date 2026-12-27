@@ -1,5 +1,6 @@
 // Spectator watch view helpers (pure): the dock layout shared with the DLL (hook/dock.inc.c, same formula and table).
 import { padIcon } from './pad-icons.js';
+import { MOON_AT } from './living-sky.js';
 
 /** Side by side on a W x H screen (physical px): the game as the largest 16:9 at the left edge, vertically centred,
  *  and the chat column filling the rest (at least max(26% of W, 360 px) wide). */
@@ -22,6 +23,14 @@ export function columnCss(W, H, dpr, zoom) {
 export function stripsCss(W, H, dpr, zoom) {
   const L = dockLayout(W, H), k = dpr * (zoom || 1);
   return { width: L.game.w / k, top: L.game.y / k, bottomAt: (L.game.y + L.game.h) / k, bottom: (H - L.game.y - L.game.h) / k };
+}
+
+/** Where the launcher's sky sits while its strips show it (share: the top strip's part of the screen's height): enlarged until
+ *  the moon rises from behind the game into the top strip, right of the names, and the last clouds are in the bottom one. */
+export function skyCss(share) {
+  const top = share * 0.18, edge = MOON_AT.y - MOON_AT.r, foot = 0.80;                    // of the sky's height: the moon's upper edge, the last clouds
+  const k = (1 - top) / (foot - edge), x = 0.62 - MOON_AT.x * k, y = top - edge * k;
+  return `translate(${(x * 100).toFixed(2)}%, ${(y * 100).toFixed(2)}%) scale(${k.toFixed(4)})`;
 }
 
 /** The names/score bar of the set being watched: names, wins and first-to (ceil(bestOf / 2)). */

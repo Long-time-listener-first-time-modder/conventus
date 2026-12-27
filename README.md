@@ -624,8 +624,8 @@ that. The next four are the ones most like your pick, and after three choices yo
 ![Options: Launcher](docs/images/15-options-launcher.jpg)
 
 - **Theme** opens the themes as pictures. The launcher shows the highlighted one at once; it stays only when you choose it.
-  **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
-  earlier see-through gold look, and **Dark** is the crimson-moon look. Behind them is an oil painting that paints itself while you
+  **Default** is midnight blue with silver-blue edges and gold titles, with buttons painted in brush strokes like the sky behind them; the
+  in-game menus use the same colours. **Gilt** is the black and gold look, **Classic** the see-through gold one, and **Dark** is the crimson-moon look. Behind them is an oil painting that paints itself while you
   watch: moonlit clouds roll round a full moon and slowly change shape, and embers drift past. It stops while the game is in front.
 - **Get more**, the last picture, opens [Downloads](#downloads) with the themes to download.
 - **More** (Y, or the Menu key) installs, exports or deletes a theme. **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
@@ -637,7 +637,7 @@ that. The next four are the ones most like your pick, and after three choices yo
   - **Background**: a built-in scene, a picture, or videos. You can add a **16:9**, a **21:9** and a **48:9** video
     (mp4 or webm, no sound); the launcher plays the one that fits the window best.
   - **Shapes**: the corners of panels and buttons (square, rounded, cut, scooped, notched, pill, pointed), their size,
-    the border thickness and the gold corner marks.
+    the border thickness, the gold corner marks, and buttons that are plain or painted with brush strokes.
   - **Layout**: **Arrange screens** shows each screen with a handle on every block. Drag a block to move it and its
     corner to resize it; it snaps to a grid (1, 2.5 or 5 %, or off). With keys or a controller, press **A** on a block,
     then the arrows: **A** again switches from moving to resizing. **LB / RB** change screens.
@@ -662,7 +662,7 @@ that. The next four are the ones most like your pick, and after three choices yo
     (`barColors`), and dress Conventus's own in-game overlay: the player name tags (`playerName`) and its colours and
     font (`theme`, using the same names as a launcher theme).
   - **Apply** to try it in a fight, then **Export** to share it as a `.sc6bars` file. **Conventus Gilt** is a full
-    example, and the launcher's Default look matches it.
+    example, and its menu colours are those of the launcher's Default look.
 - **Background**: the theme's own, or another scene.
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
