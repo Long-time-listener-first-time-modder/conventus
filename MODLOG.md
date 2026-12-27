@@ -2864,3 +2864,11 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   swell, sink and wander at uneven paces. Strokes stay 13-26 s instead of 8-18 s.
 - Pictures one second apart, old and new, compared by eye: the same strokes stay recognisable now. Needs EXT_color_buffer_float; without it the
   still painting shows.
+
+## 2026-12-26 - Living sky: calmer, strokes melt in and out
+- Owner: strokes popped and flickered (moonlit edges, clouds, sky round the moon) and it was too busy. The strokes were wiped on within about 2 s, about 2,000
+  a second.
+- The sky's time runs at 0.45 of real time and stands still while nothing is painted; strokes stay 34-46 s of it (about 75-100 s real) and fade in and out
+  over about a fifth of that each. The broad strokes stay in place, the next size rides at half speed: with all of them riding, clouds left bare smooth patches.
+- Half a second apart at 1920x1080, pixels changing by more than 16 of 255, before / now: moonlit edge 14.1 / 6.5 %, clouds 5.4 / 1.5 %, sky by the moon
+  2.3 / 0.1 %. The clouds are in other shapes in the two runs, so this is a rough comparison.

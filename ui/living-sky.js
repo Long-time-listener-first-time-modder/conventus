@@ -10,13 +10,15 @@ import { rng } from './sky.js';
 
 export const MOON_AT = { x: 0.68, y: 0.30, r: 0.17 };     // of the width, the height, the shorter side
 const FPS = 30, REF_H = 360, MAX_W = 1920;
-// broad to fine: how many strokes (at 16:9), half length and half width (of the height), how long one stays (s), and how
+/** Seconds of the sky per real second: a calm night. */
+export const PACE = 0.45;
+// broad to fine: how many strokes (at 16:9), half length and half width (of the height), how long one stays (s of the sky), and how
 // much there must be to paint (0 = strokes everywhere)
 export const LAYERS = [
-  { n: 1500, len: 0.105, wid: 0.024, life: 26, need: 0 },
-  { n: 5200, len: 0.052, wid: 0.0115, life: 20, need: 0.010 },
-  { n: 13000, len: 0.027, wid: 0.0056, life: 16, need: 0.028 },
-  { n: 12000, len: 0.0155, wid: 0.0029, life: 13, need: 0.060 },
+  { n: 1500, len: 0.105, wid: 0.024, life: 46, need: 0 },
+  { n: 5200, len: 0.052, wid: 0.0115, life: 42, need: 0.010 },
+  { n: 13000, len: 0.027, wid: 0.0056, life: 38, need: 0.028 },
+  { n: 12000, len: 0.0155, wid: 0.0029, life: 34, need: 0.060 },
 ];
 
 const QUAD = `#version 300 es
@@ -112,7 +114,7 @@ void main(){
   vec2 p = fresh ? (rnd*1.12-.06)*vec2(asp,1.) : P.xy;
   if (!fresh) {                                                                            // on a cloud: along with it, round the moon as it goes
     vec2 d = p-moon.xy; float sw = .80*exp(-length(d)*1.8);
-    p += mat2(cos(sw),sin(sw),-sin(sw),cos(sw))*vec2(-.0085,0.)*dt*smoothstep(.15,.7,at(p,1.5).a);
+    p += mat2(cos(sw),sin(sw),-sin(sw),cos(sw))*vec2(-.0085,0.)*dt*smoothstep(.15,.7,at(p,1.5).a)*(layer < .5 ? 0. : layer < 1.5 ? .5 : 1.);      // the broad ones stay: no bare patch where a cloud leaves
   }
   float lay = min(l+1.4, 4.), dir = way(p,e,lay), want = dir+(rn2.x-.5)*(layer < .5 ? .42 : .22);
   float len = kind.x*(.65+.8*seed.x); vec2 u = vec2(cos(dir),sin(dir))*len*.75;
@@ -124,7 +126,7 @@ void main(){
   else {
     float lean = clamp(turnTo(want-P.z)*.10, -.035, .035)*dt;                                // at most 2 degrees a second
     place = vec4(p, P.z+lean, mix(P.w, curve, 1.-exp(-dt*.18)));
-    paint = vec4(mix(C.rgb, c, 1.-exp(-dt*.55)), mix(C.a, show, 1.-exp(-dt*.7)));
+    paint = vec4(mix(C.rgb, c, 1.-exp(-dt*.40)), mix(C.a, show, 1.-exp(-dt*.35)));
   }
   born = vec4(turn,0.,0.,1.);
 }`;
@@ -132,7 +134,7 @@ void main(){
 const STROKE_V = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D seeds, kinds, place0, paint0; uniform float T, asp; uniform int across;
-out vec2 st; flat out vec4 paint; flat out vec4 look; out float wet;
+out vec2 st; flat out vec4 paint; flat out vec4 look;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
   ivec2 id = ivec2(gl_InstanceID%across, gl_InstanceID/across); vec4 seed = texelFetch(seeds,id,0), kind = texelFetch(kinds,id,0), P = texelFetch(place0,id,0), C = texelFetch(paint0,id,0);
@@ -143,19 +145,19 @@ void main(){
   vec2 q = vec2(u*len, P.w*len*(u*u-.33)) + normalize(vec2(-2.*P.w*u, 1.))*v*wid;
   vec2 w2 = P.xy + mat2(cos(P.z),sin(P.z),-sin(P.z),cos(P.z))*q;
   gl_Position = C.a < .02 ? vec4(2.) : vec4(w2.x/asp*2.-1., 1.-w2.y*2., 0., 1.);
-  st = vec2(u,v)*.5+.5; wet = smoothstep(0.,.13,t)*1.35;                                     // laid down from one end to the other
+  st = vec2(u,v)*.5+.5; 
   // no two strokes of quite the same mix
   float val = 1.+(seed.x-.5)*(layer < 1.5 ? .24 : .15), warm = (r2-.5)*(layer < 1.5 ? 1. : .5);
   vec3 c = C.rgb*val + (seed.z-.5)*.010; c *= vec3(1.+warm*.15, 1.+(s3-.5)*.07, 1.-warm*.15);
-  paint = vec4(max(c,0.), C.a*smoothstep(1.,.80,t));
+  paint = vec4(max(c,0.), C.a*smoothstep(0.,.22,t)*smoothstep(1.,.78,t));               // melts in and out among the others, never pops
   look = vec4(floor(r1*8.), .55+.45*seed.y, layer, 0.);
 }`;
 const STROKE_F = `#version 300 es
-precision highp float; in vec2 st; flat in vec4 paint; flat in vec4 look; in float wet;
+precision highp float; in vec2 st; flat in vec4 paint; flat in vec4 look;
 layout(location=0) out vec4 col; layout(location=1) out vec4 hgt; uniform sampler2D brush;
 void main(){
   vec4 b = texture(brush, vec2(st.x, (look.x+.02+st.y*.96)/8.));
-  float a = b.r*paint.a*smoothstep(0.,.18, wet-st.x); if (a < .01) discard;
+  float a = b.r*paint.a; if (a < .01) discard;
   col = vec4(paint.rgb*(.86+.28*b.g), a); hgt = vec4(b.g*look.y, 0., 0., a*.9);
 }`;
 
@@ -307,12 +309,12 @@ export function createLivingSky(canvas, { moonImage = null, moonR = 0.5, still =
     gl.uniform1f(fin.u.metA, Math.max(0, A));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  const clock = () => 400 + performance.now() / 1000;
-  let last = 0;
+  let last = 0, T = 400;                                     // the sky's own time: it stands still while nothing is painted, so it never jumps
+  const clock = () => T;
   function tick(now) {
     timer = requestAnimationFrame(tick);
     if (paused || document.hidden || now - last < 1000 / FPS - 2) return;
-    last = now; draw(clock());
+    T += Math.min(0.1, (now - last) / 1000) * PACE; last = now; draw(clock());
   }
   let live = false, api = null;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); api.stop(); api.lost?.(); });
