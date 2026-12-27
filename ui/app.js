@@ -6,7 +6,6 @@ import { installProfilePage } from './profile-page.js';
 import { installAccountDelete } from './account-delete.js';
 import { gridRows, selectSteps, sideArt, tileArt, stageArt, stageShape, moveCursor, panelSlot, stageTurn } from './select-layout.js';
 import { looksOf, colorPic, weaponPic } from './looks.js';
-import { tuneCss } from './watch-view.js';
 import { creationsAllowed, creationTiles, creationLock, creationPanel, creationVs } from './creations-ui.js';
 import { prepared, afterChange, lockMessage, announcerLines, stoppedReason } from './ranked-practice.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain, searchFromStatus } from './mode-nav.js';
@@ -20,6 +19,7 @@ import { createLook } from './look.js';
 import { createHealthBars } from './healthbars.js';
 import { createDownloads } from './downloads.js';
 import { createGallery } from './gallery.js';
+import { createScreenSetup, setupDue } from './screen-setup.js';
 import { versionLine } from './version-line.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
@@ -223,8 +223,7 @@ const H = {
   },
   'mm.found'(m) {
     S.search = null; renderSearch();
-    if (S.hdrTuning) setHdrTuning(false);   // a match found while adjusting HDR in Practice: out of that layout
-    S.hdrOpening = S.hdrLeaving = false;
+    if ($('#screen-setup').open) $('#screen-setup').close();
     // a lobby's next match found us while the last one's after-battle overlay is still up (the rotation moved on):
     // close it (the game goes back to its main menu, from where the new match starts)
     if (S.series && S.start?.mode === 'lobby') { S.bridge?.send?.({ t: 'leave-series' }); S.series = null; }
@@ -396,6 +395,7 @@ function go(name) {
   if (name === 'ranked') renderFilters();
   if (name === 'home') { send({ t: 'profile' }); renderMe(); }
   if (name === 'options') { renderOptions(); if (CONFIG?.launcher) { healthBars.render(); downloads.render(); } }   // once per visit: a redraw would drop its message
+  if (name === 'home') setTimeout(offerScreenSetup, 600);       // a new screen: its setup, once the menu stands
   if (name === 'title') renderTitle();
   SCREEN_HOOKS[name]?.();
   $('.topbar').hidden = !S.me || name === 'title' || name === 'login' || name === 'firstrun';
@@ -1551,11 +1551,7 @@ function onBridge(m) {
     return;
   }
   if (m.t === 'hdr-state') { renderHdr(m); return; }
-  if (m.t === 'hdr-tune') {
-    setHdrTuning(m.on);
-    if (m.error) { toast(m.error); if (S.hdrOpening) { S.hdrOpening = false; go('options'); } }
-    return;
-  }
+  if (m.t === 'screen-setup') { openScreenSetup(m.white); return; }
   if (m.t === 'game-settings') {
     if (m.error) { gfxStatus(m.error); return; }
     renderGameGfx(m.settings);
@@ -1586,10 +1582,7 @@ function onBridge(m) {
   if (m.t === 'training') {
     if (m.state === 'loading' && S.rp) S.rp = afterChange(S.rp, m);
     if (m.state === 'loading') { showTrainingSplash({ left: nameOf(m.left), right: nameOf(m.right), stage: m.stage }); return; }   // another fighter or stage from the Practice menu
-    if (m.state === 'open' && S.hdrOpening) { S.hdrOpening = false; go('options'); return; }   // HDR tuning: the column beside the game
     if (m.state === 'open' && S.screen === 'training' && !S.match) showPracticeOn();
-    // HDR tuning (Done, or Practice left from the game's pause menu): back to the Options screen it started from
-    if (m.state === 'ended' && (S.hdrTuning || S.hdrLeaving)) { S.hdrLeaving = false; setHdrTuning(false); go('options'); }
     else if (m.state === 'ended' && S.rp) rpEnded('Back from Practice.');
     else if (m.state === 'ended') {                            // one level up, on the item that opened it
       go('casual'); toast('Back from Practice.');
@@ -1601,7 +1594,7 @@ function onBridge(m) {
   if (m.t === 'owned') { S.owned = m; if (S.screen === 'select' && S.match) { buildGrid(); markCursor(); } return; }
   if (m.t === 'creation') { if (m.state === 'open') go('creation'); else if (m.state === 'ended' && S.screen === 'creation') { go('home'); toast('Back from Character Creation.'); } return; }
   if (m.t === 'error' && !S.start && S.rp && !S.match) { rpEnded(m.text); return; }
-  if (m.t === 'error' && !S.start) { if (S.screen === 'training') { go(S.hdrOpening ? 'options' : 'casual'); S.hdrOpening = false; } toast(m.text); return; }   // Training did not open: off the splash
+  if (m.t === 'error' && !S.start) { if (S.screen === 'training') { go('casual'); } toast(m.text); return; }   // Training did not open: off the splash
   if (!start) return;
   if (m.t === 'linked') {
     if (start.mode !== 'practice') send({ t: 'match.ready', matchId: start.matchId });
@@ -1684,6 +1677,7 @@ function openLauncherBridge() {
     S.bridge.send({ t: 'stage-light', stages: stageLight() });
     for (const k of LIGHT_KEYS) S.bridge.send({ t: 'game-light', key: k, on: gameLight(k) });
     S.bridge.send({ t: 'game-shade', value: gameShade() });
+    S.bridge.send({ t: 'hdr-get' });                                // the screen and its values; a new one gets its setup
     sendPads();
     S.bridge.send({ t: 'binds', binds: gameBinds() });               // the DLL builds the fighter's buttons from them
     renderGame();
@@ -1934,8 +1928,18 @@ const gameLight = k => localStorage.getItem('sc6.light.' + k) === '1';
 for (const k of LIGHT_KEYS) $('#lit-' + k).onchange = e => { localStorage.setItem('sc6.light.' + k, e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-light', key: k, on: e.target.checked }); };
 // Lighter shadows, 0-100 in tens: only without HDR, which has its own sliders (the mod leaves it out while HDR is on)
 const gameShade = () => { const v = Number(localStorage.getItem('sc6.shade')); return Number.isInteger(v) && v >= 0 && v <= 100 ? v : 0; };
-function renderShade() { $('#lit-shade').value = gameShade(); $('#lit-shade-out').textContent = gameShade() ? gameShade() + '%' : 'Off'; }
-$('#lit-shade').oninput = e => { localStorage.setItem('sc6.shade', e.target.value); renderShade(); S.bridge?.send?.({ t: 'game-shade', value: gameShade() }); };
+function renderShade() {
+  const p = S.hdr?.profile ?? {}, shade = p.shade ?? gameShade(), bright = p.bright ?? 100, at = document.activeElement?.id;
+  if (at !== 'lit-shade') $('#lit-shade').value = shade; $('#lit-shade-out').textContent = shade ? shade + '%' : 'Off';
+  if (at !== 'lit-bright') $('#lit-bright').value = bright; $('#lit-bright-out').textContent = bright + '%';
+}
+// both belong to the screen, like its HDR values (gameShade: the value from before that)
+function sendPicture(k, v) {
+  if (!S.hdr?.key) { if (k === 'shade') { localStorage.setItem('sc6.shade', v); renderShade(); S.bridge?.send?.({ t: 'game-shade', value: gameShade() }); } return; }
+  S.hdr.profile = { ...S.hdr.profile, [k]: v }; renderShade(); S.bridge?.send?.({ t: 'hdr-set', profile: S.hdr.profile });
+}
+$('#lit-bright').oninput = e => sendPicture('bright', Number(e.target.value));
+$('#lit-shade').oninput = e => sendPicture('shade', Number(e.target.value));
 // Options > Controls: which game button each controller button presses in launcher fights (ui/binds.js). One set per PC,
 // for every controller on it (the DLL reads them all, one player per PC); sent to the DLL at once, also mid-fight.
 function gameBinds() { let v; try { v = JSON.parse(localStorage.getItem('sc6.binds') ?? 'null'); } catch {} return normalizeBinds(v); }
@@ -2063,7 +2067,8 @@ function renderHdr(m) {
     box.querySelector(`[data-hdr-out="${r.k}"]`).textContent = r.text;
     el.disabled = v.disabled;
   }
-  $('#hdr-curve').disabled = v.disabled; $('#hdr-tune').disabled = v.disabled || !p.on;
+  $('#hdr-curve').disabled = v.disabled; $('#screen-setup-open').disabled = !m.key;
+  renderShade(); offerScreenSetup();
   $('#hdr-hint').textContent = m.applied ? 'Saved. The game is restarting with the new settings.' + (v.hint ? ' ' + v.hint : '') : v.hint;
 }
 function hdrProfile() {
@@ -2076,45 +2081,29 @@ function hdrSend() {                                        // sliders: at most 
   if (!S.hdr || hdrTimer) return;
   hdrTimer = setTimeout(() => { hdrTimer = null; S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); }, 100);
 }
-// HDR tuning: the game sits set in on the left (the DLL's 'tune' placement, hook/dock.inc.c tune_rect) inside a theme
-// frame, the panel fills the column beside it. Physical px -> page px like the watch view (watch.js place()).
-function placeHdrTune() {
-  const o = $('#hdr-opts'), f = $('#hdr-game-frame');
-  if (!S.hdrTuning) { o.style.left = o.style.width = o.style.top = o.style.height = ''; return; }
-  const dpr = devicePixelRatio || 1, zoom = parseFloat(document.documentElement.style.zoom) || 1;
-  const c = tuneCss(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), dpr, zoom), pageH = innerHeight / zoom;
-  // the frame's double line hugs the game: the box is the game grown by the inset line's reach (theme outline-offset +
-  // its width), so both lines sit just outside the picture and the corners in the margin (owner 2026-12-18: no gap)
-  const fs = getComputedStyle(f), ring = Math.max(fs.outlineStyle === "none" ? 0 : Math.abs(parseFloat(fs.outlineOffset) || 0) + (parseFloat(fs.outlineWidth) || 0), parseFloat(fs.borderTopWidth) || 0);
-  Object.assign(f.style, { left: `${c.game.left - ring}px`, top: `${c.game.top - ring}px`,
-    width: `${c.game.width + 2 * ring}px`, height: `${c.game.height + 2 * ring}px` });
-  Object.assign(o.style, { left: `${c.col.left}px`, width: `${c.col.width - c.margin}px`,
-    top: `${c.margin}px`, height: `${pageH - c.margin - 72}px` });   // 72: the pad-hints legend below it
+// The screen setup (screen-setup.js): by itself for a new screen, once the main menu is up; or from Options > Game
+const screenSetup = createScreenSetup({ sound: k => sfx.play(k), skip: () => S.bridge?.send?.({ t: 'screen-setup', done: true }),
+  save: profile => { S.bridge?.send?.({ t: 'hdr-set', profile }); S.bridge?.send?.({ t: 'screen-setup', done: true }); } });
+let setupAsked = null;                                      // what asked for it: a control's id, '' = by itself
+const setupIsDue = () => CONFIG?.launcher && setupDue({ state: S.hdr, screen: S.screen, busy: !!$('dialog[open]') || !!S.match || !!S.search || !!S.offer });
+async function askScreenSetup(from) {
+  if (setupAsked !== null || screenSetup.isOpen()) return;
+  setupAsked = from;
+  if (!await screenSetup.supported()) { setupAsked = null; S.noSetup = true; if (from) toast('The pictures need a newer graphics driver. Use the sliders here and under Lighting instead.'); return; }
+  S.bridge?.send?.({ t: 'screen-setup' });                  // answers with Windows' white (0: no HDR on this screen)
+  setTimeout(() => { setupAsked = null; }, 12000);
 }
-addEventListener('resize', () => { if (S.hdrTuning) requestAnimationFrame(placeHdrTune); });   // after fitScreen's new zoom (also when the launcher moves to the game's screen)
-function setHdrTuning(on) {
-  S.hdrTuning = !!on;
-  document.body.classList.toggle('hdr-tuning', S.hdrTuning);
-  $('#hdr-opts').classList.toggle('frame', S.hdrTuning);   // the theme's own panel while it stands beside the game
-  $('#hdr-tune').hidden = S.hdrTuning; $('#hdr-tune-done').hidden = !S.hdrTuning;
-  $('#hdr-game-frame').hidden = !S.hdrTuning;
-  placeHdrTune();
-  if (S.hdrTuning) $('#hdr-tune-done').focus();
-  else requestAnimationFrame(() => { if (S.screen === 'options') { showTab($('#screen-options .tab[data-tab="game"]')); $('#hdr-tune').focus(); } });   // back on the item that opened it
+function offerScreenSetup() { if (!S.noSetup && setupIsDue()) askScreenSetup(''); }
+function openScreenSetup(white) {
+  const from = setupAsked; setupAsked = null;
+  if (from === null || !S.hdr || S.match || (from ? S.screen !== 'options' : !setupIsDue())) return;
+  screenSetup.open({ state: S.hdr, white, shade: gameShade(), from: from && '#' + from });
 }
 $('#hdr-on').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-curve').onchange = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: hdrProfile() }); };
 $('#hdr-screen').onchange = () => { $('#hdr-hint').textContent = 'Moving the game… it restarts on that screen.'; S.bridge?.send?.({ t: 'hdr-screen', device: $('#hdr-screen').value }); };
 $('#hdr-reset').onclick = () => { if (S.hdr) S.bridge?.send?.({ t: 'hdr-set', profile: { on: S.hdr.profile.on, scale: S.hdr.profile.scale } }); };
-// Adjust in Practice: the Practice splash while the game loads (owner 2026-12-18), the tuning column once the fight is on
-$('#hdr-tune').onclick = () => {
-  if (!S.bridge?.send) return;
-  S.bridge.send({ t: 'hdr-tune', on: true });
-  S.hdrOpening = true;
-  showTrainingSplash({ left: 'Sophitia', right: 'Siegfried', stage: 'STG015' });
-  $('#ts-status').textContent = 'Opening Practice to adjust HDR…';
-};
-$('#hdr-tune-done').onclick = () => { S.hdrLeaving = true; S.bridge?.send?.({ t: 'hdr-tune', on: false }); };
+$('#screen-setup-open').onclick = () => askScreenSetup('screen-setup-open');
 
 $('#opt-server-reset').onclick = () => {
   localStorage.removeItem('sc6.server');
@@ -2256,7 +2245,6 @@ function lobbyZone(dir) {
 }
 /** LB / RB (Q / E, PgUp / PgDn): the next or previous tab of the current screen (Options, login). sub: LT / RT (PgUp / PgDn), the sections inside a tab (Options > Advanced). */
 function switchTab(dir, sub = false) {
-  if (S.hdrTuning) return false;
   const tabs = [...$$(`#screen-${S.screen} ${sub ? '.sub-tabs' : '.tabs:not(.sub-tabs)'} .tab`)].filter(t => t.offsetParent !== null);
   if (tabs.length < 2) return false;
   const i = Math.max(0, tabs.findIndex(t => t.classList.contains('is-on')));
@@ -2278,12 +2266,12 @@ function renderHints() {
   }
   else if (dlg?.id === 'btncheck-dialog') h.push([HINT.VIEW, 'Close']);   // every other button lights the board
   else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
+  else if (dlg?.id === 'screen-setup') h.push(...(el?.id === 'ss-range' ? [[HINT.LR, 'Change'], [HINT.A, $('#ss-next').textContent]] : [[HINT.A, 'Select']]), [HINT.B, $('#ss-back').hidden ? 'Skip' : 'Back']);
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
   else if (dlg) { const de = document.activeElement; if (dlg.id === 'gallery') h.push([HINT.Y, 'More']); if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
     if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) || de?.dataset.filter ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads', 'invite-dialog', 'gallery', 'gallery-menu'].includes(dlg.id) ? 'Close' : dlg.id === 'invited-dialog' ? 'Decline' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
-  else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
   else if (S.screen === 'training' && (S.search || S.offer)) h.push(...(S.offer ? [[HINT.A, 'Select'], [HINT.B, 'Decline']] : [[HINT.B, 'Stop searching']]));
   else if (S.screen === 'training') {}                                  // the Practice splash: nothing to press while the game loads
   else if (S.screen === 'select' && S.look) h.push([HINT.DPAD, 'Choose'], [HINT.A, S.look.step < 2 ? 'Select' : 'Confirm'], [HINT.B, 'Back']);
@@ -2346,10 +2334,10 @@ $('#update-dismiss').onclick = () => {
 // ---------- keyboard / gamepad navigation ----------
 // d-pad / stick / arrows go to the nearest control in that direction on screen (spatial-nav.js); B / Esc highlights the
 // screen's Menu / return button, and on that button it leaves the screen.
-function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}`)) {   // HDR tuning: only the column beside the game
+function focusables(root = $(`#screen-${S.screen}`)) {
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href], .bars-card';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel), ...(S.screen === 'friends' || S.hdrTuning ? [] : [$('#friends-btn')])];
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel), ...(S.screen === 'friends' ? [] : [$('#friends-btn')])];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
@@ -2403,7 +2391,6 @@ document.addEventListener('keydown', e => {
     if (moveFocus(focusables(), DIRS[e.key])) e.preventDefault();
     else if (DIRS[e.key] === 'up' || DIRS[e.key] === 'down') e.preventDefault();
   }
-  if (e.key === 'Escape' && !e.defaultPrevented && S.hdrTuning) { e.preventDefault(); $('#hdr-tune-done').click(); return; }   // B: Done
   if (e.key === 'Escape' && !e.defaultPrevented) {   // a screen's own Esc (select steps) already handled it
     const back = $(`#screen-${S.screen} .back`);
     // a screen without a return button goes one level up first (the login form)

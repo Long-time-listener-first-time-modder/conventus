@@ -1314,11 +1314,13 @@ do
   end)
 end
 
--- Lighter shadows (launcher Options > Advanced > Lighting): "shade 0-100" in sc6probe_gfx.txt, for the picture without HDR only (HDR has a
+-- Brightness and lighter shadows (launcher: the screen setup, Options > Advanced > Lighting): "bright 40-130" (100 = the game's own) and
+-- "shade 0-100" in sc6probe_gfx.txt, for the picture without HDR only (HDR has a
 -- colour grade of its own above). Less contrast in the dark parts of the picture, through the engine's own grading of every
--- PostProcessVolume and camera; 0 puts back what each had. Looks only, this PC only.
+-- PostProcessVolume and camera; 0 (bright: 100) puts back what each had. Looks only, this PC only.
 do
-  local want, used, own, dirtyAt, hooked, lastError = 0, 0, {}, nil, false, nil
+  local want, used, wantGain, gain, own, dirtyAt, hooked, lastError = 0, 0, 100, 100, {}, nil, false, nil
+  local function on() return used > 0 or gain ~= 100 end
   local function pass()
     local seen, n = {}, 0
     for _, cls in ipairs({ "PostProcessVolume", "CameraComponent" }) do
@@ -1326,11 +1328,18 @@ do
         local name = valid(o) and o:GetFullName() or "Default__"
         if not name:find("Default__", 1, true) then
           local key = tostring(o:GetAddress()) .. " " .. name; seen[key] = true
-          if used > 0 or own[key] then
+          if on() or own[key] then
             local s = cls == "PostProcessVolume" and o.Settings or o.PostProcessSettings
-            local v = s.ColorContrastShadows
-            own[key] = own[key] or { x = v.X, y = v.Y, z = v.Z, w = v.W, on = s.bOverride_ColorContrastShadows, max = s.ColorCorrectionShadowsMax, maxOn = s.bOverride_ColorCorrectionShadowsMax }
+            local v, g = s.ColorContrastShadows, s.ColorGain
+            own[key] = own[key] or { x = v.X, y = v.Y, z = v.Z, w = v.W, on = s.bOverride_ColorContrastShadows, max = s.ColorCorrectionShadowsMax, maxOn = s.bOverride_ColorCorrectionShadowsMax,
+              gx = g.X, gy = g.Y, gz = g.Z, gw = g.W, gainOn = s.bOverride_ColorGain }
             local w = own[key]
+            if gain ~= 100 then
+              local m = w.gainOn and w or { gx = 1, gy = 1, gz = 1, gw = 1 }
+              g.X, g.Y, g.Z, g.W = m.gx, m.gy, m.gz, m.gw * gain / 100; s.bOverride_ColorGain = true
+            else
+              g.X, g.Y, g.Z, g.W = w.gx, w.gy, w.gz, w.gw; s.bOverride_ColorGain = w.gainOn
+            end
             if used > 0 then
               v.X, v.Y, v.Z, v.W = 1, 1, 1, 1 - 0.3 * used / 100; s.bOverride_ColorContrastShadows = true
               s.ColorCorrectionShadowsMax = 0.25; s.bOverride_ColorCorrectionShadowsMax = true
@@ -1343,27 +1352,29 @@ do
         end
       end
     end
-    if used > 0 then for k in pairs(own) do if not seen[k] then own[k] = nil end end else own = {} end
-    log(string.format("lighter shadows: %d%%, %d objects", used, n))
+    if on() then for k in pairs(own) do if not seen[k] then own[k] = nil end end else own = {} end
+    log(string.format("picture: brightness %d%%, lighter shadows %d%%, %d objects", gain, used, n))
   end
   gameLoop(500, function()
     local ok, err = pcall(function()
       local t = readAll(MOD_DIR .. "sc6probe_gfx.txt")
       local v = t and ("\n" .. t):match("\nshade (%d+)")
       if v then want = math.min(100, tonumber(v)) end
-      local now = hdr.on() and 0 or want
-      if now ~= used then
-        used = now; dirtyAt = os.time()
+      local b = t and ("\n" .. t):match("\nbright (%d+)")
+      if b then wantGain = math.max(40, math.min(130, tonumber(b))) end
+      local now, nowGain = hdr.on() and 0 or want, hdr.on() and 100 or wantGain
+      if now ~= used or nowGain ~= gain then
+        used = now; gain = nowGain; dirtyAt = os.time()
         if not hooked then
           hooked = true
           for _, cls in ipairs({ "/Script/Engine.PostProcessVolume", "/Script/Engine.CameraComponent" }) do
-            pcall(NotifyOnNewObject, cls, function() if used > 0 then dirtyAt = os.time() + 2 end end)
+            pcall(NotifyOnNewObject, cls, function() if on() then dirtyAt = os.time() + 2 end end)
           end
         end
       end
       if dirtyAt and os.time() >= dirtyAt then dirtyAt = nil; pass() end
     end)
-    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("lighter shadows: error " .. lastError) end
+    if not ok and tostring(err) ~= lastError then lastError = tostring(err); log("picture: error " .. lastError) end
   end)
 end
 

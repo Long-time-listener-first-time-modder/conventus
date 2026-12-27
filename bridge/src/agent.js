@@ -360,7 +360,7 @@ export class Agent {
   get scenePath() { return path.join(this.modDir, 'sc6probe_scene.txt'); }
   get windowPath() { return path.join(this.modDir, 'sc6hook_window.txt'); }
 
-  /** Game window (sc6hook.dll applies it): 'hide' | 'show' | 'side' | 'full' (the watch view) | 'tune' (HDR tuning). Only in launcher mode (windowControl). */
+  /** Game window (sc6hook.dll applies it): 'hide' | 'show' | 'side' | 'full' (the watch view). Only in launcher mode (windowControl). */
   // The DLL treats a 'hide' file older than a few seconds as stale and shows the window again, so the bridge rewrites
   // it on every game poll (heartbeat) and removes it on close: a game started later without the launcher is never hidden.
   setWindow(state) {
@@ -466,7 +466,7 @@ export class Agent {
       this.updateBootCover(state);
       // (not while Character Creation is closing: its way out to the main menu stays hidden, see creationLeaving)
       if (this.windowControl && !m && ((state === 'busy' && !this.creationMode?.leaving) || (state === 'creation' && !this.creationMode))) this.setWindow(state === 'busy' ? this.watchWindow() : 'show');     // let the player get back to the menu
-      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full', 'tune'].includes(this.windowState)) this.setWindow('hide');
+      if (this.windowControl && !m && !this.trainingMode && !this.creationMode && state === 'ready' && ['show', 'side', 'full'].includes(this.windowState)) this.setWindow('hide');
     }
     // the art: once the game is past its boot (also when the launcher starts beside a game already in a fight, which
     // never passes the main menu: the watch VS screen had no portraits or stage, 2026-12-11)
@@ -487,7 +487,7 @@ export class Agent {
       t.open = true; clearTimeout(t.timer);
       // the fighters are loaded: the game's own pause-menu Character Select must not be overridden from here on
       try { fs.rmSync(this.overridePath, { force: true }); } catch {}
-      if (!t.hidden) this.setWindow(this.trainingWindow());   // hidden: a match was found while Training loaded (the select is in front); HDR tuning: beside the launcher
+      if (!t.hidden) this.setWindow('show');   // hidden: a match was found while Training loaded (the select is in front)
       this.toUi({ t: 'training', state: 'open' });
       this.watchTraining(t);
       this.practiceStart(t);
@@ -497,9 +497,8 @@ export class Agent {
       this.trainingMode = null;
       this.setWindow('hide');
       this.toUi({ t: 'training', state: 'ended' });
-      this.hdrTuneEnd();
       this.log('bridge: Training mode closed - back to the launcher');
-    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.practiceStop(t); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); this.hdrTuneEnd(); }
+    } else if (t?.open && state === 'missing') { clearInterval(t.watch); this.practiceStop(t); this.trainingMode = null; this.toUi({ t: 'training', state: 'ended' }); }
     const c = this.creationMode;
     if (c && state === 'creation' && !c.open) {
       c.open = true; clearTimeout(c.timer);
@@ -939,7 +938,7 @@ export class Agent {
     if (msg.t === 'pads') return this.setPads(msg.maps, msg.icons, msg.seen);
     if (msg.t === 'game-settings-get') return this.sendGameSettings();
     if (msg.t === 'game-settings-set') return this.applyGameSettings(msg.settings ?? {});
-    if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'hdr-tune') return this.handleHdr(msg);
+    if (msg.t === 'hdr-get' || msg.t === 'hdr-set' || msg.t === 'hdr-screen' || msg.t === 'screen-setup') return this.handleHdr(msg);
     if (msg.t === 'offer') return this.showOffer(msg);
     if (msg.t === 'offer-end') return this.hideOffer(msg.offerId);
     if (msg.t === 'offer-answered') { const o = this.offer; if (o?.id === msg.offerId) { o.ov.setAnswer(msg.accept); if (!this.windowControl || this.windowState !== 'hide') this.sendView(o.ov.view()); } return; }
@@ -971,8 +970,7 @@ export class Agent {
   /** Launcher Practice: Training mode with the fighters and stage picked in the launcher. The mod goes main menu ->
    *  training setup -> battle by itself (direct start, sc6probe_practice.txt + direct_training.json); the game window
    *  comes forward in the battle and the launcher comes back when the game returns to its main menu. */
-  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, tune = false, search = null } = {}, again = null) {
-    if (!tune) this.hdrTuneEnd();                        // a Practice the player picked is never the HDR tuning one
+  async openTraining({ left, right, stage, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation, search = null } = {}, again = null) {
     const st = this.gameState();
     if (st !== 'ready' && !(again && st === 'training')) throw new Error(st === 'missing' ? 'SOULCALIBUR VI is not running yet. The launcher is starting it; try again in a minute.'
       : 'SOULCALIBUR VI must be on its main menu first.');
@@ -1004,12 +1002,11 @@ export class Agent {
     // search: a ranked search runs in it (practice-agent.js); started again from its menu it stays as the player left it
     const ladder = again ? again.search?.ladder : ['purist', 'nhb'].includes(search) ? search : null;
     this.trainingMode = { since: Date.now(), open: false, again: !!again, search: ladder ? { ladder, on: again?.search?.on ?? true, run: false } : null,
-      setup: tune ? null : { left, right, stage: code, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } };
+      setup: { left, right, stage: code, leftColor, leftWeapon, rightColor, rightWeapon, leftCreation, rightCreation } };
     const t = this.trainingMode;
     t.timer = setTimeout(() => {
       if (this.trainingMode !== t || t.open) return;
       this.trainingMode = null;
-      this.hdrTuneEnd();
       for (const f of [file, this.overridePath]) { try { fs.rmSync(f, { force: true }); } catch {} }
       if (this.gameState() === 'training') {
         // stuck on the hidden training setup scene: show the game so the player can back out with the controller
@@ -1269,7 +1266,6 @@ export class Agent {
     // a ranked match accepted while waiting in Training: the mod leaves Training into the match (Task 0 spike); the
     // Training bookkeeping must not read the brief main-menu stop on the way as "Training closed"
     if (this.trainingMode) { clearTimeout(this.trainingMode.timer); clearInterval(this.trainingMode.watch); this.trainingMode = null; }
-    this.hdrTuneEnd();
     if (this.creationMode) { clearTimeout(this.creationMode.timer); clearInterval(this.creationMode.watch); this.creationMode = null; }   // a match takes over from Character Creation
     if (!fs.existsSync(this.modDir)) throw new Error(`Conventus mod folder not found: ${this.modDir}`);
     const cr = this.matchCreations(msg);
@@ -1981,20 +1977,23 @@ export class Agent {
     this.gfxWrite();
   }
 
-  /** Lighter shadows, percent; 0 = the game's own. The mod leaves it out while HDR is on. */
+  /** Lighter shadows, percent; 0 = the game's own. The mod leaves it out while HDR is on. This is the launcher's value from before
+   *  every screen had its own (hdr.js shade), which wins. */
   setGameShade(v) {
     if (!Number.isInteger(v) || v < 0 || v > 100) return;
-    (this.gfx ??= {}).shade = v;
+    this.shadeBefore = v;                            // from before every screen had its own
+    (this.gfx ??= {}).shade = this.hdrCurrent().profile.shade ?? v;
     this.gfxWrite();
   }
 
-  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, shade, LIGHT_KEYS) and one "fit stage fighters% stage% [tint]" per changed stage; the mod applies each when it changes. */
+  /** sc6probe_gfx.txt: one "key value" line per known setting (blur, aa, scale, filter, bright, shade, LIGHT_KEYS) and one "fit stage fighters% stage% [tint]" per changed stage; the mod applies each when it changes. */
   gfxWrite() {
     const g = this.gfx ?? {}, lines = [];
     if (g.blur !== undefined) lines.push('blur ' + g.blur);
     if (g.aa) lines.push('aa ' + g.aa);
     if (g.scale) lines.push('scale ' + g.scale);
     if (g.filter) lines.push('filter ' + g.filter);
+    if (g.bright !== undefined) lines.push('bright ' + g.bright);
     if (g.shade !== undefined) lines.push('shade ' + g.shade);
     for (const k of LIGHT_KEYS) if (g[k] !== undefined) lines.push(k + ' ' + g[k]);
     if (g.fit) lines.push(...g.fit);
@@ -2029,7 +2028,7 @@ export class Agent {
     const now = Date.now();
     // the game only shows the offer when it is on screen (Practice). Hidden on its main menu it stays behind the
     // launcher, which has its own offer box: bringing it forward put the game's menu over the launcher
-    const onScreen = () => !this.windowControl || ['show', 'side', 'full', 'tune'].includes(this.windowState);
+    const onScreen = () => !this.windowControl || ['show', 'side', 'full'].includes(this.windowState);
     const o = this.offer = { id: msg.offerId, ov: new Offer({ now, deadline: now + (msg.ms ?? 15000), opponent: msg.opponent, ping: msg.ping, bars: msg.bars, ctypes: msg.ctypes }) };
     o.timer = setInterval(() => {
       if (this.offer !== o) return clearInterval(o.timer);

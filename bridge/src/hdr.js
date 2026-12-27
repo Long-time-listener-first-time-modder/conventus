@@ -24,13 +24,17 @@ const HIGH = { curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1
 export const RENDER_SCALES = [100, 125, 150, 175, 200];
 
 export function defaultProfile(peakNits) {
-  return { on: false, scale: 100, ...(Number(peakNits) >= 800 ? HIGH : LOW) };
+  return { on: false, scale: 100, bright: 100, shade: null, ...(Number(peakNits) >= 800 ? HIGH : LOW) };
 }
 
-/** Missing or bad fields get the default, numbers are clamped to the slider ranges. */
+const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+
+/** bright and shade are for the picture without HDR: brightness in percent (the game's own = 100), lighter shadows in percent (null = never
+ *  set for this screen). Missing or bad fields get the default, numbers are clamped to the slider ranges. */
 export function cleanProfile(p, peakNits) {
   const d = defaultProfile(peakNits), o = p && typeof p === 'object' ? p : {};
-  const out = { on: o.on === true, curve: o.curve === 1000 || o.curve === 2000 ? o.curve : d.curve, scale: RENDER_SCALES.includes(o.scale) ? o.scale : 100 };
+  const out = { on: o.on === true, curve: o.curve === 1000 || o.curve === 2000 ? o.curve : d.curve, scale: RENDER_SCALES.includes(o.scale) ? o.scale : 100,
+    bright: whole(o.bright, 40, 130) ? o.bright : 100, shade: whole(o.shade, 0, 100) ? o.shade : null };
   for (const s of SLIDERS) {
     const v = typeof o[s.k] === 'number' && Number.isFinite(o[s.k]) ? o[s.k] : d[s.k];
     out[s.k] = Math.min(s.max, Math.max(s.min, v));
@@ -92,7 +96,8 @@ export class HdrStore {
     this.file = file;
     let d = {};
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', at: typeof d.at === 'string' ? d.at : '', ini: d.ini === true, profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {}, gamut: 2 };
+    this.data = { screen: typeof d.screen === 'string' ? d.screen : '', at: typeof d.at === 'string' ? d.at : '', ini: d.ini === true, profiles: d.profiles && typeof d.profiles === 'object' ? d.profiles : {},
+      setup: Array.isArray(d.setup) ? d.setup.filter(k => typeof k === 'string') : [], gamut: 2 };
     // saved with the old colour range: its saturation would be wrong now, the other sliders still fit
     if (d.gamut !== 2) for (const p of Object.values(this.data.profiles)) if (p?.sat !== undefined) p.sat = 1;
   }
@@ -105,6 +110,9 @@ export class HdrStore {
   get ini() { return this.data.ini || Object.values(this.data.profiles).some(p => p?.on !== undefined); }
   set ini(on) { if (this.data.ini !== on) { this.data.ini = on; this.save(); } }
   get(key, peak) { return cleanProfile(this.data.profiles[key], peak); }
+  /** a screen with no saved values that was never set up: the launcher offers the screen setup */
+  isNew(key) { return !!key && !this.data.profiles[key] && !this.data.setup.includes(key); }
+  setupDone(key) { if (key && !this.data.setup.includes(key)) { this.data.setup.push(key); this.save(); } }
   set(key, p) { this.data.profiles[key] = p; this.save(); }
   save() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });

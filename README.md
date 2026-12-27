@@ -559,10 +559,12 @@ arrows.
 - **HDR output** turns on the game's own HDR for that screen, if the screen supports it and HDR is on in Windows.
   Pick the curve that matches your screen, 1000 nits for most monitors or 2000 nits for bright TVs, then set saturation,
   contrast, mid-tones, brightness, highlights, shadows and the HUD. Each screen keeps its own settings.
-- **Adjust in Practice** shows the sliders beside the running game, so you see every change as you make it. It opens on the
-  dark stage Replica Kaer Morhen with Nightmare and the burning Inferno, so you can judge shadows and highlights together.
+- **Picture setup** opens by itself the first time the launcher sees a new monitor or TV: two pictures from the game with one slider each, for the
+  shadows and the brightness, or three on a screen with HDR (shadows, bright light, health bars). The pictures change as you move the slider and look
+  like the game will, so there is no need to start a fight. **Skip** leaves everything as it is, and the setup can be opened again here. Each screen keeps its own
+  settings. On a screen with HDR it turns HDR output on; **Without HDR** shows the other two pictures instead.
 
-![Adjusting HDR beside the game](docs/images/39-hdr-adjust.jpg)
+![The picture setup: brightness, on Astral Chaos](docs/images/39-screen-setup.jpg)
 
 ### Sound
 
@@ -680,8 +682,8 @@ All are off in the original game. They apply at once; if the frame rate drops, t
 |---|---|
 | ![Astral Chaos as the game draws it](docs/images/64-astral-own.jpg) | ![Astral Chaos with every lighting switch on](docs/images/65-astral-all-on.jpg) |
 
-**Lighter shadows** is a slider that brings out more detail in the dark parts of the picture. It is only for players without HDR: while HDR output
-is on it does nothing, since HDR has sliders of its own.
+**Brightness** makes the whole picture darker or brighter, from 40% to 130%; 100% is the original game. **Lighter shadows** is a slider that brings out more detail in the dark parts of the picture. Both are only for players without HDR: while HDR output
+is on they do nothing, since HDR has sliders of its own. Each screen keeps its own values.
 
 **Fighter lighting per stage** makes the fighters look like they stand in the stage. The game lights them with extra lights of their own, which look
 pasted on in dark places. Choose a stage, compare the game's own look with the suggested one, and set two sliders and a switch:

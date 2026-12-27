@@ -277,7 +277,7 @@ test('practice splash: the launcher shows it while the game loads Training, not 
   assert.match(next, /showTrainingSplash\(shown\);/);
   assert.doesNotMatch(next, /go\('casual'\);\s*toast\('Opening Training/, 'no longer back to the Casual menu while it loads');
   // off the splash to the menu it came from: Casual, or Options for Adjust in Practice (HDR)
-  assert.match(app, /if \(m\.t === 'error' && !S\.start\) \{ if \(S\.screen === 'training'\) \{ go\(S\.hdrOpening \? 'options' : 'casual'\);/);
+  assert.match(app, /if \(m\.t === 'error' && !S\.start\) \{ if \(S\.screen === 'training'\) \{ go\('casual'\);/);
 });
 
 test('pad in use: the mouse lets go of the launcher (no pointer, no hover); the game window in front keeps the pad', () => {
@@ -468,7 +468,7 @@ test('Options: the Game tab holds the screen, the graphics and HDR, with one App
   const tabs = [...html.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
   assert.deepEqual(tabs.slice(0, 10), ['game', 'sound', 'controls', 'launcher', 'help', 'account', 'advanced', 'lighting', 'bars', 'trouble']);   // the last three: the sections of Advanced
   const panel = name => { const i = html.indexOf(`data-panel="${name}"`); return html.slice(i, html.indexOf('<div class="tab-panel"', i + 10)); };
-  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'hdr-tune']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
+  for (const id of ['hdr-screen', 'gfx-res', 'gfx-mode', 'gfx-vsync', 'hdr-opts', 'screen-setup-open']) assert.match(panel('game'), new RegExp(`id="${id}"`), id + ' on the Game tab');
   for (const id of ['stage-light-open', 'ground-open']) assert.match(panel('lighting'), new RegExp(`id="${id}"`), id); assert.match(panel('trouble'), /id="opt-server"/);
   for (const p of ['lighting', 'bars', 'trouble']) assert.ok(html.indexOf(`data-panel="${p}"`) > html.indexOf('data-panel="advanced"')); assert.match(html, /data-panel="bars" data-back-to="#screen-options \.sub-tabs \.tab\.is-on"/, 'B goes to the section, then to the tab');
   assert.match(app, /switchTab\(e\.key === 'ZonePrev' \? -1 : 1, true\)/, 'LT / RT step through the sections'); assert.match(app, /querySelectorAll\(':scope > \[data-panel\]'\)/, 'a tab only switches its own pages');

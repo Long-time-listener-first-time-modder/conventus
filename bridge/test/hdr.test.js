@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { SLIDERS, defaultProfile, cleanProfile, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, reshadePresent } from '../src/hdr.js';
 
-const LOW = { on: false, scale: 100, curve: 1000, sat: 1.07, con: 1.01, gamma: 1.02, gain: 1.12, hi: 0.69, sh: 1.24, hud: 1.5 };
-const HIGH = { on: false, scale: 100, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
+const LOW = { on: false, scale: 100, bright: 100, shade: null, curve: 1000, sat: 1.07, con: 1.01, gamma: 1.02, gain: 1.12, hi: 0.69, sh: 1.24, hud: 1.5 };
+const HIGH = { on: false, scale: 100, bright: 100, shade: null, curve: 2000, sat: 1.00, con: 1.02, gamma: 1.04, gain: 1.79, hi: 1.12, sh: 0.99, hud: 2.45 };
 const KEYS = ['r.HDR.EnableHDROutput=1', 'r.HDR.Display.ColorGamut=2', 'r.HDR.UI.CompositeMode=1'];
 const INI_NO_BLOCK = '[Core.System]\r\nPaths=../../../Engine/Content\r\n';
 const INI_OWN_BLOCK = '[Core.System]\r\nPaths=x\r\n\r\n[SystemSettings]\r\nr.Foo=1\r\n';
@@ -115,7 +115,7 @@ test('values saved before the wide colour range: saturation starts again at 1, o
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hdr-')), 'hdr.json');
   fs.writeFileSync(f, JSON.stringify({ profiles: { 'k|x': { on: true, curve: 1000, scale: 125, sat: 0.87, con: 0.85, gamma: 0.87, gain: 1.52, hi: 0.8, sh: 1.48, hud: 1.65 } } }));
   const a = new HdrStore(f), p = a.get('k|x', 400);
-  assert.deepEqual(p, { on: true, curve: 1000, scale: 125, sat: 1, con: 0.85, gamma: 0.87, gain: 1.52, hi: 0.8, sh: 1.48, hud: 1.65 });
+  assert.deepEqual(p, { on: true, curve: 1000, scale: 125, bright: 100, shade: null, sat: 1, con: 0.85, gamma: 0.87, gain: 1.52, hi: 0.8, sh: 1.48, hud: 1.65 });
   a.set('k|x', { ...p, sat: 0.9 });
   assert.equal(new HdrStore(f).get('k|x', 400).sat, 0.9);
 });

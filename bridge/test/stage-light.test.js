@@ -82,16 +82,17 @@ test('floor light: with the stage colours the weaker fighter lights take the flo
 test('lighter shadows: a slider on Options > Advanced > Lighting, 0 by default; sent on connect and on change', () => {
   const html = read('../../ui/index.html'), app = read('../../ui/app.js'), p = html.slice(html.indexOf('data-panel="lighting"'), html.indexOf('data-panel="bars"'));
   assert.match(p, /Lighter shadows[^\n]*<input type="range" id="lit-shade" min="0" max="100" step="10">/); assert.match(p, /<small>Only for players without HDR\. It does nothing while HDR output is on\.<\/small>/, 'the note on the slider');
-  assert.match(app, /S\.bridge\.send\(\{ t: 'game-shade', value: gameShade\(\) \}\)/, 'on connect'); assert.match(app, /\$\('#lit-shade'\)\.oninput = [^\n]*t: 'game-shade'/, 'on change');
+  assert.match(app, /S\.bridge\.send\(\{ t: 'game-shade', value: gameShade\(\) \}\)/, 'on connect'); assert.match(app, /\$\('#lit-shade'\)\.oninput = [^\n]*sendPicture\('shade'/, 'on change');
+  assert.match(p, /<input type="range" id="lit-bright" min="40" max="130" step="5">/);
 });
 test('lighter shadows: whole percents only reach the mod, which uses them without HDR and puts the game\'s own numbers back', async () => {
   const { Agent } = await import('../src/agent.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6sh-')), a = Object.assign(Object.create(Agent.prototype), { modDir: dir, log() {}, toUi() {} });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6sh-')), a = Object.assign(Object.create(Agent.prototype), { modDir: dir, hdrFile: path.join(dir, 'hdr.json'), log() {}, toUi() {} });
   const file = () => fs.readFileSync(path.join(dir, 'sc6probe_gfx.txt'), 'utf8');
   await a.onUi({ t: 'game-shade', value: 60 }); assert.equal(file(), 'shade 60\n');
   for (const bad of ['60', 1.5, -10, 101, null, '5\nblur 0']) await a.onUi({ t: 'game-shade', value: bad });
   assert.equal(file(), 'shade 60\n'); await a.onUi({ t: 'game-shade', value: 0 }); assert.equal(file(), 'shade 0\n');
-  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Lighter shadows (launcher Options > Advanced > Lighting)'); assert.ok(at > 0);
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('-- Brightness and lighter shadows (launcher'); assert.ok(at > 0);
   const b = lua.slice(at, lua.indexOf('\n-- Fighter lighting per stage', at));
   assert.match(b, /\\nshade \(%d\+\)/); assert.match(b, /hdr\.on\(\)/); for (const k of ['ColorContrastShadows', 'ColorCorrectionShadowsMax']) assert.ok(b.includes(k), k);
 });

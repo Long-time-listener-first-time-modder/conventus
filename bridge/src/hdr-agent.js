@@ -1,11 +1,12 @@
 // HDR output in the bridge (design docs/design/specs/2026-12-18-hdr-output-design.md), mixed into Agent.
 // Launcher messages: hdr-get -> hdr-state; hdr-set {profile} (saved; the live file at once; on/off restarts the game);
 // hdr-screen {device} (the screen the game runs on: sc6hook_screen.txt for the DLL, the game's resolution, restart);
-// hdr-tune {on} (Practice with the game beside the launcher's HDR column, the watch view's dock layout).
+// screen-setup {done?} (ui/screen-setup.js: the pictures for a new screen; done = not asked again for it).
 // Before every game start hdrPrepare() puts Engine.ini and sc6probe_hdr.txt in line with the saved profile.
 import fs from 'node:fs';
 import path from 'node:path';
 import { SLIDERS, screenKey, setEngineHdr, hdrLine, parseScreens, HdrStore, HDR_FILE, cleanProfile, reshadePresent } from './hdr.js';
+import { sdrWhite } from './sdrwhite.js';
 import { GAME_SETTINGS_FILE, writeGameSettings } from './gamesettings.js';
 
 export const ENGINE_INI_FILE = path.join(path.dirname(GAME_SETTINGS_FILE), 'Engine.ini');
@@ -49,7 +50,8 @@ export const hdrMethods = {
     const win64 = path.resolve(this.modDir, '..', '..', '..');
     const chosen = chosenScreen(c.screens, c.device, this.hdrStore().at);
     this.toUi({ t: 'hdr-state', screens: c.screens, screen: chosen ? chosen.device : (c.device.includes('|') ? '' : c.device), key: c.key, profile: c.profile, winHdr: !!c.screen?.hdr,
-      reshade: (this._reshade ??= reshadePresent(win64)), sliders: SLIDERS, ...extra });
+      reshade: (this._reshade ??= reshadePresent(win64)), sliders: SLIDERS,
+      isNew: this.hdrStore().isNew(c.key), ...extra });
   },
 
   /** Engine.ini keys only when HDR is on and Windows HDR is on for the screen; the mod's live line. */
@@ -87,7 +89,10 @@ export const hdrMethods = {
       if (c.screen) writeAtomic(f, hdrLine(c.profile, c.screen));
       else fs.rmSync(f, { force: true });
     } catch (e) { this.log('bridge: could not write the HDR file: ' + e.message); }
-    (this.gfx ??= {}).scale = c.profile.scale;   // render scale follows the screen, like its HDR values
+    const g = (this.gfx ??= {});                 // these follow the screen, like its HDR values
+    g.scale = c.profile.scale; g.bright = c.profile.bright;
+    const shade = c.profile.shade ?? this.shadeBefore;
+    if (shade !== undefined) g.shade = shade;
     this.gfxWrite();
   },
 
@@ -101,57 +106,21 @@ export const hdrMethods = {
     catch (e) { this.log('bridge: could not move the launcher window: ' + e.message); }
   },
 
-  /** HDR tuning is over, whatever ended it (Done, the game gone, a match, Practice that never opened) */
-  hdrTuneEnd() {
-    if (!this.hdrTuning) return;
-    this.hdrTuning = false;
-    this.toUi({ t: 'hdr-tune', on: false });
-  },
-
   /** close the running game; the watchdog starts it again (hdrPrepare runs before that start, see relaunchGame);
    *  closed: work for when it has closed (the game writes its settings file on the way out) */
   async hdrRestart(closed) {
-    this.hdrRestarting = (async () => {
-      if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
-      await closed?.();                               // (health bars: the pak swap, which may wait for Windows to let go of the file)
-      this.hdrPrepare();
-      this.lastRelaunch = 0;
-    })();
-    await this.hdrRestarting;
+    if (this.closeGameFn && this.gameState() !== 'missing') { this.setWindow('hide'); this.lastRelaunch = Date.now(); await this.closeGameFn(); }
+    await closed?.();                               // (health bars: the pak swap, which may wait for Windows to let go of the file)
+    this.hdrPrepare();
+    this.lastRelaunch = 0;
   },
-
-  /** after a restart for HDR (on / off, screen): until the new game is on its main menu (at most maxMs), so Adjust in
-   *  Practice pressed meanwhile opens Practice in the new game, not in the closing one (owner 2026-12-18) */
-  async hdrAfterRestart(maxMs = 180000) {
-    if (!this.hdrRestarting) return;
-    await this.hdrRestarting;
-    const t0 = Date.now();
-    while (this.gameState() !== 'ready' && Date.now() - t0 < maxMs) await new Promise(r => setTimeout(r, this.hdrReadyPollMs ?? 1000));
-    this.hdrRestarting = null;
-  },
-
-  /** the game window while Training is open: beside the launcher's HDR column when tuning, else the normal show */
-  trainingWindow() { return this.hdrTuning ? 'tune' : 'show'; },
 
   async handleHdr(msg) {
     if (msg.t === 'hdr-get') { this.hdrWatch?.(); return this.sendHdr(); }
-    if (msg.t === 'hdr-tune') {
-      if (!msg.on) {
-        this.hdrTuning = false;
-        // Done leaves Practice: the mod goes back to the main menu and parks there (owner 2026-12-18: there was no way out)
-        // hidden first, so the game's own fade and its main menu stay behind the launcher (owner 2026-12-18)
-        if (this.trainingMode?.open) {
-          this.trainingLeaving();
-          try { writeAtomic(path.join(this.modDir, 'sc6probe_menu.txt'), 'menu\n'); } catch {}
-        }
-        return this.toUi({ t: 'hdr-tune', on: false });
-      }
-      this.hdrTuning = true;
-      await this.hdrAfterRestart();
-      // a dark stage with a dark fighter and a burning one: shadows and highlights show in the same picture (owner 2026-12-26)
-      try { await this.openTraining({ left: 'nightmare', right: 'inferno', stage: 'STG012', tune: true }); }
-      catch (e) { this.hdrTuning = false; return this.toUi({ t: 'hdr-tune', on: false, error: e.message }); }
-      return this.toUi({ t: 'hdr-tune', on: true });
+    if (msg.t === 'screen-setup') {                  // the screen setup: opened (its HDR pictures need Windows' white), finished or skipped
+      const c = this.hdrCurrent();
+      if (msg.done) { this.hdrStore().setupDone(c.key); return this.sendHdr(); }
+      return this.toUi({ t: 'screen-setup', white: c.screen?.hdr ? await (this.sdrWhiteFn ?? sdrWhite)(c.screen.device) : 0 });
     }
     if ((msg.t === 'hdr-set' || msg.t === 'hdr-screen') && this.match) return this.toUi({ t: 'hdr-state', error: 'Finish the match first.' });
     if (msg.t === 'hdr-set') {

@@ -140,42 +140,6 @@ test('before a game start: Engine.ini and the live file match the saved profile'
   assert.ok(r.read('sc6probe_hdr.txt').startsWith('1 '));
 });
 
-test('hdr-tune on: Practice opens on a stage, the game goes beside the launcher once Training is open; Done: back to the main menu', async () => {
-  const r = rig();
-  const opened = [];
-  r.a.openTraining = async o => { opened.push(o); r.a.trainingMode = { open: false }; };
-  await r.a.handleHdr({ t: 'hdr-tune', on: true });
-  assert.equal(opened.length, 1);
-  assert.deepEqual([opened[0].left, opened[0].right, opened[0].stage], ['nightmare', 'inferno', 'STG012']);   // dark and bright in one picture
-  assert.equal(r.a.hdrTuning, true);
-  assert.equal(r.a.trainingWindow(), 'tune');
-  r.a.trainingMode.open = true;
-  await r.a.handleHdr({ t: 'hdr-tune', on: false });
-  assert.equal(r.a.hdrTuning, false);
-  assert.equal(r.read('sc6probe_menu.txt'), 'menu\n', 'Done leaves Training: the mod goes back to the main menu (owner 2026-12-18: no way out)');
-  assert.deepEqual(r.order, ['window hide'], 'hidden first: the game\'s own fade and its main menu stay behind the launcher (owner 2026-12-18)');
-  assert.equal(r.a.trainingWindow(), 'show');
-  assert.deepEqual(r.ui.filter(m => m.t === 'hdr-tune').map(m => m.on), [true, false]);
-});
-
-test('hdr-tune while a screen change restarts the game: Practice opens once the game is back, not on the closing one', async () => {
-  let st = 'ready', closed; const r = rig();
-  r.a.gameState = () => st;
-  r.a.closeGameFn = () => new Promise(res => { r.order.push('close'); closed = () => { st = 'missing'; res(); }; });
-  r.a.openTraining = async () => { r.order.push('practice ' + st); };
-  r.a.hdrReadyPollMs = 5;
-  const wait = ms => new Promise(res => setTimeout(res, ms));
-  const screen = r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' });
-  const tune = r.a.handleHdr({ t: 'hdr-tune', on: true });
-  await wait(20);
-  assert.ok(!r.order.some(x => x.startsWith('practice')), 'not while the old game closes');
-  closed(); await screen; await wait(20);
-  assert.ok(!r.order.some(x => x.startsWith('practice')), 'not while the game is gone');
-  st = 'ready'; await tune;
-  assert.equal(r.order.at(-1), 'practice ready');
-  assert.equal(r.ui.filter(m => m.t === 'hdr-tune').at(-1).on, true);
-});
-
 test('Screen choice: the launcher goes to that screen at once (one px short, like its own full screen), back to the main one for ""', async () => {
   const r = rig(), placed = [];
   r.a.placeLauncherFn = rect => placed.push(rect);
@@ -192,16 +156,6 @@ test('Screen choice with no screens listed yet (the game never ran): the launche
   r.a.placeLauncherFn = rect => placed.push(rect);
   r.a.hdrPlaceLauncher();
   assert.equal(placed.length, 0);
-});
-
-test('hdr-tune when Practice cannot open: the error goes to the launcher, tuning off', async () => {
-  const r = rig();
-  r.a.openTraining = async () => { throw new Error('SOULCALIBUR VI must be on its main menu first.'); };
-  await r.a.handleHdr({ t: 'hdr-tune', on: true });
-  assert.equal(r.a.hdrTuning, false);
-  const m = r.ui.filter(x => x.t === 'hdr-tune').at(-1);
-  assert.equal(m.on, false);
-  assert.match(m.error, /main menu/);
 });
 
 const TV2 = TV.replace('DISPLAY1', 'DISPLAY2'), MON1 = MON.replace('DISPLAY3', 'DISPLAY1');
@@ -266,60 +220,6 @@ test('hdr-set: the render scale of the chosen screen goes into the graphics file
 
 // ---------- final review 2026-12-19 ----------
 const UI = path.join(import.meta.dirname, '..', '..', 'ui');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-/** a listening bridge with Practice open for HDR tuning */
-async function tuning({ open = true, startTimeoutMs } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6hdrt-'));
-  let proc = { pid: 1, startMs: Date.now() - 60000 };
-  const a = await new Agent({ modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 100000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
-    gameProcess: async () => proc, onBootCover: () => {} }).listen();
-  if (startTimeoutMs) a.startTimeoutMs = startTimeoutMs;
-  const ui = []; a.toUi = m => ui.push(m); a.hdrFile = path.join(dir, 'hdr.json');
-  const scene = s => fs.writeFileSync(path.join(dir, 'sc6probe_scene.txt'), s);
-  const win = () => { try { return fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8').trim(); } catch { return null; } };
-  fs.writeFileSync(path.join(dir, 'direct_training.json'), JSON.stringify({ StageSetting: { StageCode: 'STG018' } }));
-  scene('MainMenuScene_C_0'); await a.pollGame();
-  await a.handleHdr({ t: 'hdr-tune', on: true });
-  if (open) { scene('TrainingBattleScene_C_0'); await a.pollGame(); assert.equal(win(), 'tune'); }
-  return { a, ui, scene, win, gone: () => { proc = null; }, back: () => { proc = { pid: 2, startMs: Date.now() - 1000 }; },
-    done: async () => { clearTimeout(a.trainingMode?.timer); clearInterval(a.trainingMode?.watch); await a.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
-}
-
-test('HDR tuning ends when the game goes away (HDR switch, crash): the next Practice is a normal one', async () => {
-  const r = await tuning();
-  try {
-    r.gone(); await r.a.pollGame();
-    assert.equal(r.a.hdrTuning, false);
-    assert.equal(r.ui.filter(m => m.t === 'hdr-tune').at(-1).on, false);
-    r.back(); r.scene('MainMenuScene_C_0'); await r.a.pollGame();
-    await r.a.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
-    r.scene('TrainingBattleScene_C_0'); await r.a.pollGame();
-    assert.equal(r.win(), 'show');
-  } finally { await r.done(); }
-});
-
-test('HDR tuning ends when Practice never opens', async () => {
-  const r = await tuning({ open: false, startTimeoutMs: 30 });
-  try { await sleep(80); assert.equal(r.a.trainingMode, null); assert.equal(r.a.hdrTuning, false); } finally { await r.done(); }
-});
-
-test('HDR tuning ends when a match starts, and a Practice picked by the player is never a tuning one', async () => {
-  const r = await tuning();
-  try {
-    await r.a.start({ matchId: 'm', key: 'k', me: 'x', side: 1, players: [{ side: 1, char: 'mitsurugi', username: 'x' }, { side: 2, char: 'kilik', username: 'y' }] }).catch(() => {});
-    assert.equal(r.a.hdrTuning, false);
-    r.a.end('test'); r.a.match = null; r.a.hdrTuning = true;
-    r.scene('MainMenuScene_C_0'); await r.a.pollGame();
-    await r.a.openTraining({ left: 'mitsurugi', right: 'kilik', stage: 'STG003' });
-    assert.equal(r.a.hdrTuning, false);
-  } finally { await r.done(); }
-});
-
-test('a match found while tuning: the launcher leaves the tuning layout', () => {
-  const app = fs.readFileSync(path.join(UI, 'app.js'), 'utf8'), found = app.slice(app.indexOf("'mm.found'(m)"), app.indexOf("'cs.state'(m)"));
-  assert.match(found, /if \(S\.hdrTuning\) setHdrTuning\(false\);/);
-});
-
 test('two identical monitors: the second can be chosen, also after Windows renumbers them', async () => {
   const A = '\\\\.\\DISPLAY1\tTwin\tAAAA:0001\t0\t300\t0\t0\t1920\t1080\t1\n', B = '\\\\.\\DISPLAY2\tTwin\tAAAA:0001\t0\t300\t1920\t0\t3840\t1080\t0\n';
   const r = rig(A + B);
@@ -360,4 +260,34 @@ test('Engine.ini cannot be written: the live line says HDR off too', async () =>
 test('render scale 100 % touches nothing unless another one was set in this game run', () => {
   const lua = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'game', 'ue4ss', 'SC6NetplayProbe', 'Scripts', 'main.lua'), 'latin1');
   assert.match(lua, /scale = function\(v, was\)\s+if v == "100" then return was and was ~= "100" and \{ "r\.ScreenPercentage 100" \} or \{\} end/);
+});
+
+// ---------- screen setup 2026-12-27 ----------
+test('a new screen: the launcher is told until values are saved or the setup is done, each screen for itself', async () => {
+  const r = rig(TV + MON_SDR);
+  await r.a.handleHdr({ t: 'hdr-get' }); assert.equal(state(r.ui).isNew, true);
+  await r.a.handleHdr({ t: 'screen-setup', done: true }); assert.equal(state(r.ui).isNew, false, 'skipped');
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' }); assert.equal(state(r.ui).isNew, true, 'the TV was not set up yet');
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, sh: 1.3 } }); assert.equal(state(r.ui).isNew, false, 'values saved');
+  r.a._hdr = r.a._hdrStore = undefined; assert.deepEqual(JSON.parse(fs.readFileSync(r.a.hdrFile, 'utf8')).setup, ['6D1E:5B7F|27GL850']);
+  const none = rig(null); await none.a.handleHdr({ t: 'hdr-get' }); assert.equal(state(none.ui).isNew, false, 'no screen listed yet');
+});
+
+test('screen setup opened: Windows\' white for an HDR screen, 0 for one without', async () => {
+  const asked = [], fn = async d => { asked.push(d); return 228; };
+  const hdr = rig(); hdr.a.sdrWhiteFn = fn; await hdr.a.handleHdr({ t: 'screen-setup' });
+  assert.deepEqual(hdr.ui.at(-1), { t: 'screen-setup', white: 228 }); assert.deepEqual(asked, ['\\\\.\\DISPLAY3']);
+  const sdr = rig(TV + MON_SDR); sdr.a.sdrWhiteFn = fn; await sdr.a.handleHdr({ t: 'screen-setup' });
+  assert.deepEqual(sdr.ui.at(-1), { t: 'screen-setup', white: 0 }); assert.equal(asked.length, 1);
+});
+
+test('brightness and lighter shadows follow the screen; the launcher\'s old shadow value counts until the screen has its own', async () => {
+  const r = rig(TV + MON_SDR), gfx = () => r.read('sc6probe_gfx.txt');
+  await r.a.onUi({ t: 'game-shade', value: 40 }); assert.match(gfx(), /^shade 40$/m);
+  await r.a.handleHdr({ t: 'hdr-get' });
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, bright: 75 } });
+  assert.match(gfx(), /^bright 75$/m); assert.match(gfx(), /^shade 40$/m); assert.deepEqual(r.order, [], 'no restart');
+  await r.a.handleHdr({ t: 'hdr-set', profile: { ...state(r.ui).profile, shade: 0 } }); assert.match(gfx(), /^shade 0$/m);
+  await r.a.onUi({ t: 'game-shade', value: 40 }); assert.match(gfx(), /^shade 0$/m, 'the launcher connecting again');
+  await r.a.handleHdr({ t: 'hdr-screen', device: '\\\\.\\DISPLAY1' }); assert.match(gfx(), /^bright 100$/m); assert.match(gfx(), /^shade 40$/m);
 });

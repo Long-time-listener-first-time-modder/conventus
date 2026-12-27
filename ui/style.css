@@ -580,35 +580,13 @@ body:has(.searching:not([hidden]) .offer:not([hidden])) .pad-hints { bottom: 156
 .options .game-gfx .check { align-self: center; padding-top: var(--s4); }
 .options .hint:empty { display: none; }
 
-/* ---------- Options > Game > Screen and HDR; while tuning in Practice it is the column beside the game (dock layout) ---------- */
+/* ---------- Options > Game > Screen and HDR ---------- */
 .options .hdr-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s3) var(--s5); align-items: start; align-content: start; }
 .hdr-opts > * { grid-column: 1; }
 .hdr-opts > .hdr-sliders { grid-column: 2; grid-row: 1 / span 6; }
 .hdr-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s4); }
 .hdr-opts.is-off .hdr-sliders, .hdr-opts.is-off #hdr-curve { opacity: .45; }
 .hdr-opts select { width: 100%; }
-.hdr-tune-title { display: none; }
-/* HDR tuning column beside the game: it becomes a .frame while tuning (app.js setHdrTuning), so the active launcher
-   theme draws it exactly like every other panel (fill, double line, four corner marks). Set in from the window edge,
-   no scrolling (the corner marks sit outside the box); the page is zoomed (fitScreen): --vh / --vw are the window in
-   page px. Bottom room is kept for the pad-hints legend, which stays on top. */
-body.hdr-tuning .options .hdr-opts.frame { position: fixed; z-index: 60; box-sizing: border-box;
-  /* left / top / width / height: app.js placeHdrTune(), the column beside the framed game */
-  grid-template-columns: 1fr; align-content: start; gap: var(--s2); padding: var(--s5); }
-body.hdr-tuning .topbar { visibility: hidden; }
-/* only the game, its frame and the panel while tuning: the rest of Options would peek out around the game */
-body.hdr-tuning #screen-options .screen-head, body.hdr-tuning #screen-options .options { visibility: hidden; }
-body.hdr-tuning #screen-options .hdr-opts, body.hdr-tuning #screen-options .hdr-game-frame { visibility: visible; }
-/* the frame around the game while tuning (the game window covers its inside); placed by app.js placeHdrTune() */
-.hdr-game-frame { position: fixed; z-index: 59; box-sizing: border-box; padding: 0; pointer-events: none; }
-.hdr-game-frame[hidden] { display: none; }   /* the see-through panel would show the top bar's text through it */
-body.hdr-tuning .hdr-tune-title { display: block; margin-bottom: var(--s2); }
-body.hdr-tuning .pad-hints { z-index: 61; }
-body.hdr-tuning .hdr-sliders { grid-template-columns: 1fr; gap: var(--s2); }
-body.hdr-tuning .hdr-opts > * { grid-column: 1; grid-row: auto; }
-body.hdr-tuning .hdr-opts .toggle-row small { display: none; }
-body.hdr-tuning .hdr-sliders .opt-row { grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; }
-body.hdr-tuning .hdr-sliders .opt-row input { grid-column: 1 / -1; }
 
 /* ---------- toggles (Options > Advanced): gold switches in the launcher's style ---------- */
 .toggle-row { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); cursor: pointer;
@@ -1390,6 +1368,19 @@ dialog.invited { width: 520px; padding: var(--s5); text-align: center; }
 .downloads progress::-webkit-progress-bar { background: transparent; }
 .downloads progress::-webkit-progress-value { background: var(--gilt); }
 .downloads #dl-status { margin: 0; min-height: 2.7em; text-align: center; }
+/* the screen setup: as large a picture as fits above the button legend */
+dialog.screen-setup:not([open]) { display: none; }
+dialog.screen-setup { width: min(94vw, calc((var(--vh) * 100 - 350px) * 16 / 9 + 2 * var(--s5))); max-width: none; max-height: none; padding: var(--s3) var(--s5); gap: var(--s2); margin-top: var(--s3); text-align: center; overflow: hidden; }
+.screen-setup .ss-head { display: flex; align-items: center; gap: var(--s4); text-align: left; }
+.screen-setup h2, .screen-setup p { margin: 0; }
+.screen-setup .ts-fighters { font-size: 18px; }
+#ss-pic { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; background: #000; }
+.screen-setup .ss-slide { display: flex; align-items: center; justify-content: center; gap: var(--s4); width: 100%; }
+.screen-setup .ss-slide input { width: min(640px, 70%); }
+.screen-setup .ss-slide output { min-width: 4em; text-align: left; font-family: var(--display); font-size: 22px; color: var(--gilt); }
+.screen-setup .ss-btns { justify-content: center; }
+.screen-setup .btn { white-space: nowrap; }
+.screen-setup .hint { min-height: 1.4em; }
 dialog.eartest:not([open]) { display: none; }
 dialog.eartest { width: 720px; max-width: 92vw; text-align: center; }
 .eartest .et-text { min-height: 2.8em; max-width: 34em; margin-inline: auto; }

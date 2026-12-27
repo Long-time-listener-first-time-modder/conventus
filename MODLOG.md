@@ -2918,3 +2918,14 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - HDR pictures in an Edge app window, measured with ddagrab (scRGB) on the 27GL850 with Windows HDR on: a PQ AVIF is tone-mapped by Edge (80 / 203 / 500 / 1000 nits came out as 46 / 68 / 95 / 121),
   so picture files mislead. A WebGPU canvas (rgba16float, toneMapping "extended") is exact: 80 / 203 / 350 / 450 came out as 80 / 203 / 350 / 449. Values are relative to Windows' SDR white
   (228 nits there), which the page must be told.
+
+## 2026-12-27 - Brightness without HDR, and the picture setup for a new screen
+- Brightness: the mod multiplies ColorGain.W on every post-process volume and camera ("bright 40-130" in sc6probe_gfx.txt, own values kept and put back, nothing while HDR is on).
+  Seen in the real game at 70 / 40 / 130 %, alone and with Lighter shadows; it applies while the fight runs.
+- The setup's pictures are not finished screenshots: they hold the light of the scene (AP1, 8-bit log), and ui/picture-tone.js applies the engine's grading and curve live on the graphics card
+  (UE4 film curve without HDR, ACES 1000 / 2000 nits with it). Made with conventus-testing/tools/screen-pics from offline Practice on Replica Kaer Morhen and Astral Chaos.
+- The mod sets each HDR value on the colours and on the whole (X, Y, Z and W), so in the engine every HDR slider counts squared: 1.12 is a gain of 1.25. Models without the square do not fit.
+- Checked on the 27GL850 (ddagrab, scRGB), the launcher's shader against the real game with the same settings. Kaer Morhen: median -0.11 to +0.08 stops over 7 settings, typical difference
+  0.14-0.27. Astral Chaos: median -0.07 to +0.10, but the fire never stands still, so single points differ by about a stop and only the overall level is compared.
+- Windows' SDR white asked with DisplayConfigGetDeviceInfo type 11: 228 nits, the same as measured. Takes about 1 s through PowerShell.
+- Not checked: a real older monitor without HDR, and an HDR screen other than the 27GL850.
