@@ -1,6 +1,7 @@
 //! conventus-server: the Conventus (SC6 Netplay) lobby server. HTTP (serves the launcher UI, /health, /report),
 //! WebSocket /ws for the lobby protocol, UDP for P2P rendezvous and spectator relay. All logic is in sc6-core.
 mod config;
+mod limits;
 mod static_files;
 
 use axum::body::Body;
@@ -39,6 +40,11 @@ const AUTH_QUEUE: usize = 256;
 const REPORT_WORKERS: usize = 2;
 /// WebSocket connections at once from one address (findings PA-6); loopback (local tools, the proxy itself) is exempt
 const CONNS_PER_IP: u32 = 16;
+/// WebSocket connections at once, everyone together: past it new ones are told to come back later
+const CONNS_MAX: usize = 4000;
+/// With a launcher key set: past this many connections that have not proven it, those older than PROOF_TIME are closed
+const UNPROVEN_MAX: usize = 200;
+const PROOF_TIME: Duration = Duration::from_secs(10);
 /// live bracket feed listeners (/tournament/<id>/live) at once, all tournaments together
 const FEED_MAX: usize = 400;
 type IpCounts = Arc<Mutex<HashMap<String, u32>>>;
@@ -55,6 +61,10 @@ pub struct App {
     reports: Arc<tokio::sync::Semaphore>,
     /// open WebSocket connections per client address (CONNS_PER_IP)
     ips: IpCounts,
+    /// flood limits per client address
+    limits: limits::Limits,
+    /// open connections that have not proven the launcher key
+    unproven: std::sync::atomic::AtomicUsize,
     /// public tournaments' live feed events (tournament id, event JSON) for /tournament/<id>/live listeners
     feed: tokio::sync::broadcast::Sender<(String, String)>,
     /// live feed listeners at once (FEED_MAX)
@@ -205,7 +215,7 @@ async fn main() {
         Ok(a) => a,
         Err(e) => { warn!("could not read the accounts file: {e}"); std::process::exit(1); }
     };
-    let mut hub = Hub::new(accounts, HubOpts { netcode: Some(sc6_core::hub::NETCODE), min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
+    let mut hub = Hub::new(accounts, HubOpts { netcode: Some(sc6_core::hub::NETCODE), min_version: cfg.min_version.clone(), download_url: cfg.download_url.clone(), launcher_keys: cfg.launcher_keys.clone(), chat_needs_game: cfg.chat_needs_game, offer_ms: cfg.offer_ms, fixed_random: None, defer_auth: true });
     // tournaments survive a restart: tournaments.json next to the accounts file, restored paused
     let mut backup = TnBackup::new(Some(cfg.data.with_file_name("tournaments.json")));
     let msg = backup.load(&mut hub, wall_ms());
@@ -220,7 +230,7 @@ async fn main() {
     };
     let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel::<(u64, AuthJob)>(AUTH_QUEUE);
     let app = Arc::new(App { hub: Mutex::new(hub), conns: Mutex::new(HashMap::new()), udp: udp.clone(), next_conn: AtomicU64::new(1), cfg: cfg.clone(), auth: auth_tx,
-        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)), ips: IpCounts::default(),
+        reports: Arc::new(tokio::sync::Semaphore::new(REPORT_WORKERS)), ips: IpCounts::default(), limits: limits::Limits::default(), unproven: Default::default(),
         feed: tokio::sync::broadcast::channel(1024).0, feed_slots: Arc::new(tokio::sync::Semaphore::new(FEED_MAX)) });
 
     // password checks: scrypt on blocking threads (at most AUTH_WORKERS at once), then the hub finishes the login
@@ -246,7 +256,7 @@ async fn main() {
         let mut buf = vec![0u8; 65536];
         loop {
             let Ok((n, from)) = a.udp.recv_from(&mut buf).await else { continue };
-            if n > UDP_MAX { continue; }
+            if n > UDP_MAX || !a.limits.ok(limits::Kind::Udp, from.ip(), std::time::Instant::now()) { continue; }
             let Ok(pkt) = serde_json::from_slice::<Value>(&buf[..n]) else { continue };
             let ep = json!({ "address": from.ip().to_canonical().to_string(), "port": from.port() });
             a.with_hub(|h| h.on_udp(&pkt, &ep, wall_ms()));
@@ -285,6 +295,7 @@ async fn main() {
         .route("/tournament/{id}", get(tn_json))
         .route("/tournament/{id}/live", get(tn_live))
         .fallback(static_files::serve)
+        .layer(axum::middleware::from_fn_with_state(app.clone(), flood_guard))
         .with_state(app.clone());
 
     // same banner as the old Node server: scripts and tests wait for "SC6 Netplay server"
@@ -309,6 +320,14 @@ async fn main() {
     };
     tokio::spawn(shutdown);
     axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.expect("server");
+}
+
+/// Every HTTP request first passes its address's limit (limits.rs).
+async fn flood_guard(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let kind = if req.uri().path() == "/ws" { limits::Kind::Connect } else { limits::Kind::Http };
+    let ip = client_ip(addr, req.headers()).parse().unwrap_or(addr.ip());
+    if !app.limits.ok(kind, ip, std::time::Instant::now()) { return json_reply(429, json!({ "error": "Too many requests from your address." })); }
+    next.run(req).await
 }
 
 async fn health(State(app): State<Arc<App>>) -> Response {
@@ -427,9 +446,21 @@ async fn tn_live(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Soc
     r
 }
 
+/// Counts a connection that has not proven the launcher key; given back on drop.
+struct Unproven(Arc<App>);
+impl Unproven {
+    fn new(app: &Arc<App>, cid: u64) -> Option<Unproven> {
+        if app.hub().proven(cid) { return None; }
+        app.unproven.fetch_add(1, Ordering::Relaxed);
+        Some(Unproven(app.clone()))
+    }
+}
+impl Drop for Unproven { fn drop(&mut self) { self.0.unproven.fetch_sub(1, Ordering::Relaxed); } }
+
 async fn ws_upgrade(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let ip = client_ip(addr, &headers);
     let Some(slot) = ip_slot(&app.ips, &ip) else { return json_reply(429, json!({ "error": "Too many connections from your address." })) };
+    if app.conns.lock().unwrap_or_else(|e| e.into_inner()).len() >= CONNS_MAX { return json_reply(503, json!({ "error": "The server is full. Please try again later." })); }
     ws.max_message_size(WS_MAX_PAYLOAD).max_frame_size(WS_MAX_PAYLOAD).on_upgrade(move |s| ws_conn(app, s, ip, slot))
 }
 
@@ -443,6 +474,10 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String, _slot: IpSlot) {
     let mut ping = tokio::time::interval(Duration::from_secs(15));
     ping.tick().await;
     let mut alive = true;
+    let opened = std::time::Instant::now();
+    let mut talk = limits::Bucket::new(limits::WS_BURST, opened);
+    let mut waiting = Unproven::new(&app, cid);   // counted until the launcher's proof
+    let mut check = tokio::time::interval(Duration::from_secs(5));
     loop {
         tokio::select! {
             out = rx.recv() => {
@@ -457,8 +492,13 @@ async fn ws_conn(app: Arc<App>, socket: WebSocket, ip: String, _slot: IpSlot) {
                     Some(Ok(Message::Ping(_))) => { alive = true; continue; }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                 };
+                if !talk.take(limits::WS_BURST, limits::WS_RATE, std::time::Instant::now()) { break; }
                 let Ok(v) = serde_json::from_str::<Value>(&data) else { continue };
                 app.with_hub(|h| h.handle(cid, &v, wall_ms()));
+                if waiting.is_some() && app.hub().proven(cid) { waiting = None; }
+            }
+            _ = check.tick(), if waiting.is_some() => {
+                if opened.elapsed() > PROOF_TIME && app.unproven.load(Ordering::Relaxed) > UNPROVEN_MAX { break; }
             }
             _ = ping.tick() => {
                 if !alive { break; }

@@ -183,12 +183,18 @@ to the program (copy `conventus-server.example.toml`). Flags win over environmen
 | `--reports` | `SC6_REPORTS` | `reports/` next to the accounts file | tester reports (`POST /report`) |
 | `--min-version` | `SC6_MIN_VERSION` | (any) | launchers older than this are turned away... |
 | `--download-url` | `SC6_DOWNLOAD_URL` | | ...and sent here |
+| `--launcher-key` | `SC6_LAUNCHER_KEY` | (any launcher) | only launchers built with this key get in: `installer/launcher.key` (64 hex digits, your own, never shared) when you run `installer/build.ps1`. Several keys: commas. Set it where only root can read it. |
+| `--chat-needs-game` | `SC6_CHAT_NEEDS_GAME` | no | `yes`: an account can chat once its launcher has seen the game run |
 | `--offer-ms` | `SC6_OFFER_MS` | 15000 | how long a ranked match offer waits for both players |
 | `--ui` | `SC6_UI` | built in | serve the launcher UI from a folder instead |
 | `--portraits` | `SC6_PORTRAITS` | | folder of portrait images for `/portraits/` |
 | `--config` | `SC6_CONFIG` | `conventus-server.toml` next to the program | settings file |
 
 `conventus-server --help` prints the same list.
+
+Flood limits are built in: per address 16 connections, 2 new ones a second, 10 downloads a second and 1,500 UDP packets a second
+(each with room for a burst), 100 messages a second on one connection, and 4,000 connections in all. An attack from many
+addresses has to be stopped by your provider; set a billing alert there.
 
 ## The accounts file
 

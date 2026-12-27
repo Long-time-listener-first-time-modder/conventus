@@ -1,6 +1,7 @@
 // Launcher themes in the page: picks, applies, installs, exports and deletes themes, and the theme editor (Options >
 // Launcher). The values and checks are ui/themes.js; installed themes live with the bridge (/themes, bridge/src/themes.js).
 import { BUILTIN, TOKENS, fullValues, themeVars, colorHex, fromHex, parseColor, nextSwatch, fontStack, isFont, FONT_NAME, THEME_FONT, sameName, nextVersion, isVideo, marksOn, nearestVideo, EDITOR_TABS, editorTab, LIMITS, LAYOUT, layoutCss, cleanLayout, credits } from './themes.js';
+import { themeTiles } from './gallery.js';
 import { motionOk } from './embers.js';
 
 const KEY = 'sc6.look', CACHE = 'sc6.lookCache', SCENE = 'sc6.scene';
@@ -12,8 +13,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // one-time: the old "Background theme" choice (sc6.theme) becomes the Background setting
 if (localStorage.getItem('sc6.theme') === 'campfire' && localStorage.getItem(SCENE) === null) localStorage.setItem(SCENE, 'campfire');
 
-/** { onAudio({ music, sounds }), toast(text), sfx } */
-export function createLook({ me = () => null, onAudio = () => {}, toast = () => {}, sfx = null } = {}) {
+/** { onAudio({ music, sounds }), toast(text), sfx, gallery (gallery.js), onMore() } */
+export function createLook({ me = () => null, onAudio = () => {}, toast = () => {}, sfx = null, gallery = null, onMore = () => {} } = {}) {
   let installed = [], themesDir = '', current = null;
   let rev = 0;   // goes up with every saved, installed or deleted theme: a replaced picture or sound has the same name, and the page would keep the old one
   const url = (id, f) => `/themes/${encodeURIComponent(id)}/${encodeURIComponent(f)}${rev ? `?v=${rev}` : ''}`;
@@ -86,13 +87,10 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
     render();
   }
   function render() {
-    const sel = $('#opt-theme'); if (!sel) return;
-    const id = selectedId(), list = [...Object.values(BUILTIN), ...installed];
-    sel.innerHTML = list.map(t => `<option value="${esc(t.id)}"${t.id === id ? ' selected' : ''}>${esc(t.name)}${t.author && !t.builtin ? ' - ' + esc(t.author) : ''}${t.editedBy ? `, edited by ${esc(t.editedBy)}` : ''}</option>`).join('');
-    const custom = !Object.hasOwn(BUILTIN, id);
-    $('#theme-export').hidden = !custom; $('#theme-delete').hidden = !custom;
+    const btn = $('#opt-theme'); if (!btn) return;
+    btn.textContent = tiles().find(t => t.inUse)?.name ?? 'Default';
     $('#opt-scene').value = localStorage.getItem(SCENE) ?? '';
-    $('#theme-hint').textContent = `Or put .sc6theme files in ${themesDir || 'the themes folder'}: they show up in this list.`;
+    $('#theme-hint').textContent = `Or put .sc6theme files in ${themesDir || 'the themes folder'}: they show up with the themes.`;
   }
   async function post(path, body, type) {
     const r = await fetch(path, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} });
@@ -103,9 +101,30 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
   }
 
   // ---------- Options > Launcher controls ----------
-  $('#opt-theme').onchange = e => select(e.target.value);
+  const tiles = () => themeTiles([...Object.values(BUILTIN), ...installed], selectedId());
+  // the gallery: the launcher itself shows the highlighted theme, and goes back to the one in use when nothing is picked
+  let trying = null, tryTimer;
+  function tryOut(id) {
+    clearTimeout(tryTimer); trying = id;
+    tryTimer = setTimeout(async () => { const t = await load(id); if (t && trying === id && gallery.isOpen()) apply(t, { persist: false }); }, 120);
+  }
+  function untry() { clearTimeout(tryTimer); trying = null; }
+  async function themePicture(id) {   // a small panel with its title and button, in the theme's own colours
+    const t = await load(id); if (!t) return '<span class="gal-none">No picture</span>';
+    const v = fullValues(t), bg = t.id && v.background && !Object.hasOwn(BUILTIN, id) ? `url("${url(id, v.background)}")` : '';
+    const s = document.createElement('span'); s.className = 'gal-theme'; s.innerHTML = '<span class="gt-panel"><i>Aa</i><em>Text</em><u>Button</u></span>';
+    for (const [k, val] of Object.entries(themeVars(t))) s.style.setProperty(k, val);
+    if (bg) s.style.backgroundImage = bg;
+    return s.outerHTML;
+  }
+  const custom = id => !!id && !Object.hasOwn(BUILTIN, id);
+  $('#opt-theme').onclick = async () => {
+    await refresh();
+    gallery.open({ title: 'Themes', hint: 'The launcher shows the highlighted theme. It stays only when you choose it.', side: true, items: tiles(), start: selectedId(), from: $('#opt-theme'),
+      picture: themePicture, onMore, onFocus: id => { if (id !== (trying ?? selectedId())) tryOut(id); }, onPick: id => { untry(); select(id); }, onClose: () => { untry(); if (current) apply(current); },
+      menu: id => [['install', 'Install a theme'], ...(custom(id) ? [['export', 'Export'], ['delete', 'Delete']] : [])], onMenu: (k, id) => actions[k](id) });
+  };
   $('#opt-scene').onchange = e => { if (e.target.value) localStorage.setItem(SCENE, e.target.value); else localStorage.removeItem(SCENE); if (current) apply(current); };
-  $('#theme-install').onclick = () => $('#theme-file').click();
   $('#theme-file').onchange = async e => {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     try {
@@ -117,19 +136,23 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
         r = a.result ?? await send(a.answer === 'yes' ? '?how=replace' : `?name=${encodeURIComponent(r.clash.versioned)}`);
         if (r.clash) throw new Error('its name was taken meanwhile');
       }
-      await refresh(); await select(r.id);
+      untry(); gallery.close(); await refresh(); await select(r.id);
       toast(`Theme "${r.theme.name}" installed.${r.warnings?.length ? ' Some settings it had were not usable and were left out.' : ''}`);
     } catch (err) { toast(`That theme could not be installed: ${err.message}.`); }
   };
-  $('#theme-export').onclick = () => { const a = document.createElement('a'); a.href = `/themes/${encodeURIComponent(selectedId())}.sc6theme`; a.download = selectedId() + '.sc6theme'; a.click(); };
-  $('#theme-delete').onclick = () => {
-    $('#theme-delete-text').textContent = `Delete the theme "${current?.name ?? selectedId()}" from this PC?`;
-    $('#theme-delete-dialog').showModal(); $('#theme-delete-no').focus();
+  let going = null;
+  const actions = {
+    install: () => $('#theme-file').click(),
+    export: id => { const a = document.createElement('a'); a.href = `/themes/${encodeURIComponent(id)}.sc6theme`; a.download = id + '.sc6theme'; a.click(); },
+    delete: id => {
+      going = id; $('#theme-delete-text').textContent = `Delete the theme "${installed.find(t => t.id === id)?.name ?? id}" from this PC?`;
+      $('#theme-delete-dialog').showModal(); $('#theme-delete-no').focus();
+    },
   };
   $('#theme-delete-no').onclick = () => $('#theme-delete-dialog').close();
   $('#theme-delete-yes').onclick = async () => {
     $('#theme-delete-dialog').close();
-    try { await post(`/themes/${encodeURIComponent(selectedId())}/delete`); await refresh(); await select('default'); toast('Theme deleted.'); }
+    try { await post(`/themes/${encodeURIComponent(going)}/delete`); untry(); if (going === selectedId()) await select('default'); await refresh(); gallery.update(tiles(), selectedId()); toast('Theme deleted.'); }
     catch (err) { toast(`The theme could not be deleted: ${err.message}.`); }
   };
   // Theme editor: make a new theme, or open one already here to change it
@@ -351,7 +374,7 @@ export function createLook({ me = () => null, onAudio = () => {}, toast = () => 
     return r;
   }
   $('#te-save').onclick = async () => { try { const r = await save(); if (r) toast(`Theme "${r.theme.name}" saved.`); } catch (err) { toast(`The theme could not be saved: ${err.message}.`); } };
-  $('#te-export').onclick = async () => { try { if (await save()) $('#theme-export').click(); } catch (err) { toast(`The theme could not be saved: ${err.message}.`); } };
+  $('#te-export').onclick = async () => { try { if (await save()) actions.export(selectedId()); } catch (err) { toast(`The theme could not be saved: ${err.message}.`); } };
   $('#te-cancel').onclick = () => $('#theme-editor').close();
   $('#theme-editor').addEventListener('close', () => { if (!saved && !arranging && !testing && current) apply(current); if (tour.open) tour.close(); });
 

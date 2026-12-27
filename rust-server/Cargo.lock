@@ -747,11 +747,13 @@ version = "0.3.18-alpha"
 dependencies = [
  "base64",
  "flate2",
+ "hmac",
  "indexmap",
  "rand 0.8.8",
  "scrypt",
  "serde",
  "serde_json",
+ "sha2",
  "subtle",
 ]
 

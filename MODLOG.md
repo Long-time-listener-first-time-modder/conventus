@@ -2891,3 +2891,20 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   Depths, Astral Chaos, Indian Port, Ostrheinsburg Castle, Grand Labyrinth.
 - Lobby server built as 0.3.18-alpha (draws the stage from both players' choices, no announcements). NETCODE stays 1: 0.3.16 and 0.3.18 can still play each other, but a ranked
   match between them has no agreed input delay. `--min-version 0.3.18-alpha` on the public lobby keeps the older ones out.
+
+## 2026-12-27 - Closing the game and Steam Cloud
+- Every close from the launcher's menus was a kill: `taskkill` without /F only reaches visible windows, and the launcher keeps the game's window hidden. After 10 s
+  the launcher forced it (Steam's gameprocess_log: exit code 1, 338 of them against 308 with code 0). WM_CLOSE sent to the hidden UnrealWindow itself ends the
+  game in 3.3-3.6 s with exit code 0 (3 closes from the main menu, bridge/src/closegame.js). The watchdog uses the same.
+- A restart (health bars, settings, HDR) started the game again within a second: Steam cancelled its upload ("Job Canceled"). The launcher now waits for "Upload complete" in
+  Steam's own cloud_log.txt, at most 15 s (seen: 3.7 s after the close).
+- Not ours: single files still end in "failed to issue", also after a clean close. All of them go to Steam's two Amazon hosts (dualstack: they have IPv6 addresses too), none to the
+  Microsoft host. This PC has no IPv6 route; that Steam tries IPv6 there is a guess. The next close sends those files again.
+
+## 2026-12-27 - Public lobby: official launcher only, chat for players, flood limits
+- Launcher proof: hello carries a random nonce, the launcher answers HMAC-SHA256(key, nonce) (bridge/src/launcherproof.js, hub launcher_keys). The key is in installer/launcher.key (never
+  committed); build.ps1 mixes it with a hash of the staged files into launcher.seal, so a changed file gives a wrong key. The source is public and the key is on every player's PC in
+  the end: this keeps forks and edited launchers out, not someone who takes the program apart. Checked with the staged package: right key logs in, another key is refused.
+- Chat: refused ("no_game") until the account's launcher has reported the game running, or the account has games on record. Kept with the account as hasGame.
+- Flood limits in rust-server/server/src/limits.rs. Unproven connections older than 10 s are closed when there are more than 200 of them.
+- The key and the chat rule are off unless set (SC6_LAUNCHER_KEY, SC6_CHAT_NEEDS_GAME), so private servers take any launcher.

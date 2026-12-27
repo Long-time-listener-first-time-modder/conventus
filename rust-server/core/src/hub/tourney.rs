@@ -342,6 +342,7 @@ impl Hub {
         let text = clean(m.get("text"), 240);
         if text.is_empty() { return Ok(()); }
         if incl_s(&self.tournaments[&tid]["hub"]["muted"], &self.me(cid)) { return Err(terr("muted", "An organizer muted you in this tournament's chat.")); }
+        self.chat_game(cid)?;
         self.chat_slow(cid)?;
         let pid = self.me(cid);
         self.tn_chat_slow(&tid, &pid)?;

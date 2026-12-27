@@ -39,6 +39,8 @@ impl NHub {
         let s = |k: &str| o.get(k).and_then(Value::as_str).map(String::from);
         self.h.min_version = s("minVersion").filter(|x| !x.is_empty());
         self.h.download_url = s("downloadUrl");
+        self.h.launcher_keys = o.get("launcherKeys").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+        self.h.chat_needs_game = o.get("chatNeedsGame").and_then(Value::as_bool).unwrap_or(false);
         if let Some(ms) = o.get("offerMs").and_then(Value::as_f64).filter(|x| *x != 0.0) { self.h.offer_ms = ms; }
         self.h.fixed_random = o.get("fixedRandom").and_then(Value::as_f64);
         self.h.netcode = o.get("netcode").and_then(Value::as_i64);

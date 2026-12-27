@@ -69,6 +69,12 @@ Copy-Item (Join-Path $root 'game\ue4ss\SC6NetplayProbe\Scripts\main.lua') (Join-
 $utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM (Windows PowerShell 5.1 would write one)
 [IO.File]::WriteAllText((Join-Path $app 'config.json'), (@{ lobby = $Lobby } | ConvertTo-Json), $utf8)
 Set-Content (Join-Path $app 'version.txt') $version -Encoding ascii
+# the official launcher's proof for the public server (bridge\src\launcherproof.js); installer\launcher.key is never committed
+$key = Join-Path $PSScriptRoot 'launcher.key'
+if (Test-Path $key) {
+  & $NodeExe (Join-Path $PSScriptRoot 'seal.mjs') $app $key
+  if ($LASTEXITCODE) { throw 'could not seal the launcher' }
+} else { Write-Warning 'no installer\launcher.key: this build cannot join the public server' }
 
 # ---- game folder: UE4SS (this PC's working build, player settings) + the mod ----
 Copy-Item (Join-Path $GameDir 'dwmapi.dll') $game

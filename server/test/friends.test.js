@@ -184,3 +184,66 @@ test('friend requests need a login', () => {
   const c = client(); c.send({ t: 'friend.list' });
   assert.equal(c.last('error').code, 'not_logged_in');
 });
+
+// ---------- lobby invites ----------
+const openLobby = (c, extra = {}) => { c.send({ t: 'lobby.create', name: 'Sets', ...extra }); return c.last('lobby.state').lobby.id; };
+
+test('lobby.invite: a friend gets the invite and joins, a locked lobby without its password', () => {
+  const { player } = setup();
+  const a = player('Alpha'), b = player('Bravo'); befriend(a, b);
+  const id = openLobby(a, { password: 'secret' });
+  a.send({ t: 'lobby.invite', id: b.player.id });
+  assert.equal(a.last('lobby.invite.sent').player.username, 'Bravo');
+  const inv = b.last('lobby.invited');
+  assert.equal(inv.from.username, 'Alpha'); assert.equal(inv.lobby.id, id); assert.equal(inv.lobby.name, 'Sets');
+  assert.ok(!JSON.stringify(b.inbox).includes('secret'));
+  b.send({ t: 'lobby.join', lobbyId: id });
+  assert.equal(b.last('error'), undefined);
+  assert.equal(b.last('lobby.state').lobby.members.length, 2);
+});
+
+test('lobby.invite: used once, so a player the host removed needs the password again', () => {
+  const { player, clock } = setup();
+  const a = player('Alpha'), b = player('Bravo'); befriend(a, b);
+  const id = openLobby(a, { password: 'secret' });
+  a.send({ t: 'lobby.invite', id: b.player.id }); b.send({ t: 'lobby.join', lobbyId: id });
+  a.send({ t: 'lobby.kick', playerId: b.player.id }); clock.advance(5000);
+  b.send({ t: 'lobby.join', lobbyId: id });
+  assert.equal(b.last('error').code, 'bad_password');
+});
+
+test('lobby.invite: friends only, not blocked, not offline, not yourself, not already there, and from a lobby', () => {
+  const { player, clock } = setup();
+  const a = player('Alpha'), b = player('Bravo'), c = player('Charlie');
+  befriend(a, b);
+  a.send({ t: 'lobby.invite', id: b.player.id }); assert.equal(a.last('error').code, 'no_lobby');
+  const id = openLobby(a);
+  a.send({ t: 'lobby.invite', id: c.player.id }); assert.equal(a.last('error').code, 'not_friends');
+  a.send({ t: 'lobby.invite', id: a.player.id }); assert.equal(a.last('error').code, 'not_friends');
+  b.send({ t: 'lobby.join', lobbyId: id }); clock.advance(5000);
+  a.send({ t: 'lobby.invite', id: b.player.id }); assert.equal(a.last('error').code, 'already_here');
+  b.send({ t: 'friend.block', id: a.player.id });
+  b.send({ t: 'lobby.leave' });
+  a.send({ t: 'lobby.invite', id: b.player.id }); assert.equal(a.last('error').code, 'not_friends');
+  b.send({ t: 'friend.unblock', id: a.player.id }); befriend(a, b); b.close();
+  a.send({ t: 'lobby.invite', id: b.player.id }); assert.equal(a.last('error').code, 'offline');
+  assert.equal(b.all('lobby.invited').length, 0); assert.equal(c.all('lobby.invited').length, 0);
+});
+
+test('lobby.invite: one invite per friend per 20 s, a decline tells the sender, and it ends when the sender leaves', () => {
+  const { player, clock } = setup();
+  const a = player('Alpha'), b = player('Bravo'), c = player('Charlie'); befriend(a, b);
+  const id = openLobby(a, { password: 'secret' });
+  c.send({ t: 'lobby.join', lobbyId: id, password: 'secret' });
+  a.send({ t: 'lobby.invite', id: b.player.id }); a.send({ t: 'lobby.invite', id: b.player.id });
+  assert.equal(a.last('error').code, 'slow_down'); assert.equal(b.all('lobby.invited').length, 1);
+  b.send({ t: 'lobby.invite.decline', lobbyId: id });
+  assert.equal(a.last('lobby.invite.declined').by.username, 'Bravo');
+  b.send({ t: 'lobby.invite.decline', lobbyId: id });
+  assert.equal(a.all('lobby.invite.declined').length, 1, 'only an open invite can be declined');
+  clock.advance(21_000);
+  a.send({ t: 'lobby.invite', id: b.player.id }); assert.equal(b.all('lobby.invited').length, 2);
+  a.send({ t: 'lobby.leave' });
+  b.send({ t: 'lobby.join', lobbyId: id });
+  assert.equal(b.last('error').code, 'bad_password');
+});

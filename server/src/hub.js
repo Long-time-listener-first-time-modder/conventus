@@ -14,14 +14,14 @@ export function compareVersions(a, b) {
 }
 
 export class Hub {
-  constructor(accounts, { now = () => Date.now(), random = null, minVersion = null, downloadUrl = null, log = () => {}, offerMs, netcode = null } = {}) {
+  constructor(accounts, { now = () => Date.now(), random = null, minVersion = null, downloadUrl = null, log = () => {}, offerMs, netcode = null, launcherKeys = [], chatNeedsGame = false } = {}) {
     this.accounts = accounts;
     this._n = accounts._n;
     this.now = now;
     this.log = log;
     this.udpSend = null;
     this._sends = new Map();
-    this._n.configure({ minVersion, downloadUrl, netcode, offerMs: offerMs ?? null, fixedRandom: typeof random === 'function' ? random() : null });
+    this._n.configure({ minVersion, downloadUrl, netcode, launcherKeys, chatNeedsGame, offerMs: offerMs ?? null, fixedRandom: typeof random === 'function' ? random() : null });
   }
   _out(list) {
     for (const o of list) {

@@ -19,6 +19,8 @@ import { centreArt, nameEms } from './vs-art.js';
 import { createLook } from './look.js';
 import { createHealthBars } from './healthbars.js';
 import { createDownloads } from './downloads.js';
+import { createGallery } from './gallery.js';
+import { versionLine } from './version-line.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, DIRS, backTarget, backStep, firstOption } from './spatial-nav.js';
 import { createOsk, isTextField } from './osk.js';
@@ -114,7 +116,7 @@ function connect() {
     return;
   }
   S.ws = ws;
-  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); S.token = loadToken(url); if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode, caps: CAPS }); };
+  ws.onopen = () => { S.online = true; renderTitle(); uiLog('lobby connected'); S.token = loadToken(url); };
   ws.onmessage = ev => { const m = JSON.parse(ev.data); (H[m.t] ?? (() => {}))(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
@@ -125,6 +127,11 @@ function connect() {
     else if (was !== false) toast('Lost connection to the server. Reconnecting…');
     setTimeout(connect, 2000);
   };
+}
+/** Once per connection: SOULCALIBUR VI runs here (the public server opens the chat only to accounts that have the game). */
+function tellGame() {
+  if (S.gameTold || !S.me || !['ready', 'loading', 'battle', 'training', 'creation', 'busy'].includes(S.game)) return;
+  S.gameTold = true; send({ t: 'game.seen' });
 }
 /** A line in the launcher log (via the bridge): what the launcher sent or could not send to the lobby server. */
 const uiLog = text => S.bridge?.send?.({ t: 'ui-log', text });
@@ -137,10 +144,19 @@ function validServer(u) { try { const x = new URL(u); return /^wss?:$/.test(x.pr
 
 // ---------- message handlers ----------
 const H = {
-  hello(m) { S.roster = m.roster; },
+  async hello(m) {
+    S.roster = m.roster; S.gameTold = false;
+    const ws = S.ws;
+    if (m.nonce) {   // the public server only takes the official launcher (bridge/src/launcherproof.js)
+      let proof = null; try { proof = (await (await fetch('/launcher-proof?nonce=' + encodeURIComponent(m.nonce))).json()).proof; } catch {}
+      if (S.ws !== ws) return;
+      send({ t: 'launcher.proof', proof });
+    }
+    if (S.token) send({ t: 'resume', token: S.token, version: CONFIG?.version, netcode: CONFIG?.netcode, caps: CAPS });
+  },
   welcome(m) {
     setOffline(false);
-    S.me = m.player; noteAvatars(m.player); setAvatarLobby(serverUrl()); setTimeout(() => syncMyPicture(S, serverUrl()), 500); S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); saveToken(serverUrl(), m.token);
+    S.me = m.player; tellGame(); noteAvatars(m.player); setAvatarLobby(serverUrl()); setTimeout(() => syncMyPicture(S, serverUrl()), 500); S.token = m.token; if (m.filters) S.filters = m.filters; renderFilters(); saveToken(serverUrl(), m.token);
     $('.topbar').hidden = S.screen === 'title' || S.screen === 'login' || S.screen === 'firstrun'; renderMe();
     if (S.screen === 'login') go('home');
     renderTitle();
@@ -156,7 +172,7 @@ const H = {
     if (S.match?.prepared && m.re === 'cs.lock') { pickByHand(); toast(m.message); return; }
     if (S.rp && m.re === 'mm.queue') { rpRefused(m); return; }
     if (S.search?.lost) { S.search = null; renderSearch(); }   // the search could not go on (cooldown, busy, signed out)
-    if (m.code === 'outdated') {   // pre-alpha: this launcher is too old
+    if (m.code === 'outdated' || m.code === 'not_official') {   // too old, or not the released launcher
       // the link is always the Conventus releases page on GitHub (the bridge opens it), never an address the server sends:
       // any lobby, or anyone on an unencrypted link to it, could point players at a fake installer (review 2026-12-21)
       const msg = `${esc(m.message)}${S.bridge?.send ? ' <a href="#" data-releases>Download it here.</a>' : ''}`;
@@ -186,7 +202,7 @@ const H = {
     const joined = S.lobby?.id !== m.lobby.id;
     S.lobby = m.lobby; noteAvatars(m.lobby?.members);
     if (joined) lobbyNet();
-    if (S.screen !== 'lobby' && !S.match) { go('lobby'); drawLobbyChat(); }   // keep the lines: the history comes before this
+    if (S.screen !== 'lobby' && !S.match && (joined || S.screen !== 'friends')) { go('lobby'); drawLobbyChat(); }   // keep the lines: the history comes before this
     renderLobby();
   },
   'lobby.history'(m) { $('#chat-log').innerHTML = ''; S.lobbyChat = []; m.chat.forEach(addChat); },
@@ -390,6 +406,15 @@ function go(name) {
   if (S.match) S.watchStop?.();                           // a match of my own: the watch view (tournament.js) ends
   renderHints();
 }
+
+// the top bar's Friends button: its Back returns to the screen it was opened from, with the button highlighted again
+let friendsFrom = 'home';
+$('#friends-btn').onclick = () => {
+  if (S.screen === 'friends') return;
+  friendsFrom = S.screen; $('#friends-back').textContent = friendsFrom === 'home' ? '‹ Menu' : friendsFrom === 'lobby' ? '‹ Lobby' : '‹ Back';
+  go('friends');
+};
+$('#friends-back').onclick = () => { const to = friendsFrom === 'lobby' && !S.lobby ? 'browser' : friendsFrom; openedBy[to] = $('#friends-btn'); go(to); };
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
@@ -1323,11 +1348,13 @@ for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => music.un
 const sfxPrefs = () => ({ on: localStorage.getItem('sc6.sfxOn') !== '0', volume: Math.min(100, Math.max(0, Number(localStorage.getItem('sc6.sfxVolume') ?? 60))) });
 const sfx = createSfx(sfxPrefs());
 const burn = createBurn(), vsFire = createVsFire($('#screen-match')); setTimeout(drawChar, 1500);   // match found / VS screen fire
+// the picture gallery (gallery.js): health bars and themes are chosen in it
+const gallery = createGallery();
 // launcher themes (look.js): the theme picker, installer and editor in Options > Launcher; a theme's own music and sounds
-const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx });
+const look = createLook({ me: () => S.me?.username ?? null, onAudio: ({ music: m, sounds }) => { music.setOverride(m); sfx.setOverrides(sounds); }, toast: t => toast(t), sfx, gallery, onMore: () => downloads.open('theme', $('#opt-theme')) });
 look.start();
 // health bar packs (healthbars.js): Options > Advanced > Health bars, launcher only
-const healthBars = createHealthBars({ toast: t => toast(t) });
+const healthBars = createHealthBars({ toast: t => toast(t), gallery, onMore: () => downloads.open('bars', $('#bars-open')) });
 // extra ground textures, themes and health bars from the release page (downloads.js), launcher only
 const downloads = createDownloads({ toast: t => toast(t), onInstalled: type => { if (type === 'theme') look.refresh(); else if (type === 'bars') healthBars.render(); } });
 sfx.load(null);                                   // synthesized until the bridge has the game's sounds
@@ -1537,7 +1564,7 @@ function onBridge(m) {
   }
   if (m.t === 'probe_result') { send({ ...m, t: 'mm.probe_result' }); return; }
   if (m.t === 'offer-answer') { if (S.offer?.offerId === m.offerId) answerOffer(m.accept, true); return; }
-  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; renderGame(); bootUpdate(); rpGameReady(); return; }
+  if (m.t === 'game') { S.ctype = m.ctype ?? S.ctype; S.game = m.state; S.scene = m.scene ?? null; S.launching = !!m.launching; tellGame(); renderGame(); bootUpdate(); rpGameReady(); return; }
   if (m.t === 'practice-search') { onPracticeSearch(!!m.run); return; }
   if (m.t === 'firstrun') { onFirstRun(m); return; }
   if (m.t === 'art') { onArt(m); return; }
@@ -1742,6 +1769,7 @@ function renderTitle() {
   if (S.online === false) parts.push('Server unreachable');
   else if (S.me) parts.push(`Signed in as ${S.me.username}`);
   t.textContent = parts.join(' · ');
+  $('#title-version').textContent = versionLine(CONFIG);
 }
 function leaveTitle() { titleSaid = true; sfx.play('decide'); go(S.me || S.offline ? 'home' : 'login'); }
 $('#press-start').onclick = leaveTitle;
@@ -2252,8 +2280,8 @@ function renderHints() {
   else if (dlg?.id === 'padsetup-dialog') h.push(['<i class="pb">Enter</i>', 'Select'], ['<i class="pb">Esc</i>', 'Cancel']);   // its own A and B are not known yet
   else if (dlg?.id === 'rank-up') h.push([HINT.A, 'Continue']);
   else if (valueEdit?.el === el) h.push([HINT.LR, 'Change'], [HINT.A, 'Done'], [HINT.B, 'Done']);   // changing a value
-  else if (dlg) { const de = document.activeElement; if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
-    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) || de?.dataset.filter ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads'].includes(dlg.id) ? 'Close' : 'Cancel']); }
+  else if (dlg) { const de = document.activeElement; if (dlg.id === 'gallery') h.push([HINT.Y, 'More']); if (dlg.id === 'theme-editor' || dlg.id === 'downloads') h.push([HINT.LBRB, 'Tabs']);
+    if (dlg.id === 'arrange') { h.push([HINT.LBRB, 'Screens']); if (look.arranging()) h.push([HINT.DPAD, look.arranging() === 'size' ? 'Size' : 'Move']); } h.push(isValueControl(de) || de?.dataset.filter ? [HINT.A, 'Change'] : [HINT.A, isTextField(de) ? 'Type' : de?.type === 'checkbox' ? 'Toggle' : dlg.id === 'downloads' ? 'Select' : 'Confirm'], [HINT.B, ['stage-light', 'downloads', 'invite-dialog', 'gallery', 'gallery-menu'].includes(dlg.id) ? 'Close' : dlg.id === 'invited-dialog' ? 'Decline' : 'Cancel']); }
   else if (S.screen === 'title') h.push([HINT.A, 'Start']);
   else if (S.hdrTuning) h.push([HINT.DPAD, 'Move'], [HINT.A, isValueControl(el) ? 'Change' : el?.type === 'checkbox' ? 'Toggle' : 'Select'], [HINT.B, 'Done']);
   else if (S.screen === 'training' && (S.search || S.offer)) h.push(...(S.offer ? [[HINT.A, 'Select'], [HINT.B, 'Decline']] : [[HINT.B, 'Stop searching']]));
@@ -2321,7 +2349,7 @@ $('#update-dismiss').onclick = () => {
 function focusables(root = S.hdrTuning ? $('#hdr-opts') : $(`#screen-${S.screen}`)) {   // HDR tuning: only the column beside the game
   const sel = 'button:not([disabled]), input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), summary, a[href], .bars-card';
   // the search bar (Stop searching, a match offer's Accept / Decline) sits outside the screens: reachable by d-pad too
-  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel)];
+  const extra = root?.tagName === 'DIALOG' ? [] : [...$('#searching').querySelectorAll(sel), ...$('#update-banner').querySelectorAll(sel), ...$('#guard-banner').querySelectorAll(sel), ...$('#theme-test-bar').querySelectorAll(sel), ...(S.screen === 'friends' || S.hdrTuning ? [] : [$('#friends-btn')])];
   return [...(root ? root.querySelectorAll(sel) : []), ...extra].filter(el => el.offsetParent !== null);
 }
 /** Focus the nearest control going dir among list; nothing focused yet: the first one. true if focus moved. */
@@ -2419,6 +2447,7 @@ const PAD_KEYS = { 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRi
 const padPrev = {};
 function padKey(key) {
   if (osk.isOpen()) { osk.padKey(key); return; }
+  if (key === 'PadY' && gallery.padMenu()) return;                     // Y in the gallery: what else can be done
   if (key === 'PadY' && pp?.padMenu(document.activeElement)) return;   // Y on a player's name: their menu
   if (key === 'PadX' || key === 'PadY' || key === 'PadL3') return;
   const el = document.activeElement;

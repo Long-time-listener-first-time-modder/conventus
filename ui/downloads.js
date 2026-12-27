@@ -132,8 +132,6 @@ export function createDownloads({ toast = () => {}, onInstalled = () => {} } = {
     if (untouched() || document.activeElement?.classList.contains('tab')) first().focus();
   }
   $('#ground-open').onclick = e => open('ground', e.currentTarget);
-  $('#theme-more').onclick = e => open('theme', e.currentTarget);
-  $('#bars-more').onclick = e => open('bars', e.currentTarget);
   return { open, render: () => load(true),
     stepTab(dir) { show(TABS[(TABS.indexOf(tab) + dir + TABS.length) % TABS.length]); first().focus(); } };
 }

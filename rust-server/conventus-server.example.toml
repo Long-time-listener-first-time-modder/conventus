@@ -8,6 +8,8 @@
 # reports = "data/reports"
 # min_version = "0.1.0"      # turn away older launchers...
 # download_url = "https://example.org/SC6Netplay-Setup.exe"   # ...and send them here
+# launcher_key = ""          # only let launchers in that were built with this key (installer/launcher.key)
+# chat_needs_game = "yes"    # chat only once an account has run the game
 # offer_ms = 15000           # how long a ranked match offer waits
 # ui = "ui"                  # serve the launcher UI from a folder instead of the built-in copy
 # portraits = "portraits"

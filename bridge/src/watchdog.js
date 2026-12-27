@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { windowProcesses } from './appwindow.js';
+import { closeGameProcess } from './closegame.js';
 
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { windowsHide: true }, (err, out) => res(err ? '' : out)));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -24,15 +25,12 @@ export async function runWatchdog({ pid, marker, isAlive = alive, onGone, onWind
   return 'closed';
 }
 
-/** The game (asked to close, then forced after 10 s). */
+/** The game (asked to close, forced when it does not). */
 async function closeGame(log) {
   log('watchdog: the launcher stopped without Exit - closing SOULCALIBUR VI');
-  await run('taskkill', ['/IM', 'SoulcaliburVI.exe']);
-  for (let i = 0; i < 20; i++) {
-    if (!/SoulcaliburVI\.exe/i.test(await run('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/NH']))) break;
-    await sleep(500);
-  }
-  await run('taskkill', ['/IM', 'SoulcaliburVI.exe', '/F']);
+  const pid = async () => Number((await run('tasklist', ['/FI', 'IMAGENAME eq SoulcaliburVI.exe', '/FO', 'CSV', '/NH'])).match(/"SoulcaliburVI\.exe","(\d+)"/i)?.[1] ?? 0);
+  const game = await pid();
+  if (game) log(`watchdog: game ${await closeGameProcess(game, { running: async () => await pid() > 0 })}`);
 }
 /** The launcher's window (its own profile folder): gone with the launcher. */
 async function closeWindow(profile, browser) {

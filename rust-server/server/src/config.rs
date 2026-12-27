@@ -14,6 +14,8 @@ pub struct Config {
     pub portraits: Option<PathBuf>,
     pub min_version: Option<String>,
     pub download_url: Option<String>,
+    pub launcher_keys: Vec<String>,
+    pub chat_needs_game: bool,
     pub offer_ms: Option<f64>,
 }
 
@@ -31,6 +33,9 @@ Usage: conventus-server [options]
   --portraits <dir>    optional portrait images for /portraits/  (SC6_PORTRAITS)
   --min-version <v>    turn away older launchers                 (SC6_MIN_VERSION)
   --download-url <u>   where outdated launchers are sent         (SC6_DOWNLOAD_URL)
+  --launcher-key <k>   only let launchers in that have this key; several with commas
+                       (SC6_LAUNCHER_KEY; installer/launcher.key, best set by environment or settings file)
+  --chat-needs-game <yes|no>  chat only once an account has run the game (SC6_CHAT_NEEDS_GAME, default no)
   --offer-ms <n>       how long a ranked match offer waits       (SC6_OFFER_MS, default 15000)
   --config <file>      settings file (default <exe dir>/conventus-server.toml)
   --help               this text
@@ -38,7 +43,7 @@ Usage: conventus-server [options]
 Settings file keys use the flag names with underscores, e.g.  port = 7460  udp_port = 7461  data = \"data/accounts.json\".
 Relative paths in the settings file are relative to the file itself.";
 
-const KEYS: [&str; 11] = ["port", "udp_port", "bind", "udp_bind", "data", "reports", "ui", "portraits", "min_version", "download_url", "offer_ms"];
+const KEYS: [&str; 13] = ["port", "udp_port", "bind", "udp_bind", "data", "reports", "ui", "portraits", "min_version", "download_url", "offer_ms", "launcher_key", "chat_needs_game"];
 
 pub fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
@@ -105,6 +110,8 @@ pub fn load(args: &[String]) -> Result<Config, String> {
         portraits: path("portraits"),
         min_version: get("min_version").map(|x| x.0).filter(|s| !s.is_empty()),
         download_url: get("download_url").map(|x| x.0).filter(|s| !s.is_empty()),
+        launcher_keys: get("launcher_key").map(|x| x.0.split(',').map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect()).unwrap_or_default(),
+        chat_needs_game: get("chat_needs_game").is_some_and(|x| matches!(x.0.trim(), "yes" | "true" | "1")),
         offer_ms: get("offer_ms").and_then(|x| x.0.trim().parse::<f64>().ok()).filter(|x| *x > 0.0),
     })
 }

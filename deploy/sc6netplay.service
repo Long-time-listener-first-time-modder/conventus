@@ -18,6 +18,9 @@ Environment=SC6_REPORTS=/var/lib/sc6netplay/reports
 # pre-alpha: launchers older than this are turned away with the download link (leave empty to allow any)
 Environment=SC6_MIN_VERSION=0.1.0
 Environment=SC6_DOWNLOAD_URL=
+# the official launcher's key belongs in a drop-in only root can read, not here: Environment=SC6_LAUNCHER_KEY=...
+Environment=SC6_CHAT_NEEDS_GAME=yes
+LimitNOFILE=16384
 Restart=always
 RestartSec=3
 NoNewPrivileges=true

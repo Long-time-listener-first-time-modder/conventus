@@ -18,6 +18,8 @@ import { runProbe } from './probe.js';
 import { Offer } from './offer.js';
 import { readGameSettings, writeGameSettings, forceBorderless, GAME_SETTINGS_FILE } from './gamesettings.js';
 import { VERSION, NETCODE } from './config.js';
+import { gameBuild } from './gameversion.js';
+import { launcherKey, proofFor } from './launcherproof.js';
 import { checkModFiles } from './versionguard.js';
 import { RELEASES_PAGE } from './updatecheck.js';
 import http from 'node:http';
@@ -664,9 +666,14 @@ export class Agent {
       this.uiClosingAt = Date.now();
       req.resume(); res.writeHead(204); return res.end();
     }
+    if (url.pathname === '/launcher-proof') {            // the lobby server asks which launcher this is (launcherproof.js)
+      this.launcherKey ??= launcherKey(fileURLToPath(new URL('../..', import.meta.url)));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ proof: proofFor(url.searchParams.get('nonce'), this.launcherKey) }));
+    }
     if (url.pathname === '/config.json') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, netcode: NETCODE, roster: ROSTER, launcher: true, modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
+      return res.end(JSON.stringify({ lobby: this.lobbyUrl, version: VERSION, netcode: NETCODE, roster: ROSTER, launcher: true, gameBuild: gameBuild(this.gameDir), modDir: this.modDir, modDirOk: fs.existsSync(this.modDir) }));
     }
     const root = path.resolve(this.uiDir);
     let rel; try { rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); } catch { res.writeHead(400); return res.end(); }

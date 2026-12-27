@@ -219,7 +219,7 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .cs { max-width: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto auto;
   column-gap: var(--s5); row-gap: var(--s3); padding: var(--s4) var(--s5) var(--s4); overflow: hidden; height: 100%; }
 .cs-center { display: contents; }
-.cs-top { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: var(--s5); font-family: var(--display); color: var(--vellum-dim); }
+.cs-top { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 2; /* in front of the fighters' art, which reaches up here */ display: flex; align-items: center; justify-content: center; gap: var(--s5); font-family: var(--display); color: var(--vellum-dim); }
 .cs-step { color: #fff; -webkit-text-stroke: 1px #c9a14a; paint-order: stroke fill; font-size: 22px; text-shadow: 0 0 6px rgba(255,255,255,.28), 0 0 16px rgba(255,220,150,.18); }
 .cs-art-note { font-size: 13px; font-style: italic; color: var(--vellum-dim); }
 .cs-timer { font-size: 44px; font-weight: 900; color: var(--gilt); width: 2.2ch; text-align: center; }
@@ -340,10 +340,16 @@ dialog h3 { font-size: 22px; color: var(--gilt); margin-bottom: var(--s4); }
 .title-screen .sub { position: relative; color: var(--vellum-dim); margin: var(--s3) 0 var(--s7); letter-spacing: .08em; }
 .press-start { position: relative; background: none; border: 0; color: var(--gilt); font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; }
 .press-start:focus-visible { outline: none; text-shadow: 0 0 18px rgba(230,195,111,.7); }
+.title-version { position: relative; margin: var(--s2) 0 0; color: var(--vellum-dim); font-size: 13px; }
 .title-game { position: relative; margin-top: var(--s6); color: var(--vellum-dim); font-size: 14px; min-height: 1.4em; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 
 .game-chip { font-size: 13px; padding: 4px 10px; border: 1px solid rgba(230,195,111,.35); color: var(--vellum-dim); white-space: nowrap; }
+/* the top bar's Friends button: the chip beside it, as a button; not while a fighter is chosen or a match runs */
+button.game-chip { background: none; cursor: pointer; font-family: inherit; color: var(--vellum); }
+button.game-chip:hover:not(.pad-nav *) { color: var(--gilt); border-color: var(--gilt); }
+body:is([data-screen="select"], [data-screen="match"], [data-screen="training"], [data-screen="firstrun"]) #friends-btn { display: none; }
+body[data-screen="friends"] #friends-btn { color: var(--gilt); border-color: var(--gilt); cursor: default; }
 .game-chip[data-state="ready"] { color: var(--gilt); border-color: var(--gilt); }
 .game-chip[data-state="missing"] { color: #d9826f; border-color: #d9826f; }
 .menu-item.is-soon { opacity: .45; cursor: default; }
@@ -1369,6 +1375,10 @@ dialog.downloads { width: 860px; max-width: 92vw; padding: var(--s4) var(--s5); 
 .downloads .dl-item small { color: var(--vellum-dim); margin-top: 4px; }
 .downloads .btn { white-space: nowrap; }
 .downloads .dl-here { opacity: .6; cursor: default; }
+dialog.invited:not([open]) { display: none; }
+dialog.invited { width: 520px; padding: var(--s5); text-align: center; }
+#invite-dialog .dl-here { cursor: default; }
+.fr-actions .dl-here { opacity: .6; cursor: default; }
 .downloads .dl-ground { display: grid; gap: var(--s4); justify-items: center; align-content: center; min-height: 100%; text-align: center; padding: 0 var(--s4); }
 .downloads .dl-ground p { margin: 0; }
 .downloads .dl-ground .toggle-row { text-align: left; width: min(460px, 100%); }
@@ -1434,8 +1444,43 @@ body:has(.searching:not([hidden]) .offer:not([hidden])) :is(#screen-browser, #sc
 /* Options > Health bars (ui/healthbars.js): the picker, the buttons, then each picture as Game | Pack on a checkerboard
    (clear parts show as clear) */
 .options .tab-panel[data-panel="bars"] { display: grid; gap: var(--s3); align-content: start; }
-.bars-btns { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.bars-btns .btn { font-size: 13px; padding: var(--s1) var(--s3); }
+.bars-seen { font-size: 15px; margin: 0; color: var(--gilt); }
+.opt-pick { justify-self: start; min-width: min(320px, 100%); }
+/* the picture gallery (ui/gallery.js): the Downloads card; only the tiles scroll, and it ends above the button legend */
+dialog.gallery:not([open]) { display: none; }
+dialog.gallery { width: 1240px; max-width: 94vw; padding: var(--s4) var(--s5); }
+.gallery h2, .gallery .hint { margin: 0; }
+.gallery .gal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); width: 100%; height: calc(var(--vh) * 100 - 330px); min-height: 240px; max-height: 600px; }
+.gallery.gal-has-big .gal-body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.gallery:not(.gal-has-big) .gal-show { display: none; }
+.gallery.gal-side { width: 620px; margin-left: var(--s6); }
+#gallery.gal-side { background-color: rgb(12,11,16); }   /* the options behind it must not shine through */
+.gallery.gal-side::backdrop { background: rgba(4,5,12,.25); }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s3); align-content: start; overflow-y: auto; padding: 4px; scroll-padding: 8px; }
+.gal-tile { display: grid; grid-template-rows: auto auto 1.3em; gap: 4px; min-width: 0; padding: var(--s2); text-align: center; color: var(--vellum); background: var(--t-panel); border: 1px solid var(--bronze); cursor: pointer; }
+.gal-tile:is(:hover:not(.pad-nav *), :focus-visible), .pad-nav .gal-tile:focus { outline: 2px solid var(--gilt); outline-offset: 0; box-shadow: 0 0 14px var(--t-glow, rgba(255,210,122,.25)); }
+.gal-tile b { font-family: var(--display); font-weight: normal; font-size: 15px; color: var(--gilt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gal-tile small { color: var(--vellum-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gal-tile.in-use { border-color: var(--gilt); } .gal-tile.in-use small { color: var(--gilt); }
+.gal-pic { display: grid; place-items: center; aspect-ratio: 16 / 7; overflow: hidden; background: rgba(28,34,48,.85); container-type: inline-size; }
+.gal-plus { font-size: 40px; color: var(--gilt); }
+.gal-none { font-size: 12px; color: var(--vellum-dim); }
+.gal-shot { width: 100%; height: 100%; object-fit: contain; }
+.gal-show { margin: 0; display: grid; align-content: center; gap: var(--s3); text-align: center; min-width: 0; }
+.gal-big { display: grid; place-items: center; min-height: 200px; background: rgba(28,34,48,.85); border: 1px solid var(--bronze); overflow: hidden; container-type: inline-size; }
+.gal-show figcaption { font-family: var(--display); font-size: 22px; color: var(--gilt); overflow-wrap: anywhere; min-height: 1.4em; }
+/* the fight's bars from a pack's pictures: places in the game's 1770 x 266 frame picture */
+.hud { position: relative; display: block; width: 96%; aspect-ratio: 1770 / 266; }
+.hud img { position: absolute; }
+.hud-frame { inset: 0; width: 100%; height: 100%; }
+.hud-life { left: 2.9%; top: 51.5%; width: 39%; height: 8%; }
+.hud-life.p2 { left: auto; right: 2.9%; transform: scaleX(-1); }
+.hud-time { left: 44.75%; top: 6%; width: 10.5%; }
+/* a theme in small */
+.gal-theme { display: grid; place-items: center; width: 100%; height: 100%; background: radial-gradient(circle at 70% 20%, #6d1a1c, #14080c 70%) center / cover; }
+.gt-panel { display: grid; justify-items: center; gap: 2px; padding: 5px 18px; background: var(--t-panel); border: var(--t-borderW, 1px) solid var(--t-border); font-family: var(--t-bodyFont); }
+.gt-panel i { font: 18px/1.1 var(--t-font); color: var(--t-title); } .gt-panel em { font-style: normal; font-size: 11px; color: var(--t-text); }
+.gt-panel u { text-decoration: none; font-size: 10px; padding: 1px 10px; background: var(--t-selected); color: var(--t-selectedText); }
 .bars-preview { display: grid; gap: var(--s3); max-height: calc(var(--vh) * 30); overflow: auto; }
 .bars-shot { max-width: 100%; max-height: calc(var(--vh) * 28); object-fit: contain; justify-self: start; border: 1px solid var(--line, rgba(255,255,255,.2)); }
 .bars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s3); }

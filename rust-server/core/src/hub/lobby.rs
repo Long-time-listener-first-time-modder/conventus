@@ -3,6 +3,10 @@
 use super::util::*;
 use super::*;
 
+/// How long an invite to a lobby stays good, and how soon the same friend can be invited again.
+const INVITE_OPEN_MS: f64 = 600_000.0;
+const INVITE_AGAIN_MS: f64 = 20_000.0;
+
 /// A lobby's set length: games to win (First to N), 1..5; anything else -> 1 (or the nearest bound).
 pub(crate) fn first_to(v: Option<&Value>) -> f64 {
     let n = crate::js::to_number(v.unwrap_or(&Value::Null));
@@ -217,7 +221,7 @@ impl Hub {
         if !spectate && self.lobby_fighters(l, None) as f64 >= numf(&l["maxPlayers"], f64::NAN) { return Err(herr("lobby_full", "Lobby is full.")); }
         // the stored password is cut to 32 characters at create: cut the offered one the same way
         let offered = match m.get("password") { Some(Value::String(s)) => json!(js_slice(s, 32)), Some(v) => v.clone(), None => undef() };
-        if t(&l["password"]) {   // one guess a second per connection (findings PA-7)
+        if t(&l["password"]) && !self.lobby_invited(l, &pid) {   // one guess a second per connection (findings PA-7)
             let c = self.conns.get_mut(&cid).unwrap();
             if self.now - c.pw_guess < 1000.0 { return Err(herr("slow_down", "Wait a second before you try again.")); }
             if l["password"] != offered { c.pw_guess = self.now; return Err(herr("bad_password", "Wrong lobby password.")); }
@@ -227,6 +231,7 @@ impl Hub {
         self.leave_queue(&pid);
         let l = self.lobbies.get_mut(&lid).unwrap();
         l["members"].as_array_mut().unwrap().push(json!(pid));
+        if let Some(i) = l["invites"].as_object_mut() { i.shift_remove(&pid); }   // used once: a player the host removes needs a new one
         if spectate {   // a spectator watching no pair yet (lobby.watch picks one)
             if !l["watch"].is_object() { l["watch"] = json!({}); }
             l["watch"].as_object_mut().unwrap().insert(pid.clone(), json!([]));
@@ -260,6 +265,7 @@ impl Hub {
         if let (Some(w), Some(p)) = (l["watch"].as_object_mut(), pid.as_deref()) { w.shift_remove(p); }
         // challenges by or to the leaver end with their stay (an old notice must not start a match later)
         if let Some(ch) = l["challenges"].as_object_mut() { ch.retain(|k, v| Value::String(k.clone()) != pv && *v != pv); }
+        if let Some(i) = l["invites"].as_object_mut() { i.retain(|_, v| v["from"] != pv); }
         if arr(&l["members"]).is_empty() { self.lobbies.shift_remove(&lid); self.broadcast_stats(); return; }
         if l["host"] == pv {
             l["host"] = l["members"][0].clone();
@@ -270,6 +276,51 @@ impl Hub {
         let text = format!("{} left.", self.uname_str(pid.as_deref().unwrap_or("")));
         if self.lobbies.get(&lid).is_some_and(|l| arr(&l["members"]).len() < BIG_LOBBY) { self.system_chat(&lid, text); }   // big lobbies: no leave lines
         self.push_lobby(&lid);
+    }
+
+    /// An open invite lets this player in without the password (lobby.invite).
+    fn lobby_invited(&self, l: &Value, pid: &str) -> bool {
+        l["invites"].get(pid).is_some_and(|v| v["open"] == true && self.now - numf(&v["at"], f64::NEG_INFINITY) < INVITE_OPEN_MS)
+    }
+
+    /// lobby.invite {id}: asks an online friend into the lobby you are in.
+    pub(crate) fn on_lobby_invite(&mut self, cid: u64, m: &Value) -> HR {
+        let lid = self.my_lobby(cid)?;
+        let me = self.me(cid);
+        let to = m["id"].as_str().unwrap_or("").to_string();
+        if !self.are_friends(&me, &to) { return Err(herr("not_friends", "You can only invite your friends.")); }
+        let name = self.uname_str(&to);
+        if !self.online.contains_key(&to) { return Err(herr("offline", &format!("{name} is offline."))); }
+        let l = &self.lobbies[&lid];
+        if incl_s(&l["members"], &to) { return Err(herr("already_here", &format!("{name} is already in this lobby."))); }
+        if self.in_active_match(&to).is_some() || self.tn_busy(&to).is_some() { return Err(herr("busy", &format!("{name} is in a match."))); }
+        let now = self.now;
+        if l["invites"].get(&to).is_some_and(|v| now - numf(&v["at"], f64::NEG_INFINITY) < INVITE_AGAIN_MS) {
+            return Err(herr("slow_down", &format!("{name} was just invited. Give them a moment.")));
+        }
+        self.challenge_slow(cid)?;
+        let l = self.lobbies.get_mut(&lid).unwrap();
+        if !l["invites"].is_object() { l["invites"] = json!({}); }
+        let inv = l["invites"].as_object_mut().unwrap();
+        inv.retain(|_, v| now - numf(&v["at"], f64::NEG_INFINITY) < INVITE_OPEN_MS);
+        inv.insert(to.clone(), json!({ "from": me, "at": now, "open": true }));
+        let l = &self.lobbies[&lid];
+        let msg = json!({ "t": "lobby.invited", "from": self.member_view(Some(&me)),
+            "lobby": { "id": l["id"], "name": l["name"], "players": self.lobby_fighters(l, None), "maxPlayers": l["maxPlayers"] } });
+        self.to_player(&to, msg);
+        self.send(cid, json!({ "t": "lobby.invite.sent", "player": { "id": to, "username": name } }));
+        Ok(())
+    }
+
+    /// lobby.invite.decline {lobbyId}: closes the invite and tells who sent it. The time stays, so it is not sent again at once.
+    pub(crate) fn on_lobby_invite_decline(&mut self, cid: u64, m: &Value) {
+        let me = self.me(cid);
+        let Some(l) = m["lobbyId"].as_str().and_then(|id| self.lobbies.get_mut(id)) else { return };
+        let Some(v) = l["invites"].get_mut(&me).filter(|v| v["open"] == true) else { return };
+        v["open"] = json!(false);
+        let from = v["from"].as_str().unwrap_or("").to_string();
+        let by = self.member_view(Some(&me));
+        self.to_player(&from, json!({ "t": "lobby.invite.declined", "by": by }));
     }
 
     pub(crate) fn on_lobby_kick(&mut self, cid: u64, m: &Value) -> HR {
@@ -301,6 +352,7 @@ impl Hub {
         }
         let recent = self.lobby_chat.get(&lid).map(|v| v.iter().filter(|t| now - **t < LOBBY_CHAT_WINDOW_MS).count()).unwrap_or(0);
         if recent >= LOBBY_CHAT_MAX_IN_WINDOW { return Err(herr("chat_busy", "The chat is busy. Wait a moment and send it again.")); }
+        self.chat_game(cid)?;
         self.chat_slow(cid)?;
         let times = self.lobby_chat.entry(lid.clone()).or_default();
         times.retain(|t| now - t < LOBBY_CHAT_WINDOW_MS);

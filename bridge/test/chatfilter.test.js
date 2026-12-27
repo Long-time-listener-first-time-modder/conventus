@@ -40,3 +40,19 @@ test('every slur of the player-name filter is in the chat list and masked; its o
   for (const t of of('tok:')) { assert.ok(CHAT_WORDS.tok.includes(t), 'tok term missing from chatfilter-words.js'); assert.ok(isRude(t)); }
   for (const t of of('ok:')) { assert.ok(CHAT_WORDS.ok.includes(t), 'ok word missing from chatfilter-words.js'); assert.equal(isRude(t), false); }
 });
+
+test('a word spelled out with spaces, dots or dashes between its letters is masked as a whole', () => {
+  assert.equal(maskChat('f u c k you'), '**** you');
+  assert.equal(maskChat('oh s  h  i  t!'), 'oh ****!');
+  assert.equal(maskChat('f. u. c. k'), '****');
+  assert.equal(maskChat('f - u - c - k off'), '**** off');
+  assert.equal(maskChat('F U C K Y O U'), '*******');
+  assert.equal(maskChat('sss h 1 t'), '****');
+  assert.equal(maskChat('you d i c k'), 'you ****');
+  assert.equal(maskChat('f u c k and s h i t'), '**** and ****');
+});
+
+test('spaced letters and numbers that spell nothing strong are kept, and whole words are never joined', () => {
+  for (const s of ['g g w p', 'this hit', 'I a m ready', 'best of 3 4 5 5', '4 5 5', 'press A B X Y', 'a - b - c', 'S H I N Y', '5 - 5', 'as s'])
+    assert.equal(maskChat(s), s, s);
+});

@@ -30,6 +30,8 @@ impl Hub {
     fn frec(&self, pid: &str, k: &str) -> Vec<String> { self.accounts.get(pid).map(|p| fids(p, k)).unwrap_or_default() }
     fn fedit(&mut self, pid: &str, f: impl FnOnce(&mut Value)) { if let Some(p) = self.accounts.get_mut(pid) { f(p); } }
 
+    pub(crate) fn are_friends(&self, a: &str, b: &str) -> bool { self.frec(a, "friends").iter().any(|x| x == b) }
+
     /// What a player is doing: offline, menu, queue, match or tournament.
     pub(crate) fn presence(&self, pid: &str) -> &'static str {
         if !self.online.contains_key(pid) { return "offline"; }

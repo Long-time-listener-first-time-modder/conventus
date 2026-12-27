@@ -19,7 +19,7 @@ import { validatePack, frameIcon, recolorPicture, barAsDrawn, barUnslant, LIFE_S
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
 import { barsMethods, DEFAULT_PACK, BARS_BUILD } from '../src/healthbars-agent.js';
 import { readZip, writeZip } from '../src/themes.js';
-import { barsOptions, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
+import { barsTiles, barsCards, applyText, GAME_OWN } from '../../ui/healthbars.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6bars-'));
 const KEY = crypto.createHash('sha256').update('bars test key').digest();
@@ -656,8 +656,7 @@ test('the shipped pack (Conventus Gilt) is whole: no warnings, its look, font an
 test('Options > Advanced > Health bars: picker rows, preview cards and the line after Apply', () => {
   const index = { applied: 'neon', packs: [{ id: 'neon', name: 'Neon', author: 'Kit' }, { id: 'gold', name: 'Gold', author: '' }],
     game: { state: 'ready', pictures: [{ name: 'T_LifeGauge_Fill', w: 16, h: 4, png: 'T_LifeGauge_Fill.png' }] } };
-  assert.deepEqual(barsOptions(index), [{ value: GAME_OWN, label: "The game's own" }, { value: 'neon', label: 'Neon - Kit (in use)' }, { value: 'gold', label: 'Gold' }]);
-  assert.equal(barsOptions({ packs: [] })[0].label, "The game's own (in use)");
+  assert.deepEqual(barsTiles(index).map(t => [t.id, t.inUse]), [[GAME_OWN, false], ['neon', true], ['gold', false]]);
   assert.deepEqual(barsCards(index, '', null), [{ name: 'T_LifeGauge_Fill', game: '/healthbars/game/T_LifeGauge_Fill.png', pack: null, size: '16x4', note: '' }]);
   const cards = barsCards(index, 'neon', { pictures: { t_lifegauge_fill: 'a b.png', T_Other: 'o.png' } });
   assert.equal(cards[0].pack, '/healthbars/neon/a%20b.png'); assert.equal(cards[0].game, '/healthbars/game/T_LifeGauge_Fill.png');

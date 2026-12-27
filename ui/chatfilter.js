@@ -31,9 +31,22 @@ export function isRude(word, words = CHAT_WORDS) {
   return false;
 }
 
+// letters written one by one ("f u c k", "f. u. c. k"): one character (repeated or not) at a time, 3 or more in a row
+const SPELLED = /(?<![\p{L}\p{N}@$!])([\p{L}\p{N}@$!])\1*(?:[^\p{L}\p{N}@$!]*\s[^\p{L}\p{N}@$!]*([\p{L}\p{N}@$!])\2*(?![\p{L}\p{N}@$])){2,}/gu;
+
+/** A run of single letters that spells a strong word anywhere in it becomes asterisks as a whole; mostly numbers ("4 5 5") never do. */
+function maskSpelled(run, words) {
+  const parts = run.match(/([\p{L}\p{N}@$!])\1*/gu);
+  for (let i = 0; i < parts.length; i++) for (let j = i + 3; j <= parts.length; j++) {
+    const w = parts.slice(i, j);
+    if (w.filter(p => /\p{L}/u.test(p)).length * 2 > w.length && isRude(w.join(''), words)) return '*'.repeat(Math.max(4, parts.length));
+  }
+  return run;
+}
+
 /** The chat line with every too-strong word turned into asterisks (its length); punctuation and spacing are kept. */
 export function maskChat(text, words = CHAT_WORDS) {
-  return String(text ?? '').replace(/[^\s]+/g, tok => {
+  return String(text ?? '').replace(SPELLED, run => maskSpelled(run, words)).replace(/[^\s]+/g, tok => {
     const m = tok.match(/^([^\p{L}\p{N}@$]*)(.*?)([^\p{L}\p{N}]*)$/u);
     const [, lead, core, trail] = m ?? ['', '', tok, ''];
     if (!core || !isRude(core, words)) return tok;

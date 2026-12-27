@@ -27,6 +27,12 @@ pub fn wall_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
 }
 
+/// A random value for the launcher's proof (hub connect).
+pub(crate) fn random_nonce() -> String {
+    let mut b = [0u8; 24];
+    rand::thread_rng().fill_bytes(&mut b);
+    URL_SAFE_NO_PAD.encode(b)
+}
 fn random_id() -> String {
     let mut b = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut b);
@@ -271,6 +277,17 @@ impl AccountStore {
         token
     }
 
+    /// This account's launcher has seen the game run (chat, hub chat_game); kept with the account.
+    pub fn mark_game(&mut self, id: &str) {
+        if self.has_game(id) { return; }
+        if let Some(p) = self.players.get_mut(id) { p["hasGame"] = json!(true); self.save_soon(); }
+    }
+    pub fn has_game(&self, id: &str) -> bool {
+        let Some(p) = self.players.get(id) else { return false };
+        p["hasGame"] == json!(true) || f(p, "casualGames", 0.0) > 0.0
+            || crate::ladders::LADDERS.iter().any(|n| f(crate::ladders::ladder(p, n), "rankedGames", 0.0) > 0.0)
+    }
+
     pub fn get(&self, id: &str) -> Option<&Value> { self.players.get(id) }
     pub fn get_mut(&mut self, id: &str) -> Option<&mut Value> { self.players.get_mut(id) }
 
@@ -280,7 +297,7 @@ impl AccountStore {
     pub fn public_profile(&self, id: &str) -> Value {
         let Some(p) = self.players.get(id) else { return Value::Null };
         let mut o: Map<String, Value> = p.as_object().cloned().unwrap_or_default();
-        for k in ["pw", "recent", "filters", "friends", "friendIn", "friendOut", "blocked", "regAddr"] { o.shift_remove(k); }
+        for k in ["pw", "recent", "filters", "friends", "friendIn", "friendOut", "blocked", "regAddr", "hasGame"] { o.shift_remove(k); }
         let mut views = Map::new();
         for name in crate::ladders::LADDERS {
             let l = crate::ladders::ladder(p, name);

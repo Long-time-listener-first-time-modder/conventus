@@ -11,6 +11,7 @@ import { Agent, DEFAULT_MOD_DIR, findModDir, gameProcess, launchGame } from './a
 import { ROOT, spawnPractice } from './practice.js';
 import { FakeGame } from './fakegame.js';
 import { loadConfig, VERSION } from './config.js';
+import { closeGameProcess, cloudWait } from './closegame.js';
 import { createUpdateChecker } from './updatecheck.js';
 import { openSessionLog } from './logfile.js';
 import { appArgs, findBrowser, prepareProfile, windowProcesses } from './appwindow.js';
@@ -93,7 +94,7 @@ sessionLog.write(`launcher: version ${VERSION}`);                   // a report 
 // the window closed from the taskbar / Alt+F4 / a crash and did not come back: exit fully, like the menu's Exit (the
 // game closes too). Alt+F4 / Close tell the bridge first (the page's /closing beacon), so that takes about a second.
 if (!noEdge) setInterval(() => { if (agent.orphaned() && !agent.quitting) { agent.log('launcher: window closed - exiting'); quit(); } }, 500).unref();
-agent.closeGameFn = noGame || fake ? null : () => closeGame();
+agent.closeGameFn = noGame || fake ? null : () => closeGame(true);
 agent.focusWindowFn = () => focusWindow();
 agent.placeLauncherFn = rect => placeWindow(rect);   // Options > Game > Screen: the launcher goes there too   // Options > game graphics: restart to apply
 
@@ -152,18 +153,18 @@ function askRunningToFocus() {
 // Exit from the launcher menu: close the game if the launcher started it (a game that was already running is left
 // alone), close the launcher window, stop.
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { windowsHide: true }, () => res()));
-async function closeGame() {
+async function closeGame(again = false) {   // again: it is started again after this, so Steam Cloud gets the time to send the saves
   const proc = await gameProcess();
   if (!proc) return;
-  await run('taskkill', ['/PID', String(proc.pid)]);
-  for (let i = 0; i < 20 && await gameProcess(); i++) await new Promise(r => setTimeout(r, 500));
-  if (await gameProcess()) await run('taskkill', ['/PID', String(proc.pid), '/F']);
-  agent.log('launcher: game closed');
+  const cloud = again ? cloudWait() : null;
+  const how = await closeGameProcess(proc.pid, { running: async () => !!(await gameProcess()) });
+  agent.log(`launcher: game ${how}`);
+  if (cloud) { agent.lastRelaunch = Date.now(); agent.log(`launcher: Steam Cloud: ${await cloud()}`); }
 }
 async function restartGame() {
   agent.setWindow('hide');
   agent.lastRelaunch = Date.now();              // the watchdog must not relaunch while the game is still closing
-  await closeGame();
+  await closeGame(true);
   agent.lastRelaunch = 0;                       // closed: the next game poll (state 'missing') starts it again
 }
 async function quit() {

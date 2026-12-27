@@ -49,10 +49,18 @@
   <canvas class="land" id="bg-front"></canvas>
   <video id="bg-video" muted loop playsinline preload="auto" disablepictureinpicture></video>
 </div>
+<!-- a friend's invite to a lobby; before everything else, so it takes the keys over any window that is open (ui/friends.js) -->
+<dialog class="frame training-card invited" id="invited-dialog" aria-labelledby="invited-title">
+  <svg class="spin" aria-hidden="true"><use href="#astrolabe"/></svg>
+  <h2 id="invited-title">Lobby invite</h2>
+  <p id="invited-text"></p>
+  <div class="row"><button class="btn" type="button" id="invited-no" data-sfx="cancel">Decline</button><button class="btn btn-gilt" type="button" id="invited-yes">Join</button></div>
+</dialog>
 <div id="app">
   <header class="topbar" hidden>
     <div class="brand"><svg class="mark"><use href="#astrolabe"/></svg><span>SOUL CALIBUR VI <small>Conventus</small></span></div>
     <div class="presence" id="presence"></div>
+    <button class="game-chip needs-server" id="friends-btn" type="button">Friends<span id="friends-badge"></span></button>
     <span class="game-chip" id="game-chip" hidden></span>
     <div class="boot-mini" id="boot-mini" hidden><i></i></div>
     <button class="plate" id="me-plate" type="button"></button>
@@ -68,6 +76,7 @@
       <div class="boot-text"><span id="boot-text"></span><span id="boot-pct"></span></div>
     </div>
     <p class="title-game" id="title-game"></p>
+    <p class="title-version" id="title-version"></p>
   </section>
 
   <!-- FIRST RUN: the game has never reached its main menu on this PC (bridge/src/firstrun.js) -->
@@ -121,7 +130,6 @@
       <button class="menu-item offline-only" id="offline-practice"><b>Practice</b><span>The game's Training mode. No account or server needed.</span></button>
       <button class="menu-item needs-server" data-go="casual"><b>Casual</b><span>Quick matches, lobbies, practice.</span></button>
       <button class="menu-item needs-server" data-go="ranked"><b>Ranked</b><span>Rated games. Your tier rises and falls.</span></button>
-      <button class="menu-item needs-server" data-go="friends"><b>Friends<span id="friends-badge"></span></b><span>See who is online and what they are doing. Add by name.</span></button>
       <button class="menu-item needs-server" data-go="tournaments"><b>Tournament</b><span>Double elimination brackets up to 500 players, with staff roles and stream tools.</span></button>
       <button class="menu-item" id="creator-btn"><b>Character creator</b><span>Make and edit fighters in the game's own creator.</span></button>
       <button class="menu-item" data-go="options"><b>Options</b><span>Game graphics and sound, theme, account.</span></button>
@@ -244,13 +252,9 @@
       </div>
       <div class="tab-panel" data-panel="launcher" data-back-to="#screen-options .tab.is-on" hidden>
         <div class="theme-row">
-          <label class="opt-row">Theme<select id="opt-theme"></select></label>
+          <div class="opt-row"><span>Theme</span><button class="btn opt-pick" type="button" id="opt-theme">Default</button></div>
           <div class="theme-btns">
-            <button class="btn" type="button" id="theme-more">Get more</button>
-            <button class="btn" type="button" id="theme-install">Install theme</button>
             <button class="btn" type="button" id="theme-edit">Theme editor</button>
-            <button class="btn" type="button" id="theme-export" hidden>Export</button>
-            <button class="btn" type="button" id="theme-delete" hidden>Delete</button>
           </div>
         </div>
         <input type="file" id="theme-file" accept=".sc6theme" hidden>
@@ -302,20 +306,12 @@
         <!-- Health bars: packs of pictures that take the place of the game's own health bars (ui/healthbars.js,
              bridge/src/healthbars-agent.js). Only this PC's game shows them. -->
         <div class="tab-panel" data-panel="bars" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
-          <label class="opt-row">Health bars<select id="bars-pick"></select></label>
-          <div class="row bars-btns">
-            <button class="btn btn-gilt" type="button" id="bars-apply">Apply</button>
-            <button class="btn" type="button" id="bars-more">Get more</button>
-            <button class="btn" type="button" id="bars-install">Install pack</button>
-            <button class="btn" type="button" id="bars-starter">Make your own</button>
-            <button class="btn" type="button" id="bars-export" hidden>Export</button>
-            <button class="btn" type="button" id="bars-delete" hidden>Delete</button>
-            <button class="btn" type="button" id="bars-folder">Open folder</button>
-          </div>
+          <div class="opt-row"><span>Health bars</span><button class="btn opt-pick" type="button" id="bars-open">The game's own</button></div>
           <input type="file" id="bars-file" accept=".sc6bars" hidden>
           <p class="hint" id="bars-status"></p>
+          <h3 class="bars-seen" id="bars-seen"></h3>
           <div class="bars-preview" id="bars-preview"></div>
-          <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so Apply restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up in this list.</p>
+          <p class="hint">Only you see your health bars: your opponent and viewers see their own. The game loads them when it starts, so choosing others restarts it (never during a match). Or put .sc6bars files in the packs folder: they show up with the others.</p>
         </div>
         <div class="tab-panel" data-panel="trouble" data-back-to="#screen-options .sub-tabs .tab.is-on" hidden>
           <div class="perf-toggles">
@@ -379,7 +375,7 @@
   <!-- FRIENDS -->
   <section class="screen" id="screen-friends" hidden>
     <div class="screen-head">
-      <button class="back" data-go="home">‹ Menu</button>
+      <button class="back" id="friends-back">‹ Menu</button>
       <h2>Friends</h2>
       <div class="head-tools"><form class="tn-code-form" id="fr-add-form"><input id="fr-add-name" data-autofocus maxlength="16" placeholder="Player name" autocomplete="off" aria-label="Add a friend by name"><button class="btn btn-gilt">Add friend</button></form><button class="btn" id="fr-refresh" type="button">Refresh</button></div>
     </div>
@@ -540,7 +536,7 @@
     <div class="screen-head">
       <button class="back" id="leave-lobby">‹ Leave lobby</button>
       <h2 id="lobby-name"></h2>
-      <div class="head-tools"><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
+      <div class="head-tools"><button class="btn" id="lobby-invite" type="button">Invite friends</button><button class="btn" id="btn-check" type="button" title="See which game button each of your buttons presses">Button check</button><select id="lobby-ft" title="Games to win a set (host)" hidden><option value="1">First to 1</option><option value="2">First to 2</option><option value="3">First to 3</option><option value="4">First to 4</option><option value="5">First to 5</option></select><span class="pill" id="lobby-meta"></span></div>
     </div>
     <!-- chat on the left; on the right who is looking to fight (top) and who is not searching (bottom: fights, chatters).
          LT / RT (Page Up / Page Down) jump between the three (app.js lobbyZone). -->
@@ -700,6 +696,12 @@
     <p class="hint" id="dl-status" role="status"></p>
     <div class="row"><button class="btn" type="button" id="dl-again" hidden>Try again</button><button class="btn" type="button" id="dl-done">Done</button></div>
   </dialog>
+  <!-- LOBBY: invite friends (ui/friends.js) -->
+  <dialog class="frame training-card downloads" id="invite-dialog" aria-labelledby="invite-title">
+    <h2 id="invite-title">Invite friends</h2>
+    <div class="dl-list"><table class="lobbies"><tbody id="invite-rows"></tbody></table><p class="hint dl-none" id="invite-empty">None of your friends are online.</p></div>
+    <div class="row"><button class="btn" type="button" id="invite-done">Done</button></div>
+  </dialog>
   <dialog class="frame" id="report-dialog">
     <h3>Send report</h3>
     <p class="hint">Only these files are sent: the mod's own logs and, if the game crashed, Windows' crash records for it. Your Windows user name and IP addresses are removed. Nothing else on your PC is read.</p>
@@ -792,6 +794,17 @@
   <dialog class="frame" id="acct-del-sure"><h3>Are you sure?</h3><p>The account will be gone for good.</p>
     <div class="row end"><button class="btn" type="button" id="acct-del-no" data-sfx="cancel">No, keep it</button><button class="btn btn-gilt" type="button" id="acct-del-yes" disabled>Yes, delete it (10)</button></div></dialog>
   <dialog class="frame" id="challenge-dialog"><p id="challenge-text"></p><div class="row end"><button class="btn" id="ch-no">Decline</button><button class="btn btn-gilt" id="ch-yes">Accept</button></div></dialog>
+  <!-- the picture gallery (ui/gallery.js): health bars and themes. Last, so its menu and the questions over it get the keys and the pad -->
+  <dialog class="frame player-menu" id="gallery-menu" aria-label="More"></dialog>
+  <dialog class="frame training-card gallery" id="gallery" aria-labelledby="gal-title">
+    <h2 id="gal-title"></h2>
+    <div class="gal-body">
+      <div class="gal-grid" id="gal-grid"></div>
+      <figure class="gal-show"><div class="gal-big" id="gal-big"></div><figcaption id="gal-name"></figcaption></figure>
+    </div>
+    <p class="hint" id="gal-hint"></p>
+    <div class="row"><button class="btn" type="button" id="gal-more">More</button><button class="btn" type="button" id="gal-close" data-sfx="cancel">Close</button></div>
+  </dialog>
 </div>
 <script type="module" src="burn.js"></script>
 <script type="module" src="vs-fire.js"></script>

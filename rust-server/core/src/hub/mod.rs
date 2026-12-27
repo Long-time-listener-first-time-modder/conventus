@@ -85,6 +85,8 @@ pub(crate) const DECLINE_BLOCK_MS: f64 = 600_000.0;
 pub struct Conn {
     /// the build stamp the launcher sent at login / register / resume (0 = none: an older launcher)
     pub netcode: i64,
+    /// what the launcher must sign (launcher_keys), and whether it did
+    pub nonce: String, pub proven: bool,
     pub id: u64, pub player_id: Option<String>, pub lobby_id: Option<String>, pub chat_times: Vec<f64>, pub remote: Value,
     /// times of this connection's login / register attempts (AUTH_WINDOW_MS)
     pub auth_times: Vec<f64>,
@@ -135,6 +137,8 @@ pub const NETCODE: i64 = 1;
 pub const UPDATE_REQUIRED_MSG: &str = "Update required: a newer Conventus is out. Download it from GitHub to play online matches.";
 pub const SERVER_OUTDATED_MSG: &str = "This lobby server runs an older Conventus than your launcher. Online matches are off until the server is updated.";
 
+pub const NOT_OFFICIAL_MSG: &str = "This server only accepts the official Conventus launcher. Please install it from the Conventus releases page.";
+
 #[derive(Debug, Clone)]
 pub struct HubErr { pub code: String, pub message: String }
 pub(crate) fn herr(code: &str, message: &str) -> HubErr { HubErr { code: code.into(), message: message.into() } }
@@ -149,6 +153,10 @@ pub struct HubOpts {
     pub netcode: Option<i64>,
     pub min_version: Option<String>,
     pub download_url: Option<String>,
+    /// Only launchers that prove one of these keys get in (the official launcher, bridge/src/launcherproof.js). Empty = any.
+    pub launcher_keys: Vec<String>,
+    /// Chat only for accounts whose launcher has seen the game run.
+    pub chat_needs_game: bool,
     pub offer_ms: Option<f64>,
     /// Tests: a fixed value for every Math.random() call. None = real randomness.
     pub fixed_random: Option<f64>,
@@ -168,6 +176,8 @@ pub struct Hub {
     pub netcode: Option<i64>,
     pub min_version: Option<String>,
     pub download_url: Option<String>,
+    pub launcher_keys: Vec<String>,
+    pub chat_needs_game: bool,
     pub offer_ms: f64,
     pub fixed_random: Option<f64>,
     pub defer_auth: bool,
@@ -230,7 +240,7 @@ pub struct Hub {
 impl Hub {
     pub fn new(accounts: AccountStore, o: HubOpts) -> Hub {
         Hub {
-            accounts, netcode: o.netcode, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url,
+            accounts, netcode: o.netcode, min_version: o.min_version.filter(|s| !s.is_empty()), download_url: o.download_url, launcher_keys: o.launcher_keys, chat_needs_game: o.chat_needs_game,
             offer_ms: o.offer_ms.filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(OFFER_MS), fixed_random: o.fixed_random, defer_auth: o.defer_auth, now: 0.0,
             conns: IndexMap::new(), online: IndexMap::new(), lobbies: IndexMap::new(), queues: Queues::default(),
             probes: IndexMap::new(), offers: IndexMap::new(), pair_info: IndexMap::new(), blocks: IndexMap::new(),
@@ -252,8 +262,12 @@ impl Hub {
     // ---------- connection lifecycle ----------
     pub fn connect(&mut self, cid: u64, remote: Value, now: f64) {
         self.now = now;
-        self.conns.insert(cid, Conn { netcode: 0, id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY, tn_delta: false });
-        self.send(cid, json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }));
+        let nonce = (!self.launcher_keys.is_empty()).then(crate::accounts::random_nonce);
+        self.conns.insert(cid, Conn { netcode: 0, nonce: nonce.clone().unwrap_or_default(), proven: nonce.is_none(), id: cid, player_id: None, lobby_id: None, chat_times: vec![], remote, auth_times: vec![], token: None, challenge_times: vec![], fanout_times: vec![], pw_guess: f64::NEG_INFINITY, tn_delta: false });
+        self.send(cid, match nonce {
+            Some(n) => json!({ "t": "hello", "roster": roster::roster_json(), "version": 1, "nonce": n }),
+            None => json!({ "t": "hello", "roster": roster::roster_json(), "version": 1 }),
+        });
     }
 
     pub fn disconnect(&mut self, cid: u64, now: f64) {
@@ -300,6 +314,12 @@ impl Hub {
     }
 
     fn route(&mut self, cid: u64, tt: &str, m: &Value) -> HR {
+        if tt == "launcher.proof" { self.on_launcher_proof(cid, m); return Ok(()); }
+        if tt != "ping" && !self.proven(cid) {
+            // an official launcher from before the proof is only out of date
+            if matches!(tt, "register" | "login" | "resume") && !self.version_ok(cid, m) { return Ok(()); }
+            return Err(herr("not_official", NOT_OFFICIAL_MSG));
+        }
         let auth_free = matches!(tt, "register" | "login" | "resume" | "ping");
         if !auth_free && self.pid_of(cid).is_none() { self.err(cid, "not_logged_in", "Log in first.", m); return Ok(()); }
         if matches!(tt, "register" | "login" | "resume") {
@@ -326,6 +346,7 @@ impl Hub {
                 self.authed(cid, r);
                 Ok(())
             }
+            "game_seen" => { let pid = self.me(cid); self.accounts.mark_game(&pid); Ok(()) }
             "account_delete" => self.on_account_delete(cid, m),
             "login" => {
                 if !self.version_ok(cid, m) { return Ok(()); }
@@ -363,6 +384,8 @@ impl Hub {
             "lobby_leave" => { if self.conns[&cid].lobby_id.is_some() { self.leave_lobby(cid); } self.send(cid, json!({ "t": "lobby.left" })); Ok(()) }
             "lobby_kick" => self.on_lobby_kick(cid, m),
             "lobby_chat" => self.on_lobby_chat(cid, m),
+            "lobby_invite" => self.on_lobby_invite(cid, m),
+            "lobby_invite.decline" => { self.on_lobby_invite_decline(cid, m); Ok(()) }
             "lobby_queue" => self.on_lobby_queue(cid, m),
             "lobby_challenge" => self.on_lobby_challenge(cid, m),
             "lobby_answer" => self.on_lobby_answer(cid, m),
@@ -612,6 +635,27 @@ impl Hub {
         if have == need { return; }
         let (code, msg) = if have < need { ("update_required", UPDATE_REQUIRED_MSG) } else { ("server_outdated", SERVER_OUTDATED_MSG) };
         self.send(cid, json!({ "t": "version.guard", "code": code, "message": msg, "netcode": need, "yours": have }));
+    }
+
+    /// Whether this connection may talk to the hub: it proved a launcher key, or none is asked for.
+    pub fn proven(&self, cid: u64) -> bool { self.conns.get(&cid).is_some_and(|c| c.proven) }
+
+    fn on_launcher_proof(&mut self, cid: u64, m: &Value) {
+        use hmac::Mac;
+        let Some(c) = self.conns.get_mut(&cid) else { return };
+        let Some(sent) = m["proof"].as_str() else { return };
+        for key in &self.launcher_keys {
+            let mut h = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(key.as_bytes()).expect("any key length");
+            h.update(b"conventus-launcher:"); h.update(c.nonce.as_bytes());
+            let want: String = h.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect();
+            if bool::from(subtle::ConstantTimeEq::ct_eq(want.as_bytes(), sent.as_bytes())) { c.proven = true; }
+        }
+    }
+
+    /// Chat is for players: refused until this account's launcher has seen SOULCALIBUR VI run (or it has played online).
+    pub(crate) fn chat_game(&self, cid: u64) -> HR {
+        if !self.chat_needs_game || self.accounts.has_game(&self.me(cid)) { return Ok(()); }
+        Err(herr("no_game", "Chat opens once SOULCALIBUR VI has started from this launcher."))
     }
 
     fn version_ok(&mut self, cid: u64, m: &Value) -> bool {

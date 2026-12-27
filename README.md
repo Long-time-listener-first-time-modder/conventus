@@ -79,7 +79,7 @@ When the game is closed, old mod files are replaced automatically, without a ban
 
 Open **Conventus** from the Start menu or the desktop. The launcher starts the game **hidden in the background**, so
 the game is ready by the time you pick a mode. The bar on the title screen shows its progress,
-and the game's announcer calls out when it is done.
+and the game's announcer calls out when it is done. At the bottom are the versions of Conventus and of the game (its Steam build).
 
 Press **Enter**, or **A / Start** on a pad.
 
@@ -124,7 +124,6 @@ picture; your Steam name is never used, and [Options → Launcher](#launcher) tu
 |---|---|
 | **Casual** | Quick match, the lobby browser, and practice |
 | **Ranked** | Rated matches in two rule sets, and the leaderboards |
-| **Friends** | Your friends list, requests and blocks |
 | **Tournament** | Double elimination brackets up to 500 players, with staff roles and stream tools |
 | **Character creator** | The game's own Character Creation |
 | **Options** | Game graphics, screen and HDR, lighting, sound and headphone 3D sound, button bindings, health bars, launcher theme and music, help, account and advanced settings |
@@ -446,8 +445,12 @@ offer. There are 16, plus Plain. The page behind the list changes as you move al
 
 ![Friends](docs/images/08-friends.jpg)
 
+**Friends** is at the top right of every menu, next to **Game: ready**.
+
 - **Add friend**: type a fighter name. They get a request they can **Accept**, **Decline** or **Block**.
 - **Your friends** lists who is online first, and what they are doing: in the menus, searching, or in a match.
+- **Invite** asks a friend who is online into your lobby; if you are not in one, it opens one for the two of you. They get
+  a window with **Join** and **Decline**, and need no password. In a lobby, **Invite friends** does the same.
 - **Remove** ends a friendship. **Block** hides that player's requests for good.
 
 Limits: up to 200 friends and 50 pending requests. The list refreshes every 10 seconds while it is open.
@@ -618,11 +621,12 @@ that. The next four are the ones most like your pick, and after three choices yo
 
 ![Options: Launcher](docs/images/15-options-launcher.jpg)
 
-- **Theme**: **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
+- **Theme** opens the themes as pictures. The launcher shows the highlighted one at once; it stays only when you choose it.
+  **Default** is the Conventus Gilt look, which matches the Conventus Gilt health bars. **Classic** is the
   earlier see-through gold look, and **Dark** is the crimson-moon look. Behind them is an oil painting that paints itself while you
   watch: moonlit clouds roll round a full moon and slowly change shape, and embers drift past. It stops while the game is in front.
-- **Get more** opens [Downloads](#downloads) with the themes to download.
-- **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
+- **Get more**, the last picture, opens [Downloads](#downloads) with the themes to download.
+- **More** (Y, or the Menu key) installs, exports or deletes a theme. **Install theme** adds a `.sc6theme` file someone shared. Dropping one into the themes folder also installs it.
 - **Theme editor** makes a new theme or opens one you have installed. Every change shows at once behind the editor;
   nothing is kept until you save. Its settings are on tabs (**LB / RB**, or **Page Up / Page Down**):
   - **Colours**: every colour of the launcher, each with its own see-through slider.
@@ -661,7 +665,7 @@ that. The next four are the ones most like your pick, and after three choices yo
 - **Menu music** and **interface sounds** come from your own game files, each with its own volume.
 - **Show my Steam picture**: on by default. Turn it off to stop sharing your picture; this also removes it from the
   lobby.
-- **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC.
+- **Filter chat** shows strong swearing and slurs in chat as `****`, only on your PC. Words with a space between each letter count too.
 
 ### Advanced: lighting and ground
 
@@ -698,12 +702,12 @@ Swap the game's health bars, timer and fight lettering for other pictures.
 
 ![Options: Health bars](docs/images/55-options-health-bars.jpg)
 
-- **Conventus Gilt** comes with the launcher and is on from the start. Pick a pack and press **Apply**. The game loads
-  health bars when it starts, so Apply restarts it (never during a match). **The game's own** puts the original bars back.
-- Each picture shows as **Game | Pack**, so you see what changes before you apply it.
+- **Conventus Gilt** comes with the launcher and is on from the start. The button with its name opens all packs as
+  pictures; choose one to use it. The game loads health bars when it starts, so this restarts it (never during a match). **The game's own** puts the original bars back.
+- **More** (Y, or the Menu key) holds the rest. **See every picture** shows each one as **Game | Pack**.
 - **Make your own** makes a pack holding the game's own health bar pictures, read from your copy of the game, and opens
   its folder. Paint over them in any paint program (keep each picture's size; another size is stretched to fit), then
-  press Apply. **Export** saves a pack as a `.sc6bars` file to share; **Install pack**, or dropping a `.sc6bars` into the
+  press **Apply again**. **Export** saves a pack as a `.sc6bars` file to share; **Install a pack**, or dropping a `.sc6bars` into the
   packs folder, adds one. Before sharing, delete the pictures you did not change.
 - A pack can also recolour the game's other fight pictures (the soul gauge, hit and K.O. effects) without drawing them, and
   choose the life bar's colours for full, normal, low and almost empty health.
@@ -714,10 +718,10 @@ Each has its own life bars, timer, soul gauge, fight lettering and win and lose 
 
 ![The 19 health bar packs](docs/images/60-health-bar-packs.jpg)
 
-1. In **Options > Advanced > Health bars**, press **Get more** and then **Download** on the packs you want.
-2. Press **Done**, pick the pack in the list and press **Apply**.
+1. In **Options > Advanced > Health bars**, open the packs, choose **Get more** at the end and then **Download** on the packs you want.
+2. Press **Done**, open the packs again and choose one.
 
-A file you have already: press **Install pack** and pick it, or press **Open folder** and copy it in.
+A file you have already: **More**, then **Install a pack** and pick it, or **Open folder** and copy it in.
 
 How it works: the launcher rebuilds those game pictures from the pack, in the game's own size and format, into
 `Content\Paks\~mods\zzz_ConventusHealthBars_P.pak`. When the game updates, it rebuilds the pak before the next start.
@@ -831,7 +835,9 @@ Either way, players connect to it on **TCP 7460** (logins, lobbies, matchmaking)
 between two PCs, and spectating), and point their launcher at it with **Server…** on the login screen.
 
 The server has its own version number, separate from the launcher's, and prints it when it starts. A launcher and a server work together when their netcode build stamp matches, not their
-version numbers. When it doesn't, the launcher shows **Update required** or **Server update needed**.
+version numbers. The public server also takes only the launcher from the [Releases](../../releases) page: one you build or change yourself
+can join your own server, not that one. Its chat opens once SOULCALIBUR VI has started with your account.
+When the build stamps differ, the launcher shows **Update required** or **Server update needed**.
 
 [docs/server-setup.md](docs/server-setup.md) also covers updating, backups, secure `wss://` addresses, every setting,
 Windows services and Docker.
