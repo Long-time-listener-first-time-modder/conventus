@@ -10,7 +10,8 @@ import { openGame, buildBarsPakAsync, MODS_DIR } from './healthbars.js';
 
 export const CREATOR_PAK = 'zzz_ConventusCreator_P.pak';
 export const CREATOR_DIR = fileURLToPath(new URL('./creator-ui/', import.meta.url));
-const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification|Resource\/UIImageTag\/Win64|Resource\/CreationUIIcon\/CreationUnknown)\//i;
+const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification|Resource\/UIImageTag\/Win64|Resource\/CreationUIIcon\/CreationUnknown)\/|\/DLC\/13\/UI\/texture\/UI_CL_Icon\//i;
+const OLD = /\/CommandListWindow\/Texture\/CL_(?:List|Controller)_Frame\./i;              // the move list's frames of the first game version, of another size: not shown any more
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 
 /** picture name -> its PNG in CREATOR_DIR */
@@ -19,7 +20,7 @@ export const creatorPictures = (dir = CREATOR_DIR) => Object.fromEntries(fs.read
 /** an open game that knows its menu pictures only (the story has a "cursor" of its own) */
 export function menusOnly(game) {
   const byName = new Map();
-  for (const [n, list] of game.byName) { const l = list.filter(e => MENUS.test(e.entry)); if (l.length) byName.set(n, l); }
+  for (const [n, list] of game.byName) { const l = list.filter(e => MENUS.test(e.entry) && !OLD.test(e.entry)); if (l.length) byName.set(n, l); }
   return { ...game, byName };
 }
 

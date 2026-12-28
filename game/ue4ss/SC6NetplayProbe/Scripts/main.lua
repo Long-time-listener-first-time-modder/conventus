@@ -1977,6 +1977,7 @@ do
   end
 
   local function finishFlow(why)
+    SC6_LIST_UP = nil
     log("practice menu: game list " .. why)
     shift(safe(function() return sc.RefBattleMenu end), 9000.0)
     pcall(function() sc:ClosePauseMenu() end)
@@ -2007,7 +2008,7 @@ do
       local lit = litRow(flow.rows)
       if not lit then return end
       flow.keyAt = now
-      if lit == flow.row then dll("sc6hook_key_enter"); flow.step, flow.at = "enter", now
+      if lit == flow.row then dll("sc6hook_key_enter"); flow.step, flow.at = "enter", now; SC6_LIST_UP = not flow.run or nil   -- the block at the end gives the list its lettering
       else flow.presses = flow.presses + 1; dll("sc6hook_key_down") end
     elseif flow.step == "enter" then
       if st == "list" then
@@ -2649,7 +2650,7 @@ do
   local GOLD, WHITE, SOFT = { R = 0.76, G = 0.515, B = 0.162, A = 1 }, { R = 0.92, G = 0.895, B = 0.84, A = 1 }, { R = 0.644, G = 0.701, B = 0.855, A = 1 }
   local fonts = {}
   local seen, lastErr, lastHome, lastTab, pressAt, was = {}, nil, nil, nil, 0, false
-  local hidden, panels = {}, {}
+  local hidden, panels, listed = {}, {}, false
   local function inst(class)
     local r = {}
     for _, o in ipairs(FindAllOf(class) or {}) do if valid(o) and not o:GetFullName():find("Default__", 1, true) then r[#r + 1] = o end end
@@ -2692,9 +2693,10 @@ do
       local cut = k:gsub("Colors/Patterns/Stickers", "Colors/Patterns"):gsub("colors, patterns, and stickers", "colors and patterns")
       if cut ~= k then pcall(function() t:SetDisplayText(FText(cut)) end); k = text(t) end
       s.k = k
-      if k ~= "" and not k:find("<img", 1, true) then
+      if k:find("<img", 1, true) then if k:gsub("<.->", ""):find("%a%a") then face(t, BODY) end      -- words between button pictures
+      elseif k ~= "" then
         local title = s.c:find("^LuxBannerTopTitle") ~= nil or (s.c == "LuxSpinBoxItemText_C" and node(s.w):find("Menu$") ~= nil)   -- a page of the pause menu
-        local head = title or s.n == "rightText" or s.n == "text" or s.n == "label" or s.n == "characterName" or s.loc ~= ""
+        local head = title or s.n == "rightText" or s.n == "text" or s.n == "label" or s.n == "name" or s.n == "characterName" or s.loc ~= ""
         local latin = not k:find("[\196-\244]")                       -- Cinzel has the western letters only
         face(t, head and latin and HEAD or BODY, title and 24 or nil)
         s.base = title and GOLD or (s.loc ~= "" and s.n == "") and SOFT or WHITE      -- names of the values: pale blue, gold is the highlighted item's
@@ -2822,7 +2824,14 @@ do
     end
   end
   gameLoop(80, function()
-    if not inCreator then if was then was, seen, moved, lastHome, lastTab = false, {}, {}, nil, nil end return end
+    if not inCreator then
+      if was then was, seen, moved, lastHome, lastTab = false, {}, {}, nil, nil end
+      if SC6_LIST_UP then                                            -- Practice's move list, lessons and controls: the same lettering
+        listed = true
+        for _, t in ipairs(inst("UITextElement")) do safe(function() local _, c = entryOf(t); if c:find("^Lux") then dress(t) end end) end
+      elseif listed then listed, seen = false, {} end
+      return
+    end
     was = true
     dll("sc6hook_net_off")                                         -- the creator never reaches the game maker's servers
     local ok, e = pcall(step)

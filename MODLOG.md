@@ -3116,3 +3116,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Creator look: names of values pale blue, the open tab a plain darker blue without the gold frame, main menu rows darker at rest. Gold: page title, frames, the highlighted item.
 - Launcher: the menu music gives way in both watch views too (it only knew the window state "show"); an "unknown" answer of a server is told as a version mismatch with what to do; the main button and the chosen tab are blue at rest.
   Not checked in a real watched fight: the music.
+
+## 2026-12-28 - Practice: the game's move list, lessons and controls in our look; long stage names in full
+- The move list's window is two pictures (DLC/13/UI/texture/UI_CL_Icon/CL_Controller_Frame and CL_List_Frame, 851 high; the older 804 high ones of the same name under MenuWindow are not shown and are left alone). Ours: two cards with
+  the launcher's trim. The creator's lettering code now also runs while one of these lists is open in Practice (only texts of Lux* widgets, so the training info stays as it is). Seen in the real game: move list, two of its pages, by
+  keyboard. Not looked at with the new lettering: Combat lessons, Controls.
+- Practice menu: the open page is white (gold is the lit row's); a long value may reach left as far as its label.

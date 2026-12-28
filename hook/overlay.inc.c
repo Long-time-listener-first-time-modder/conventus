@@ -721,8 +721,8 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
         if (g_ov_pad_in_use) { ov_pad_icon(dc, x0, iy, ic, OV_PI_LB); ov_pad_icon(dc, x0 + iw - ic, iy, ic, OV_PI_RB); }
         else { ov_keycap(dc, x0, iy, ic, ic, L"Q", smallf); ov_keycap(dc, x0 + iw - ic, iy, ic, ic, L"E", smallf); }
         for (int i = 0; i < v->ntabs; i++) {
-            ov_text_sh(dc, i == v->tab ? mid : smallf, v->tabs[i], tx + i * tw, y, tw, tabh, i == v->tab ? OV_GOLD : OV_HINT, DT_CENTER);
-            if (i == v->tab) ov_fill(dc, tx + i * tw + tw / 6, y + tabh - 2 * bt, tw * 2 / 3, 2 * bt, OV_GOLD);
+            ov_text_sh(dc, i == v->tab ? mid : smallf, v->tabs[i], tx + i * tw, y, tw, tabh, i == v->tab ? OV_TEXT : OV_HINT, DT_CENTER);   /* the open page: white; gold is the lit row's */
+            if (i == v->tab) ov_fill(dc, tx + i * tw + tw / 6, y + tabh - 2 * bt, tw * 2 / 3, 2 * bt, OV_TEXT);
         }
     }
     y += tabh + (int)(8 * s);
@@ -737,7 +737,10 @@ static void ov_draw_practice(HDC dc, int W, int H, const OvView *v) {
         if (it->val) {
             PT(ar, L"\x25C0", hx, arw, hc, DT_LEFT); PT(ar, L"\x25B6", hx + hw - arw, arw, hc, DT_RIGHT);
             PT(smallf, it->hint, hx + arw, hw - 2 * arw, it->sel ? OV_SELTEXT : OV_TEXT, DT_CENTER);
-        } else if (it->hint[0]) PT(smallf, it->hint, hx, hw, hc, DT_RIGHT);
+        } else if (it->hint[0]) {                                      /* a long value (a stage's full name) reaches left as far as the label */
+            int from = lx + ov_text_w(dc, mid, it->label) + (int)(24 * s); if (from > hx) from = hx;
+            PT(smallf, it->hint, from, hx + hw - from, hc, DT_RIGHT);
+        }
         #undef PT
         y += rowh + gap;
     }

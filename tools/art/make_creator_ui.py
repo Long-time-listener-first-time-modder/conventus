@@ -159,6 +159,12 @@ def pictures():
     P['window_normal'] = Image.fromarray((v * 255 + .5).astype(np.uint8), 'RGBA')
     # the list of created characters: two cards beside each other, as on the main menu; on the first a pull of the brush for its two tabs
     P['com_window08'], P['com_window08_right'] = card(128, 256), card(128, 184)
+    # the move list (Practice): the buttons on the left, the moves on the right, as two cards; the moves' lines are part of the picture
+    for n, w, x0, x1, lines in (('CL_Controller_Frame', 518, 8, 516, (132,)), ('CL_List_Frame', 1116, 0, 1100, (84, 132, 252, 372, 492, 612, 732))):
+        c = new(x1 - x0, 851); put(c, 5, 5, panel(x1 - x0 - 10, 841, .94))
+        for y in lines: put(c, 12, y - 1, stroke(x1 - x0 - 24, 3))
+        P[n] = new(w, 851); put(P[n], x0, 0, trim(c, 12))
+    a = np.zeros((4, 112, 4), np.uint8); a[...] = (120, 134, 176, 0); a[1:3, :, 3] = (np.clip((112 - np.arange(112)) / 60, 0, 1) * 110).astype(np.uint8); P['CL_List_Line'] = Image.fromarray(a, 'RGBA')
     im = new(314, 707); put(im, 2, 2, panel(310, 703, 1.)); P['com_colorpalette'] = frame(im, 4, 4, 309, 702, 5)
     P['com_window01_creation'] = panel(511, 69, .85)
     P['creation_photoframeline'] = frame(new(512, 750), 11, 33, 501, 735, 7)
