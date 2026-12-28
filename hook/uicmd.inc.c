@@ -69,6 +69,8 @@ __declspec(dllexport) int sc6hook_key_up(void *L) { (void)L; ov_game_key(VK_UP);
 __declspec(dllexport) int sc6hook_key_enter(void *L) { (void)L; ov_game_key(VK_RETURN); return 0; }
 /* Character Creation (main.lua): its list of fighters is open; step over the stickers page */
 __declspec(dllexport) int sc6hook_creator_lock(void *L) { (void)L; InterlockedExchange64(&g_cre_lock, (LONG64)(GetTickCount64() + 1000)); return 0; }
+/* a Creation scene is up: the game gets no connection out of this PC (netoff.inc.c) */
+__declspec(dllexport) int sc6hook_net_off(void *L) { (void)L; InterlockedExchange64(&g_net_off, (LONG64)(GetTickCount64() + 3000)); return 0; }
 static int cre_tap(WORD b) {
     int vk = cre_step_key((int)g_key_vk, (ULONGLONG)g_key_at, GetTickCount64());
     if (vk) { ov_game_key(vk); return 0; }

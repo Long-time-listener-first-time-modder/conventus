@@ -3107,3 +3107,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Conventus Moonlit: new digits from the launcher's own letters (the old 4 and 8 had lines where the font's strokes cross), a thin dark edge, and
   `timerScale` 1.55 in bars.json; the launcher writes `sc6probe_timer.txt`, main.lua enlarges the digits and sets them side by side.
 - Seen in the real game at 2560 x 1440: Practice (endless sign) and a casual match, rounds 1 and 2, digits 0 1 2 4 5 6 8 9.
+
+## 2026-12-28 - Character creator offline; its colours calmer; created fighters' pictures no longer dark
+- While a Creation* scene is up the game's own network calls (connect, send, getaddrinfo, gethostbyname, HttpSendRequestW in its import table) are refused for every address outside this PC (hook/netoff.inc.c, kept alive by
+  main.lua every 80 ms, over 3 s after the last call). Before this only the Y / Start buttons of the list were held back. Seen in the real game: opening the creator made three send calls, all refused; the list, its two tabs and
+  the slot menu work. Not tried: the sharing page itself, making a new fighter while offline. The mod's, Steam's and the launcher's connections are in other modules and not touched.
+- The pictures of created fighters (creations/<i>.thumb) are linear light; the launcher showed them unconverted. Now sRGB in tiles, VS picture and the small one the opponent gets.
+- Creator look: names of values pale blue, the open tab a plain darker blue without the gold frame, main menu rows darker at rest. Gold: page title, frames, the highlighted item.
+- Launcher: the menu music gives way in both watch views too (it only knew the window state "show"); an "unknown" answer of a server is told as a version mismatch with what to do; the main button and the chosen tab are blue at rest.
+  Not checked in a real watched fight: the music.

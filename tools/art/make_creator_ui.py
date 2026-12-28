@@ -6,7 +6,7 @@ Nothing here is taken from the game: only the sizes and where its lines sit.
 """
 import pathlib
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageEnhance, ImageDraw, ImageFilter, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT, UI = ROOT / 'bridge/src/creator-ui', ROOT / 'ui'
@@ -50,11 +50,11 @@ def stroke(w, h, fade=0, tone=.55, alpha=1.):
     return layer(ramp(a[..., 0] * 1.05 + tone - .5, GOLD), al)
 
 
-def row(w, h, lit=False, fade=.45, alpha=.86):
+def row(w, h, lit=False, fade=.45, alpha=.94):
     """a row of the main menu: a slate-blue pull of the brush that thins out to the right"""
     b = np.asarray(Image.open(UI / 'stroke-button.webp').convert('RGBA').resize((w, h), Image.LANCZOS)).astype(float) / 255
     x = np.linspace(0, 1, w); al = b[..., 3] * alpha * np.clip(1 - np.clip(x - (1 - fade), 0, 1) / fade * .92, 0, 1)
-    tones = ((30, 46, 98), (66, 92, 164), (112, 142, 214)) if lit else ((22, 31, 62), (52, 66, 112), (92, 108, 156))
+    tones = ((30, 46, 98), (66, 92, 164), (112, 142, 214)) if lit else ((12, 18, 42), (30, 42, 82), (58, 74, 120))
     return layer(ramp(b[..., 0] * 1.1 - .1, tones), al)
 
 
@@ -180,7 +180,7 @@ def pictures():
     a = np.asarray(im).copy(); a[..., 3] = (a[..., 3] * np.clip((1015 - np.arange(1015)) / 200, 0, 1)).astype(np.uint8); P['notification'] = Image.fromarray(a, 'RGBA')
     a = np.zeros((16, 16, 4), np.uint8); a[...] = (6, 10, 26, 0); a[..., 3] = (np.linspace(0, 1, 16) ** .8 * 200).astype(np.uint8)[:, None]
     P['explanatorywindow'] = Image.fromarray(a, 'RGBA')   # the help line and the prompts: a dark fade at the foot of the screen, no box
-    b = row(288, 32, True, .01, 1.).crop((128, 0, 160, 32)); t = new(32, 32); t.paste(b.crop((0, 8, 32, 24)), (0, 8)); P['com_window08_tab01'] = t         # the open tab: lit paint
+    b = ImageEnhance.Brightness(row(288, 32, True, .01, 1.).crop((128, 0, 160, 32))).enhance(.62); t = new(32, 32); t.paste(b.crop((0, 8, 32, 24)), (0, 8)); P['com_window08_tab01'] = t         # the open tab: a fuller blue; gold belongs to the highlighted item alone
     P['com_window08_tab02'] = new(32, 32)
     for n, w in (('creation_tab_line', 80), ('museum_text_line', 128), ('separate_line_side', 64)):
         h = 4 if n == 'creation_tab_line' else 2; a = np.zeros((h, w, 4), np.uint8); a[...] = (190, 150, 78, 0); a[..., 3] = (np.minimum(1, (w - np.arange(w)) / w * 2) * 190).astype(np.uint8); P[n] = Image.fromarray(a, 'RGBA')

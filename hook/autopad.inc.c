@@ -213,6 +213,7 @@ static DWORD WINAPI pad_thread(LPVOID arg) {
 }
 
 static void pad_init(void) {
+    hlog("creator offline: %d of the game's network calls guarded", net_patch((uint8_t *)GetModuleHandleW(NULL)));
     if (pad_patch_iat()) {
         hlog("autopad: XInputGetState import patched (slot %p, real %p)", (void *)g_xget_slot, (void *)g_xget_real);
         HANDLE t = CreateThread(NULL, 0, pads_thread, NULL, 0, NULL); if (t) CloseHandle(t);

@@ -89,7 +89,10 @@ function readThumb(buf) {
   return { w, h, px: buf.subarray(nl + 1, nl + 1 + w * h * 4) };
 }
 
-/** box-averaged BGRA region (sx, sy, sw, sh) -> RGBA ow x oh */
+/** the game keeps these pictures as linear light: shown as they are they come out far too dark */
+const SRGB = Uint8Array.from({ length: 256 }, (_, i) => { const v = i / 255; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+
+/** box-averaged BGRA region (sx, sy, sw, sh), linear -> RGBA ow x oh, as a screen shows it */
 function scale({ w, px }, sx, sy, sw, sh, ow, oh) {
   const out = Buffer.alloc(ow * oh * 4);
   for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
@@ -100,7 +103,7 @@ function scale({ w, px }, sx, sy, sw, sh, ow, oh) {
       const i = (yy * w + xx) * 4; b += px[i]; g += px[i + 1]; r += px[i + 2]; a += px[i + 3]; n++;
     }
     const o = (y * ow + x) * 4;
-    out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = a / n;
+    out[o] = SRGB[Math.round(r / n)]; out[o + 1] = SRGB[Math.round(g / n)]; out[o + 2] = SRGB[Math.round(b / n)]; out[o + 3] = a / n;
   }
   return out;
 }

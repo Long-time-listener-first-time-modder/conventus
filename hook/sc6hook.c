@@ -302,6 +302,7 @@ static int pd_real(DWORD slot);
 static void pd_new(void);
 #include "padsdev.inc.c"
 #include "padsdi.inc.c"
+#include "netoff.inc.c"
 #include "autopad.inc.c"
 #include "ggposess.inc.c"
 #include "replay.inc.c"

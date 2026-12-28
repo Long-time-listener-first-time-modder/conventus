@@ -2697,13 +2697,13 @@ do
         local head = title or s.n == "rightText" or s.n == "text" or s.n == "label" or s.n == "characterName" or s.loc ~= ""
         local latin = not k:find("[\196-\244]")                       -- Cinzel has the western letters only
         face(t, head and latin and HEAD or BODY, title and 24 or nil)
-        s.base = (title or (s.loc ~= "" and s.n == "")) and GOLD or WHITE
+        s.base = title and GOLD or (s.loc ~= "" and s.n == "") and SOFT or WHITE      -- names of the values: pale blue, gold is the highlighted item's
         s.now = nil
         if title then t:SetShadowOffset({ X = 2, Y = 3 }); t:SetShadowColorAndOpacity({ R = 0.003, G = 0.005, B = 0.02, A = 0.95 }) end
       end
     end
     if s.c == "LuxCreationTabButton_C" and s.base then               -- the open tab: its frame shows
-      local want = (safe(function() return s.w.Image_38.ColorAndOpacity.A end) or 0) > 0.15 and GOLD or WHITE
+      local want = (safe(function() return s.w.Image_38.ColorAndOpacity.A end) or 0) > 0.15 and WHITE or SOFT
       if s.now ~= want then color(t, want); s.now = want end
     elseif s.base and s.base ~= GOLD and (s.c:find("Item") or s.c:find("SpinBox")) and not s.c:find("^LuxDouble") then
       local want = lit(s.w) and GOLD or s.base
@@ -2756,7 +2756,7 @@ do
         end
       end
     end
-    for _, b in ipairs(inst("LuxCreationTabButton_C")) do once(b, "tab", function() b.Image_38:SetRenderScale({ X = 1, Y = 1.6 }) end) end
+    for _, b in ipairs(inst("LuxCreationTabButton_C")) do once(b, "tab", function() b.Image_38:SetVisibility(2) end) end
     for _, t in ipairs(inst("LuxCreationTabs_C")) do once(t, "fit", function() t:SetRenderTransformPivot({ X = 0, Y = 0.5 }); t:SetRenderScale({ X = 0.984, Y = 1 }) end) end   -- inside the card's trim
   end
   local function step()
@@ -2824,6 +2824,7 @@ do
   gameLoop(80, function()
     if not inCreator then if was then was, seen, moved, lastHome, lastTab = false, {}, {}, nil, nil end return end
     was = true
+    dll("sc6hook_net_off")                                         -- the creator never reaches the game maker's servers
     local ok, e = pcall(step)
     if not ok and tostring(e) ~= lastErr then lastErr = tostring(e); log("creator look: " .. lastErr) end
   end)

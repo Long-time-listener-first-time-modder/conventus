@@ -33,6 +33,8 @@ cl /nologo /W4 /O2 /MT test_uicmd.c /Fe:out\test_uicmd.exe /Fo:out\ /link /NOLOG
 out\test_uicmd.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_practice.c /Fe:out\test_practice.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_practice.exe || exit /b 1
+cl /nologo /W4 /O2 /MT test_netoff.c /Fe:out\test_netoff.exe /Fo:out\ /link /NOLOGO || exit /b 1
+out\test_netoff.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_binds.c /Fe:out\test_binds.exe /Fo:out\ /link /NOLOGO || exit /b 1
 out\test_binds.exe || exit /b 1
 cl /nologo /W4 /O2 /MT test_pads.c /Fe:out\test_pads.exe /Fo:out\ /link /NOLOGO || exit /b 1

@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { readCreations, validateSyncText, packText, unpackText, thumbTile, thumbFull, thumbSmall, writeMatchCreations, creationOf, readCreationStatus } from '../src/creations.js';
 import { Agent, overrideText } from '../src/agent.js';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 const UI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc6cr-'));
@@ -193,4 +194,13 @@ test('match start: the mod\'s build status goes to the UI once (stale token igno
     await new Promise(res => setTimeout(res, 200));
     assert.equal(r.ui.filter(m => m.t === 'match.creations').length, 0);              // no creation: nothing to report
   } finally { await r.done(); }
+});
+
+test('the game\'s pictures are linear light: the launcher shows them as bright as the game does', () => {
+  const zlib = createRequire(import.meta.url)('node:zlib');
+  const px = Buffer.alloc(160 * 160 * 4); for (let i = 0; i < px.length; i += 4) px.set([13, 55, 255, 128], i);   // BGRA
+  const png = thumbFull(Buffer.concat([Buffer.from('160 160\n'), px])), at = png.indexOf('IDAT');
+  const raw = zlib.inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)));
+  assert.equal(raw[0], 0);                                              // no filter: the bytes as they are
+  assert.deepEqual([...raw.subarray(1, 5)], [255, 128, 64, 128]);       // RGBA; see-through stays as it was
 });
