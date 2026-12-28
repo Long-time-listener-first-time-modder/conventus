@@ -10,7 +10,7 @@ import { openGame, buildBarsPakAsync, MODS_DIR } from './healthbars.js';
 
 export const CREATOR_PAK = 'zzz_ConventusCreator_P.pak';
 export const CREATOR_DIR = fileURLToPath(new URL('./creator-ui/', import.meta.url));
-const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification|Resource\/UIImageTag\/Win64|Resource\/CreationUIIcon\/CreationUnknown)\/|\/DLC\/13\/UI\/texture\/UI_CL_Icon\//i;
+const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification|Resource\/UIImageTag\/Win64|Resource\/CreationUIIcon\/CreationUnknown)\/|\/DLC\/13\/UI\/texture\/UI_CL_Icon\/|\/GameFlow\/GameScenes\/Common\/Loading\/texture\//i;
 const OLD = /\/CommandListWindow\/Texture\/CL_(?:List|Controller)_Frame\./i;              // the move list's frames of the first game version, of another size: not shown any more
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 

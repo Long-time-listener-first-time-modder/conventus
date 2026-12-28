@@ -203,6 +203,31 @@ test('character creator: leaving it hides the game and puts the launcher on top 
   } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('character creator: the game says it is leaving before its loading screen; a note from an earlier visit does not count', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));
+  const agent = await new Agent({
+    modDir: dir, wsPort: 0, dllPort: 0, gamePollMs: 1000, log: () => {}, uiDir: UI, lobbyUrl: 'ws://x:1/ws', windowControl: true,
+    gameProcess: async () => ({ pid: 1, startMs: Date.now() - 60000 }), onBootCover: () => {},
+  }).listen();
+  agent.creationWatchMs = 20; agent.coverOffMs = 60;
+  const put = (f, s) => fs.writeFileSync(path.join(dir, f), s), win = () => fs.readFileSync(path.join(dir, 'sc6hook_window.txt'), 'utf8');
+  try {
+    put('sc6probe_scene.txt', 'MainMenuScene_C_0'); await agent.pollGame();
+    put('sc6hook_creator_left.txt', '1');                      // left over
+    await agent.openCreation();
+    put('sc6probe_scene.txt', 'CreationScene_C_0'); await agent.pollGame();
+    await sleep(80);
+    assert.equal(win(), 'show');
+    put('sc6hook_creator_left.txt', '1');                      // the scene file still says Character Creation
+    await sleep(80);
+    assert.equal(win(), 'hide');
+    await agent.pollGame();
+    assert.equal(win(), 'hide', 'the poll does not show the fading game again');
+    put('sc6probe_scene.txt', 'MainMenuScene_C_1'); await agent.pollGame();
+    assert.equal(agent.creationMode, null);
+  } finally { await agent.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ---------- 2026-12-15: leaving Practice (Training) ----------
 test('practice: back on the game\'s main menu hides the game and puts the launcher on top at once (no main menu flash)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6fix-'));

@@ -3136,3 +3136,15 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - The Creation level lists STG013's Day, Eve and Ngt sets (BGBase + Lighting), all loaded, only Day visible, plus ChromaKey and CreationPhotoLight. main.lua shows Ngt, then hides Day, and gives the night's three fighter lights
   (CharaLight1-3, channel 1) the day's intensity and colour, so skin and costume colours stay readable. If the game shows Eve or ChromaKey itself, Ngt is hidden.
 - Real game: slot list, home, Take Picture with a pose list and its preview, another character, Mock Battle (its own scene, stays on day). No errors. Not checked: saving a new picture, coming back from Mock Battle, the plain backdrop.
+
+## 2026-12-28: leaving Character Creation, and the game's loading icon
+
+- Owner's test of 0.3.20-alpha: the game's loading screen showed before the launcher came back from Character Creation.
+  Cause: the bridge waited for the scene name to change, which happens after the loading screen (log: ChangeScene("mainmenu")
+  at 12:45:24.58, new scene at 12:45:26.13). Now the DLL's ChangeScene detour writes `sc6hook_creator_left.txt` when the
+  creator's scene asks for the main menu, and the bridge's fast watch hides the game on it. A note from an earlier visit is
+  removed when the creator opens. Mock Battle goes to another scene and is not affected.
+- Real game: ChangeScene 12:53:04.77, window hidden 12:53:05.44, main menu 12:53:07.08. Seen from the log, not filmed.
+- The game's loading icon (a clock, `Common/Loading/texture/UI_LD_*`) is our compass: rings on the dial, the star on the hand
+  the game turns; the other hands and the small dial are empty. Made by `tools/art/make_creator_ui.py`, in the creator's pak.
+  Seen turning in the real game while a Mock Battle loads.

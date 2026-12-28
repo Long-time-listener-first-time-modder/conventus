@@ -321,6 +321,10 @@ static void cs_hook(void *mgr, void *tag, void *data, void *param) {
         hlog("scene: ChangeScene(\"%s\") callback %s.%s (object index %d) data %p", t, obj ? on : "-", fn[0] ? fn : "-", oi, data);
         if (!strcmp(t, "mainmenu")) InterlockedExchange(&g_title_left, 1);    /* no more START presses (autopad.inc.c) */
         else if (!strcmp(t, "title")) InterlockedExchange(&g_title_left, 0);
+        if (!strcmp(t, "mainmenu") && !strncmp(on, "CreationScene", 13)) {   /* the launcher comes to the front now, before the loading screen (agent.js watchCreation) */
+            wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%ls\\sc6hook_creator_left.txt", g_dir);
+            FILE *f = _wfopen(p, L"w"); if (f) { fputs("1", f); fclose(f); }
+        }
     } __except (EXCEPTION_EXECUTE_HANDLER) { hlog("scene: ChangeScene recorder fault"); }
     g_cs_tramp(mgr, tag, data, param);
 }

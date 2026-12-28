@@ -522,7 +522,7 @@ export class Agent {
     } else if (c?.open && state === 'missing') { clearInterval(c.watch); this.creationMode = null; this.toUi({ t: 'creation', state: 'ended' }); }
     else if (c?.open && state !== 'creation') {
       this.creationLeaving(c);                  // a scene on the way out (the poll saw it before the watch did)
-      if (state === 'busy' && Date.now() - c.leaving > 5000) {
+      if (state === 'busy' && Date.now() - c.leaving > 7000) {
         // not back on the main menu: another game mode; show the game as for any other mode
         this.creationMode = null; this.setWindow('show'); this.toUi({ t: 'creation', state: 'ended' });
       }
@@ -1063,11 +1063,15 @@ export class Agent {
     this.briefCoverTimer.unref?.();
   }
   /** While Character Creation is open, read the scene file often (the game poll is once a second): leaving it is
-   *  caught within ~0.1 s. */
+   *  caught within ~0.1 s. The DLL's note comes first: written as the game starts to fade out for its main menu, about
+   *  1.5 s before the scene changes, so its loading screen is not seen. */
   watchCreation(c) {
     clearInterval(c.watch);
+    const note = path.join(this.modDir, 'sc6hook_creator_left.txt');
+    try { fs.rmSync(note, { force: true }); } catch {}
     c.watch = setInterval(() => {
       if (this.creationMode !== c || c.leaving) return clearInterval(c.watch);
+      if (fs.existsSync(note)) return this.creationLeaving(c);
       let scene = ''; try { scene = fs.readFileSync(this.scenePath, 'utf8').trim(); } catch { return; }
       if (scene && !/^Creation\w*Scene_C/.test(scene)) this.creationLeaving(c);
     }, this.creationWatchMs ?? 100);

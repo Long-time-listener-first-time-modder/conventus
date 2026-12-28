@@ -19,6 +19,21 @@ def ramp(v, stops):
     return np.dstack([np.interp(v, np.linspace(0, 1, len(stops)), [s[i] for s in stops]) for i in range(3)])
 
 
+def compass(n=128, k=8):
+    from PIL import ImageDraw
+    G, S = (232, 196, 118), n * k; m, u = S / 2, S / 2 / 100 * .86           # u: one unit of the emblem's -100..100 box
+    def layer():
+        im = Image.new('RGBA', (S, S), G + (0,)); return im, ImageDraw.Draw(im)
+    def ring(d, r, w, a=255, fill=None): d.ellipse([m - r * u, m - r * u, m + r * u, m + r * u], outline=G + (a,), width=round(w * u), fill=fill)
+    dial, d = layer(); ring(d, 98, 4, fill=(9, 14, 38, 225)); ring(d, 62, 2.6)
+    for i in range(72): t = i * np.pi / 36; d.line([m + np.sin(t) * 84 * u, m + np.cos(t) * 84 * u, m + np.sin(t) * 89 * u, m + np.cos(t) * 89 * u], fill=G + (190,), width=round(1.6 * u))
+    star, d = layer()
+    for i in range(4): t = i * np.pi / 4; x, y = np.cos(t) * 94 * u, np.sin(t) * 94 * u; d.line([m - x, m - y, m + x, m + y], fill=G + (150,), width=round(1.8 * u))
+    p = [(0, -80), (9, -9), (80, 0), (9, 9), (0, 80), (-9, 9), (-80, 0), (-9, -9)]; p = [(m + x * u, m + y * u) for x, y in p]
+    d.polygon(p, fill=(20, 26, 58, 255)); d.line(p + p[:2], fill=G + (255,), width=round(3.4 * u), joint='curve'); ring(d, 11, 3, fill=(20, 26, 58, 255))
+    small = lambda im: im.convert('RGBa').resize((n, n), Image.LANCZOS).convert('RGBA')
+    none = Image.new('RGBA', (n, n), G + (0,)); return {'UI_LD_loading_01': small(dial), 'UI_LD_Clock_hand_01': small(star), 'UI_LD_Clock_hand_02': none, 'UI_LD_Clock_hand_03': none, 'UI_LD_Clock_sub': none}
+
 def streaks(h, w, across=2.4, along=90):
     n = np.zeros((h, w))
     for k, a in ((1, .6), (2.3, .4)):
@@ -159,6 +174,8 @@ def pictures():
     P['window_normal'] = Image.fromarray((v * 255 + .5).astype(np.uint8), 'RGBA')
     # the list of created characters: two cards beside each other, as on the main menu; on the first a pull of the brush for its two tabs
     P['com_window08'], P['com_window08_right'] = card(128, 256), card(128, 184)
+    # the game's loading icon, a clock: our compass (ui/index.html #astrolabe). The dial holds the rings, a hand the turning star
+    P.update(compass())
     # the move list (Practice): the buttons on the left, the moves on the right, as two cards; the moves' lines are part of the picture
     for n, w, x0, x1, lines in (('CL_Controller_Frame', 518, 8, 516, (132,)), ('CL_List_Frame', 1116, 0, 1100, (84, 132, 252, 372, 492, 612, 732))):
         c = new(x1 - x0, 851); put(c, 5, 5, panel(x1 - x0 - 10, 841, .94))
