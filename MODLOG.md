@@ -3122,3 +3122,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   the launcher's trim. The creator's lettering code now also runs while one of these lists is open in Practice (only texts of Lux* widgets, so the training info stays as it is). Seen in the real game: move list, two of its pages, by
   keyboard. Not looked at with the new lettering: Combat lessons, Controls.
 - Practice menu: the open page is white (gold is the lit row's); a long value may reach left as far as its label.
+
+## 2026-12-28 - Stage lighting pictures retaken: fighters no longer doubled
+- The launcher mixes each preview from three shots (dark, sun, tint). In the old set the fighters stood up to 4 px (at 880 wide) apart between them, which looked like motion blur; each single shot was sharp. The game was paused, but
+  the pose still shifts once, shortly after the pause, when the lights are first switched; Nightmare can also flip between a few poses. So: pause, go through all the light settings once, then shoot, and repeat each shot until both fighters match
+  the first one (optical flow, up to 25 tries). Dark against tint reads 1-2.6 px on the darkest stages from the light alone; those were judged by eye.
+- Lining the old shots up with optical flow was tried first: bodies fine, sword edges wavy. Not used.
