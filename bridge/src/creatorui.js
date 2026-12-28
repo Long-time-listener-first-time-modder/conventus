@@ -10,7 +10,7 @@ import { openGame, buildBarsPakAsync, MODS_DIR } from './healthbars.js';
 
 export const CREATOR_PAK = 'zzz_ConventusCreator_P.pak';
 export const CREATOR_DIR = fileURLToPath(new URL('./creator-ui/', import.meta.url));
-const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification)\//i;
+const MENUS = /\/UI\/(?:MenuElement\/(?:Panels|Fundamentals|MenuWindow)|GameFlow\/GameScenes\/Creation|Notification|Resource\/UIImageTag\/Win64|Resource\/CreationUIIcon\/CreationUnknown)\//i;
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 
 /** picture name -> its PNG in CREATOR_DIR */
@@ -23,7 +23,10 @@ export function menusOnly(game) {
   return { ...game, byName };
 }
 
-const build = gameDir => buildBarsPakAsync({ gameDir, packDir: CREATOR_DIR, pack: { pictures: creatorPictures() }, openGameFn: d => menusOnly(openGame(d)) });
+// the launcher's own lettering (Cinzel Decorative), in the place of an engine font this game never shows; the mod's script gives it to the menus
+const FONT = fileURLToPath(new URL('../../ui/fonts/CinzelDecorative.ttf', import.meta.url)), FONT_SLOT = 'Engine/Content/EngineFonts/Faces/RobotoTiny.ufont';
+
+const build = gameDir => buildBarsPakAsync({ gameDir, packDir: CREATOR_DIR, pack: { pictures: creatorPictures() }, extra: [{ name: FONT_SLOT, data: fs.readFileSync(FONT) }], openGameFn: d => menusOnly(openGame(d)) });
 
 export const creatorMethods = {
   creatorPakPath() { return path.join(this.gameDir, MODS_DIR, CREATOR_PAK); },
@@ -32,7 +35,7 @@ export const creatorMethods = {
     if (!this.creatorUi) return;
     const pak = this.creatorPakPath();
     try {
-      const own = sha(Buffer.concat(Object.values(creatorPictures()).map(f => fs.readFileSync(path.join(CREATOR_DIR, f)))));
+      const own = sha(Buffer.concat([...Object.values(creatorPictures()).map(f => path.join(CREATOR_DIR, f)), FONT].map(f => fs.readFileSync(f))));
       const stamp = `${(this.creatorStampFn ?? artStamp)(this.gameDir)}|1|${own}`;
       try { const j = JSON.parse(fs.readFileSync(this.creatorUi, 'utf8')); if (j.stamp === stamp && sha(fs.readFileSync(pak)) === j.sha256) return; } catch {}
       const { pak: bytes, report } = await (this.creatorBuildFn ?? build)(this.gameDir);

@@ -21,6 +21,8 @@ int main(void) {
     CHECK(pm_menu_key('Q', 0) == PM_CODE_LB && pm_menu_key('E', 0) == PM_CODE_RB && pm_menu_key(VK_SPACE, 0) == 5 && pm_menu_key(VK_RETURN, 0) == 5 && pm_menu_key(VK_TAB, 0) == 6 && pm_menu_key(VK_ESCAPE, 0) == 6);
     CHECK(!pm_menu_key(VK_SPACE, 1) && !pm_menu_key(VK_TAB, 1) && !pm_menu_key('Q', 1) && !pm_menu_key(VK_UP, 0) && !pm_menu_key(VK_LEFT, 0) && !pm_menu_key('K', 0) && !pm_menu_key(VK_BACK, 0));
     CHECK(pm_mask(START | A | X, PM_ON | PM_SEARCH) == (A | X) && pm_code(START, 0, PM_ON | PM_SEARCH) == PM_CODE_MENU);   /* a search changes no button */
+    CHECK(cre_mask(0x8000 | START | A | X) == (A | X) && cre_key_ok(VK_RETURN) && cre_key_ok(VK_ESCAPE) && cre_key_ok('H') && cre_key_ok('J') && cre_key_ok('K') && cre_key_ok('L') && !cre_key_ok(VK_TAB) && !cre_key_ok('F') && !cre_key_ok(VK_F1));   /* the creator's sharing and licenses */
+    CHECK(cre_step_key('E', 1000, 1300) == 'E' && cre_step_key('E', 1000, 1800) == 0 && cre_step_key(0, 0, 100) == 0);
     WORD stuck = 0;
     CHECK(pm_release(A, 1, &stuck) == 0 && pm_release(A, 0, &stuck) == 0 && pm_release(A | X, 0, &stuck) == X && pm_release(X, 0, &stuck) == X && pm_release(A, 0, &stuck) == A);
     CHECK(pm_release(0, 1, &stuck) == 0 && pm_release(B, 0, &stuck) == 0 && pm_release(0, 0, &stuck) == 0 && pm_release(B, 0, &stuck) == B);   /* pressed and closed between two reads */

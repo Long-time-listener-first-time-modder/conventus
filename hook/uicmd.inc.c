@@ -67,6 +67,15 @@ __declspec(dllexport) int sc6hook_uicmd(void *L) {
 __declspec(dllexport) int sc6hook_key_down(void *L) { (void)L; ov_game_key(VK_DOWN); return 0; }
 __declspec(dllexport) int sc6hook_key_up(void *L) { (void)L; ov_game_key(VK_UP); return 0; }
 __declspec(dllexport) int sc6hook_key_enter(void *L) { (void)L; ov_game_key(VK_RETURN); return 0; }
+/* Character Creation (main.lua): its list of fighters is open; step over the stickers page */
+__declspec(dllexport) int sc6hook_creator_lock(void *L) { (void)L; InterlockedExchange64(&g_cre_lock, (LONG64)(GetTickCount64() + 1000)); return 0; }
+static int cre_tap(WORD b) {
+    int vk = cre_step_key((int)g_key_vk, (ULONGLONG)g_key_at, GetTickCount64());
+    if (vk) { ov_game_key(vk); return 0; }
+    InterlockedExchange(&g_tap_btn, b); InterlockedExchange64(&g_tap_at, (LONG64)GetTickCount64()); return 0;
+}
+__declspec(dllexport) int sc6hook_pad_lb(void *L) { (void)L; return cre_tap(0x0100); }
+__declspec(dllexport) int sc6hook_pad_rb(void *L) { (void)L; return cre_tap(0x0200); }
 /* Practice: reset the positions the way the game's own LB + RB does (autopad.inc.c g_reset_until) */
 __declspec(dllexport) int sc6hook_pad_reset(void *L) {
     (void)L;

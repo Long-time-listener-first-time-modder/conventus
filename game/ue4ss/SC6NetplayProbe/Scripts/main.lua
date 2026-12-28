@@ -387,6 +387,7 @@ end
 
 local nameplateLast = {}
 local function applyNameplates(tag, rescan)
+  if inCreator then return end                                       -- its Mock Battle shows the game's own names, not the last match's
   local o = readOverride()
   if not o then return end
   for side, which in pairs({[0] = "P1CharacterName", [1] = "P2CharacterName"}) do
@@ -680,7 +681,10 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
-    inCreator = name:find("^Creation") ~= nil   -- its menus and its Mock Battle
+    local creator = name:find("^Creation") ~= nil   -- its menus and its Mock Battle
+    -- the fighter setups its Edit made are no match being picked: the loading-time override waits for the next one
+    if inCreator and not creator then cpsCount = 0 end
+    inCreator = creator
     -- the game's OWN Versus setup scene (not a launcher direct start: Random Stage / Character Selection / Select Stage
     -- from the after-battle menu, or offline Versus) leaves a stage choice behind that later launcher battles load part
     -- of their stage from: tell the launcher, which restarts the game before the next launcher match
@@ -2580,5 +2584,195 @@ do
       log(string.format("cpu: side %s plays at level %s, style %s", side, level, tendency))
     end)
     if not ok then last = txt log("cpu: error " .. tostring(err)) end
+  end)
+end
+
+-- Character Creation in the launcher's look. The game keeps running its menus; their pictures come from the launcher's pak
+-- (bridge/src/creatorui.js), this gives them the launcher's lettering, colours and places, and takes out what Conventus does not
+-- offer: stickers, battle comments, sharing over the network, player licenses.
+do
+  local DLL = MOD_DIR .. "sc6hook.dll"
+  local function dll(fn) local f = package.loadlib(DLL, fn); if f then f(); return true end return false end
+  local HEAD, BODY = "RobotoTiny", "Font_00"                       -- Cinzel Decorative (from the pak); the game's serif
+  local GOLD, WHITE, SOFT = { R = 0.76, G = 0.515, B = 0.162, A = 1 }, { R = 0.92, G = 0.895, B = 0.84, A = 1 }, { R = 0.644, G = 0.701, B = 0.855, A = 1 }
+  local fonts = {}
+  local seen, lastErr, lastHome, lastTab, pressAt, was = {}, nil, nil, nil, 0, false
+  local hidden, panels = {}, {}
+  local function inst(class)
+    local r = {}
+    for _, o in ipairs(FindAllOf(class) or {}) do if valid(o) and not o:GetFullName():find("Default__", 1, true) then r[#r + 1] = o end end
+    return r
+  end
+  local function node(o) return safe(function() return o.UINodeName:ToString() end) or "" end
+  local function text(o) return safe(function() return o.DisplayText:ToString() end) or "" end
+  local function shown(w) local v = safe(function() return w:GetVisibility() end); return v ~= nil and v ~= 1 and v ~= 2 and (safe(function() return w.ColorAndOpacity.A end) or 0) > 0.02 end
+  -- the animation a menu entry ended on: focusIn = lit
+  local function lit(o)
+    local a = safe(function() local s = o.ActiveSequencePlayers; return #s > 0 and s[#s].Animation:GetFName():ToString() or nil end)
+    return a ~= nil and a:find("^focusIn") ~= nil
+  end
+  local function entryOf(o)                                          -- the menu entry a text stands in
+    local w = safe(function() return o:GetOuter():GetOuter() end)     -- its widget tree's owner
+    local c = valid(w) and safe(function() return w:GetClass():GetFName():ToString() end) or ""
+    return w, c
+  end
+  local function color(t, c) t:SetColorAndOpacity({ SpecifiedColor = c, ColorUseRule = 0 }) end
+  local function face(t, path, size)
+    local f = fonts[path]
+    if not valid(f) then
+      f = nil
+      for _, o in ipairs(inst("Font")) do                            -- the game keeps one per language: that one first
+        if safe(function() return o:GetFName():ToString() end) == path and (not f or o:GetFullName():find("/L10N/", 1, true)) then f = o end
+      end
+      if not f then return end
+      fonts[path] = f
+    end
+    t.Font.FontObject = f; if size then t.Font.Size = size; t.FontSize = size end
+    t:SetFont(t.Font); if size then t:SetFontSize(size) end
+  end
+  local function dress(t)
+    local id = t:GetAddress(); local s, k = seen[id], text(t)
+    if not s or not s.o:IsValid() or s.name ~= t:GetFullName() then
+      local w, c = entryOf(t); s = { o = t, name = t:GetFullName(), w = w, c = c, n = node(t), loc = safe(function() return t.LocTextId:ToString() end) or "" }
+      seen[id] = s
+    end
+    if s.k ~= k then
+      local cut = k:gsub("Colors/Patterns/Stickers", "Colors/Patterns"):gsub("colors, patterns, and stickers", "colors and patterns")
+      if cut ~= k then pcall(function() t:SetDisplayText(FText(cut)) end); k = text(t) end
+      s.k = k
+      if k ~= "" and not k:find("<img", 1, true) then
+        local title = s.c:find("^LuxBannerTopTitle") ~= nil or (s.c == "LuxSpinBoxItemText_C" and node(s.w):find("Menu$") ~= nil)   -- a page of the pause menu
+        local head = title or s.n == "rightText" or s.n == "text" or s.n == "label" or s.n == "characterName" or s.loc ~= ""
+        local latin = not k:find("[\196-\244]")                       -- Cinzel has the western letters only
+        face(t, head and latin and HEAD or BODY, title and 24 or nil)
+        s.base = (title or (s.loc ~= "" and s.n == "")) and GOLD or WHITE
+        s.now = nil
+        if title then t:SetShadowOffset({ X = 2, Y = 3 }); t:SetShadowColorAndOpacity({ R = 0.003, G = 0.005, B = 0.02, A = 0.95 }) end
+      end
+    end
+    if s.c == "LuxCreationTabButton_C" and s.base then               -- the open tab: its frame shows
+      local want = (safe(function() return s.w.Image_38.ColorAndOpacity.A end) or 0) > 0.15 and GOLD or WHITE
+      if s.now ~= want then color(t, want); s.now = want end
+    elseif s.base and s.base ~= GOLD and (s.c:find("Item") or s.c:find("SpinBox")) and not s.c:find("^LuxDouble") then
+      local want = lit(s.w) and GOLD or s.base
+      if s.now ~= want then color(t, want); s.now = want end
+    elseif s.base and s.now ~= s.base then color(t, s.base); s.now = s.base end
+  end
+  -- the list of created characters as two cards of the main menu: on the right one the fighter's name large, as a player's on their
+  -- profile card, and each line's label and value side by side (where they fit: other languages have longer ones)
+  local ROWS = { { 2, 3 }, { 10, 11 }, { 14, 15 }, { 4, 5 }, { 6, 7 }, { 8, 9 }, { 12, 13 } }
+  local moved = {}
+  local function shift(o, x, y)
+    local k = o:GetFullName(); local v = x .. "," .. y
+    if moved[k] ~= v then moved[k] = v; o:SetRenderTranslation({ X = x, Y = y }) end
+  end
+  local function once(o, tag, fn) local k = o:GetFullName() .. tag; if not moved[k] then moved[k] = true; safe(fn) end end
+  local function width(t) return safe(function() return t:GetDesiredSize().X end) or 0 end
+  local function selectCards(win, texts)
+    local T = {}
+    for _, t in ipairs(texts) do
+      local s = seen[t:GetAddress()]
+      if s and s.c == "LuxCreationDataSelectWindow_C" and s.w:GetAddress() == win:GetAddress() then T[tonumber(t:GetFName():ToString():match("_(%d+)$")) or -1] = t end
+    end
+    local head, name = T[0], T[1]; if not (head and name) then return end
+    local card = head:GetParent():GetParent():GetParent()
+    shift(card, 8, 0)
+    local parts = inst("LuxCreationDataSelectPanel_C")
+    for _, p in ipairs(parts) do shift(p, -8, 0) end
+    parts[#parts + 1] = win
+    for _, o in ipairs(parts) do
+      for _, n in ipairs({ "Window_Black", "Window_BG", "window_pattern", "Tab_line_01", "Tab_line_02" }) do once(o, n, function() o[n]:SetVisibility(1) end) end
+    end
+    once(head, "off", function() head:SetVisibility(2) end)
+    once(name, "left", function() name.Slot:SetHorizontalAlignment(1); name:SetRenderTransformPivot({ X = 0, Y = 0.5 }) end)
+    local w = width(name)
+    if w > 0 then
+      local k = math.floor(math.min(1.9, 410 / w) * 100) / 100
+      if moved.scale ~= k then moved.scale = k; name:SetRenderScale({ X = k, Y = k }) end
+    end
+    shift(name, 0, -24)
+    for _, r in ipairs(ROWS) do
+      local a, b = T[r[1]], T[r[2]]
+      if a and b then
+        local wide = width(a) + width(b)
+        local k = wide > 0 and math.floor(math.min(1, 398 / wide) * 100) / 100 or 1
+        local fits = k >= 0.75; if not fits then k = 1 end
+        shift(a, 0, fits and 27 or 0); shift(b, 0, fits and -17 or 0)
+        for x, t in pairs({ [0] = a, [1] = b }) do
+          local id = t:GetFullName() .. "k"
+          if moved[id] ~= k then moved[id] = k; t:SetRenderTransformPivot({ X = x, Y = 0.5 }); t:SetRenderScale({ X = k, Y = k }) end
+        end
+      end
+    end
+    for _, b in ipairs(inst("LuxCreationTabButton_C")) do once(b, "tab", function() b.Image_38:SetRenderScale({ X = 1, Y = 1.6 }) end) end
+    for _, t in ipairs(inst("LuxCreationTabs_C")) do once(t, "fit", function() t:SetRenderTransformPivot({ X = 0, Y = 0.5 }); t:SetRenderScale({ X = 0.984, Y = 1 }) end) end   -- inside the card's trim
+  end
+  local function step()
+    if not inst("LuxCreationMenu_C")[1] then                         -- the Mock Battle: only its pause menu is dressed
+      local open = false
+      for _, w in ipairs(inst("LuxPaginatePauseMenuWindow_C")) do if shown(w) then open = true end end
+      if not open then return end
+      for _, p in ipairs(inst("LuxBannerTitlePagingPanel_C")) do
+        local id = p:GetFullName()
+        if panels[id] ~= p:GetAddress() then
+          panels[id] = p:GetAddress()
+          for _, n in ipairs({ "Window_BG", "window_pattern" }) do safe(function() p[n]:SetVisibility(1) end) end
+          safe(function() p.Border_0:SetBrushColor({ R = 1, G = 1, B = 1, A = 1 }) end)
+        end
+      end
+      for _, t in ipairs(inst("UITextElement")) do dress(t) end
+      return
+    end
+    local select = nil
+    for _, w in ipairs(inst("LuxCreationDataSelectWindow_C")) do if shown(w) then select = w end end
+    if select then dll("sc6hook_creator_lock") end
+    for _, p in ipairs(inst("LuxCreationColorPaletteTextureWindow_C")) do   -- the colour picker's two lines
+      local id = p:GetFullName()
+      if panels[id] ~= p:GetAddress() then
+        panels[id] = p:GetAddress()
+        for _, n in ipairs({ "saturation", "Position" }) do safe(function() if valid(p[n]) then face(p[n], BODY); color(p[n], WHITE) end end) end
+      end
+    end
+    for _, p in ipairs(inst("LuxCreationHomePanel_C")) do            -- the main menu's rows stand free: no box behind them
+      if valid(p.Window_Black) and p.Window_Black:GetVisibility() ~= 1 then p.Window_Black:SetVisibility(1) end
+    end
+    local texts = inst("UITextElement")
+    for _, t in ipairs(texts) do
+      dress(t)
+      if select then                                                 -- the prompts of what is taken out
+        local k = text(t)
+        if k == '<img id="button_Y">' or k == '<img id="button_START">' then
+          local w, c = entryOf(t); if c == "LuxDoubleTextListItem_C" and w:GetVisibility() ~= 1 then w:SetVisibility(1); hidden[#hidden + 1] = w end
+        end
+      end
+    end
+    if select then selectCards(select, texts) else moved = {} end      -- opened again it is a new window
+    if not select and #hidden > 0 then                               -- the next page uses the same entries for its own prompts
+      for _, w in ipairs(hidden) do if valid(w) then w:SetVisibility(4) end end
+      hidden = {}
+    end
+    -- battle comments: gone from the list, and the light steps over its place
+    local now = os.clock()
+    for _, i in ipairs(inst("LuxCreationHomeIconTextItem_C")) do
+      local n = node(i)
+      if n == "4" then if safe(function() return i:GetVisibility() end) ~= 1 then i:SetVisibility(1) end end
+      if lit(i) then
+        if n ~= "4" then lastHome = tonumber(n) or lastHome
+        elseif now - pressAt > 0.2 then pressAt = now; dll((lastHome or 3) > 4 and "sc6hook_key_up" or "sc6hook_key_down") end
+      end
+    end
+    for _, i in ipairs(inst("LuxCreationTabIcon_C")) do              -- the stickers page
+      local n = node(i):match("^DecorMenuTab_(%d)")
+      if n == "2" then
+        if safe(function() return i:GetVisibility() end) ~= 1 then i:SetVisibility(1) end
+        if lit(i) and now - pressAt > 0.4 then pressAt = now; dll(lastTab == "3" and "sc6hook_pad_lb" or "sc6hook_pad_rb") end
+      elseif n and lit(i) then lastTab = n end
+    end
+  end
+  gameLoop(80, function()
+    if not inCreator then if was then was, seen, moved, lastHome, lastTab = false, {}, {}, nil, nil end return end
+    was = true
+    local ok, e = pcall(step)
+    if not ok and tostring(e) ~= lastErr then lastErr = tostring(e); log("creator look: " .. lastErr) end
   end)
 end

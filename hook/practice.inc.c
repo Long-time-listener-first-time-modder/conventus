@@ -10,6 +10,17 @@ enum { PM_CODE_MENU = 9, PM_CODE_RESET = 10, PM_CODE_LB = 11, PM_CODE_RB = 12 };
 static volatile LONG g_pm_flags;
 static volatile LONG g_pm_hidden;                              /* the game window is hidden: the pad drives the launcher */
 
+/* Character Creation's list of fighters: Y (Share Over Network) and Start (Player Licenses) lead to the game maker's servers, so the
+ * game never sees them there. The mod's script keeps this alive (sc6hook_creator_lock) while that page is open. */
+static volatile LONG64 g_key_at; static volatile LONG g_key_vk;      /* the last key the game got, and when */
+/* the stickers page is stepped over with what the player used to get there: the key when one was just pressed (0: a pad's shoulder button) */
+static int cre_step_key(int vk, ULONGLONG at, ULONGLONG now) { return vk && now - at < 700 ? vk : 0; }
+static volatile LONG64 g_cre_lock;                             /* until this tick */
+static WORD cre_mask(WORD b) { return b & (WORD)~(0x8000 | 0x0010); }
+/* the same for keys: only these reach the game (moving, select = H or Enter, back = J, tabs = K and L; Tab is its Start) */
+static int cre_key_ok(int vk) {
+    return vk == VK_UP || vk == VK_DOWN || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_RETURN || vk == VK_ESCAPE || vk == VK_BACK || vk == 'H' || vk == 'J' || vk == 'K' || vk == 'L' || vk == 'W' || vk == 'A' || vk == 'S' || vk == 'D';
+}
 /* the buttons the game may see */
 static WORD pm_mask(WORD b, int flags) {
     if (!(flags & PM_ON)) return b;

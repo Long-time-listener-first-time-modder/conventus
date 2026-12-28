@@ -3072,3 +3072,22 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   pictures (tools/art/make_creator_ui.py, nothing from the game in them) go through the health bar pak builder: bridge/src/creatorui.js, `~mods/zzz_ConventusCreator_P.pak`, 20 MB, made before a game start.
 - Seen in the real game: created characters, its Edit menu, home, weapon / style, equipment list and grid, colours. Not looked at: photo, stickers, comments, name entry, Mock Battle. The same pictures also dress other game menus (such as the move list): not looked at.
 - Text colours, fonts and the button prompts are still the game's.
+
+## 2026-12-27 - Character creator: the main menu's lettering, rows and prompts; stickers, comments, sharing and licenses out
+- main.lua (block at the end, only while a Creation* scene is current): headings in Cinzel Decorative, other text in the game's serif (Font_00, the one the launcher shows), white, gold when lit; titles gold with a dark shadow. Cinzel
+  has no way into the game by itself: our pak puts it in the place of the engine's RobotoTiny, which this game never shows. Texts with letters outside the western set keep the game's serif.
+- The prompts are textures (UI/Resource/UIImageTag/Win64/image_tag_*): drawn from the launcher's own icons and put in the same pak. They show in every game menu that has prompts.
+- window_normal (the Mock Battle's pause menu) is a linear picture: painted normally it comes out much too bright.
+- Taken out: battle comments (home entry 4) and stickers (DecorMenuTab_2) are hidden; the light still stops on a hidden entry, so the script presses the same direction once more (the key just used, or LB / RB for a pad).
+  Share Over Network and Player Licenses: prompts hidden, and while the list of created characters is open the DLL keeps Y and Start from the game, and every key but the ones for moving, select, back and tabs.
+- The game's own keys, found by pressing them: H or Enter select, J or Backspace back, K / L tabs, Tab = Start.
+- Mock Battle: its name plates showed the last Conventus match's fighters (override.txt); fixed, they show the game's own names.
+- Seen in the real game: created characters, Edit, home, weapon / style, body, equipment list and grid, colours with the picker, picture page, submenu, Mock Battle and its two first pause pages; by pad and by keyboard.
+  Not looked at: name entry, a new character from an empty slot, the move list and other game menus with the same pictures, other languages.
+
+## 2026-12-27 - Character creator: the list of created characters as two cards; crash on leaving fixed
+- The list and the details are two separate cards with the launcher's own window trim (ui/stroke-frame.webp cut in nine, as style.css does). The name is the card's heading, each label and its value share a line (longer texts shrink
+  to 75 %, below that they keep the game's two lines). The open tab is lit paint with gold letters; empty slots are night blue. The game makes a new window each time the list opens, so the places are set again then.
+- Crash: leaving the creator after an Edit, with an override.txt of an earlier match in the mod folder (UE4SS.dll+2be607 reading 0x18, the same place as the Edit crash). The override stood down inside the creator only; the setups Edit
+  had made still counted as "a match is being picked", so at the main menu it put the old match's fighters on an empty LuxBattleSetup. Fix: that count goes back to 0 when the creator is left.
+- Real game: 1 crash before the fix; after it 2 exits after an Edit without one, and in one of them Practice started afterwards with the right two fighters.

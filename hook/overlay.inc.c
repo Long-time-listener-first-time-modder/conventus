@@ -1428,6 +1428,8 @@ static LRESULT CALLBACK ov_game_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (c) return 0;
     }
+    if (msg == WM_KEYDOWN) { InterlockedExchange(&g_key_vk, (LONG)wp); InterlockedExchange64(&g_key_at, (LONG64)GetTickCount64()); }
+    if ((ULONGLONG)g_cre_lock > GetTickCount64() && (msg == WM_KEYDOWN || msg == WM_CHAR) && !cre_key_ok((int)wp)) return 0;   /* no key opens sharing or licenses */
     return g_ov_game_old ? CallWindowProcW(g_ov_game_old, w, msg, wp, lp) : DefWindowProcW(w, msg, wp, lp);
 }
 /* a key press for the game itself, past the overlay's capture (the mod opens the game's own lists with it, game thread) */

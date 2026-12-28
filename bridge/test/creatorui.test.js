@@ -19,6 +19,19 @@ test('only the menu pictures are replaced: another picture of the same name else
   assert.deepEqual(g.byName.get('cursor'), [{ entry: M }]); assert.equal(g.byName.has('other'), false);
 });
 
+test('the button prompts: every one the game has, for this PC only (the consoles\' folders have the same names)', () => {
+  const at = d => ({ entry: `SoulcaliburVI/Content/UI/Resource/UIImageTag/${d}/image_tag_button_A.uexp` }), name = 'image_tag_button_a';
+  assert.deepEqual(menusOnly({ byName: new Map([[name, [at('PS4'), at('Win64'), at('XboxOne')]]]), close() {} }).byName.get(name), [at('Win64')]);
+  const have = Object.keys(creatorPictures()).map(n => n.toLowerCase());
+  for (const b of ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'LS', 'RS', 'LP', 'RP', 'L', 'R', 'LR', 'UD', 'UDLR', 'START', 'BACK']) assert.ok(have.includes(`image_tag_button_${b.toLowerCase()}`), b);
+});
+
+test('the pak carries the lettering the mod\'s script asks for', () => {
+  const src = fs.readFileSync(new URL('../src/creatorui.js', import.meta.url), 'utf8'), lua = fs.readFileSync(new URL('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua', import.meta.url), 'utf8');
+  const slot = /EngineFonts\/Faces\/(\w+)\.ufont/.exec(src)[1];
+  assert.ok(lua.includes(`local HEAD, BODY = "${slot}"`)); assert.match(src, /extra: \[\{ name: FONT_SLOT/);
+});
+
 const rig = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc6-creator-')), lines = [];
   const a = { gameDir: path.join(dir, 'game'), creatorUi: path.join(dir, 'creator.json'), log: l => lines.push(l), lines, built: 0, stamp: 'v1', creatorStampFn: () => a.stamp,

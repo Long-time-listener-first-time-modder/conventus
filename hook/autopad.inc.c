@@ -34,6 +34,7 @@ static volatile LONG g_dc_lost;        /* overlay.inc.c device filter: slots the
  * without control for a second or two. Set by sc6hook_pad_reset (uicmd.inc.c), which the mod calls. */
 static volatile LONG64 g_reset_until;
 #define PAD_RESET_MS 100
+static volatile LONG64 g_tap_at; static volatile LONG g_tap_btn;   /* one press for the game: 70 ms of nothing, then the button for 80 ms */
 static DWORD xget_read(DWORD idx, XState *st);
 static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     DWORD r = xget_read(idx, st);
@@ -46,6 +47,9 @@ static DWORD WINAPI xget_hook(DWORD idx, XState *st) {
     else if (r == ERROR_SUCCESS && idx < 4 && st) {
         st->Gamepad.wButtons = pm_mask(st->Gamepad.wButtons, g_pm_flags);
         if ((ULONGLONG)g_reset_until > GetTickCount64()) st->Gamepad.wButtons = 0x0100 | 0x0200;   /* LB + RB: the game's reset */
+        ULONGLONG t = GetTickCount64();
+        if ((ULONGLONG)g_cre_lock > t) st->Gamepad.wButtons = cre_mask(st->Gamepad.wButtons);
+        if ((ULONGLONG)g_tap_at + 150 > t) st->Gamepad.wButtons = t >= (ULONGLONG)g_tap_at + 70 ? (WORD)g_tap_btn : 0;
     }
     /* the launcher's bindings (sc6hook.c, binds.inc.c): what this slot gave the game, and the left stick switched off */
     if (idx < 4) InterlockedExchange(&g_bind_conn[idx], r == ERROR_SUCCESS);

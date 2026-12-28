@@ -393,8 +393,9 @@ export async function buildBarsPakAsync(args) {
   while (!(s = g.next()).done) await new Promise(r => setImmediate(r));
   return s.value;
 }
-function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame }) {
-  const game = openGameFn(gameDir), files = [], report = [], done = new Set();
+/** extra: other files for the pak, by their path in the game: [{ name, data }] (the character creator's lettering, creatorui.js) */
+function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame, extra = [] }) {
+  const game = openGameFn(gameDir), files = [...extra], report = [], done = new Set();
   let tint = { ...pack.barColors };
   const add = (e, f, t) => {
     files.push({ name: game.gamePath(e, '.uasset'), data: f.uasset }, { name: game.gamePath(e, '.uexp'), data: t.uexp });
