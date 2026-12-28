@@ -15,7 +15,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 | ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
 | ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![A tournament bracket](docs/images/52-tournament-bracket.jpg) |
 
-> **Status: alpha (v0.3.19-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
+> **Status: alpha (v0.3.20-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
 > use **Options → Help → Send report** in the launcher when something breaks.
 
 **Contents**
@@ -35,7 +35,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
-2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.19-alpha.exe`) from the
+2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.20-alpha.exe`) from the
    [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
@@ -526,8 +526,8 @@ tournaments give nothing.
 
 **Character creator** opens the game's Character Creation with its menus in the launcher's look: the launcher's lettering, brushed
 rows, gold-framed cards and button prompts. Editing and saving work as in the game. Stickers, battle comments, Share Over Network and
-Player Licenses are taken off the list of created fighters. The game's own connection to Bandai Namco's servers can still be reached from inside the creator, so
-leave its online features alone there. Leaving it returns you to the launcher. The launcher builds the file for this look from your own game files: `Content\Paks\~mods\zzz_ConventusCreator_P.pak`. The uninstaller deletes it.
+Player Licenses are taken off the list of created fighters. While the creator is open, the game cannot connect to anything outside your PC, so Bandai Namco's
+servers are never reached from it. Your fighter stands in the Ruins of the Creators by night. Leaving returns you to the launcher. The launcher builds the file for this look from your own game files: `Content\Paks\~mods\zzz_ConventusCreator_P.pak`. The uninstaller deletes it.
 
 Your creations can be used online where created fighters are allowed. Your opponent does not need your creation: the
 server sends it to them for the match. Only the fighter itself is sent, with no author, ID, date or other personal
