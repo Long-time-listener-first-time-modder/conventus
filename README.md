@@ -526,7 +526,8 @@ tournaments give nothing.
 
 **Character creator** opens the game's Character Creation with its menus in the launcher's look: the launcher's lettering, brushed
 rows, gold-framed cards and button prompts. Editing and saving work as in the game. Stickers, battle comments, Share Over Network and
-Player Licenses are not offered. Leaving it returns you to the launcher. The launcher builds the file for this look from your own game files: `Content\Paks\~mods\zzz_ConventusCreator_P.pak`. The uninstaller deletes it.
+Player Licenses are taken off the list of created fighters. The game's own connection to Bandai Namco's servers can still be reached from inside the creator, so
+leave its online features alone there. Leaving it returns you to the launcher. The launcher builds the file for this look from your own game files: `Content\Paks\~mods\zzz_ConventusCreator_P.pak`. The uninstaller deletes it.
 
 Your creations can be used online where created fighters are allowed. Your opponent does not need your creation: the
 server sends it to them for the match. Only the fighter itself is sent, with no author, ID, date or other personal
