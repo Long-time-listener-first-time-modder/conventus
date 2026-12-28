@@ -3091,3 +3091,19 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Crash: leaving the creator after an Edit, with an override.txt of an earlier match in the mod folder (UE4SS.dll+2be607 reading 0x18, the same place as the Edit crash). The override stood down inside the creator only; the setups Edit
   had made still counted as "a match is being picked", so at the main menu it put the old match's fighters on an empty LuxBattleSetup. Fix: that count goes back to 0 when the creator is left.
 - Real game: 1 crash before the fix; after it 2 exits after an Edit without one, and in one of them Practice started afterwards with the right two fighters.
+
+## 2026-12-27 - Crash: a wall hit on Ruins of the Creators (fixed before 0.3.19)
+- Two-launcher casual match, third rematch, round 3: access violation in the game's own code, SoulcaliburVI.exe+0x429327, read from 0x398. A key press at that moment had nothing to do with it.
+- 0x4291a0 is LuxBattleStageActorManager's handler for a hit against a wall. It goes through StageActorList (+0x388) without a check for empty entries (BarrierActorList and BreakableWallActorList are checked).
+- BP_Seagull is a LuxStageActorBase. The game collects those actors at every round start; the mod then destroyed the gulls and spawned new ones, and the engine's next clean-up emptied three places of the list.
+  Seen in the real game before the fix: `EMPTY, EMPTY, EMPTY` from round 2-3 on, also in a first match.
+- Fix (main.lua, putOut): the new gulls are written into the old ones' places first, then the old ones are destroyed; one that cannot be replaced is only hidden.
+- Real game after the fix: five matches on the stage in one session (4 rematches), clean-up forced every 12 s, no empty place in any of the manager's lists, then a stage change; no crash.
+- Rule: never destroy an actor of a game class that registers itself (LuxStageActorBase) without taking it out of the manager's lists.
+
+## 2026-12-27 - The fight timer: sharp and big (0.3.19)
+- `CockpitBase_C` draws the timer with `timer_two_digits` (left -29) and `timer_one_digit` (left -4), each 32 x 42 at top 129 round the middle, and
+  `timer_infinity` 50 x 30. `M_TimeCount` cuts the strip by proportion, so a 960 x 126 strip works: `growTexture` makes room in the package.
+- Conventus Moonlit: new digits from the launcher's own letters (the old 4 and 8 had lines where the font's strokes cross), a thin dark edge, and
+  `timerScale` 1.55 in bars.json; the launcher writes `sc6probe_timer.txt`, main.lua enlarges the digits and sets them side by side.
+- Seen in the real game at 2560 x 1440: Practice (endless sign) and a casual match, rounds 1 and 2, digits 0 1 2 4 5 6 8 9.

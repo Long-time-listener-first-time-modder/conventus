@@ -24,8 +24,8 @@ export const DEFAULT_PACK = fileURLToPath(new URL('./healthbars-packs/conventus-
 /** shipped beside it, to choose in Options (launcher.js sets barsMore) */
 export const MORE_PACKS = [fileURLToPath(new URL('./healthbars-packs/conventus-gilt.sc6bars', import.meta.url))];
 /** Bumped when the pak a pack makes changes (2: life bar leant back, soul gauge crops placed; 3: older Conventus packs
- *  brought in line, healthbars.js oldPackFixes): an applied pack is rebuilt at the next game start. */
-export const BARS_BUILD = '|bars4';
+ *  brought in line, healthbars.js oldPackFixes; 5: sharp timer digits): an applied pack is rebuilt at the next game start. */
+export const BARS_BUILD = '|bars5';
 const BUNDLED = '.bundled';                             // in a pack folder: the hash of the shipped pack it holds
 const markBundled = (store, id, buf) => fs.writeFileSync(path.join(store.folder(id), BUNDLED), crypto.createHash('sha256').update(buf).digest('hex'));
 const CHOSEN = '.chosen';                               // in the packs folder: a pack (or the game's own bars) was put on once
@@ -159,6 +159,14 @@ export const barsMethods = {
 
   /** before a game start: the applied pack's pak is there and built from these game files */
   barsPrepare() {
+    this.barsBuildApplied();
+    if (!this.modDir) return;
+    try {                                                   // for the mod: how much bigger this pack wants the timer
+      const store = this.barsStore(), a = readApplied(store.dir), k = a && store.get(a.id)?.timerScale, f = path.join(this.modDir, 'sc6probe_timer.txt');
+      if (k > 1) fs.writeFileSync(f, String(k)); else fs.rmSync(f, { force: true });
+    } catch (e) { this.log?.('bridge: health bars: ' + e.message); }
+  },
+  barsBuildApplied() {
     try {
       const store = this.barsStore(), a = readApplied(store.dir), out = this.barsPakPath();
       const pack = a && store.get(a.id);

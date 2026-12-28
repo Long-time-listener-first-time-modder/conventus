@@ -46,6 +46,31 @@ export function textureLayout(uexp, uassetSize = 0) {
 }
 
 /**
+ * The same texture with room for a w x h picture: { uexp, uasset }, its pixels empty (writeTexture fills them). Only for a picture the
+ * game cuts by proportion, not by pixels, and only the kind its UI uses: B8G8R8A8, one mip, inside the .uexp. Three places in the .uexp
+ * hold the size, four numbers count bytes: where the picture's data ends, the data's length (twice) and, in the .uasset, the object's
+ * length and where the data after it starts.
+ */
+export function growTexture({ uexp, uasset }, w, h) {
+  const L = textureLayout(uexp, uasset.length), m = L.mips[0], pf = uexp.indexOf('PF_');
+  if (L.format !== 'PF_B8G8R8A8' || L.mips.length !== 1 || m.where !== 'inline') throw new Error('this picture cannot be given another size');
+  const size = w * h * 4, more = size - m.size, tail = m.at + m.size;
+  const out = Buffer.concat([uexp.subarray(0, m.at), Buffer.alloc(size), uexp.subarray(tail)]);
+  if (uexp.readInt32LE(pf - 20) !== uasset.length + tail + 8 || uexp.readInt32LE(m.at - 16) !== m.size || uexp.readInt32LE(m.at - 12) !== m.size) throw new Error('this picture is stored in an unknown way');
+  out.writeInt32LE(uasset.length + tail + 8 + more, pf - 20); out.writeInt32LE(w, pf - 16); out.writeInt32LE(h, pf - 12);
+  out.writeInt32LE(size, m.at - 16); out.writeInt32LE(size, m.at - 12);
+  out.writeInt32LE(w, m.at + size); out.writeInt32LE(h, m.at + size + 4);
+  const head = Buffer.from(uasset);
+  for (const was of [uexp.length - 4, uasset.length + uexp.length - 4]) {
+    const b = Buffer.alloc(8); b.writeBigInt64LE(BigInt(was));
+    const at = head.indexOf(b);
+    if (at < 0 || head.indexOf(b, at + 1) >= 0) throw new Error('this picture is stored in an unknown way');
+    head.writeBigInt64LE(BigInt(was + more), at);
+  }
+  return { uexp: out, uasset: head };
+}
+
+/**
  * New .uexp (and .ubulk, when one is given and used) with `pic` ({w,h,rgba}) in every mip; the picture is resized to
  * each mip's size. Returns { uexp, ubulk, resized } (resized: the picture's size was not the texture's).
  */

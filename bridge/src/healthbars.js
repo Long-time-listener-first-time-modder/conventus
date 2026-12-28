@@ -8,12 +8,14 @@
 //              "pictures": { "<game picture name>": "<png in the pack>", ... },
 //              "recolor": [{ "pictures": ["SG*", ...], "ramp": ["#000000", ..., "#ffffff"] }, ...] (optional),
 //              "barColors": { "full": "#...", "high": "#...", "low": "#...", "danger": "#..." } (optional),
-//              "iconFrame": "#..." (optional) }
+//              "iconFrame": "#..." (optional), "timerScale": 1.5 (optional) }
 // recolor repaints the game's own fight pictures that the pack does not draw: each pixel's brightness picks a colour from
 // the ramp (dark to bright); the first rule that names a picture counts. Masks are never recoloured.
 // barColors: the game multiplies the life bar picture by a colour for 100 % / 30-100 % / 5-30 % / 0-5 % health. A pack
 // with a coloured bar and no "full" / "high" gets white there, so that the bar looks as drawn.
 // iconFrame repaints the square frame of the game's weapon icons (beside each fighter's name, also in menus) in one colour.
+// The timer's pictures (TimeCount, TimeCountI) may be 2 to 4 times the game's size, for sharp digits. timerScale (1 to 2) shows the
+// timer that much bigger; the mod does it (sc6probe_timer.txt, main.lua).
 // "playerName" and "theme" (optional) dress Conventus's own in-game overlay: overlaystyle.js.
 // A game picture name is the texture's own name (the file name without .uexp, any case), as the starter pack lists them.
 import fs from 'node:fs';
@@ -23,7 +25,7 @@ import { findKey, artStamp } from './gameart/extract.js';
 import { decodeTexture } from './gameart/texture.js';
 import { encodePng } from './gameart/png.js';
 import { decodePng, isPng, pngSize, PNG_MAX_SIDE } from './gameart/pngread.js';
-import { writeTexture, textureLayout } from './gameart/texwrite.js';
+import { writeTexture, textureLayout, growTexture } from './gameart/texwrite.js';
 import { resize } from './gameart/texencode.js';
 import { buildPak } from './gameart/pakwrite.js';
 import { readZip, writeZip } from './themes.js';
@@ -99,6 +101,10 @@ export function validatePack(json, { files = {} } = {}) {
   if (json.iconFrame !== undefined) {
     if (typeof json.iconFrame === 'string' && HEX.test(json.iconFrame)) pack.iconFrame = json.iconFrame.toLowerCase();
     else errors.push('the weapon icon frame colour cannot be read and was left out');
+  }
+  if (json.timerScale !== undefined) {
+    if (typeof json.timerScale === 'number' && json.timerScale >= 1 && json.timerScale <= 2) pack.timerScale = json.timerScale;
+    else errors.push('the timer\'s size cannot be read (a number from 1 to 2) and was left out');
   }
   Object.assign(pack, cleanLook(json, files, errors));
   if (!Object.keys(pack.pictures).length && !pack.recolor && !pack.barColors && !pack.iconFrame) return { ok: false, errors: errors.length ? errors : ['the pack changes no game picture'] };
@@ -426,6 +432,7 @@ function* buildSteps({ gameDir, pack, packDir, openGameFn = openGame, extra = []
             const top = textureLayout(f.uexp, f.uasset.length).mips.find(m => m.where !== 'none');
             use = barUnslant({ w: top.w, h: top.h, rgba: resize(pic.rgba, pic.w, pic.h, top.w, top.h) });
           }
+          if (/^timecounti?$/i.test(name) && [2, 3, 4].some(k => use.w === top0.w * k && use.h === top0.h * k)) Object.assign(f, growTexture(f, use.w, use.h));
           const t = writeTexture({ uexp: f.uexp, ubulk: f.ubulk, uassetSize: f.uasset.length }, use);
           add(e, f, t);
           report.push({ name, ok: true, w: t.w, h: t.h, resized: use.w !== t.w || use.h !== t.h, from: use.w !== t.w || use.h !== t.h ? `${pic.w}x${pic.h}` : undefined });

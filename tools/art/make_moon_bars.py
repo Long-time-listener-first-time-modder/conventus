@@ -123,19 +123,63 @@ def clouds(size):
     return pic(out)
 
 
-def digits(im):
-    """The timer's numbers: pale gold with a dark blue edge, readable on the moon."""
-    a = arr(im)
-    al = a[..., 3] / 255
-    core = np.clip((a[..., 0] - a[..., 1] - 60) / 90, 0, 1) * al                       # the letters; the rest is their glow
-    h = a.shape[0]
-    v = np.linspace(0, 1, h)[:, None] * np.ones_like(al)
-    big = Image.fromarray((core * 255).astype(np.uint8))
-    edge = np.asarray(big.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.1))) / 255.
-    c = ramp(1.02 - v * .55, GOLD)
+TIMER = 1.55                                                                          # how much bigger the game shows the timer (bars.json timerScale)
+CELL_K = 1 / 3
+CELL = (96, 126)                                                                       # one digit: three times the game's 32 x 42
+
+
+def digit(ch):
+    """One number of the timer, filling its cell, as a mask at 4 times the cell's size. The launcher's display letters; their 0-2 are small
+    ones and their 1 is an I, so every number is brought to the full height and the 1 gets its flag."""
+    f, k = ImageFont.truetype(str(UI / 'fonts/CinzelDecorative.ttf'), 1200), 4
+    x0, y0, x1, y1 = f.getbbox(ch)
+    g = Image.new('L', (x1 - x0, y1 - y0))
+    ImageDraw.Draw(g).text((-x0, -y0), ch, font=f, fill=255)
+    if ch == '1':
+        w, h = g.size
+        t = Image.new('L', (round(w * 1.02), h))
+        stem = g.crop((round(w * .3), 0, round(w * .7), h)).crop((0, h // 3, round(w * .4), h // 3 + 1)).getbbox()
+        l, r = round(w * .3) + stem[0], round(w * .3) + stem[2]
+        t.paste(g.crop((0, h // 2, w, h)), (0, h // 2))                                # the foot
+        d = ImageDraw.Draw(t)
+        d.rectangle((l, 0, r - 1, h // 2), 255)
+        d.polygon([(r - 1, 0), (l, 0), (round(l - w * .27), round(h * .16)), (round(l - w * .22), round(h * .23)), (l, round(h * .17))], 255)
+        g = t.crop(t.getbbox())
+    H = 114 * k
+    W = min(round(g.width * H / g.height * (.9 if ch in '012' else 1)), 88 * k)
+    out = Image.new('L', (CELL[0] * k, CELL[1] * k))
+    out.paste(g.resize((W, H), Image.LANCZOS), ((out.width - W) // 2, (out.height - H) // 2))
+    return out
+
+
+def lettering(big, size):
+    """A mask at 4 times the size -> bold pale gold with a hair of dark blue round it, sharp on a 4K screen too."""
+    edge = np.asarray(big.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(2)).resize(size, Image.LANCZOS)) / 255.
+    core = np.asarray(big.resize(size, Image.LANCZOS)) / 255.
+    v = np.linspace(0, 1, size[1])[:, None] * np.ones_like(core)
     k = core[..., None]
-    rgb = c * k + np.array([4, 7, 22]) * (1 - k)
-    return pic(np.dstack([rgb, 255 * np.clip(np.maximum(core, edge * .95), 0, 1)]))
+    rgb = ramp(1.0 - v * .45 + streaks(size[1], size[0]) * .05, GOLD) * k + np.array([8, 13, 34]) * (1 - k)
+    return pic(np.dstack([rgb, 255 * np.clip(np.maximum(core, edge * .9), 0, 1)]))
+
+
+def digits():
+    """The timer's numbers."""
+    strip = Image.new('L', (CELL[0] * 40, CELL[1] * 4))
+    for i in range(10):
+        strip.paste(digit(str(i)), (i * CELL[0] * 4, 0))
+    return lettering(strip, (CELL[0] * 10, CELL[1]))
+
+
+def infinity():
+    """Practice's endless timer, 150 x 90 (the game's is 50 x 30): a pen drawn round the loop, thick on the slopes."""
+    big = Image.new('L', (600, 360))
+    d = ImageDraw.Draw(big)
+    for t in np.linspace(0, 2 * np.pi, 3000):
+        q = 1 + np.sin(t) ** 2
+        x, y = 300 + 252 * np.cos(t) / q, 180 + 330 * np.sin(t) * np.cos(t) / q
+        r = 24 + 8 * np.sin(2 * t)
+        d.ellipse((x - r, y - r, x + r, y + r), 255)
+    return lettering(big.filter(ImageFilter.GaussianBlur(2)), (150, 90))
 
 
 LEVEL = {'SGTame01': ((8, 16, 48), (52, 88, 170), (128, 168, 232), (232, 242, 255)), 'SGTame02': ((20, 26, 48), (110, 124, 160), (196, 206, 228), (255, 255, 255)),
@@ -159,8 +203,10 @@ def main():
             d = 126                                                                    # inside the soul gauges' arcs
             t.alpha_composite(moon(d, .8, 7), ((box[0] + box[2] - d) // 2, (box[1] + box[3] - d) // 2))
             im = t
-        elif n in ('TimeCount', 'TimeCountI'):
-            im = digits(im)
+        elif n == 'TimeCount':
+            im = digits()
+        elif n == 'TimeCountI':
+            im = infinity()
         elif n in LEVEL:
             im = tinted(im, LEVEL[n])
         elif n.startswith('SGMax'):
@@ -196,6 +242,7 @@ def main():
     out['preview.png'] = preview(out, files['name.ttf'])
     with zipfile.ZipFile(PACKS / 'conventus-moonlit.sc6bars', 'w', zipfile.ZIP_DEFLATED) as z:
         stamp = lambda n: zipfile.ZipInfo(n, (2026, 12, 27, 0, 0, 0))
+        j['timerScale'] = TIMER
         z.writestr(stamp('bars.json'), json.dumps(j, indent=2, ensure_ascii=False), zipfile.ZIP_DEFLATED)
         for n, d in files.items():
             if n in out:
@@ -231,7 +278,8 @@ def preview(p, font):
     put(t, (885 - t.width / 2) * s, 30 + 6 * s, s)
     d = p['TimeCount.png']
     for i, n in enumerate((4, 5)):
-        put(d.crop((n * 32, 0, n * 32 + 32, 42)), (885 - 34 + i * 34) * s, 30 + 74 * s, s * 1.05)
+        k = TIMER * CELL_K
+        put(d.crop((n * CELL[0], 0, (n + 1) * CELL[0], CELL[1])), (885 - 31.3 * TIMER + i * 30.6 * TIMER) * s, (30 + (109 - 21 * TIMER) * s), s * k)
     for side in (0, 1):
         for i in range(3):
             b, l = p['WinMarkerBase.png'], p['WinMarkerLight.png']

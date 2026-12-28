@@ -125,3 +125,11 @@ test('Ruins of the Creators: the seagulls only come out on that stage, and not a
   assert.match(b, /if lastRound and not dark then putOut\(bm\) end/); assert.match(b, /SetActorHiddenInGame\(dark\)/);
   assert.doesNotMatch(b, /:RoundStart\(/);   // the gulls' own RoundStart sent them to 0,0,0
 });
+
+test('Ruins of the Creators: a new seagull takes the old one\'s place in the game\'s stage list before the old one goes', () => {
+  // an empty place in StageActorList stops the game at the next wall hit (MODLOG 2026-12-27)
+  const lua = read('../../game/ue4ss/SC6NetplayProbe/Scripts/main.lua'), at = lua.indexOf('local function putOut(bm)'), f = lua.slice(at, lua.indexOf('gameLoop(500', at));
+  assert.ok(at > 0 && !/living\(cls\)|"BP_Seagull_C"[^\n]*K2_DestroyActor/.test(f), 'gulls are not simply destroyed');
+  const swap = f.indexOf('list[k] = new[i]'), gone = f.indexOf('if clear then o:K2_DestroyActor()');
+  assert.ok(f.includes('.StageActorList') && swap > 0 && gone > swap);
+});

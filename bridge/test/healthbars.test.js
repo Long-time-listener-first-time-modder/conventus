@@ -13,7 +13,7 @@ import { decodeTexture } from '../src/gameart/texture.js';
 import { encodePng, encodePalettePng } from '../src/gameart/png.js';
 import { decodePng } from '../src/gameart/pngread.js';
 import { encodePixels, resize, formatSize } from '../src/gameart/texencode.js';
-import { writeTexture, textureLayout } from '../src/gameart/texwrite.js';
+import { writeTexture, textureLayout, growTexture } from '../src/gameart/texwrite.js';
 import { buildPak } from '../src/gameart/pakwrite.js';
 import { validatePack, frameIcon, recolorPicture, barAsDrawn, barUnslant, LIFE_SLANT, placeCrop, KNOWN_CROPS, timerPitch, oldPackFixes, arcGlow, tintMaterial, GAME_TINTS, isBarPath, createBarsStore, exportGamePictures, buildBarsPak, buildBarsPakAsync, readApplied, writeApplied, BARS_PAK, MODS_DIR } from '../src/healthbars.js';
 import { fontFamily, overlayStyle, OVERLAY_STYLE } from '../src/overlaystyle.js';
@@ -168,6 +168,36 @@ test('textureLayout finds every mip, wherever it lives', () => {
   assert.throws(() => textureLayout(makeUexp('PF_BC7', 4, 4, Buffer.alloc(16))), /unsupported pixel format/);
   const bad = makeUexp('PF_DXT1', 8, 8, Buffer.alloc(32)); bad.writeInt32LE(31, bad.indexOf('PF_') + 8 + 8 + 4 + 4 + 4);   // size on disk off by one
   assert.throws(() => textureLayout(bad), /mip 0 is 31 bytes/);
+});
+
+/** a UI texture as the game stores it (B8G8R8A8, one mip in the .uexp), with the numbers that count its bytes */
+function uiTexture(w, h, headSize = 300) {
+  const size = w * h * 4, head = Buffer.alloc(headSize, 0x11), px = Buffer.alloc(size, 7), pf = fstr('PF_B8G8R8A8');
+  const before = 40 + 4 + 12 + pf.length + 8 + 4 + 12 + 8, tail = before + size;                     // where the pixels start and end in the .uexp
+  const uexp = Buffer.concat([Buffer.alloc(40), i32(headSize + tail + 8), i32(w), i32(h), i32(1), pf, i32(0), i32(1), i32(1), i32(0x48), i32(size), i32(size), i64(headSize + before), px, i32(w), i32(h), Buffer.alloc(8), i32(0x9E2A83C1 | 0)]);
+  head.writeBigInt64LE(BigInt(uexp.length - 4), 100); head.writeBigInt64LE(BigInt(headSize + uexp.length - 4), 200);
+  return { uexp, uasset: head };
+}
+test('growTexture: a timer strip gets room for a bigger picture, and every count of its bytes follows', () => {
+  const small = uiTexture(320, 42), big = growTexture(small, 960, 126);
+  const want = uiTexture(960, 126), at = textureLayout(want.uexp, 300).mips[0].at;
+  want.uexp.fill(0, at, at + 960 * 126 * 4);                                                                    // no pixels yet
+  assert.deepEqual(big, want);
+  const pic = picture(960, 126), t = writeTexture({ uexp: big.uexp, uassetSize: big.uasset.length }, pic);
+  assert.equal(t.resized, false); assert.deepEqual(decodeTexture(t.uexp).rgba, pic.rgba);
+  assert.throws(() => growTexture({ ...small, uasset: Buffer.alloc(300) }, 960, 126), /unknown way/);           // a package that counts otherwise: refused, never guessed
+});
+
+test('the timer size of a pack: 1 to 2, told to the mod at every start, gone with the pack', () => {
+  const v = k => validatePack({ format: 1, name: 'T', pictures: { TimeCount: 'a.png' }, timerScale: k }, { files: { 'a.png': 10 } });
+  assert.equal(v(1.55).pack.timerScale, 1.55);
+  for (const bad of [0.5, 3, '2', null]) { const r = v(bad); assert.ok(r.ok); assert.equal(r.pack.timerScale, undefined); assert.equal(r.errors.length, 1); }
+  const zip = new Map(readZip(fs.readFileSync(DEFAULT_PACK)).map(e => [e.name, e.data])), j = JSON.parse(zip.get('bars.json')), tc = decodePng(zip.get(j.pictures.TimeCount));
+  assert.deepEqual([tc.w, tc.h], [960, 126]); assert.ok(j.timerScale > 1);
+  const dir = tmp(), f = path.join(dir, 'sc6probe_timer.txt'), store = { dir, get: id => (id === 'big' ? { timerScale: 1.5 } : {}) };
+  const a = { ...barsMethods, modDir: dir, barsStore: () => store, barsBuildApplied() {} };
+  writeApplied(dir, { id: 'big', stamp: '' }); a.barsPrepare(); assert.equal(fs.readFileSync(f, 'utf8'), '1.5');
+  writeApplied(dir, { id: 'plain', stamp: '' }); a.barsPrepare(); assert.equal(fs.existsSync(f), false);
 });
 
 test('writeTexture rewrites every mip in place: same lengths, new pixels, .uasset untouched', () => {

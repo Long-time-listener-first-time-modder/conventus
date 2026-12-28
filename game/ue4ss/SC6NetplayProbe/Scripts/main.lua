@@ -2480,9 +2480,24 @@ do
   local function putOut(bm)                                                -- fresh ones each round: those that flew off stay on the columns
     local gull, perch = StaticFindObject(GULLS .. "BP_Seagull.BP_Seagull_C"), StaticFindObject(GULLS .. "BP_ReservableTargetPoint.BP_ReservableTargetPoint_C")
     if not (valid(gull) and valid(perch)) then return false end
-    for _, cls in ipairs({ "BP_Seagull_C", "BP_ReservableTargetPoint_C" }) do for _, o in ipairs(living(cls)) do o:K2_DestroyActor() end end
+    for _, o in ipairs(living("BP_ReservableTargetPoint_C")) do o:K2_DestroyActor() end
+    local old, new = living(), {}
     for _, at in ipairs(PERCH) do spawn(bm, perch, at) end
-    for _, at in ipairs(STAND) do spawn(bm, gull, at) end
+    for i, at in ipairs(STAND) do new[i] = spawn(bm, gull, at) end
+    -- The game lists its stage actors at every round start, gulls included, and reads each one when a fighter hits a wall. A
+    -- destroyed one leaves an empty place there, which stops the game: the new gull takes the place first. One that cannot be
+    -- replaced is only hidden.
+    local list = FindFirstOf("LuxBattleStageActorManager"); list = valid(list) and list.StageActorList
+    for i, o in ipairs(old) do
+      local at, clear = o:GetAddress(), true
+      for k = 1, list and #list or 0 do
+        if valid(list[k]) and list[k]:GetAddress() == at then
+          if new[i] then list[k] = new[i] end
+          if list[k]:GetAddress() == at then clear = false end
+        end
+      end
+      if clear then o:K2_DestroyActor() else o:SetActorHiddenInGame(true); log("ruins: a seagull stays, hidden") end
+    end
     return true
   end
   gameLoop(500, function()
@@ -2522,6 +2537,43 @@ do
       end
     end)
     if not ok then birds = false; log("ruins: seagulls: error " .. tostring(err)) end
+  end)
+end
+
+-- The fight timer bigger, for a health bar pack that asks for it (bars.json timerScale; the launcher writes sc6probe_timer.txt). The two
+-- digits are pictures of 32 x 42 whose places overlap a little; each is enlarged and moved so that both sit side by side round the
+-- middle of the plate. A last single digit stands in the middle.
+do
+  local TENS, ONES, HALF = -13, 12, 15.3                                   -- the middles of the two places, and half a digit's step, at size 1
+  local battle, huds, tries = nil, nil, 0
+  gameLoop(250, function()
+    local bm = battleManager()
+    if not bm then battle, huds = nil, nil; return end
+    local ok, err = pcall(function()
+      if battle ~= bm:GetAddress() then battle, huds, tries = bm:GetAddress(), nil, 0 end
+      if not huds then
+        tries = tries + 1; if tries > 60 or tries % 4 ~= 1 then return end
+        local k = tonumber(readAll(MOD_DIR .. "sc6probe_timer.txt") or "")
+        if not k or k <= 1 or k > 2 then tries = 99; return end
+        local found = {}
+        for _, h in ipairs(FindAllOf("CockpitBase_C") or {}) do
+          if valid(h) and h:GetFullName():find("CockpitBase_C_%d") and valid(h.timer_one_digit) and valid(h.timer_two_digits) then
+            for _, w in ipairs({ h.timer_one_digit, h.timer_two_digits, h.timer_infinity }) do w:SetRenderScale({ X = k, Y = k }) end
+            h.timer_two_digits:SetRenderTranslation({ X = -HALF * k - TENS, Y = 0 })
+            found[#found + 1] = { ones = h.timer_one_digit, tens = h.timer_two_digits, k = k }
+          end
+        end
+        if #found == 0 then return end
+        huds = found; log(string.format("timer: %.2f times the size (%d)", k, #found))
+      end
+      for _, h in ipairs(huds) do
+        if valid(h.ones) and valid(h.tens) then
+          local v = h.tens:GetVisibility(); local alone = v == 1 or v == 2
+          if alone ~= h.alone then h.alone = alone; h.ones:SetRenderTranslation({ X = (alone and 0 or HALF * h.k) - ONES, Y = 0 }) end
+        end
+      end
+    end)
+    if not ok then huds, tries = nil, 99; log("timer: error " .. tostring(err)) end
   end)
 end
 
