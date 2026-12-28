@@ -2827,8 +2827,23 @@ do
     if not inCreator then
       if was then was, seen, moved, lastHome, lastTab = false, {}, {}, nil, nil end
       if SC6_LIST_UP then                                            -- Practice's move list, lessons and controls: the same lettering
-        listed = true
-        for _, t in ipairs(inst("UITextElement")) do safe(function() local _, c = entryOf(t); if c:find("^Lux") then dress(t) end end) end
+        listed = true; local rows = {}
+        for _, t in ipairs(inst("UITextElement")) do safe(function() local _, c = entryOf(t); if not c:find("^Lux") then return end
+          dress(t)
+          local s = c == "LuxLabeledItem_C" and seen[t:GetAddress()]
+          if s then                                                  -- lesson names: the whole list as small as its longest name needs
+            local list = safe(function() return s.w:GetParent():GetAddress() end) or 0
+            local z = tonumber(t.Font.Size) or 0; s.size = s.size or z
+            local w = (safe(function() return t:GetDesiredSize().X end) or 0) * s.size / math.max(z, 1)
+            local r = rows[list] or { w = 0 }; rows[list] = r; r[#r + 1] = { t, s, z }; if w > r.w then r.w = w end
+          end
+        end) end
+        for _, r in pairs(rows) do
+          for _, x in ipairs(r) do safe(function()
+            local z = math.floor(x[2].size * math.max(0.6, math.min(1, 375 / math.max(r.w, 1))))
+            if z ~= x[3] then x[1].Font.Size = z; x[1].FontSize = z; x[1]:SetFont(x[1].Font); x[1]:SetFontSize(z) end
+          end) end
+        end
       elseif listed then listed, seen = false, {} end
       return
     end

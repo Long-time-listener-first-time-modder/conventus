@@ -3128,3 +3128,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   the pose still shifts once, shortly after the pause, when the lights are first switched; Nightmare can also flip between a few poses. So: pause, go through all the light settings once, then shoot, and repeat each shot until both fighters match
   the first one (optical flow, up to 25 tries). Dark against tint reads 1-2.6 px on the darkest stages from the light alone; those were judged by eye.
 - Lining the old shots up with optical flow was tried first: bodies fine, sword edges wavy. Not used.
+
+## 2026-12-28 - Practice: Combat lessons and Controls seen in our lettering
+- Both looked at in the real game. The lesson names were too long for the wider lettering; a render scale does not help (the text is cut before it is scaled), so the list's font size follows its longest name, one size for the whole list.
