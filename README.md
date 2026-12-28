@@ -524,7 +524,9 @@ tournaments give nothing.
 
 ## Character creator
 
-**Character creator** opens the game's own Character Creation. Leaving it returns you to the launcher.
+**Character creator** opens the game's Character Creation with its menus in the launcher's look: night-blue panels, gold brush
+strokes. Everything in it works as in the game. Leaving it returns you to the launcher. The launcher builds the file for this look from
+your own game files: `Content\Paks\~mods\zzz_ConventusCreator_P.pak`. The uninstaller deletes it.
 
 Your creations can be used online where created fighters are allowed. Your opponent does not need your creation: the
 server sends it to them for the match. Only the fighter itself is sent, with no author, ID, date or other personal

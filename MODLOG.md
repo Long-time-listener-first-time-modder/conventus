@@ -3066,3 +3066,9 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Pressing Edit on a saved fighter crashed the game (UE4SS.dll+2be607, reading 0x18), 3 of 3 times with the last match's override.txt still in the mod folder. Edit makes a LuxBattlePlayerSetup, which main.lua took for a
   match being loaded, so its loading-time override started to work on the shared LuxBattleSetup.
 - Fix: that override stands down while a scene named Creation* is current. Same press after it: the editor opens, no crash (1 run). Not checked: the Mock Battle.
+
+## 2026-12-27 - The character creator's menus in the launcher's look
+- Its menus are all made of about 47 small shared pictures (UI/MenuElement/{Panels,Fundamentals,MenuWindow}); replacing those re-dresses every page, while the game keeps running the menus, lists, saving and locks. Our own
+  pictures (tools/art/make_creator_ui.py, nothing from the game in them) go through the health bar pak builder: bridge/src/creatorui.js, `~mods/zzz_ConventusCreator_P.pak`, 20 MB, made before a game start.
+- Seen in the real game: created characters, its Edit menu, home, weapon / style, equipment list and grid, colours. Not looked at: photo, stickers, comments, name entry, Mock Battle. The same pictures also dress other game menus (such as the move list): not looked at.
+- Text colours, fonts and the button prompts are still the game's.
