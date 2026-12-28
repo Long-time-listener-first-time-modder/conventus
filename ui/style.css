@@ -879,7 +879,9 @@ body[data-look="game"][data-paint="on"] :is(.btn:not(.osk-key), .menu-item, .tab
   background: var(--sb) center / 100% 100%, rgb(from var(--sc) r g b); opacity: var(--so); background-blend-mode: soft-light; -webkit-mask: var(--sb) center / 100% 100% no-repeat; mask: var(--sb) center / 100% 100% no-repeat; }
 body[data-look="game"][data-paint="on"] .btn:nth-child(even)::before { transform: scaleX(-1); }
 body[data-look="game"][data-paint="on"] :is(.btn:hover:not(.pad-nav *), .btn:focus-visible, .pad-nav .btn:focus) { --sc: var(--t-buttonHover); --so: .9; }
-body[data-look="game"][data-paint="on"][data-paint] :is(.btn-gilt, .tab.is-on) { --sc: var(--t-selected); --so: 1; }
+/* at rest nothing is gold but the highlighted item: the main button and the chosen tab are a fuller blue stroke with white words */
+body[data-look="game"][data-paint="on"][data-paint] :is(.btn-gilt, .tab.is-on, .btn[aria-selected="true"], .btn[aria-pressed="true"]) { --sc: var(--t-buttonHover); --so: 1; }
+body[data-look="game"][data-paint="on"] :is(.btn-gilt, .tab, .tab.is-on, .btn[aria-selected="true"], .btn[aria-pressed="true"]):not(:hover:not(.pad-nav *), :focus-visible, .pad-nav :focus) { color: var(--t-text); border-color: transparent; box-shadow: none; }
 /* menu bars and switch rows: the paint thins out to the right */
 body[data-look="game"][data-paint="on"][data-paint] :is(.menu-item, .toggle-row) { --sb: url(stroke-bar.webp); }
 body[data-look="game"][data-paint="on"][data-paint] :is(.menu-item, .toggle-row)::before { inset: -1px 0;

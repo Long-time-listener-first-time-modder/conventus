@@ -5,6 +5,9 @@
 export const FADE = 1.5, FAREWELL_OUT = 0.6, FAREWELL_IN = 2.5;
 
 /** prefs: { on: boolean, volume: 0-100 }. Returns { setReady(manifest), setGameShown(bool), setPrefs(prefs), unlock() }. */
+/** The game is on screen and heard: in front (show) or in the watch view beside the chat or over the whole screen (side, full). */
+export const gameHeard = state => ['show', 'side', 'full'].includes(state);
+
 export function createMusic(prefs, { base = '', Ctx = globalThis.AudioContext, fetchFn = globalThis.fetch } = {}) {
   let ctx = null, gain = null, src = null, manifest = null, override = null, playing = null, loading = null, shown = false, bye = null;   // bye: closing, the gain that plays now
   // the track to play: a launcher theme's own music (looped whole) before the game's menu track

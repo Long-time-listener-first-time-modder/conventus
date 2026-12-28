@@ -10,7 +10,7 @@ import { creationsAllowed, creationTiles, creationLock, creationPanel, creationV
 import { prepared, afterChange, lockMessage, announcerLines, stoppedReason } from './ranked-practice.js';
 import { modeScreen, modeBackText, leavesForMenu, searchBackAction, searchAgain, searchFromStatus } from './mode-nav.js';
 import { createGoodbye, HOLD_MS } from './goodbye.js';
-import { createMusic } from './music.js';
+import { createMusic, gameHeard } from './music.js';
 import { createSfx } from './sfx.js';
 import { createBurn } from './burn.js';
 import { createVsClouds } from './vs-clouds.js';
@@ -20,7 +20,7 @@ import { createHealthBars } from './healthbars.js';
 import { createDownloads } from './downloads.js';
 import { createGallery } from './gallery.js';
 import { createScreenSetup, setupDue } from './screen-setup.js';
-import { versionLine } from './version-line.js';
+import { versionLine, oldServerText } from './version-line.js';
 import { installLockdown } from './lockdown.js';
 import { nearestInDirection, rowStep, DIRS, backTarget, backStep, firstOption, isTab } from './spatial-nav.js';
 import { menuInfoHtml, menuPic } from './menu-info.js';
@@ -171,6 +171,9 @@ const H = {
     else if (again) send({ t: 'mm.queue', mode: again.mode });
   },
   error(m) {
+    if (m.code === 'unknown') {                      // the server does not know this message: it is older than this launcher
+      toast(oldServerText(CONFIG?.version)); return;
+    }
     if (S.match?.prepared && m.re === 'cs.lock') { pickByHand(); toast(m.message); return; }
     if (S.rp && m.re === 'mm.queue') { rpRefused(m); return; }
     if (S.search?.lost) { S.search = null; renderSearch(); }   // the search could not go on (cooldown, busy, signed out)
@@ -1620,7 +1623,7 @@ function onBridge(m) {
     toast(m.stalled ? 'The fight stopped coming from the players, so watching ended.' : 'This fight cannot be shown: no game data came from the players.');
     return;
   }
-  if (m.t === 'window') { S.gameShown = m.state === 'show'; if (S.gameShown) sfx.stopSpeaking(); music.setGameShown(S.gameShown); look.setGameShown(S.gameShown); pauseSky(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
+  if (m.t === 'window') { S.gameShown = m.state === 'show'; S.gameHeard = gameHeard(m.state); if (S.gameHeard) sfx.stopSpeaking(); music.setGameShown(S.gameHeard); look.setGameShown(S.gameShown); pauseSky(S.gameShown); if (S.gameShown) setPadNav(false); S.watch?.onWindow?.(m.state); return; }
   if (m.t === 'training') {
     if (m.state === 'loading' && S.rp) S.rp = afterChange(S.rp, m);
     if (m.state === 'loading') { showTrainingSplash({ left: nameOf(m.left), right: nameOf(m.right), stage: m.stage }); return; }   // another fighter or stage from the Practice menu
@@ -1918,7 +1921,7 @@ $('#et-ok').onclick = () => {
 $('#et-other').onclick = () => { ear.test.same(); earRound(); };
 $('#et-back').onclick = () => { ear.test.back(); earRound(); };
 $('#et-cancel').onclick = () => { sfx.play('cancel'); earDlg.close(); };
-earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameShown); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
+earDlg.addEventListener('close', () => { const from = ear?.from; earStop(); ear?.ctx.close().catch(() => {}); ear = null; music.setGameShown(!!S.gameHeard); if (S.screen === 'options') ($('#' + (from || 'snd-find')) ?? $('#snd-find')).focus(); });
 const bgBlur = () => localStorage.getItem('sc6.bgBlur') !== '0';
 $('#gfx-blur').onchange = e => { localStorage.setItem('sc6.bgBlur', e.target.checked ? '1' : '0'); S.bridge?.send?.({ t: 'game-blur', on: e.target.checked }); };
 // the performance panel in fights (Advanced, Troubleshooting): a switch for each number, all off at first

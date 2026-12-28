@@ -20,3 +20,10 @@ test('versionLine: both versions, or only what is known', () => {
   assert.equal(versionLine({ version: '0.3.18-alpha', gameBuild: null }), 'Conventus v0.3.18-alpha');
   assert.equal(versionLine(null), '');
 });
+
+test('an unknown message: the launcher says the server is older and what to do', async () => {
+  const { oldServerText } = await import('../../ui/version-line.js');
+  const s = oldServerText('0.3.19-alpha');
+  assert.match(s, /mismatch/); assert.match(s, /server is older than your launcher \(v0\.3\.19-alpha\)/); assert.match(s, /host needs to update/);
+  assert.doesNotMatch(oldServerText(), /undefined/);
+});

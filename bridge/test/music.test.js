@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMusic, FADE } from '../../ui/music.js';
+import { createMusic, gameHeard, FADE } from '../../ui/music.js';
 
 function fakeAudio() {
   const log = { ramps: [], started: 0, fetched: [] };
@@ -89,4 +89,8 @@ test('closing music: without the track, or with a theme\'s own music, what plays
     await m.farewell(); assert.ok(!a.log.fetched.includes('/music/exit.wav'));
     m.fadeOut(1); if (on) assert.deepEqual(a.log.ramps.at(-1), [0, 11]);
   }
+});
+
+test('the menu music gives way to the game in front and in both watch views, and plays while the game is hidden', () => {
+  assert.deepEqual(['show', 'side', 'full', 'hide', null].map(gameHeard), [true, true, true, false, false]);
 });
