@@ -932,3 +932,5 @@ Acoustics Team, IRCAM, Paris), "public and available for any use". Thanks to kca
 ear test video our ear test is based on; and to Kittaywoman for the [updated DSOAL configs](https://www.nexusmods.com/newvegas/mods/88098).
 
 The full moon on the Crimson moon background (ui/moon.webp) is cut from a photo courtesy of NASA.
+
+Thanks to AtrumRuina on Reddit for the heads-up on customized Nightmare's cramped claw.
