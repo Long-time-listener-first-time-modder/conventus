@@ -4,7 +4,7 @@
 export const FIGHTERS = ['mitsurugi', 'seongmina', 'taki', 'maxi', 'voldo', 'sophitia', 'siegfried', 'ivy', 'kilik', 'xianghua', 'yoshimitsu', 'nightmare', 'astaroth', 'inferno', 'cervantes',
   'raphael', 'talim', 'tira', 'zasalamel', 'groh', 'azwel', 'geralt', 'amy', 'cassandra', 'hilde', 'haohmaru', 'setsuka', 'hwangseo', '2b'];
 // lines of the clip below their feet (a weapon's tip hangs lower), at most what the screen has room for
-export const FEET = { mitsurugi: 7, seongmina: 54, taki: 44, maxi: 21, voldo: 53, sophitia: 17, siegfried: 10, ivy: 45, kilik: 54, xianghua: 8, yoshimitsu: 54, nightmare: 8, astaroth: 10, inferno: 46, cervantes: 54, raphael: 28, talim: 48, tira: 20, zasalamel: 15, groh: 54, azwel: 54, geralt: 13, amy: 25, cassandra: 26, hilde: 44, haohmaru: 54, setsuka: 10, hwangseo: 54, '2b': 23 };
+export const FEET = { mitsurugi: 7, seongmina: 54, taki: 44, maxi: 21, voldo: 53, sophitia: 17, siegfried: 10, ivy: 45, kilik: 54, xianghua: 8, yoshimitsu: 54, nightmare: 8, astaroth: 10, inferno: 46, cervantes: 54, raphael: 28, talim: 48, tira: 20, zasalamel: 15, groh: 54, azwel: 54, geralt: 13, amy: 25, cassandra: 26, hilde: 44, haohmaru: 54, setsuka: 10, hwangseo: 54, '2b': 29 };
 export const HOLD_MS = 4000;        // the shortest time it stands
 const KEY = 'sc6.goodbyeNext', FADE = 0.5;   // seconds one fighter takes to fade into the next (.goodbye video in style.css)
 

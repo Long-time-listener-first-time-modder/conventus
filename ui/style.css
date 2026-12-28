@@ -387,6 +387,7 @@ body.is-closing :is(#app, dialog, .pad-hints, .toast) { display: none !important
 .goodbye::before { content: ''; position: absolute; left: 50%; bottom: 3vh; width: 60vh; height: 5vh; translate: -50% 0; background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
 .goodbye video { position: absolute; left: 50%; bottom: calc(5vh - var(--low, 0) * 100vh); height: calc(var(--h, .7) * 100vh); translate: -50% 0; filter: url(#moonlight); opacity: 0; transition: opacity .5s ease-in-out; }
 .goodbye video.on { opacity: 1; }
+.goodbye video.on[data-fighter="2b"] { transition: none; }   /* she drops in from above: her clip starts empty */
 .goodbye video[data-fighter="inferno"] { filter: none; }   /* made of fire: gives its own light */
 .goodbye :is(h1, p) { position: absolute; left: 0; right: 0; margin: 0; font-family: var(--display); }
 .goodbye h1 { top: 11vh; font-size: 6.7vh; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--gilt); text-shadow: 0 0 3px #000, 0 3px 14px rgba(0,0,0,.75); }

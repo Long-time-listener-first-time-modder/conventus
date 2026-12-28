@@ -15,6 +15,12 @@ test('goodbye: every fighter of the roster has a clip with a see-through backgro
   }
 });
 
+test('goodbye: 2B drops in from above the screen, so she comes on without a fade', () => {
+  const b = fs.readFileSync(new URL('../../ui/goodbye/2b.webm', import.meta.url)), at = b.indexOf(Buffer.from([0xBA, 0x82])), h = b.readUInt16BE(at + 2);
+  assert.ok(h - FEET['2b'] >= 1080 * .95, 'the clip reaches the top of the screen: ' + h);
+  assert.match(fs.readFileSync(new URL('../../ui/style.css', import.meta.url), 'utf8'), /\.goodbye video\.on\[data-fighter="2b"\] \{ transition: none; \}/);
+});
+
 test('goodbye: random fighters, each one once before any comes again, from one exit to the next', () => {
   const m = new Map(), store = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
   let last = null;
