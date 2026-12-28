@@ -3049,3 +3049,12 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Launcher screens, tabs and popups fade in over 0.22 s, the menus over the game over 0.18 s (ov_fade). The health bars do not fade: a fight starts under them.
 - Fighters stand on their feet (goodbye.js FEET), since a spear's tip can hang lower than they do.
 - Checked in a test launcher in a real Edge window (126-135 fps, clips fade into each other) and with test_overlay_safety; not yet in the game. Old failures, not from this: test_overlay_safety "score bar" and test_perf line 76 still expect the square frame from before the painted trim.
+
+## 2026-12-27 - Customized Nightmare's cramped claw (game bug; fix as a separate pak, not part of Conventus)
+- Cause: default Nightmare uses his own skeleton (`r_all_011.nmd`; right thumb, index and middle finger bones 0.18 long). Every customized male
+  fighter starts from `c_nude_001_m.nmd` (0.053-0.069). The game sorts a customized fighter's bone files by path (exe RVA 0x439250): shared body,
+  03_Face, 01_Nude, others, 19_Regular; a bone that is already there stays, so the claw's own bones (`inner_r011_m_H_Chest.nmd`) are ignored.
+- Fix (`zzz_NightmareClawFix_P.pak`, 39 KB): a copy of the shared body with the claw's 10 right-hand bones, named so that its path contains
+  `c_nude_001_m.nmd` (sorted into the first group), used only by `r_011_CreationInner` and `r_111_CreationInner`.
+- Real game, Practice, distance between the finger bones in cm (thumb / index / middle): default 16.1 / 16.1 / 16.1; saved copy 4.7 / 5.4 / 6.2;
+  saved copy with the pak 16.1 / 16.1 / 16.1, both costume colours. Other fighters' hands unchanged. Not tested: online, and the customizer's own screen.
