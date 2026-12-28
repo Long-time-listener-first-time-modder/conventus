@@ -2463,6 +2463,49 @@ do
     if not ok then tries = 10; sets = nil; if tostring(err) ~= lastError then lastError = tostring(err); log("ruins: error " .. lastError) end end
   end)
 
+  -- Character Creation stands in the same ruins by bright day. Its night is loaded beside it and only hidden: that one is shown
+  -- instead, dark like the launcher. The fighter keeps the day's own lights, so the colours picked look as they will in a fight. The
+  -- game's other backdrops (evening, the plain one for pictures) are left to it: while it shows one, the night steps aside.
+  local last, lastErr2
+  local function names()
+    local t = {}
+    for _, o in ipairs(FindAllOf("LevelStreamingAlwaysLoaded") or {}) do
+      if valid(o) and o:GetFullName():find("/Creation.Creation:", 1, true) then
+        local n = safe(function() return o:GetWorldAssetPackageFName():ToString() end) or ""; t[n:match("([^/]+)$") or "?"] = o
+      end
+    end
+    return t
+  end
+  gameLoop(300, function()
+    if not inCreator then last = nil; return end
+    local ok, err = pcall(function()
+      local t = names()
+      local function all(time, fn) for _, p in ipairs(PARTS) do local o = t["STG013_" .. p .. "_" .. time]; if o and fn(o) == false then return false end end; return true end
+      local day, ngt = t.STG013_Lighting_Day, t.STG013_Lighting_Ngt
+      if not (day and ngt) then return end
+      local line = {}; for n, o in pairs(t) do line[#line + 1] = n .. "=" .. (o.bShouldBeVisible and "1" or "0") end; table.sort(line); line = table.concat(line, " ")
+      if line ~= last then last = line; log("creator backdrop: " .. line) end
+      local other = (t.STG013_Lighting_Eve and t.STG013_Lighting_Eve.bShouldBeVisible) or (t.ChromaKey and t.ChromaKey.bShouldBeVisible)
+      if other then all("Ngt", function(o) o.bShouldBeVisible = false end)
+      elseif day.bShouldBeVisible then
+        if not ngt.bShouldBeVisible then all("Ngt", function(o) o.bShouldBeLoaded = true; o.bShouldBeVisible = true end)
+        elseif all("Ngt", function(o) return o:IsLevelVisible() == true end) then
+          local from, to = {}, {}
+          for _, o in ipairs(FindAllOf("DirectionalLightComponent") or {}) do
+            local time, l = (valid(o) and o:GetFullName() or ""):match("STG013_Lighting_(%a+):PersistentLevel%.(CharaLight%d)")
+            if time == "Day" then from[l] = o elseif time == "Ngt" then to[l] = o end
+          end
+          for l, o in pairs(to) do local d = from[l]; if d then
+            o.Intensity = d.Intensity; o.LightColor.R = d.LightColor.R; o.LightColor.G = d.LightColor.G; o.LightColor.B = d.LightColor.B
+            o:SetVisibility(false, false); o:SetVisibility(true, false)
+          end end
+          all("Day", function(o) o.bShouldBeVisible = false end)
+        end
+      end
+    end)
+    if not ok and tostring(err) ~= lastErr2 then lastErr2 = tostring(err); log("creator backdrop: error " .. lastErr2) end
+  end)
+
   -- Gairyu Isle's seagulls, the game's own: three stand at the arena's front edge and fly to the columns in the sea when a fighter
   -- comes close, a flock circles far out. As on Gairyu Isle by day and in the evening, not at night. Also in Practice.
   local GULLS = "/Game/DLC/09/Stage/STG016/Meshes/animal/Seagull/"

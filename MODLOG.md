@@ -3131,3 +3131,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 
 ## 2026-12-28 - Practice: Combat lessons and Controls seen in our lettering
 - Both looked at in the real game. The lesson names were too long for the wider lettering; a render scale does not help (the text is cut before it is scaled), so the list's font size follows its longest name, one size for the whole list.
+
+## 2026-12-28 - Character Creation stands in the ruins by night
+- The Creation level lists STG013's Day, Eve and Ngt sets (BGBase + Lighting), all loaded, only Day visible, plus ChromaKey and CreationPhotoLight. main.lua shows Ngt, then hides Day, and gives the night's three fighter lights
+  (CharaLight1-3, channel 1) the day's intensity and colour, so skin and costume colours stay readable. If the game shows Eve or ChromaKey itself, Ngt is hidden.
+- Real game: slot list, home, Take Picture with a pose list and its preview, another character, Mock Battle (its own scene, stays on day). No errors. Not checked: saving a new picture, coming back from Mock Battle, the plain backdrop.
