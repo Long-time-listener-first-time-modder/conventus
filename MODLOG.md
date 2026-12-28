@@ -3061,3 +3061,8 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
 - Now part of Conventus too (bridge/src/clawfix.js): made on the player's PC before a game start as `~mods/zzz_ConventusClaw_P.pak`, only when the result has the known sha256; same bytes as the tested pak.
 - Hit data (`atkhit`, `bodyhit`, `yararehit` 011) names main body bones and the weapon only, no finger bones. Two-launcher casual match with the saved Nightmare on both sides (A = real game,
   B = simulated PC): both built ok, 9474 frames, same winner on both. PASS. Two real games against each other, or only one side with the fix: not tested.
+
+## 2026-12-27 - Crash: Edit in the character creator after a match (fixed)
+- Pressing Edit on a saved fighter crashed the game (UE4SS.dll+2be607, reading 0x18), 3 of 3 times with the last match's override.txt still in the mod folder. Edit makes a LuxBattlePlayerSetup, which main.lua took for a
+  match being loaded, so its loading-time override started to work on the shared LuxBattleSetup.
+- Fix: that override stands down while a scene named Creation* is current. Same press after it: the editor opens, no crash (1 run). Not checked: the Mock Battle.

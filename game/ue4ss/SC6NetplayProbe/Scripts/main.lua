@@ -22,6 +22,7 @@ pcall(function() local f = io.open(MOD_DIR .. "sc6probe_info.txt", "w") if f the
 -- FindFirstOf/FindAllOf. The manager is captured when it is constructed and re-checked by validity + name.
 local cachedBM = nil
 pcall(NotifyOnNewObject, "/Script/LuxorGame.LuxBattleManager", function(obj) cachedBM = obj end)
+local inCreator = false   -- Character Creation is open: its Edit makes a fighter setup too, and the last match's override.txt is still there
 local function battleManager()
   local bm = cachedBM
   if bm == nil then return nil end
@@ -223,6 +224,7 @@ local function getStableSetup()
 end
 
 local function overrideLoadingSetups()
+  if inCreator then return end
   local o = readOverride()
   if not o then return end
   if creation.sync then creation.sync(o) end
@@ -678,6 +680,7 @@ local function directMatch()
   end
   if name ~= lastScene then
     lastScene = name; sceneSince = os.time(); log("SCENE now " .. name)
+    inCreator = name:find("^Creation") ~= nil   -- its menus and its Mock Battle
     -- the game's OWN Versus setup scene (not a launcher direct start: Random Stage / Character Selection / Select Stage
     -- from the after-battle menu, or offline Versus) leaves a stage choice behind that later launcher battles load part
     -- of their stage from: tell the launcher, which restarts the game before the next launcher match
