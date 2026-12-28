@@ -530,6 +530,10 @@ Your creations can be used online where created fighters are allowed. Your oppon
 server sends it to them for the match. Only the fighter itself is sent, with no author, ID, date or other personal
 data.
 
+**Nightmare's claw:** in the game itself, a customized Nightmare's claw hand is cramped, with its fingers pulled in. Conventus
+gives him the full claw of the standard Nightmare, for creations you saved earlier too. It builds the small file for this from
+your own game files: `Content\Paks\~mods\zzz_ConventusClaw_P.pak`. The uninstaller deletes it.
+
 If one PC cannot build a creation, the match is cancelled as **no contest** on both PCs instead of starting out of
 sync. This only happens when game files are missing or damaged: in Steam, right-click **SOULCALIBUR VI** →
 **Properties** → **Installed Files** → **Verify integrity of game files**, then try again.

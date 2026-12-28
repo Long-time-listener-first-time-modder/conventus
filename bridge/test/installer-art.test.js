@@ -17,8 +17,8 @@ test('the installer names its own wizard artwork, every file exists with the siz
 test('the wizard is themed in code (launcher colours) and no game-derived art is referenced', () => {
   assert.match(iss, /procedure ThemeWizard/);
   assert.match(iss, /ThemeWizard\(\);/);
-  // the two paks the uninstaller names are the launcher's own, which it deletes: health bars (healthbars.js), ring outs (ringedge.js); nothing is shipped
-  const own = /^\s*DeleteFile\(dir \+ '\\\.\.\\\.\.\\Content\\Paks\\~mods\\zzz_Conventus(?:HealthBars|RingEdge)_P\.pak'\);.*$/gm;
-  assert.equal(iss.match(own)?.length, 2);
+  // the three paks the uninstaller names are the launcher's own, which it deletes: health bars (healthbars.js), ring outs (ringedge.js), Nightmare's claw (clawfix.js); nothing is shipped
+  const own = /^\s*DeleteFile\(dir \+ '\\\.\.\\\.\.\\Content\\Paks\\~mods\\zzz_Conventus(?:HealthBars|RingEdge|Claw)_P\.pak'\);.*$/gm;
+  assert.equal(iss.match(own)?.length, 3);
   assert.ok(!/branding|\.uasset|\.pak/i.test(iss.replace(own, '')));
 });

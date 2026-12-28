@@ -367,6 +367,7 @@ begin
       DeleteFile(dir + '\ue4ss\UE4SS.log');
       DeleteFile(dir + '\..\..\Content\Paks\~mods\zzz_ConventusHealthBars_P.pak');   { the launcher's health bar pack (bridge/src/healthbars.js) }
       DeleteFile(dir + '\..\..\Content\Paks\~mods\zzz_ConventusRingEdge_P.pak');   { ring outs on Ruins of the Creators (bridge/src/ringedge.js) }
+      DeleteFile(dir + '\..\..\Content\Paks\~mods\zzz_ConventusClaw_P.pak');   { customized Nightmare's claw (bridge/src/clawfix.js) }
       DelTree(dir + '\..\..\Content\Paks\~mods\zzz_ConventusGround_*', False, True, False);   { the downloaded ground textures (bridge/src/ground.js) }
       if FileExists(bk + '\dwmapi.dll') then ok := FileCopy(bk + '\dwmapi.dll', dir + '\dwmapi.dll', False);
       if ok and DirExists(bk + '\ue4ss') then

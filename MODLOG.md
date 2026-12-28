@@ -3058,3 +3058,6 @@ Tried to open Practice paused for HDR tuning, with no game menu on screen:
   `c_nude_001_m.nmd` (sorted into the first group), used only by `r_011_CreationInner` and `r_111_CreationInner`.
 - Real game, Practice, distance between the finger bones in cm (thumb / index / middle): default 16.1 / 16.1 / 16.1; saved copy 4.7 / 5.4 / 6.2;
   saved copy with the pak 16.1 / 16.1 / 16.1, both costume colours. Other fighters' hands unchanged. Not tested: online, and the customizer's own screen.
+- Now part of Conventus too (bridge/src/clawfix.js): made on the player's PC before a game start as `~mods/zzz_ConventusClaw_P.pak`, only when the result has the known sha256; same bytes as the tested pak.
+- Hit data (`atkhit`, `bodyhit`, `yararehit` 011) names main body bones and the weapon only, no finger bones. Two-launcher casual match with the saved Nightmare on both sides (A = real game,
+  B = simulated PC): both built ok, 9474 frames, same winner on both. PASS. Two real games against each other, or only one side with the fix: not tested.

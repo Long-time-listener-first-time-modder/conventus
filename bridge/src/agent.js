@@ -40,6 +40,7 @@ import { PostBattle, GUARD_MS } from './postbattle.js';
 import { hdrMethods } from './hdr-agent.js';
 import { barsMethods, DEFAULT_BARS_DIR } from './healthbars-agent.js';
 import { ringEdgeMethods } from './ringedge.js';
+import { clawMethods } from './clawfix.js';
 import { downloadMethods } from './downloads-agent.js';
 import { practiceMethods } from './practice-agent.js';
 import { commentaryMethods } from './commentary-agent.js';
@@ -410,6 +411,7 @@ export class Agent {
     await this.barsFirstUse();                             // the launcher's own health bars until the player chooses
     this.barsPrepare();                                    // health bar pak in line with the game files (healthbars-agent.js)
     this.edgePrepare();                                    // Ruins of the Creators' ring-out sides (ringedge.js)
+    this.clawPrepare();                                    // customized Nightmare's claw (clawfix.js)
     await this.groundPrepare();                            // the ground texture paks too, when they are on (downloads-agent.js)
     await this.launch(this.log);
     return true;
@@ -2314,7 +2316,7 @@ export class Agent {
 }
 
 // HDR output and the game's screen (hdr-agent.js)
-Object.assign(Agent.prototype, hdrMethods, barsMethods, ringEdgeMethods, downloadMethods, practiceMethods, commentaryMethods);
+Object.assign(Agent.prototype, hdrMethods, barsMethods, ringEdgeMethods, clawMethods, downloadMethods, practiceMethods, commentaryMethods);
 
 // ---------- CLI ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
