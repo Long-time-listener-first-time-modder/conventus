@@ -24,8 +24,7 @@ Conventus adds a launcher and lobby server to SOULCALIBUR VI, with peer-to-peer 
 official online modes. The netcode adapts GGPO-style rollback with a small input delay based on your connection.
 
 <p align="center">
-  <img src="docs/images/00-title.jpg" alt="Conventus title screen" width="49%">
-  <img src="docs/images/37-online-fight.jpg" alt="An online fight in Conventus" width="49%">
+  <img src="installer/steam-art/wide.jpg" alt="Conventus Steam library artwork" width="920">
 </p>
 
 ## Highlights
