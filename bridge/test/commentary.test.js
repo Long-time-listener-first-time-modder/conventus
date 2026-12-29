@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament commentary, bridge side: the OBS plugin link (framing, pairing, proofs), the Browser Source voice page,
 // the commentary mix out as sp.au, and the viewer's queue that holds commentary until the replay reaches its frame.
 // Design: docs/design/specs/2026-12-20-obs-commentary-design.md

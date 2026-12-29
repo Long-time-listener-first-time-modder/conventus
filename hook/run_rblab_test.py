@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Offline test of the rollback lab (hook/rblab.inc.c) against hook/test_rblab.exe.
 
 Case 1 (det): a deterministic toy sim -> every rep must report DETERMINISTIC and "state after load EQUALS".

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Pre-alpha review: a public lobby runs for weeks; per-pair matchmaking memory must not grow without end.
 use sc6_core::accounts::AccountStore;
 use sc6_core::hub::{Hub, HubOpts};

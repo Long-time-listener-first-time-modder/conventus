@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The official launcher's proof (bridge/src/launcherproof.js): the installer's seal gives the key back only while the
 // launcher's files are the ones we built.
 import { test } from 'node:test';

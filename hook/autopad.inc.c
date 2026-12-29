@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* autopad.inc.c - virtual gamepads for unattended runs, #included by sc6hook.c.
  *
  * The game imports XInputGetState from xinput1_3.dll by ordinal 2. We patch that one import-table slot. While the

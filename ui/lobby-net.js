@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Lobby members' connection (pure): each member's ping to the lobby server and wired / Wi-Fi, as a short badge with
 // signal bars, like Fightcade's lobby list. Tested in bridge/test/lobby-net.test.js.
 const CT = { wired: 'Wired', wifi: 'Wi-Fi' };

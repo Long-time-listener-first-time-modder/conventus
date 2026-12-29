@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Every fighter's colours and weapons have a picture for the select screen (ui/look-pics), and together they stay small.
 import test from 'node:test';
 import assert from 'node:assert/strict';

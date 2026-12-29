@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Downloads (downloads.js, downloads-agent.js): the catalog, the allowed addresses, a download that breaks and goes on,
 // the checks before anything is opened, and installing themes, health bar packs and ground textures. A local web server.
 import test from 'node:test';

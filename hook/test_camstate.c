@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* camstate.inc.c: the game's whole camera goes back with a snapshot, and nothing is touched when it is not the camera we know. */
 #include <windows.h>
 #include <stdint.h>

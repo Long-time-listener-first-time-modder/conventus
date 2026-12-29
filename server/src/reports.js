@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // POST /report - facade over the Rust core (rust-server/core/src/reports.rs). The body is read here with the same
 // 2 MB limit; checking and storing it is native.
 import { native } from './addon.js';

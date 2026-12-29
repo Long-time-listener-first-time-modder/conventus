@@ -1,33 +1,51 @@
-# Conventus: online play for SOULCALIBUR VI
+# <div align="center">Conventus</div>
 
-An unofficial, community-run online mode for **SOULCALIBUR VI** (Steam, PC). It brings its own launcher, lobby server,
-casual and ranked matchmaking, lobbies, tournaments for up to 500 players, live spectating, friends, HDR and graphics
-settings, its own Practice menu, custom health bars, themes and peer-to-peer rollback. It never touches Bandai Namco's official online
-so is future proof if servers go down one day.
+<div align="center">
 
-**The netcode is an updated hybrid of GGPO**, with modern improvements and designed with 3D fighting games in mind. It
-blends rollback with a small input delay that adapts to your connection. See [The netcode](#the-netcode).
+**Community-run online play for SOULCALIBUR VI on PC**
 
-![Title screen](docs/images/00-title.jpg)
+[![Latest release](https://img.shields.io/github/v/release/Long-time-listener-first-time-modder/conventus?display_name=tag)](https://github.com/Long-time-listener-first-time-modder/conventus/releases/latest)
+[![Tests](https://github.com/Long-time-listener-first-time-modder/conventus/actions/workflows/tests.yml/badge.svg)](https://github.com/Long-time-listener-first-time-modder/conventus/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-| | |
-|---|---|
-| ![VS screen](docs/images/38-vs.jpg) | ![An online fight](docs/images/37-online-fight.jpg) |
-| ![Watching a fight beside the chat](docs/images/32-watch.jpg) | ![A tournament bracket](docs/images/52-tournament-bracket.jpg) |
+[Download](https://github.com/Long-time-listener-first-time-modder/conventus/releases/latest) ·
+[Installation](#install) ·
+[Troubleshooting](#troubleshooting) ·
+[Host a server](#hosting-a-server) ·
+[Build](#build-from-source)
 
-> **Status: alpha (v0.3.20-alpha).** Matches between two PCs work, including rollback at 100-150 ms. Expect bugs, and
-> use **Options → Help → Send report** in the launcher when something breaks.
+</div>
 
-**Contents**
+> [!NOTE]
+> **Alpha · v0.3.20-alpha**<br>
+> Matches between two PCs work, including rollback at 100–150 ms. Expect bugs. Use **Options → Help → Send report** after a problem.
 
-- **Start here:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
-- **Play:** [Casual and lobbies](#casual-quick-match-lobbies) · [Ranked](#ranked) · [Tournaments](#tournaments) · [Practice](#practice) · [Character select](#character-select) · [In the fight](#in-the-fight) · [After the fight](#after-the-fight) · [Spectating](#spectating)
-- **You:** [Your profile](#your-profile) · [Friends](#friends) · [Character creator](#character-creator)
-- **Set it up:** [Options](#options) · [Health bars](#advanced-health-bars) · [Themes](#launcher)
-- **Host and build:** [Hosting a server](#hosting-a-server) · [Build from source](#build-from-source) · [Project layout](#project-layout) · [Contributing](#contributing)
+Conventus adds a launcher and lobby server to SOULCALIBUR VI, with peer-to-peer matches that never touch Bandai Namco's
+official online modes. The netcode adapts GGPO-style rollback with a small input delay based on your connection.
 
-> **Tip:** GitHub's **Outline** button (the list icon at the top right of this file) shows every section and
-> sub-section, so you can jump around without scrolling.
+<p align="center">
+  <img src="docs/images/00-title.jpg" alt="Conventus title screen" width="49%">
+  <img src="docs/images/37-online-fight.jpg" alt="An online fight in Conventus" width="49%">
+</p>
+
+## Highlights
+
+| Play | Compete | Make it yours |
+|---|---|---|
+| Quick match and lobby browser | Two ranked ladders and leaderboards | Launcher themes and profile themes |
+| Live spectating and in-lobby chat | Tournaments for up to 500 players | Custom health bar packs |
+| Practice with the in-game training menu | Friends and player profiles | HDR, lighting and display settings |
+
+<details>
+<summary><strong>Browse the full guide</strong></summary>
+
+- **Getting started:** [Install](#install) · [First start](#first-start) · [The main menu](#the-main-menu) · [Controls](#controls)
+- **Playing:** [Casual and lobbies](#casual-quick-match-lobbies) · [Practice](#practice) · [Ranked](#ranked) · [Tournaments](#tournaments) · [Spectating](#spectating)
+- **Your account:** [Profile](#your-profile) · [Friends](#friends) · [Character creator](#character-creator)
+- **Setup:** [Options](#options) · [Health bars](#advanced-health-bars) · [Launcher](#launcher)
+- **Developers:** [Hosting a server](#hosting-a-server) · [Build from source](#build-from-source) · [Project layout](#project-layout) · [Contributing](#contributing)
+
+</details>
 
 ---
 
@@ -36,7 +54,7 @@ blends rollback with a small input delay that adapts to your connection. See [Th
 1. Own SOULCALIBUR VI on Steam and **start it once normally**, through to its main menu, then quit. The setup checks
    for this, because the game creates its settings and save on that first run.
 2. Download `Conventus-Setup-<version>.exe` (for example `Conventus-Setup-0.3.20-alpha.exe`) from the
-   [Releases](../../releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
+   [Releases](https://github.com/Long-time-listener-first-time-modder/conventus/releases) page. It is under **Assets** of the newest release whose tag starts with `v`.
 3. Run it. Windows SmartScreen may warn about an unsigned app: **More info → Run anyway**.
 4. Click **Next → Finish**. The setup finds the game folder and installs:
    - the game mod: UE4SS, a small Lua mod and `sc6hook.dll` (the input hook and netcode);
@@ -850,7 +868,7 @@ matchmaking and the introduction between two players' PCs; the fights themselves
 is enough. It needs no Node.js, no database and nothing else installed.
 
 **Ready-made downloads** for Windows (`conventus-server-<version>-windows-x64.zip`) and Linux
-(`conventus-server-<version>-linux-x64.tar.gz`) are under **Assets** on the [Releases](../../releases) page. A release
+(`conventus-server-<version>-linux-x64.tar.gz`) are under **Assets** on the [Releases](https://github.com/Long-time-listener-first-time-modder/conventus/releases) page. A release
 without them has no server changes: use the newest one that has them. Unpack it and run it; the `HOSTING.md` inside has the
 settings. You can also build it yourself, as below.
 
@@ -864,7 +882,7 @@ Either way, players connect to it on **TCP 7460** (logins, lobbies, matchmaking)
 between two PCs, and spectating), and point their launcher at it with **Server…** on the login screen.
 
 The server has its own version number, separate from the launcher's, and prints it when it starts. A launcher and a server work together when their netcode build stamp matches, not their
-version numbers. The public server also takes only the launcher from the [Releases](../../releases) page: one you build or change yourself
+version numbers. The public server also takes only the launcher from the [Releases](https://github.com/Long-time-listener-first-time-modder/conventus/releases) page: one you build or change yourself
 can join your own server, not that one. Its chat opens once SOULCALIBUR VI has started with your account.
 When the build stamps differ, the launcher shows **Update required** or **Server update needed**.
 
@@ -912,8 +930,8 @@ environment variable and test rig.
 | [`tools/`](tools) | Scripts for server owners, art and pack generators, [listed by purpose](tools/README.md) |
 | [`docs/`](docs) | [All documentation](docs/README.md): developer notes, server setup, theme guides, designs |
 
-[AGENTS.md](AGENTS.md) is the one-page map for new contributors and AI assistants: where things are, the commands and the
-rules. [MODLOG.md](MODLOG.md) is the development log.
+[The coding-agent guide](AGENTS.md) contains the repository map, commands and rules. The
+[agent context](agents/README.md) also links archived agent reviews; [MODLOG.md](MODLOG.md) is the shared development log.
 
 ## Contributing
 
@@ -921,8 +939,10 @@ Bug reports, desync reports and pull requests are welcome. See [CONTRIBUTING.md]
 
 ## License and credits
 
-Conventus is licensed under the [GNU GPL v3.0](LICENSE). Vendored GGPO keeps its own MIT license
-([hook/ggpo/LICENSE](hook/ggpo/LICENSE)). Uses UE4SS (MIT) and ws (MIT).
+Original Conventus code is licensed under the [MIT License](LICENSE). Third-party components retain their own licenses,
+including vendored GGPO ([MIT](hook/ggpo/LICENSE)) and the Cinzel Decorative font
+([SIL Open Font License 1.1](ui/fonts/CinzelDecorative-LICENSE.txt)). The MIT license does not cover SOULCALIBUR VI
+materials, screenshots, recordings or other third-party assets. Also uses UE4SS (MIT) and ws (MIT).
 
 SOULCALIBUR is a trademark of Bandai Namco Entertainment. This is an unofficial fan project, not affiliated with or
 endorsed by Bandai Namco. You need your own copy of the game: this project does not include its files, music, sounds or

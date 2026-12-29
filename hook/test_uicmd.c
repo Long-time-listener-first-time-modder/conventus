@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_uicmd.c - the command file reader of uicmd.inc.c */
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Ranked search filters (port of server/src/filters.js). Filters are hard rules and mutual.
 use crate::js::{num, round, to_number};
 use serde_json::{json, Value};

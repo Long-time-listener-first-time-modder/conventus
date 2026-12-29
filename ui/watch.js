@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The spectator watch view in the launcher: while the game replays a tournament set, the game sits on the left (the game
 // mod places its window, hook/dock.inc.c) and this column fills the strip on the right: names + score, the tournament
 // chat with its box and emoji picker, Fullscreen and Stop watching. In fullscreen the column hides (the game mod draws a

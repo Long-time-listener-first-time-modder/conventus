@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Big tournaments in the launcher (ui/tournament-view.js): applying the server's deltas, the round-at-a-time bracket,
 // searches, the Stream Tech's board, role guide and locks, and the bracket download.
 import { test } from 'node:test';

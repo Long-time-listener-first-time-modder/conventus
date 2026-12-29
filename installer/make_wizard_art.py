@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Makes the installer's own artwork from pictures of the launcher's painted sky (installer/art, taken from ui/living-sky.js;
 # no game-derived art) and writes installer/steam-art/{cover,hero,wide}.jpg + logo.png, installer/wizard*.bmp (side picture, 4 DPI sizes) and installer/wizard-small*.bmp
 # (top-right badge, 4 sizes). Lettering: white with a gold outline, Windows' Georgia Bold.

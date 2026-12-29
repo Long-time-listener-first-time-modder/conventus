@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Each fighter's colours (the game's preset costume colours, RegularProfile RP_<n><code>) and weapons
 // (LuxBattlePlayerSetup.WeaponVariation), counted from the game's files (2026-12-09). Shared by the launcher's select
 // screen and the bridge (which clamps what it is sent and applies the mirror rule on both PCs alike).

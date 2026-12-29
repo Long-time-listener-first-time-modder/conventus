@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SC6 Netplay launcher: the bridge agent + the launcher UI in a browser app window + the game preloaded in the background.
 //   npm run launcher        (SC6_LOBBY=ws://host:7460/ws, SC6_MOD_DIR, SC6_BRIDGE_PORT as for the bridge)
 import { DEFAULT_PACK, MORE_PACKS } from './healthbars-agent.js';

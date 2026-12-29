@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Lobbies, lobby chat and challenges (hub.js "lobbies"). Members say whether they are looking to fight (lobby.looking);
 //! anyone challenges someone who is, and any number of pairs play at once (a match is the two players' own link).
 use super::util::*;

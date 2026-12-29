@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament roles (Creator, Mod, Stream Tech, Stream, Commentator), invite codes, Mod tools, acting Creator, backup.
 // Spec: docs/design/specs/2026-12-09-tournament-roles-design.md
 import { test } from 'node:test';

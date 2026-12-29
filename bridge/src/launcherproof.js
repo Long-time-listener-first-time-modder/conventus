@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The official launcher's proof to the public lobby server. The server sends a random nonce with its hello; the launcher
 // answers HMAC-SHA256(key, nonce). The key is not in the public source: installer/build.ps1 puts it into the package as
 // launcher.seal, mixed with a hash of the launcher's files, so a launcher whose files were changed gets a wrong key.

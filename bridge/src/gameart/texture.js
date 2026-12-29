@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Cooked UE4 Texture2D (.uexp with the top mip inline) -> RGBA pixels. Formats SOULCALIBUR VI's UI art uses:
 // PF_DXT1, PF_DXT5 and PF_B8G8R8A8.
 

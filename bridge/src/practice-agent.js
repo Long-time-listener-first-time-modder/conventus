@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The Practice menu in the bridge, mixed into Agent: practicemenu.js decides, this moves it. While Practice is open a
 // 250 ms tick keeps the DLL's flag alive (packet 19: Start / Tab / Back+X are ours), re-sends the view while the menu is
 // up, and keeps sc6probe_pm.txt fresh for the mod, which runs the menu's commands in the game and answers in

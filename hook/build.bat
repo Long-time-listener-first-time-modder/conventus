@@ -1,4 +1,5 @@
 @echo off
+@rem SPDX-License-Identifier: MIT
 rem Build sc6hook.dll and the stand-in test host with MSVC (x64).
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"

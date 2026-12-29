@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* interp_core.h - the sums behind frame interpolation (interp.inc.c): when to run a fight frame, how far between two
  * fight frames the picture is, how to blend two poses, and when not to blend at all. Plain C, no Windows, no game:
  * hook/test_interp.c runs it anywhere.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SC6 Netplay bridge agent: runs next to the game on each player's PC.
 //
 //   lobby UI  <-- ws://127.0.0.1:7462 -->  agent  <-- override.txt / result.txt -->  UE4SS mod (in game)

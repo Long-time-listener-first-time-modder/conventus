@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* binds.inc.c - the launcher's button bindings (Options > Controls), #included by sc6hook.c and by test_binds.c.
  *
  * The bridge writes sc6hook_binds.txt (bridge/src/binds.js, from ui/binds.js):

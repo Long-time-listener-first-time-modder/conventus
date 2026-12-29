@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's commentary helpers (ui/commentary-view.js) and the Commentary tab (ui/tournament-view.js panels).
 // Design: docs/design/specs/2026-12-20-obs-commentary-design.md
 import { test } from 'node:test';

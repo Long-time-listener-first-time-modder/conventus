@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Options > Account > Delete account: a warning that it erases the account for good (with the password), then
 // "Are you sure?" whose Yes stays off for a 10 second countdown. The lobby server checks the password, erases the
 // account, frees its name and the place it took among the 5 accounts a network may have (account.delete).

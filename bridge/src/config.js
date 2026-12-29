@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher config for installed builds: <app dir>/config.json (written by the installer) holds the lobby server
 // address; the version is stamped here by installer/build.ps1. Env vars still win, for development.
 import fs from 'node:fs';

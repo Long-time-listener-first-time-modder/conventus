@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Pure helpers for tournament commentary in the launcher (ui/commentary.js). No DOM, no audio here: tested with node
 // (bridge/test/commentary-view.test.js). Design: docs/design/specs/2026-12-20-obs-commentary-design.md
 

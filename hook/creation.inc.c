@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* creation.inc.c - created fighters (Character Creation) for online matches (#included by sc6hook.c after direct.inc.c).
  * Spec: docs/design/specs/2026-12-09-created-characters-online-design.md (spike: MODLOG "Created fighters spike").
  *

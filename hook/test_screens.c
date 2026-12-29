@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_screens.exe - the screens list line and the screen choice (screens.inc.c, pure part); bridge/src/hdr.js
  * parseScreens() reads the same line. */
 #include <windows.h>

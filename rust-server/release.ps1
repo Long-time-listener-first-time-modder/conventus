@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Builds the Conventus lobby server release archives into dist/:
 #   conventus-server-<ver>-windows-x64.zip     (conventus-server.exe, example settings, HOSTING.md)
 #   conventus-server-<ver>-linux-x64.tar.gz    (static musl binary, example settings, systemd unit, HOSTING.md)

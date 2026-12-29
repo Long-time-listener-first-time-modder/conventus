@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Conventus.exe - starts the launcher (bundled node.exe + bridge\src\launcher.js) without a console window.
  * Installed next to node\ and bridge\ in %LOCALAPPDATA%\SC6Netplay\app. Build: installer\build.ps1 (MSVC cl). */
 #define WIN32_LEAN_AND_MEAN

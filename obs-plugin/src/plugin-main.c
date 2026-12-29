@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Conventus OBS plugin: each tournament commentator as their own OBS audio source.
  *
  * The Stream Tech's Conventus launcher receives the commentators' voices and passes them over a local link

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The lobby's Button check: a fightstick drawn in the theme's colours whose buttons light up while held, each labelled
 // with the game button it presses (Options > Controls, ui/binds.js), plus the lever and the four game buttons A B K G.
 // The markup and the class changes are pure (strings and a state object) so the tests run without a browser.

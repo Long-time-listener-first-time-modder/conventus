@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; SC6 Netplay pre-alpha installer (pre-alpha installer design 2026-11-26). Built by installer\build.ps1:
 ;   ISCC /DAppVersion=<v> /DStage=<installer\out\stage> /O<out> sc6netplay.iss
 ; Installs the launcher to %LOCALAPPDATA%\SC6Netplay\app and UE4SS + the mod into the game's Binaries\Win64.

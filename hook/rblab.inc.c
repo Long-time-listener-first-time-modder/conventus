@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* rblab.inc.c - rollback research lab, #included by sc6hook.c (shares its hook, logging and frame key).
  *
  * Static findings it relies on (MODLOG "Rollback research 1", 2026-11-23):

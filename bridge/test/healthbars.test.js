@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Health bar packs: PNG reading, the game's texture formats written back, the plain ~mods pak, packs on this PC, the
 // bridge's apply / prepare, and the Options page's helpers. Synthetic game files only (helpers/gameart-fixtures.js).
 import test from 'node:test';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The panel beside a menu (main menu, Casual, Ranked): a picture of the highlighted item and what there is to know about it.
 // The pictures are the ones Fighter lighting per stage already has (ui/stage-light), and the launcher's own moon.
 const stage = code => `stage-light/${code}-own.webp`;

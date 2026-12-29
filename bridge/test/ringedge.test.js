@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ring outs on Ruins of the Creators (src/ringedge.js), with a made-up edge file and a stand-in game.
 import test from 'node:test';
 import assert from 'node:assert/strict';

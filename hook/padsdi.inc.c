@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* padsdi.inc.c - keeps the game's own DirectInput plug-in away from the controllers padsdev.inc.c reads, or every press
  * would count twice, once with the wrong button. All DirectInput devices of a process share one method table; its
  * GetDeviceState answers "input lost" for those controllers only. Keyboard, mouse and a controller without a line in the

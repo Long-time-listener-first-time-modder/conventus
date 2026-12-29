@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spatial navigation for the d-pad / left stick / arrow keys: each direction goes to the nearest control that lies that
 // way on screen (0.2.0-alpha test: on the login screen the pad's directions did not match where the buttons were).
 

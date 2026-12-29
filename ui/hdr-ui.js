@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher Options > Game: the screen the game runs on and its HDR output (design 2026-12-18; pure helpers, the
 // bridge's hdr-state message in, what the Options page shows out).
 

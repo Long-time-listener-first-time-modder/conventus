@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! POST /report: a tester's "Send report" from the launcher (port of reports.js).
 //! Body: gzipped JSON { meta, files: [{ name, text }] }; header Authorization: Bearer <session token>.
 //! Stored as <dir>/<YYYYMMDD>-<playerId>-<6 hex>.json.gz. Limits: 2 MB body, 10 reports per player per UTC day, and

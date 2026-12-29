@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Takes the game's tan parchment out from behind the face portraits, so the launcher's own theme shows through.
 //
 // Every portrait is painted on the same parchment picture, so with all of them side by side the parchment shows itself:

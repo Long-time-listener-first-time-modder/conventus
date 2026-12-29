@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* SHA-256 and HMAC-SHA256 for the Conventus OBS plugin's pairing proofs (FIPS 180-4, RFC 2104). */
 #include "cv-sha256.h"
 #include <string.h>

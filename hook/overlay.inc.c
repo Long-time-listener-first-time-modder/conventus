@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* overlay.inc.c - the launcher's after-battle overlay and the in-fight connection HUD, #included by sc6hook.c (and by
  * test_overlay.c with stand-ins).
  *

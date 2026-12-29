@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Makes the Conventus icon (the launcher's gold compass star over its painted moon and sky, in a gold ring) from
 # installer/art/sky-main.jpg and ui/moon-painted.webp: installer/conventus.ico (16-256 px; setup, shortcuts, Steam) and
 # ui/icon.png (window / favicon). Conventus.exe keeps its first icon, starter.ico: the starter never changes (starter.sha256).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CriWare AFS2 archives (.awb, or embedded in an .acb as AwbFile): numbered files at aligned offsets.
 
 /** Map of file id -> Buffer (a view into buf). */

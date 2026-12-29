@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Health bar packs in the bridge (healthbars.js), mixed into Agent. HTTP under /healthbars/ for the launcher's
 // Options > Advanced > Health bars page (ui/healthbars.js):
 //   GET  /healthbars/index.json         { packs, applied, dir, game: { state, pictures, error }, last }

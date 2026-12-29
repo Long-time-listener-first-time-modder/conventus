@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Tournament messages and calls, plus the spectator input relay (port of tournament-hub.js). Bracket rules live in
 //! crate::tournament; a tournament is stored as its JSON value (bracket + `hub`: watchers, chat, calls, doneAt, watchSet).
 use super::util::*;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // avatar.js - player pictures (the Steam picture each launcher uploads to the lobby): the framed picture or a letter
 // crest beside names, the id -> hash cache, the player's own upload, and the in-game copies (40x40 BGRA) for the DLL.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

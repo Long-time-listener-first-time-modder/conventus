@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The game's graphics settings for the launcher's Options (GameUserSettings.ini of SOULCALIBUR VI, UE4). The game reads
 // the file when it starts, so the launcher writes it and restarts the parked game. Sound volumes live in the game's save
 // data, not here: they stay in the game's own options menu.

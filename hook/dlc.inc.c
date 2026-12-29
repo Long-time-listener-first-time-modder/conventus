@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Owned DLC (Purist / No Holds Barred ranked, design 2026-12-03): ask the game's own Steam API which DLC this account
  * owns and write <mod>\sc6hook_dlc.txt, one line per DLC: "<appid>\t<1 owned|0>\t<name>" (UTF-8). The bridge maps the
  * names to fighters (bridge/src/dlc.js). The game ships Steamworks 1.39 (steam_api64.dll from Steamv139), whose flat

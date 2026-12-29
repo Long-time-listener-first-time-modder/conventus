@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ear profiles (ui/ears/*.mhr): how sound from each direction reaches one person's two ears. OpenAL Soft's MinPHR02 format at 48 kHz; the
 // same reading and the same maths as the DLL (hook/sound.inc.c), so the ear test sounds like the game.
 export const RATE = 48000;

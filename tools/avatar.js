@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tools/avatar.js - the server owner removes (or allows again) a player's picture, without a restart: the lobby reads
 // <avatars dir>/blocked.txt on every upload and download.
 //   node tools/avatar.js --remove <playerId> | --allow <playerId> | --list   [--dir lobby-data/avatars]

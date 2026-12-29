@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Synthetic CriWare files for the gameaudio tests: @UTF tables, AFS2 archives, ACB cue chains and HCA streams built
 // from scratch with known contents. No real game data is used.
 import { crc16 } from '../../src/gameaudio/hca.js';

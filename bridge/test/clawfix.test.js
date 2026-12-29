@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Customized Nightmare's claw (src/clawfix.js), with made-up skeletons and a stand-in game.
 import test from 'node:test';
 import assert from 'node:assert/strict';

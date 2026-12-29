@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament commentary: the receiving Stream Tech (tn.voice), voice signalling (tn.rtc) and the commentary mix in
 // viewers' games (sp.au on the spectator relay). Spec: docs/design/specs/2026-12-20-obs-commentary-design.md
 import { test } from 'node:test';

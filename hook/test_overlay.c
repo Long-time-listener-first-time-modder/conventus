@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_overlay.exe - draws overlay.inc.c over a stand-in "game" window and saves what is on screen there:
  *   out\test_overlay_view.bmp   the old row view (match offer / end notice style)
  *   out\test_overlay_menu.bmp   the after-battle menu (vertical rows, hints, countdown bar, score)

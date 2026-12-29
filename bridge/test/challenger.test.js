@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // "A NEW CHALLENGER APPROACHES" (ui/burn.js), the VS screen's clouds (ui/vs-clouds.js + style.css) and their sound (ui/sfx.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

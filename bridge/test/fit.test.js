@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher screen scaling: the design fits every window, whatever its size and aspect.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

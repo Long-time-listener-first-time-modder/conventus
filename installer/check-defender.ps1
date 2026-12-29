@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Release check: does Windows Defender pass everything a player gets? Report only, nothing is quarantined.
 #   .\installer\check-defender.ps1 [-Version 0.3.17-alpha]
 # build.ps1 runs it. Run it AGAIN right before publishing: Defender's cloud can flag a file later (0.3.12's starter was

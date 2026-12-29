@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The list of fight objects main.lua writes for frame interpolation must fit the buffer the DLL reads it into, also with the
 // longest names: a cut-off list has no "end" and the DLL would leave Smoother motion off.
 import test from 'node:test';

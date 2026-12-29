@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Paint the crimson-moon photo as an oil painting (ui/moon-painted.webp, drawn by ui/scene.js).
 
 python3 tools/art/paint_moon.py ui/moon.webp ui/moon-painted.webp   (needs numpy, Pillow)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Closing SOULCALIBUR VI properly. The launcher keeps the game's window hidden, and Windows' polite close (taskkill
 // without /F) only reaches visible windows: every close from the menus ended in a forced kill (Steam: exit code 1).
 // So the game's own window is asked directly. A restart then waits for Steam Cloud: starting the game again at once

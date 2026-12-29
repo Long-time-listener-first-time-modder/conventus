@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // PracticeMenu: the launcher's menu over Practice, in place of the game's own pause menu (whose Character Select and
 // Main Menu leave the launcher's flow). It holds nothing new: every row is one of the game's menu, or the after-battle
 // menu's fighter and stage lists. Pure state machine like PostBattle: the agent feeds it buttons and the mod's state, and

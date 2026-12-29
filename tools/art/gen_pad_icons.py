@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Compile the controller button icons (ui/icons/pad/*.png) into hook/padicons.inc.c for the game overlay.
 
 Each icon becomes a 64 x 64 map, one byte per pixel: high nibble = how much of the icon covers the pixel (its outline

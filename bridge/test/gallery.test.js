@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The picture gallery for health bars and themes (ui/gallery.js): what each tile shows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

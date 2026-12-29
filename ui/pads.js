@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Controllers that are not Xbox-type (XInput): their button numbers turned into the Xbox layout the launcher and the mod
 // use. One setup serves both: ui/app.js reads the browser's raw numbers, hook/pads.inc.c reads the same numbers from
 // Windows (HID button usage - 1, axis usage - 0x30: how Chromium numbers a controller it does not know).

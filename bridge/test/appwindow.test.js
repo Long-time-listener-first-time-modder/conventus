@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher window's browser: which one is used, its private settings, and the clean-up of a profile that Edge had
 // signed in by itself (2026-12-19: a new profile took over the player's Microsoft account with all saved passwords).
 import test from 'node:test';

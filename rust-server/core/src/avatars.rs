@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Player pictures (the launcher's Steam picture): stored as <dir>/<playerId>.webp, at most 32 KB, WebP or PNG,
 //! 20 uploads a player per UTC day. <dir>/blocked.txt (one id a line, edited by tools/avatar.js) blocks a player's
 //! picture without a restart. The account keeps only `avatar` = hash(bytes) (FNV-1a 64, 16 hex; the launcher computes

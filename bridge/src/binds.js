@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Button bindings for the DLL (Options > Controls): the launcher sends { t: 'binds', binds }, the bridge writes one line
 // to <mod>/sc6hook_binds.txt and the DLL (hook/binds.inc.c) reads it within 250 ms, also mid-fight. Checked here with the
 // same rules as the launcher (ui/binds.js), so a bad message can never press a button that was not bound.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Security review 2026-12-21: the launcher keeps one session token per lobby server and sends it only to the server
 // that issued it (one shared key used to hand the official lobby's token to any server the player switched to).
 import { test } from 'node:test';

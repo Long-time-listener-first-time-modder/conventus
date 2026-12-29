@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Simulated network between two sc6hook.dll instances (Options > Help > Test match, and tests).
 // Listens on two localhost UDP ports (one per "PC"), learns each DLL's address from its HELLO packet, and forwards
 // INPUT packets from one side to the other with configurable one-way latency, jitter and loss.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Chat filter (launcher, display only): words too strong for a general audience become asterisks. On by default;
 // Options > Launcher > Filter chat turns it off for this PC. The words are in chatfilter-words.js; the hate slurs there
 // are the player-name filter's (rust-server/core/src/namefilter_words.txt), kept equal by bridge/test/chatfilter.test.js.

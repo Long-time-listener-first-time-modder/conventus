@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Hub + AccountStore for the JS facades: one native object per JS AccountStore; a JS Hub reuses its store's object.
 use napi_derive::napi;
 use sc6_core::accounts::{AccountError, AccountStore};

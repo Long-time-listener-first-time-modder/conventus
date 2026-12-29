@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_ggpo.exe - stand-ins for GGPO sessions of sc6hook.dll (mode=ggpo).
  *
  *  dll   <dir> <side> <gport> <gremote> <frames> <change> <intro> <late_ms> <gdelay> <pdelay> [extra ctl keys]

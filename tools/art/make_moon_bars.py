@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The health bar pack "Conventus Moonlit": the shipped Conventus Gilt pack's layout in the launcher's Moonlit look. The painted moon
 stands behind the timer with the sky's clouds round it, the health is a silver-blue brush stroke, won rounds are small moons, the gold is
 brushed and the dark parts are midnight blue.

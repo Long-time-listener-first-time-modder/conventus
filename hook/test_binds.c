@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_binds.exe - the launcher's button bindings in the DLL (binds.inc.c); no game needed. Plain C: also builds with gcc. */
 #include <stdint.h>
 #include <stdio.h>

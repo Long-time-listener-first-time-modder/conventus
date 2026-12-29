@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Health bar packs (Options > Advanced > Health bars): pictures that take the place of the game's own health bar pictures.
 // A pack is a folder in %LOCALAPPDATA%\SC6Netplay\healthbars\<id> (or a .sc6bars zip of the same files): bars.json plus
 // PNGs. Applying one rebuilds those game pictures (Texture2D) from the pack's PNGs - same size and format, read from the

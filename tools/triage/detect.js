@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // detect.js - reads one player report (bridge/src/report.js) and finds the known problems in it. Report text comes from
 // players' PCs: it is only matched and quoted, never run, and sizes are capped.
 import zlib from 'node:zlib';

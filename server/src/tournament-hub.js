@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament hub constants - the logic lives in the Rust core (rust-server/core/src/hub/tourney.rs).
 export const TN_CALL_MS = 120_000;
 export const TN_RECONNECT_MS = 120_000;

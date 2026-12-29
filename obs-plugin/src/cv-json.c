@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* A small JSON reader for the Conventus OBS link's control messages (WELCOME, ROSTER, CHALLENGE, DENY). */
 #include "cv-json.h"
 #include <stdlib.h>

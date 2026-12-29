@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Item 9: first-run check. The game writes SaveGames\<id>\GAME.sav once it reaches its main menu; before that the
 // launcher shows a guide and neither starts the game hidden nor starts a match.
 import { test } from 'node:test';

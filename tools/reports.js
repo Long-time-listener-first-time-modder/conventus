@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tools/reports.js - the server owner turns player reports into a fix list
 // (docs/design/specs/2026-12-16-report-triage-design.md).
 //   node tools/reports.js [--server user@host] [--no-open]             gets new reports (the server is remembered)

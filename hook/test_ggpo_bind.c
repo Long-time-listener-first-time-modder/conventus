@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_ggpo_bind.exe - a GGPO session whose UDP port is taken must fail to start (not run deaf for 30-150 s),
  * and must not share a port another program holds (SO_REUSEADDR let it). Its socket listens on loopback only:
  * the bridge on this PC is its only peer. Prints PASS or FAIL; exit code 0 = pass. */

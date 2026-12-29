@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_ggpo_hostile.exe - the opponent controls every GGPO datagram the bridge relays to our session. Hostile Input
  * packets (huge start frame, bit count past the datagram, button numbers past the input, oversized input size) must be
  * dropped: no hang, no crash, and the session keeps answering. Prints PASS or FAIL; exit code 0 = pass. */

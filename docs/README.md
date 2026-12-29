@@ -1,16 +1,23 @@
 # Documentation
 
+## For people
+
 | Read this | For |
 |---|---|
 | [../README.md](../README.md) | What Conventus is, how to install it and how to use every screen |
-| [../AGENTS.md](../AGENTS.md) | The map of the code, the commands and the rules (people and AI assistants) |
 | [developer-notes.md](developer-notes.md) | How each part works: lobby, bridge, netcode, launcher, environment variables, test rigs |
 | [server-setup.md](server-setup.md) | Hosting your own lobby server |
 | [profile-themes.md](profile-themes.md) | Making a profile theme |
 | [theme-template/](theme-template/README.md) | Making a launcher theme |
 | [../tools/README.md](../tools/README.md) | Scripts for server owners, and the art and pack generators |
-| [../MODLOG.md](../MODLOG.md) | The development log: every finding, in-game check and dead end, in date order |
-| [history/](history) | Old review results, kept for reference |
+| [../MODLOG.md](../MODLOG.md) | Shared development history: findings, in-game checks and dead ends |
+
+## For coding agents
+
+| Read this | For |
+|---|---|
+| [../AGENTS.md](../AGENTS.md) | Repository map, commands and contribution rules |
+| [../agents/README.md](../agents/README.md) | Agent-only context and archived review results |
 
 ## Designs and plans
 

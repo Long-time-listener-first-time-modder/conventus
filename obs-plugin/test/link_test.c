@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Drives cv-link.c against a real launcher bridge (test/interop.mjs starts one): prints what the link sees.
  *   link_test pair PORT CODE          pair with a code from the launcher
  *   link_test resume PORT ID SECRET   come back with a saved pairing (proofs both ways)

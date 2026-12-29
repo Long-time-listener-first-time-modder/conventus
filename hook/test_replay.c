@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_replay.c - unit test of the spectator replay (replay.inc.c) without the game. Exit code 0 = pass. */
 #include <windows.h>
 #include <stdio.h>

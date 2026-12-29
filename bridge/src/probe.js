@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked test link (ranked mode design 2026-11-26): before a match is offered, the two bridges link up through the
 // lobby server's rendezvous exactly like a match does, then ping each other for a short while. The result
 // (median ping, lost pings, jitter) goes back to the hub, which turns it into signal bars and checks the filters.

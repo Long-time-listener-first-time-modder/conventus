@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The VS screen's cloud banks and its wet floor (ui/vs-clouds.js, style.css): the same billowing clouds as the launcher's sky
 (ui/living-sky.js), as pictures with a clear edge, painted over broad to fine. Light comes from the clear side, where the VS is.
 

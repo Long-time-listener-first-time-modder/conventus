@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked search filters - facade over the Rust core (rust-server/core/src/filters.rs).
 import { native } from './addon.js';
 export const DEFAULT_FILTERS = Object.freeze(native.defaultFilters());

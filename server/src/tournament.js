@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament bracket logic - facade over the Rust core (rust-server/core/src/tournament.rs). Mutates T in place, like the original.
 import { native } from './addon.js';
 import { mergeInto } from './merge.js';

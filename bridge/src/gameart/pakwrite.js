@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // A plain UE4 pak (version 4, as SOULCALIBUR VI's own): files stored as they are, nothing encrypted, SHA-1 hashes the
 // engine checks. Used for the health bar pak the launcher puts in Content/Paks/~mods.
 import fs from 'node:fs';

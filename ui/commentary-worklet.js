@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // AudioWorklet for tournament commentary (ui/commentary.js): taps a voice or the commentary mix and posts it to the
 // page in 20 ms blocks (960 samples at 48 kHz, mono Float32Array), with the block's peak for the level meter.
 // Its output is silence: it is wired to the destination through nothing but itself so the graph keeps pulling it.

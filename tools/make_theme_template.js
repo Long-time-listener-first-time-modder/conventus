@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Writes docs/theme-template/ (README.md, theme.json, preview.html) from the launcher's own list of themeable values
 // (ui/themes.js TOKENS), so the template can never miss one. Run:  node tools/make_theme_template.js
 // A test (bridge/test/theme-template.test.js) fails when the committed files are out of date.

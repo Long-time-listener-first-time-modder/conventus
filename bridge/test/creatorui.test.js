@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The character creator's menus in the launcher's look (src/creatorui.js), with a stand-in game and builder.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CriWare .acb cue sheets: cue name -> the waveforms it plays (cue -> sequence -> track -> event "note on" -> synth ->
 // waveform), and the memory AFS2 archive that holds them.
 import { parseUtf } from './utf.js';

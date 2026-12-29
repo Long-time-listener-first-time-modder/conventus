@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked match offer overlay (ranked mode design 2026-11-26): shown in the game (over Training) when the hub found an
 // opponent that passes both players' filters. Same view shape as PostBattle.view(), so the DLL draws it unchanged.
 

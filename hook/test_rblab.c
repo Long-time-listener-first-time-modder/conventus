@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Stand-in for the rollback lab: a toy battle with the game's shapes (input log round/GameTime, FetchPlayerInput with
  * the game's prologue, a one-frame input pipeline: the step in frame g uses the input fetched in frame g-1) plus fake
  * BattleSerialize / BattleDeserialize (memcpy of the toy state into the stream's buffer at +0x18, wpos at +0x08).

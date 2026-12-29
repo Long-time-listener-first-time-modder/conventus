@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CriWare HCA decoder (pure JS) for the launcher music: v2.0 streams without encryption (ciph 0), intensity stereo or
 // high-frequency rebuild, which is what SOULCALIBUR VI's BGM uses. Anything else fails with a clear message.
 // The IMDCT window is not a closed-form curve: it is read from the game's own exe (findHcaWindow), in memory only.

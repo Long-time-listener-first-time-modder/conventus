@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The panel beside a menu: a picture and facts about the highlighted item (ui/menu-info.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

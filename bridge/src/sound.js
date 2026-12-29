@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The game's sound settings for the DLL (Options > Sound): the launcher sends { t: 'sound', sound }, the bridge checks them
 // (ui/sound.js), copies the chosen ear profile into the mod folder and then writes one line to <mod>/sc6hook_sound.txt.
 // hook/sound.inc.c reads both and answers in sc6hook_soundstate.txt.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The in-game overlay in a health bar pack's look (bars.json "playerName" and "theme"): the checks, and the small file
 // sc6hook.dll reads when the game starts (hook/overlay.inc.c ov_load_style). "theme" uses a launcher theme's names and
 // values (ui/themes.js), so a pack's look can dress the launcher too. Without the file the overlay has its own look.

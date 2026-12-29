@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked search in Practice, the pure parts (no DOM): what was prepared before the search (fighter, stage), what the
 // match gets of it, and what the announcer says over the VS screen. Tested in bridge/test/ranked-flow.test.js.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Layers over the game's own stage pictures (ground.js, .sc6ground format 2): moss, cracks and ivy we painted, laid on
 // the picture from the player's own game files on their PC. A download so made holds none of the game's pixels.
 // Two parts per texture, for every channel:  finished = game picture * mul + add

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Chat filter (ui/chatfilter.js): strong words masked, innocent words kept, in step with the player-name filter's list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

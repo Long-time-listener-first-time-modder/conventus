@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The Downloads window: extra ground textures, themes and health bar packs from the project's release page, fetched and
 // installed by the bridge (/downloads, bridge/src/downloads-agent.js). Opened from Options > Advanced (ground
 // textures, health bars) and Options > Launcher (themes), each on its own tab. A download goes on while the window is closed.

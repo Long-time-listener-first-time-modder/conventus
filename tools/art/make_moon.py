@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Cut the full moon out of a photo on a black sky, for the crimson-moon background (ui/moon.webp, read by ui/scene.js;
 the photo is NASA's, credited in the README).
 

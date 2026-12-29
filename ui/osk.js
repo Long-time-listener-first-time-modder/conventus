@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // On-screen keyboard: a controller can type in every text field of the launcher (login, chat, lobby name and password,
 // search, server address, report note, theme name). A on a text field opens it; it writes into the field as you type,
 // so B (or Esc, or a click outside the keys) closes it without losing anything. Mouse and keyboard work in it too.

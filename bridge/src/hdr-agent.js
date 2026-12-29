@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // HDR output in the bridge (design docs/design/specs/2026-12-18-hdr-output-design.md), mixed into Agent.
 // Launcher messages: hdr-get -> hdr-state; hdr-set {profile} (saved; the live file at once; on/off restarts the game);
 // hdr-screen {device} (the screen the game runs on: sc6hook_screen.txt for the DLL, the game's resolution, restart);

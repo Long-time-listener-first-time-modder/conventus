@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // One highlight at a time: the controller / keyboard and the mouse never each have their own. While the keys or the pad
 // steer (body.pad-nav, the state the launcher starts in) nothing lights up under the mouse; while the mouse steers, the
 // focus goes along with it, so a control lit up earlier goes dark and the pad carries on from what the mouse pointed at.

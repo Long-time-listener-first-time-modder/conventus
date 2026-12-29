@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // One highlight at a time: the pad / keys or the mouse steers the launcher, never both (ui/input-mode.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """One brush stroke of oil paint for pictures made ahead of time (numpy): ui/paint.js oil() paints the launcher's sky and
 clouds the same way. Used by paint_moon.py (the crimson moon) and make_glow_paint.py (the fire's glow).
 """

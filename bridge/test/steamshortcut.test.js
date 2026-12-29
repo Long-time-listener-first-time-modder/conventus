@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // steamshortcut.js: Steam's binary shortcuts.vdf, read, add/update Conventus, write (installer "Add to Steam library")
 import test from 'node:test';
 import assert from 'node:assert/strict';

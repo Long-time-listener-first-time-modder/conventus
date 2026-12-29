@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The game's Steam build number, for the launcher's title screen: the game's exe has no version of its own.
 import fs from 'node:fs';
 import path from 'node:path';

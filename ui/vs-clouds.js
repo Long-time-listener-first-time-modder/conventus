@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The VS screen before a match (app.js renderVersus): it starts behind painted clouds (the launcher sky's own, tools/art/make_vs_clouds.py)
 // that part to the left and right with the moon's light in the gap; the fighters come forward out of them, player 1 first, then the VS.
 // The panels and the VS move in style.css (#screen-match.vs-clouded.vs-in, same times as VS_CLOUDS); this draws the clouds on a canvas

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Fake network conditions for the test harness (tools/two_launchers.js --netsim delay,jitter,loss).
 // Shapes the datagrams a bridge sends to its peer: one-way delay, +/- jitter, random loss.
 // Never active in a normal launcher: it needs SC6_HARNESS=1 in the environment as well as SC6_NETSIM.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Server settings. Precedence: command-line flags > SC6_* environment variables > conventus-server.toml > defaults.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

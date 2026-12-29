@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // group.js - the analysed reports -> one list of problems, worst first, each counted once per match or crash.
 import { compareSemver } from '../../bridge/src/updatecheck.js';
 import { KINDS } from './detect.js';

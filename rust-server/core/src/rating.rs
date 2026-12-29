@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Elo rating for ranked play, plus display tiers (port of server/src/rating.js).
 use crate::js::{num, round};
 use serde_json::{json, Value};

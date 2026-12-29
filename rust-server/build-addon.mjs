@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Builds the test-only Node add-on (crate sc6-node) and copies it to server/src/sc6.node, where the JS facades
 // (server/src/*.js) load it. Run by `npm test` in server/ and bridge/ (pretest). Needs Rust: https://rustup.rs
 import { execFileSync } from 'node:child_process';

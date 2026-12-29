@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Loads the built conventus-obs module into a headless libobs (no OBS window), makes one "Conventus commentator"
  * source on slot 1 and prints what audio comes out of it for 3 s. The pairing comes from <config>/pairing.json,
  * written by test/interop.mjs. Linux check of the plugin glue: link with -lobs.

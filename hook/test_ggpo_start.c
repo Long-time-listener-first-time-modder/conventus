@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_ggpo_start.exe - two honest sessions over loopback must start and run at every input delay the launcher uses.
  * With a frame delay of d the first input a session sends is frame d, not frame 0: a check that only accepted frame 0
  * kept every online match waiting at its first frame (found in the real game 2026-12-22). Prints PASS or FAIL. */

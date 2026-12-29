@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Runs before the first paint (index.html, a plain script in <body>, not a module).
 // - The chosen launcher theme (ui/look.js keeps this cache), so there is no flash of the other look. This was an inline
 //   script; the page's Content-Security-Policy now allows only the launcher's own script files (security review 2026-12-21).

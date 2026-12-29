@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Security review 2026-12-21: a player could fill another player's send queue (1,024 messages) with requests that each
 // push an update to them, until the server dropped the victim: a forfeit in a running ranked or tournament game.
 // Each of those paths now sends only when something changed, or at a bounded rate.

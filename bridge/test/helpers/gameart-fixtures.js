@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Synthetic UE4 game files for the gameart tests: a v4 pak with an AES-encrypted index and encrypted entries (stored
 // or zlib), and cooked Texture2D .uexp payloads. No real game data is used.
 import fs from 'node:fs';

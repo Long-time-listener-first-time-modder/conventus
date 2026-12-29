@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // "A NEW CHALLENGER / APPROACHES": when a match is found the banner slams in over character select and burns away from
 // the bottom up (noise field, glowing edge, charred rim, embers) on one canvas, about 2.4 s in all. It only draws: it
 // never takes the focus, the mouse, a key or the pad, so a fighter can be picked under it. Any key, click or pad press

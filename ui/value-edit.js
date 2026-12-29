@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Value controls in the launcher (dropdowns, sliders, colours): left / right change a dropdown or slider at once, up / down move
 // on. A colour has a neighbour beside it: A / Enter starts changing it, then left / right step it and A or B ends (pure).
 

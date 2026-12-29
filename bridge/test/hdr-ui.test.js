@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher Options > Game > Screen and HDR (ui/hdr-ui.js, pure helpers).
 import test from 'node:test';
 import assert from 'node:assert/strict';

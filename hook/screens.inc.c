@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The PC's screens and the screen the game runs on (HDR output design 2026-12-18; included by sc6hook.c, the pure
  * part tested by test_screens.c with SCREENS_PURE).
  * <mod>\sc6hook_screens.txt, UTF-8, one line per active output, read by bridge/src/hdr.js parseScreens():

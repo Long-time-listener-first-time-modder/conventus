@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Hub: all lobby / chat / matchmaking / character-select / match state (port of hub.js + tournament-hub.js).
 //! Transport-agnostic: the server binary feeds it WebSocket and UDP messages; tests feed it directly. All output goes
 //! to an outbox (`drain`). The clock is passed in on every call (`now`, ms); nothing here sleeps or does I/O except

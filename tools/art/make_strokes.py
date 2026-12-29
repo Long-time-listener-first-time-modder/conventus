@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The painted buttons and menu bars (theme setting "Button look": Brush strokes): writes ui/stroke-{bar,button}.webp.
 Each picture is a few long pulls of a wide, bristly brush: its alpha is their ragged shape (the CSS mask), its grey the light and dark of
 the paint, laid over the theme's own colour (style.css), so any theme can use it.

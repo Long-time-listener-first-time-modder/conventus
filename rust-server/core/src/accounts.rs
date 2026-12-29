@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Accounts: registration, login, sessions, unique player IDs, persisted to a JSON file (port of accounts.js).
 //! The file format is the Node server's: { players: [...], sessions: { token: { playerId, expires } } }, 1-space indent,
 //! passwords as scrypt(N=16384, r=8, p=1, 64 bytes) with a 16-byte salt, both base64.

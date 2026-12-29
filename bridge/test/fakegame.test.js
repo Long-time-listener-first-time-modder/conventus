@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // FakeGame: the "opponent PC's game" for two-launcher tests on one machine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher background, painted once into three canvases (back / mid / front) at the screen's real resolution, so the
 // CSS fog layers can drift between them (the only moving part). Depth of field: far ridges softly blurred, the
 // campfire clearing in focus, big out-of-focus trees framing the edges. Seeded RNG: the same scene every time.

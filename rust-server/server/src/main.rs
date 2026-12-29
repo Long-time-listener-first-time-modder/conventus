@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! conventus-server: the Conventus (SC6 Netplay) lobby server. HTTP (serves the launcher UI, /health, /report),
 //! WebSocket /ws for the lobby protocol, UDP for P2P rendezvous and spectator relay. All logic is in sc6-core.
 mod config;

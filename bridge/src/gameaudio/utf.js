@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CriWare @UTF tables (the container of .acb/.acf files): big-endian, typed columns stored per row, as one constant,
 // or not at all (zero). Nested tables and AFS2 archives are 'data' cells.
 const SIZE = { 0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 8, 7: 8, 8: 4, 9: 8, 0xA: 4, 0xB: 8 };

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament commentary in the bridge, mixed into Agent (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 // Launcher messages:
 //   voice-roster {voices}            the Stream Tech's voices (slot, id, name, live, muted) -> OBS plugin, Browser Sources

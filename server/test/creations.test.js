@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Created fighters in picks (spec docs/design/specs/2026-12-09-created-characters-online-design.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

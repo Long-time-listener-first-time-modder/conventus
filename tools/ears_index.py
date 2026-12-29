@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Makes ui/ears/index.json: which ear profiles there are, and the tree the ear test (ui/eartest.js) goes down: four profiles that differ as
 much as possible, each standing for the ones most like it, then the same again inside the chosen group, three rounds at most.
 python tools/ears_index.py (numpy, about a minute). How different two profiles are: the sound at both ears from 24 directions in 12 bands

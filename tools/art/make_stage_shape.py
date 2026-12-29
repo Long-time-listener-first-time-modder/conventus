@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Run: python tools/art/make_stage_shape.py (needs Pillow). Writes ui/stages/STG015-shape.png.
 # Faraway Meadow's arena shape, drawn for Conventus in the game's shape-picture style, as the launcher's mask
 # (white, see-through = shape): rings as the game's (136 px), a square floor with its grid, an infinity sign.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Hub - facade over the Rust core (rust-server/core/src/hub). Same API as the original server/src/hub.js: the native
 // hub keeps all state; every call passes this hub's clock in and delivers the native outbox to the send callbacks.
 import { native } from './addon.js';

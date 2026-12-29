@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* events.inc.c - battle event listener instrumentation, #included by sc6hook.c (after ticktime.inc.c).
  *
  * The Sc battle engine reports events to the UE side through a scbattle::EventListenerBase subobject (base vtable

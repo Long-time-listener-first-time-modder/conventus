@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The character creator's menus in the launcher's look: the game keeps running them (its lists, part pictures, saving and locks), their
 // frames, panels, lines and lit rows are ours (creator-ui/*.png, painted by tools/art/make_creator_ui.py). Made on the player's PC
 // as one pak in Content\Paks\~mods before a game start, like the health bars.

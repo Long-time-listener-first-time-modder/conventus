@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher: created fighters on the select screen and the tournament toggle (pure helpers).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

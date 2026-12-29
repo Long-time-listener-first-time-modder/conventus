@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Windows' brightness for ordinary white on an HDR screen ("SDR content brightness"), in nits: the launcher's HDR pictures
 // (ui/screen-setup.js) are drawn as multiples of it. Asked from Windows once per opening, through PowerShell.
 import { execFile } from 'node:child_process';

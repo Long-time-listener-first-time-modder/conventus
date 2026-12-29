@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Button bindings (Options > Controls) and the lobby's Button check: which game button each controller button presses.
 // Pure (no DOM): the launcher's Options and Button check use it, the bridge checks what it writes for the DLL with it
 // (bridge/src/binds.js -> sc6hook_binds.txt -> hook/binds.inc.c, which builds the fighter's input from it).

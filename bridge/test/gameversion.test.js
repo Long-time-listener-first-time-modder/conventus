@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The versions on the launcher's title screen: Conventus' own and the game's Steam build.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

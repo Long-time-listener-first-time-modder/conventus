@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Preview sheet: python3 sheet.py <out_dir> <CinzelDecorative.ttf>
 import os, sys
 from PIL import Image, ImageDraw, ImageFont

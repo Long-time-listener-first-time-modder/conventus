@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_interp.exe - frame interpolation (interp_core.h): schedule, blending, cuts, the input-wait finder; no game needed.
  * "test_interp table" prints how many milliseconds each method adds at each refresh rate. Plain C: also builds with gcc. */
 #include <stdio.h>

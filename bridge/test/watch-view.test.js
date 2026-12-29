@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Watch view helpers (ui/watch-view.js): the dock layout shared with the DLL (hook/dock.inc.c, same table in test_dock.c).
 import test from 'node:test';
 import assert from 'node:assert/strict';

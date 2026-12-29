@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Options > Advanced > Health bars: a picture gallery (gallery.js) to choose a health bar pack; install, export, delete, and
 // "Make your own" (a starter pack of the game's own pictures to paint over). The packs and the game's pictures live with the bridge
 // (/healthbars, bridge/src/healthbars-agent.js). Pure helpers first (tested in bridge/test/healthbars.test.js).

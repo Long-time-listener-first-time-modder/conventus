@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Where a fighter stands inside their picture: the pictures are not centred on the fighter (a long weapon, a cape), and created
 // fighters' have empty space above them. app.js renderSideArt asks for it; style.css (.vs-art) places the picture in its frame so
 // the fighter is in the middle, with the head near the top.

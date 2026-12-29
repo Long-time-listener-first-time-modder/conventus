@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The game's sound settings (Options > Sound): levels per kind of sound, presets, the sound delay and the headphone 3D
 // sound. Kept in localStorage 'sc6.sound'; the bridge (bridge/src/sound.js) checks them with the same rules and writes the
 // line the DLL reads (hook/sound.inc.c).

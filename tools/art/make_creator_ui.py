@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The character creator's menus in the launcher's Moonlit look: night-blue panels, gold brush strokes for frames, lines and the lit row.
 Each picture takes the place of the game's own one of that name, at its size (bridge/src/creatorui.js builds the pak on the player's PC).
 Nothing here is taken from the game: only the sizes and where its lines sit.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Static files: the launcher UI (built into the binary, or SC6_UI) and optional /portraits/ (SC6_PORTRAITS).
 //! Same rules as the Node server: "/" is index.html, paths are not URL-decoded, anything outside the root is 403.
 use crate::App;

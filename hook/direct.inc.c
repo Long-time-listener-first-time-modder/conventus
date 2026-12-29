@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* direct.inc.c - start a Versus battle without the menus (#included by sc6hook.c).
  *
  * The Versus menus drive the game's ULuxUIBattleLauncher: Setup(<UI data object from JSON>), SetBGM, versus type,

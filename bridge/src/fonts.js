@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The fonts installed on this PC, for the theme editor's Font list (GET /fonts.json) and for packing the chosen one into a
 // theme (GET /fonts/file?name=). Windows is asked once per launcher run. Symbol fonts (no a / A in them) are left out: the
 // launcher could not be read in them. A font may be packed only when its own licence flag says "installable" (its maker lets

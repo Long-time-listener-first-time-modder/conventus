@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* uicmd.inc.c - send one of the game's own menu commands to one of its widgets (#included by sc6hook.c).
  *
  * The game's training pause menu works by commands with a JSON parameter: "menu.openCommandListWindow" null,

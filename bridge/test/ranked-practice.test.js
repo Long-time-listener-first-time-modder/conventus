@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked search in Practice (docs/design/specs/2026-12-26-ranked-search-in-practice-design.md): the bridge's half.
 import test from 'node:test';
 import assert from 'node:assert/strict';

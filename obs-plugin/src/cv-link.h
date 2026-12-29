@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The Conventus OBS plugin's link to the Stream Tech's launcher (bridge/src/commentary.js, "The OBS link"):
  * TCP 127.0.0.1:7463, frames u32 length | u8 type | payload, pairing by a 6-digit code shown in the launcher, then
  * HMAC-SHA256 proofs both ways on every connection. Runs on its own thread; no libobs here (tested on its own). */

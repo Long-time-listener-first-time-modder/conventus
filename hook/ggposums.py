@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Compare the per-frame checksum files (sc6hook_sums.txt, gsums=1) of the two sides of one GGPO match.
 Usage: python hook/ggposums.py A/sc6hook_sums.txt B/sc6hook_sums.txt
 Prints how many common frames match, the first mismatch, and frames written without a real snapshot (state != 1)."""

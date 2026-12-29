@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's Downloads window (ui/downloads.js) in the bridge, mixed into Agent: the list, one download at a time,
 // and installing it. Themes and health bar packs go through the same checks as "Install" (themes.js, healthbars.js).
 // Ground textures (ground.js) become one pak per stage in ~mods: off until the player switches them on, which restarts

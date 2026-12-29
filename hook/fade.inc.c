@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* fade.inc.c - fades between the launcher and the game (included by sc6hook.c, after window_cloak).
  * A borderless black layered window sits over the game's client area while a fade runs:
  *   fade_reveal(h)       the game was just shown: black -> game over FADE_IN_MS

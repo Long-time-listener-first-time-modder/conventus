@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Lobby member connection badge: ping and wired / Wi-Fi with signal bars.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

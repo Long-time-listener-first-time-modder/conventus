@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Scripted test opponent for practice matches on one PC: bridge/src/netrelay.js (UDP 7581 <-> 7582, no added latency) and
 // hook/out/test_ggpo.exe as GGPO peer, side 2 (UDP 7592), playing the scripted inputs of hook/ggpo_script.h.
 // The game's DLL (ctl: mode=ggpo side=1 gport=7591 gremote=7581) talks to the relay; the relay forwards to the peer.

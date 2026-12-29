@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // 0.2.0-alpha launcher fixes: on-screen keyboard, spatial pad navigation, B one level back, browser lockdown, Alt+F4
 // closing the game, Character Creation exit without the game's menu showing.
 import { test } from 'node:test';

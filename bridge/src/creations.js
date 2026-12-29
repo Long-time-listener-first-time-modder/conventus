@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Created fighters (Character Creation), bridge side. Spec: docs/design/specs/2026-12-09-created-characters-online-design.md.
 // The mod lists the player's creations in sc6probe_creations.txt ("index<TAB>style<TAB>name") and sc6hook.dll exports
 // each as creations/<i>.txt (canonical UE text of the game's FLuxProfileData, private fields removed) and

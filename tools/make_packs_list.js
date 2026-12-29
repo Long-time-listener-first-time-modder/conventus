@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The list behind the launcher's Downloads window: reads a folder of .sc6ground, .sc6theme and .sc6bars files, checks each
 // one as the launcher does, and writes packs.json and the pictures (a pack's own preview) into the output folder. Upload
 // the files to the releases first, packs.json last: it goes on the release "downloads" (bridge/src/downloads.js).

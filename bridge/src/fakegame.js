@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // FakeGame: stands in for SOULCALIBUR VI + the mod + sc6hook.dll on a simulated "opponent PC", so two launchers can play
 // a match on one machine (one real game, one fake). It speaks the same files as the real mod/DLL in its mod folder:
 //   sc6probe_direct.txt (consumed) -> sc6probe_scene.txt: VersusBattleSetupScene_C_n, then VersusBattleScene_C_n

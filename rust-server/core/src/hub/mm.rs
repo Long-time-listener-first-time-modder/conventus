@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Matchmaking: casual FIFO, ranked search (filters -> test link probe -> match offer) (hub.js "matchmaking" / "ranked").
 use super::util::*;
 use super::*;

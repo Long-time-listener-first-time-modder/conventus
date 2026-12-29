@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The picture gallery: one window with a tile per choice, used for the health bars (ui/healthbars.js) and the launcher
 // themes (ui/look.js). It opens on the tile in use; A / Enter / a click picks, B / Esc closes with nothing changed, and
 // Y / the Menu key / the More button lists what else can be done. Pure helpers first (tested in bridge/test/gallery.test.js).

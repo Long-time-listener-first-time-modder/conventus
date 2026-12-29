@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The painterly finish of the stage pictures, for the painted backgrounds (scene.js): the same parts as the rank icons'
 // and the moon's (tools/art/rank_icons/build.py painterly(), tools/art/paint_moon.py), worked out once when a scene is
 // painted, never per frame:

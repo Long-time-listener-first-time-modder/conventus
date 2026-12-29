@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // node seal.mjs <staged app folder> <key file>: writes launcher.seal (bridge/src/launcherproof.js) and checks it.
 import fs from 'node:fs';
 import path from 'node:path';

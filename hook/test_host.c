@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Stand-in for the game: a function with SOULCALIBUR VI's exact FetchPlayerInput prologue, hooked by sc6hook.dll. */
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN

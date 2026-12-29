@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher themes on this PC (%LOCALAPPDATA%\SC6Netplay\themes): installs .sc6theme files (a zip of theme.json plus
 // the theme's own pictures, videos, sounds and font), keeps what the editor saves, exports a theme back to a .sc6theme, and lists
 // .sc6theme files a player drops into the folder (the install path that needs no mouse). Every theme passes

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Options on a controller: left / right change the highlighted setting at once, up / down move on; only a colour is entered with A.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

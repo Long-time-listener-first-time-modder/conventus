@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_dock.exe - the watch view's window placement maths (dock.inc.c); the same table as bridge/test/watch-view.test.js. */
 #include <windows.h>
 #include <stdio.h>

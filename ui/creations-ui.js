@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Created fighters (Character Creation) on the launcher's select screens: pure helpers, no DOM (tested with node:
 // bridge/test/creations-ui.test.js). Spec: docs/design/specs/2026-12-09-created-characters-online-design.md.
 

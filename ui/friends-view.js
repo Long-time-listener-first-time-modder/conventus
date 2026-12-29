@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Friends screen: the pure parts (labels and row markup). The wiring is in friends.js.
 
 const LABELS = { menu: 'In the menus', queue: 'Searching for a match', match: 'In a match', tournament: 'In a tournament', offline: 'Offline' };

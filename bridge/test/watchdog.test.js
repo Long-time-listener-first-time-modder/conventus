@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher watchdog (bridge/src/watchdog.js): closes the game when the launcher dies without Exit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

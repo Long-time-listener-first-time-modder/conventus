@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // First-run check: SOULCALIBUR VI writes %LOCALAPPDATA%\SoulcaliburVI\Saved\SaveGames\<id>\GAME.sav once it has
 // reached its main menu. Before that the game shows its own first-start screens (agreements, settings), which the
 // player must go through themselves: the launcher never clicks through or accepts them. Until a GAME.sav exists the

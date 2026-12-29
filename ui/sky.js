@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The crimson moon's moving sky, its plan only (no DOM, tested in node): embers that each rise, sway and fade in their
 // own way, and the path of a shooting star that crosses the sky from off screen and passes behind the moon.
 export function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }

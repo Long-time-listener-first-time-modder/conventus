@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher themes: the named values a theme may set, the two built-in themes, and the checks a theme file must pass.
 // Pure (no DOM): the launcher applies themes with it and the bridge checks installed / saved themes with it.
 // A theme is { format: 1, name, author, editedBy?, values: { key: value } }; files it names live next to its theme.json.

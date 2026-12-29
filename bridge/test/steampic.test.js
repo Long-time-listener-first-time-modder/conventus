@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // steampic.test.js - finding the Steam picture and the upload request.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

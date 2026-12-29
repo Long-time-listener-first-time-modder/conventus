@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* ctlkey.inc.c - sc6hook_ctl.txt lookups: the value after "key=" (one setting per line). */
 #include <string.h>
 

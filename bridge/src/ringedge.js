@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ring outs on Ruins of the Creators (STG013). The game closes every side of this stage with walls nobody can pass (its
 // creator only tests fighters there). This opens the two sides beside the starting spots, as the game's own ring-out
 // stages do it: a fighter who walks or lands there stops at the edge, one launched over it falls and the round is a ring

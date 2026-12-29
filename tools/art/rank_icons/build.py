@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Conventus rank icons: one fixed look, drawn from scratch (no game art).
 # python3 build.py <out_dir> <CinzelDecorative.ttf>
 # Writes, for each of the 21 ranks (7 tiers x divisions III, II, I):

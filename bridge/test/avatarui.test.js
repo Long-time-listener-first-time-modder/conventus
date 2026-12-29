@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // avatarui.test.js - ui/avatar.js: the framed picture / crest markup, the hash, and when the own picture is sent.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

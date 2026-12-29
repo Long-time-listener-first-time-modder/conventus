@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Matches: character select -> connect (UDP rendezvous) -> play -> report, in-game rematch (hub.js "matches").
 use super::util::*;
 use super::*;

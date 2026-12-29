@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // reporttool.test.js - tools/reports.js: player reports -> problems, fix briefs, tracking.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

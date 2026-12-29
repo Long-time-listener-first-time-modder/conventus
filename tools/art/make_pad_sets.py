@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Draws the button icons for PlayStation, Switch and unknown controllers, in the style of the Xbox set in ui/icons/pad:
 the same discs and shoulder shapes (their outlines are taken from that set), the sign cut out. Every sign is drawn here
 from lines and circles; no font or other artwork is used. Then run tools/art/gen_pad_icons.py for the game overlay.

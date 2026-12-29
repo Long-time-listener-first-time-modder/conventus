@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import json, math, os, sys, zipfile, io
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont

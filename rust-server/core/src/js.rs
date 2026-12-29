@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Small helpers that reproduce JavaScript number/JSON semantics, so output matches the Node server exactly.
 use serde_json::{Map, Value};
 

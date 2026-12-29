@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* padkeep.inc.c - the input state a rollback snapshot also needs (MODLOG 2026-12-26 "Why a replayed step can differ").
  *
  * A battle step tells a press from a held button by the previous step's buttons. The battle manager holds only a pointer to

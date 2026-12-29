@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The crimson moon's sky: embers that each rise and fade in their own way, and shooting stars that pass behind the moon.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

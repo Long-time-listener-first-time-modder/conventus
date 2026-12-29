@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's interface sounds: the game's own menu sound effects, decoded on this PC by the bridge from the player's
 // game files (/music/sfx/*.wav). A sound the game files don't give is synthesized here instead (small, quiet blips).
 // Names: move (focus / cursor), decide (select), cancel (back), tab (tab switch), tick / tock (match-found countdown),

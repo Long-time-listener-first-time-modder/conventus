@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Builds the pre-alpha tester package (pre-alpha installer design 2026-11-26).
 #   .\installer\build.ps1 [-Lobby wss://conventus-sc6.duckdns.org/ws] [-NodeExe C:\path\node.exe] [-GameDir <...\Binaries\Win64>] [-NoSetup]
 # Stages installer\out\stage\{app,game} and, unless -NoSetup, compiles installer\out\Conventus-Setup-<version>.exe

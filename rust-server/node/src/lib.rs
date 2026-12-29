@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Test-only Node add-on: exposes sc6-core to the JS test suite (server/test) through server/native/*.js facades.
 use napi_derive::napi;
 use sc6_core::{filters, ranked, rating, roster, js::num};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // steampic.js - the signed-in Steam user's profile picture from Steam's own cache on this PC (no Steam web request):
 // HKCU\Software\Valve\Steam\ActiveProcess ActiveUser = account id; Steam ID = 76561197960265728 + it;
 // <SteamPath>\config\avatarcache\<steamid>.png (184x184). Only the picture is used: never the Steam name or ID.

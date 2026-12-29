@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Flood limits per client address: each kind of traffic has a bucket that refills at a steady rate. The numbers are far
 //! above what a launcher (or a few behind one router) does; they stop one address from keeping the server busy or
 //! running up its traffic. A large attack from many addresses has to be stopped by the host's network.

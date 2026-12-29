@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* padkeep.inc.c: replayed steps see the same held and pressed buttons as the first time. */
 #include <windows.h>
 #include <stdint.h>

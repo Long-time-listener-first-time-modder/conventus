@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Drifting embers (ui/sky.js plans each one's winding path, speed, flicker and cooling core): fills a box with them and
 // moves them with Web Animations on transform / opacity only, so the graphics card does it and nothing is repainted.
 // Used by the crimson moon background (scene.js) and the watch VS screen (watch.js). None when motion is off.

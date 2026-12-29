@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The crimson moon's sky as a painting that keeps being painted (WebGL2). Three steps per picture:
 //   1. a small, soft picture of the scene: night sky, moon and its glow, billowing clouds lit by the moon that roll and
 //      change shape as they drift, the red glow at the horizon (alpha = how much cloud there is)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use sc6_core::accounts::AccountStore;
 use serde_json::json;
 use std::path::PathBuf;

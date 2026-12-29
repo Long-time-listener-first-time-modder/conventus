@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_perf.exe - the performance panel: the numbers (perf.inc.c) and the drawing (overlay.inc.c), without a window.
  * Writes out\test_perf.bmp (the panel beside the connection bar, 1920x1080, over a plain scene). Exit 0 when all is right. */
 #include <winsock2.h>

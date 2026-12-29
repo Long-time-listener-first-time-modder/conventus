@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Friends: requests by player name, accept / decline / cancel / remove, block, and the list with online status.
 //! Stored on the player record (so in the accounts file): `friends`, `friendIn` (requests to me), `friendOut`
 //! (requests I sent), `blocked`, each an array of player ids. Never part of a public profile (accounts.rs strips them).

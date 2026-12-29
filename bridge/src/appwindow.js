@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's app window: which browser shows it, its private profile and its command line. Everything that depends on
 // the browser or on Windows paths is here (a Linux / Steam Deck version adds its browsers to BROWSERS). The flags turn off browser functions a page cannot block itself
 // (pinch zoom, swipe back / forward, the translate bar, first-run and default-browser prompts); ui/lockdown.js blocks

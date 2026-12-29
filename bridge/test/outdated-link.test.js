@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Security review 2026-12-21: the "outdated" error's download link is the GitHub releases page the bridge opens, never
 // an address from the lobby server (a hostile lobby could show players a fake installer link).
 import { test } from 'node:test';

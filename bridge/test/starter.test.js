@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The starter (Conventus.exe) must be the same file, byte for byte, in every release: Windows Defender and SmartScreen
 // judge the exact file, and a rebuild that differed only in its time stamps was quarantined (2026-12-23).
 import test from 'node:test';

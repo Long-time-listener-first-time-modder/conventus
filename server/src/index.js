@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // `npm start`: runs the Rust lobby server (rust-server/, binary conventus-server) with this environment.
 // The server itself is no longer JavaScript; this file only finds and starts the binary. Build it once with:
 //   cd rust-server && cargo build --release -p conventus-server

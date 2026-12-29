@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // HDR output in the bridge (hdr-agent.js): launcher messages hdr-get / hdr-set / hdr-screen, Engine.ini before a
 // game start, the mod's live file, the DLL's screen choice file.
 import test from 'node:test';

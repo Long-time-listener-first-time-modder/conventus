@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Stream Tech tools: the OBS overlay page's data (/obs/state.json) and the stream assets folder (/obs/assets/...).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

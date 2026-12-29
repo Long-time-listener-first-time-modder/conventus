@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Offline test of the created-fighter text helpers (hook/creation_text.inc.c). Prints PASS or the first failure. */
 #include <windows.h>
 #include <stdio.h>

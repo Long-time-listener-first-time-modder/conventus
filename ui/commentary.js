@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament commentary in the launcher (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 //
 // Commentator: Commentary tab -> microphone, level, mute, push to talk, Go on air. The voice goes peer to peer (WebRTC,

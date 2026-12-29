@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_netoff.exe - while the character creator is open the game reaches this PC only (netoff.inc.c); no game needed, nothing leaves the PC. */
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>

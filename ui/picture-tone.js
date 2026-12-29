@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The game's own picture maths, so the screen setup (ui/screen-setup.js) can show what a setting does without the game: Unreal's
 // colour grading, its film curve (without HDR) and the ACES curves for 1000 / 2000 nits (with HDR). Checked against the running
 // game (MODLOG 2026-12-27). Pictures in ui/screen-pics hold the light of the scene before all that, in the engine's AP1 colours.

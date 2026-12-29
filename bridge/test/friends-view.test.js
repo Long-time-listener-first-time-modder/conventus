@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { statusLabel, friendRowsHtml, requestRowsHtml, countLabel, inviteButton, inviteRowsHtml } from '../../ui/friends-view.js';

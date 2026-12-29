@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The screen setup (ui/screen-setup.js), the picture maths behind it (ui/picture-tone.js) and Windows' white (sdrwhite.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

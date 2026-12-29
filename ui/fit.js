@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Screen scaling (pure): the launcher is laid out for DESIGN_W x DESIGN_H CSS px and zoomed to fit the window both ways,
 // up on big screens and down on small or high-DPI ones (1366x768, 1920x1080 at 125 %), so no screen needs to scroll.
 export const DESIGN_W = 1280, DESIGN_H = 900;

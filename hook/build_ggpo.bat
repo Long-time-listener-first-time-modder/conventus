@@ -1,4 +1,5 @@
 @echo off
+@rem SPDX-License-Identifier: MIT
 rem Build GGPO (pond3r/ggpo, MIT, vendored in hook\ggpo, see ggpo\PATCHES.md) as a static library for sc6hook.dll.
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"

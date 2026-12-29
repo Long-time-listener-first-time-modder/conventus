@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 -- SC6 Netplay probe (dev build).
 --  * Logs battle-manager state changes (mode / round / match decided).
 --  * Latches the winner on the FIRST matchDecided=true edge and writes it to result.txt.

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* interp.inc.c - frame interpolation (#included by sc6hook.c before ticktime.inc.c). Design, test order and what is still
  * unproven: docs/design/specs/2026-12-25-frame-interpolation-design.md. Sums: interp_core.h.
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's menu music: a track of the game (a Soul Edge one, or its main menu theme), decoded on this PC by the bridge from the player's game
 // files (/music). Loops seamlessly at the game's loop points, fades out while the game window is in front and back in
 // when the launcher is (the hook ramps the game's own sound the other way over the same FADE). The closing screen has its

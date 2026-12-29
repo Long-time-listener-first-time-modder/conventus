@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! A 500-player double elimination from sign-up to champion through the hub, timed: every message the server
 //! handles during the run must stay quick, so a big tournament never holds the lobby server up for other players.
 use sc6_core::accounts::AccountStore;

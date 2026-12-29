@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* ticktime.inc.c - times the battle tick (exe+0x3FE520, one argument: the ALuxBattleManager), #included by sc6hook.c.
  *
  * Prologue (18 bytes, verified at install): 4C 8B DC  mov r11,rsp | 53 push rbx | 48 81 EC E0 00 00 00 sub rsp,0xE0 |

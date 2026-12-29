@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* sound.inc.c - the launcher's game sound settings (Options > Sound), #included by sc6hook.c and by test_sound.c.
  *
  * The bridge (bridge/src/sound.js) writes sc6hook_sound.txt, one line:

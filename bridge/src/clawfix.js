@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Customized Nightmare's claw. The game's own Nightmare has long claw fingers in his skeleton; a customized fighter starts
 // from one shared body with normal ones, and since a bone that is already there stays, the claw's own bones are ignored
 // and its fingers look pulled in. (MODLOG 2026-12-27.)

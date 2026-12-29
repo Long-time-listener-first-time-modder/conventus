@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Chat filter word lists (ui/chatfilter.js). Matching is on each word after normalizing (lowercase, leetspeak undone,
 // stretched letters cut): sub = anywhere in the word, pre = the word starts with it, tok = the whole word (+s / +es),
 // ok = innocent words that contain a term (taken out first). The hate slurs are the player-name filter's

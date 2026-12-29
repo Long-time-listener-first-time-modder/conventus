@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use sc6_core::accounts::AccountStore;
 use sc6_core::namefilter::is_blocked;
 use serde_json::json;

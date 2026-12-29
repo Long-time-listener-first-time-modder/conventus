@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ground textures (ground.js): the file format, the texture package built from the game's own headers, the pak, and
 // building it again after a game update. Synthetic game files only.
 import test from 'node:test';

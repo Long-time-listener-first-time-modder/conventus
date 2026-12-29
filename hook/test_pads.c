@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_pads.exe - controllers that are not Xbox-type (pads.inc.c); no game or controller needed. */
 #include <stdint.h>
 #include <stdio.h>

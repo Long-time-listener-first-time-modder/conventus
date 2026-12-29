@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The highlighted control (pointed at, or where the keys / pad are) always stands out: its words turn crimson, and only
 // it is solid gold, in both looks (0.2.0-alpha test: a focused Cancel and the gold Exit beside it looked alike).
 import { test } from 'node:test';

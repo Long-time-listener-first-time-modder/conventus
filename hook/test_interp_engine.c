@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_interp_engine.exe - interp.inc.c against a stand-in engine: a main loop with UE 4.17's three vtable slots, a
  * fighter with a bone array, a camera, and a "renderer" that keeps what it was handed. No game needed.
  * It proves the plumbing (60 fight frames, even pictures, poses put back, cuts, leaving, online = untouched, the probe's

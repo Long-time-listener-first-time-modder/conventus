@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 use sc6_core::accounts::AccountStore;
 use sc6_core::hub::{Hub, HubOpts, Out};
 use serde_json::{json, Value};

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* sc6hook.dll - frame-exact input hook for SOULCALIBUR VI (SC6 Netplay mod).
  *
  * Detours FetchPlayerInput(InputSource* src, int playerIndex, uint32_t* out) at SoulcaliburVI.exe+0x3EEE80, which the

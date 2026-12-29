@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // HDR output (design 2026-12-18): per-screen profiles, the game's Engine.ini HDR keys and the mod's live file.
 import test from 'node:test';
 import assert from 'node:assert/strict';

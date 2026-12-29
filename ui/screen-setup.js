@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The screen setup: two or three pictures from the game, one slider each, so a new screen looks right without starting a fight.
 // It opens by itself once for a screen with no saved values, and from Options > Game. The pictures follow the slider live
 // (ui/picture-tone.js); nothing is saved before Done.

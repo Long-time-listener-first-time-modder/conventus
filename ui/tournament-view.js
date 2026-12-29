@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Pure helpers for the Tournament screens: turn the server's tn.state bracket into columns the launcher draws.
 // No DOM here (tested with node: bridge/test/tournament-view.test.js).
 

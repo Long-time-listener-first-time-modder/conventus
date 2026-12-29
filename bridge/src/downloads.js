@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Downloads inside the launcher: extra packs (ground textures, themes, health bars) from this project's own GitHub
 // releases. The list is packs.json on the fixed release "downloads":
 //   { "format": 1, "packs": [{ "type": "ground"|"theme"|"bars", "id", "name", "author", "version": 1, "size", "sha256",

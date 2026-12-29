@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Pure helpers for the launcher's character select (no DOM): grid rows, the steps of each select flow, art urls from
 // the art cache manifest (/art/index.json), and cursor moves. Tested in bridge/test/select-layout.test.js.
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* replay.inc.c - spectator replay (mode=replay), #included by sc6hook.c after ggposess.inc.c.
  *
  * A tournament spectator's game plays a match it is not part of, from the players' final inputs. The players' DLLs

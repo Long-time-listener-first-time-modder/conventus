@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* perf.inc.c - the numbers for the overlay's performance panel (Options > Advanced > Troubleshooting), #included by
  * sc6hook.c before the overlay. Off until <mod>/sc6hook_perf.txt names
  * at least one number (fps, ms, slow, delay). It only looks: nothing of the game is written.

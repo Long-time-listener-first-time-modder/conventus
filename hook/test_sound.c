@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_sound.c - tests for sound.inc.c (Options > Sound): the settings line, the ear profile maths, distance echoes, groups, levels, delay steps. */
 #include <windows.h>
 #include <stdio.h>

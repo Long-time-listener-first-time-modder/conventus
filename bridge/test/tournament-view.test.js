@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTournament, joinTournament, checkIn, startTournament, recordGame } from '../../server/src/tournament.js';

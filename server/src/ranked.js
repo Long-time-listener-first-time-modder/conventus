@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked record rules - facade over the Rust core (rust-server/core/src/ranked.rs). Mutates the records passed in, like the JS original.
 import { native } from './addon.js';
 const C = native.rankedConsts();

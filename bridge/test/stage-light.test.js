@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Options > Advanced > Lighting > Fighter lighting per stage: the numbers, the file for the mod, the pictures and the screen's wiring.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { OWN, SUGGESTED, STAGE_CODES, STAGE_NAMES, normalizeStageLight, stageLightOf, withStageLight, picsOf, mixOf, mixLight } from '../../ui/stage-light.js';

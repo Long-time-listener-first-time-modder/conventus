@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Two-instance lockstep test: two stand-in "PCs" running sc6hook.dll in netplay mode, joined by bridge/src/netrelay.js.
 Passes if both instances fed the game the same (player0, player1) input on every frame, equal to each side's local pad
 delayed by D frames (0 for the first D frames of each round).

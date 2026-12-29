@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // RGBA pixels -> the game's own texture formats (PF_DXT1, PF_DXT5, PF_B8G8R8A8), and resizing, for health bar packs.
 // The DXT encoder is a plain bounding-box fit with a least-error index pick: UI art (flat fills, soft edges) comes out
 // close to the original; it is not a production BC compressor.

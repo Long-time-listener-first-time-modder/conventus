@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Ruins of the Creators (STG013): the game has no stage picture and no arena shape for it, so both are made here.
 
     python tools/art/make_ruins.py picture <screenshot 1920x1080>     -> ui/stages/STG013.png

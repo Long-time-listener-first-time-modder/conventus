@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The public server's own rules: only the official launcher gets in, and chat needs an account that has run the game.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

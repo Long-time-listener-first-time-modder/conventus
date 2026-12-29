@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Profile themes: the looks a player can pick for their profile page (banner, background, name plate). The art ships
 //! with the launcher (ui/profile-themes/<name>/); the server only keeps which one each player picked, as a number in
 //! `profileTheme` on their record (missing, null or 0 = the plain look). All are free for everyone.

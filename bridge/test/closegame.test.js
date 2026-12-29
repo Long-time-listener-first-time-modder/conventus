@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Closing the game (bridge/src/closegame.js): asked at its own window, forced only when it does not go, and a restart
 // waits for Steam Cloud.
 import { test } from 'node:test';

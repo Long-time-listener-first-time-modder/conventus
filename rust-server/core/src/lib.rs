@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Conventus (SC6 Netplay) lobby server core: all game-server logic, no I/O. Port of the Node server/src/*.js.
 pub mod js;
 pub mod roster;

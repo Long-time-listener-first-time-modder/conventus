@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_padsdev.exe <folder with sc6hook_pads.txt> [seconds] - prints what the DLL would give the game for every non-Xbox
  * controller on this PC, as it changes. Needs a controller (or tools' simulated one); not part of the build's checks. */
 #define WIN32_LEAN_AND_MEAN

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Commentary in viewers' games (sp.au, rust-server/core/src/hub/tn_voice.rs): the server passes the mix on only to
 //! listening watchers, never to a player of the game, and drops junk without panicking.
 use sc6_core::accounts::AccountStore;

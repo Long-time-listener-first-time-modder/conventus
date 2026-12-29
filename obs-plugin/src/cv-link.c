@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The Conventus OBS plugin's link to the Stream Tech's launcher. See cv-link.h and bridge/src/commentary.js. */
 #include "cv-link.h"
 #include "cv-json.h"

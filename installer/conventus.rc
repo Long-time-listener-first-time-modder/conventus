@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <windows.h>
 1 ICON "starter.ico"
 /* No release number here: the starter stays the same file in every release (build.ps1, starter.sha256). */

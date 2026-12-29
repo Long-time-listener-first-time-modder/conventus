@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Tournament bracket logic: double elimination, pure (port of server/src/tournament.js).
 //! Sets: W<r>-<i> winners side, L<r>-<i> losers side, GF grand final, GF2 bracket reset. A slot holds a player id,
 //! None (not decided yet) or "BYE". A set with a BYE finishes on its own; a set with two players is "called".

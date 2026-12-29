@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher host: UI over HTTP, game state from the mod's scene file, game window control, practice matches.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

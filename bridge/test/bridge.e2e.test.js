@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // End to end without the game: real lobby server + two bridge agents (fake mod folders) + two simulated UIs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! SOULCALIBUR VI roster (port of server/src/roster.js). See that file's history for how gameIds were found.
 use serde_json::{json, Value};
 

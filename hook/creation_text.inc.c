@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* creation_text.inc.c - pure text helpers for created fighters (no game calls; tested offline by test_creation.c).
  * The text is the UE export of FLuxProfileData: "(Key=Value,Key=(...),...)". Values may be quoted strings. */
 

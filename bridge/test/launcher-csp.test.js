@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Security review 2026-12-21: a hostile or hacked lobby server must not be able to run script in the launcher page.
 // Two layers: the page's Content-Security-Policy runs only the launcher's own script files (no inline script, no
 // on...= attributes, no javascript: links), and values from the server are escaped before they go into HTML.

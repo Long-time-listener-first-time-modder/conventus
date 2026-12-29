@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Owned DLC fighters. sc6hook.dll asks the game's Steam API (hook/dlc.inc.c) and writes sc6hook_dlc.txt in the mod
 // folder: one line per DLC, "<appid>\t<1 owned|0>\t<name>". The launcher sends the owned roster ids with ranked
 // searches and picks (random only lands on fighters you own; Purist / No Holds Barred design 2026-12-03).

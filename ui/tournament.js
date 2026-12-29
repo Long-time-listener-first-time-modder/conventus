@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament mode screens: list, tournament lobby + bracket, match call. Installed by app.js with its helpers.
 import { bracketColumns, roundName, myStatus, tagLabel, panels, roleMenu, people, creationSetting, followSet, obsState,
   applyDelta, applyMe, isBig, roundCount, liveRound, searchSets, filterPeople, boardCards, lockedForMe, roleGuide, bracketExport } from './tournament-view.js';

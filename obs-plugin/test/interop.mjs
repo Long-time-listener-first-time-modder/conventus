@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The plugin's link (src/cv-link.c, built as link_test) against the real launcher bridge: pairing with a code, the
 // roster and voices, STATUS back to the launcher, coming back with the saved pairing, and a wrong secret refused.
 //   cc -O2 -o link_test test/link_test.c src/cv-link.c src/cv-json.c src/cv-sha256.c -lpthread

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Minimal RGBA PNG encoder (8-bit, no filtering) for the launcher's art cache.
 import zlib from 'node:zlib';
 

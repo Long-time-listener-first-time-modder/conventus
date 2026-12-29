@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // profile-themes.js - the profile themes (ui/profile-themes/<folder>/: profile.json, banner.png 1200x160,
 // plate.png 300x40, background.jpg 1920x1080) and the pure helpers around them. The lobby server keeps only each
 // player's theme NUMBER (profileTheme: 1-16; missing, null or 0 = the plain look); every launcher draws it from its own

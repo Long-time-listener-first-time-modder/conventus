@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_ctl.exe - ctl file keys: "delay=" must not be read out of "gdelay=" (the GGPO delay setting) or any other
  * key that ends the same way. exit 0 = pass. */
 #define _CRT_SECURE_NO_WARNINGS

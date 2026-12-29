@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // One log file per launcher session (%LOCALAPPDATA%\SC6Netplay\logs), the last 10 kept. This is the launcher's own log
 // (what the bridge already logs: game state, link, ping, overlay, match events) - the source for "Send report".
 import fs from 'node:fs';

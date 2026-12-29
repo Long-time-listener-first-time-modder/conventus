@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! O1: the lobby server checks passwords (scrypt, tens of ms) outside its one hub lock. With `defer_auth` the hub
 //! does every cheap check, then hands the hash work out (Out::Auth) and finishes the login in `auth_done`.
 use sc6_core::accounts::{hash_password, verify_password, AccountStore};

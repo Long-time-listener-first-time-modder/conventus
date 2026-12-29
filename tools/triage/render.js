@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // render.js - the fix briefs (markdown) and the summary page. All report text is untrusted: escaped here, fenced there.
 import fs from 'node:fs';
 import path from 'node:path';

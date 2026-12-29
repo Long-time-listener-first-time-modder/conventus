@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // SOUL CALIBUR VI Conventus UI (the SC6 netplay launcher). Talks to the lobby server over WebSocket and to the local game bridge
 // (the UE4SS mod inside SoulcaliburVI.exe) over ws://127.0.0.1:7462 when a match starts.
 import { installTournament } from './tournament.js';

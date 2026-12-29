@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher watchdog: a small detached process the launcher starts (launcher.js). When the launcher process goes away
 // without its menu's Exit (a crash, Task Manager, a closed console), it closes the game and the launcher's window too,
 // so a game is never left running on its own, reading the pad (2026-12-11). The menu's Exit writes the marker file

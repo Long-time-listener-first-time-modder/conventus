@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { badgeLabel } from './offer.js';
 // PostBattle: the launcher's after-battle overlay for one player (replaces the game's own result menu).
 // Pure state machine: the bridge feeds it controller buttons, peer messages and the clock, and gets back what to send to

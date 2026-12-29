@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // A cooked UE4 Texture2D (.uexp, plus its .ubulk when a mip lives there) with new pixels: every mip is rebuilt from
 // one RGBA picture and written over the old mip's bytes, in the same format and size, so no offset in the package moves
 // (the .uasset stays as it is). Only what SOULCALIBUR VI's UI art uses: PF_DXT1, PF_DXT5, PF_B8G8R8A8, mips inline or in

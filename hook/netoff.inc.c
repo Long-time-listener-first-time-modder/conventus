@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Character Creation without the game maker's servers: while the creator is open the game's own code reaches no address outside this PC.
  * Its lists and its sharing page then behave as with the servers down, whichever way a player gets there. The mod's script keeps this
  * alive (sc6hook_net_off) for as long as a Creation scene is up. Only the game's own imports: the mod's connections, Steam's and the

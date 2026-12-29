@@ -1,4 +1,5 @@
-// Pre-alpha review (docs/history/2026-12-prealpha-findings.md): public-lobby hardening.
+// SPDX-License-Identifier: MIT
+// Pre-alpha review (agents/history/2026-12-prealpha-findings.md): public-lobby hardening.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AccountStore } from '../src/accounts.js';

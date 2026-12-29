@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! JS-semantics helpers for the hub port.
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;

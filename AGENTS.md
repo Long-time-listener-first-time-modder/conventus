@@ -1,4 +1,4 @@
-# Working on Conventus (for AI assistants and new contributors)
+# Working on Conventus: coding-agent guide
 
 Conventus is an unofficial online mode for SOULCALIBUR VI on PC: a launcher, a game mod with rollback netcode, and a
 lobby server. Read this first, then only the folder you need.

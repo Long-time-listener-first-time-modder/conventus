@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Over-the-wire smoke test for a lobby server (Node or Rust): real WebSocket, UDP and HTTP.
 //   node server/wire/smoke.mjs <command...>       starts the server itself on ports 17460/17461 with a temp accounts file
 //   e.g. node server/wire/smoke.mjs node server/src/index.js

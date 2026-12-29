@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* ggpo_script.h - scripted test inputs for GGPO sessions (gtest=1), shared by sc6hook.dll and test_ggpo.exe so each
  * side can check that the inputs the game finally used equal what the other side sent.
  * Input for GGPO frame f of player side (1 or 2): a move from a fixed list, changing every 8 frames (pseudo-random per

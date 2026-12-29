@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Accounts - facade over the Rust core (rust-server/core/src/accounts.rs). Records come back as live views: reads
 // go to the native store, writes (rec.x = v / delete rec.x) are sent back to it.
 import { native } from './addon.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! L9: the per-player daily report limit holds when reports arrive at the same moment (each runs on its own
 //! blocking thread in the server).
 use sc6_core::reports::{store_report, MAX_REPORTS_PER_DAY};

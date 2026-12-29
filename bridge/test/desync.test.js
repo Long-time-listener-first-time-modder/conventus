@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Live desync check: the two bridges swap the DLL's per-second checksums (S6 type 13) and compare them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

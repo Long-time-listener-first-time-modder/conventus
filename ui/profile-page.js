@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Player profile page: a full-page view of any player's profile in the theme they picked (profile-themes.js), opened
 // by clicking or right-clicking a player's name (friends list, lobby members, lobby chat, leaderboard), the Y button /
 // Menu key on a focused name, or "View my profile" (Home, Options > Account). Your own page has Edit profile (also

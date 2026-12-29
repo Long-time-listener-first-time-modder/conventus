@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Friends screen: online friends first with what they are doing, the request inbox, add by name, remove / block, and
 // invites to a lobby (from here or from the lobby's Invite friends window). The top bar's Friends button opens it.
 // Installed by app.js with its helpers. Every control is a button or a text field, so mouse, keyboard and gamepad

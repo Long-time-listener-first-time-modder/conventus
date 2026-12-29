@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 

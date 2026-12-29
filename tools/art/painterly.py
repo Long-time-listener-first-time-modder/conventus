@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The painterly finish of the stage pictures, for pictures made ahead of time (numpy + Pillow).
 
 The same parts as the rank icons (tools/art/rank_icons/build.py painterly()) and the launcher's painted backgrounds

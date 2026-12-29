@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Tournament roles: Creator (`hostId`), Mods, Stream Techs, Streams, Commentators; who may do what, chat tags, the
 //! per-recipient view (staff data only to staff). Spec: docs/design/specs/2026-12-09-tournament-roles-design.md.
 //! Public role data is top-level in the tournament JSON (`roles`, `private`, `paused`, `streamSet`, `dq`, `acting`);

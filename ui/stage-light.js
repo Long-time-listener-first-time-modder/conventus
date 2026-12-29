@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Options > Advanced > Lighting > Fighter lighting per stage. Every stage lights its fighters with extra lights of their own, which make them look pasted
 // on in dark places. Two numbers a stage, in percent of the game's own: those fighter lights, and the stage's main light (sun, moon, window);
 // tint: the fighter lights take the stage's colors (the mod has them; on Astral Chaos this is the Firelight switch).

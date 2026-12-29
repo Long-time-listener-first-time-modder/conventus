@@ -1,4 +1,5 @@
 @echo off
+@rem SPDX-License-Identifier: MIT
 rem Starts the Conventus lobby server from the newest code in this folder.
 rem Stops the lobby that is running from this folder, rebuilds it, then runs it in this window
 rem (lobby 7460, matches 7461 UDP). Accounts stay in rust-server\target\release\data.

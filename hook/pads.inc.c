@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* pads.inc.c - controllers that are not Xbox-type (XInput), #included by sc6hook.c and test_pads.c.
  *
  * The game reads these through its own DirectInput plug-in with a fixed button table, so the launcher's bindings, the

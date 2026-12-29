@@ -1,4 +1,5 @@
-// Pre-alpha review (docs/history/2026-12-prealpha-findings.md): the peer link and the launcher's local server must not
+// SPDX-License-Identifier: MIT
+// Pre-alpha review (agents/history/2026-12-prealpha-findings.md): the peer link and the launcher's local server must not
 // trust packets from anyone but the opponent / the launcher page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

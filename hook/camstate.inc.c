@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* camstate.inc.c - the whole camera goes into a rollback snapshot, #included by rblab.inc.c.
  *
  * The camera is part of the fight: every step moves it, and exe+0x38F600 (who is left on the picture) sets the fighters' side

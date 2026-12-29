@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament spectating, bridge side: confirmed inputs from the game DLL (S6 type 7) go to the lobby server (sp.in).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

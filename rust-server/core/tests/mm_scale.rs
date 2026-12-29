@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! L6: a matchmaking tick with hundreds of ranked searchers stays fast (it runs every second under the hub lock).
 use sc6_core::accounts::AccountStore;
 use sc6_core::hub::{Hub, HubOpts};

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Lockstep stand-in for one PC: a fake battle (input log with round/GameTime) and a FetchPlayerInput with the game's
  * exact prologue whose "controller" value is set per frame by this host. Loads sc6hook.dll from this exe's folder in
  * netplay mode and records what the game would be fed for each player on each frame.

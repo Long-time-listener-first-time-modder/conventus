@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Launcher themes in the page: picks, applies, installs, exports and deletes themes, and the theme editor (Options >
 // Launcher). The values and checks are ui/themes.js; installed themes live with the bridge (/themes, bridge/src/themes.js).
 import { BUILTIN, TOKENS, fullValues, themeVars, colorHex, fromHex, parseColor, nextSwatch, fontStack, isFont, FONT_NAME, THEME_FONT, sameName, nextVersion, isVideo, marksOn, paintOn, nearestVideo, EDITOR_TABS, editorTab, LIMITS, LAYOUT, layoutCss, cleanLayout, credits } from './themes.js';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Two-instance GGPO rollback test: two stand-in "PCs" (test_ggpo.exe dll: a toy battle with the game's input log,
 tick and serializer shapes) running sc6hook.dll in mode=ggpo, joined by bridge/src/netrelay.js --raw 1.
 Passes if both PCs end with the toy-state digest of the scripted inputs played without a network (test_ggpo truth),

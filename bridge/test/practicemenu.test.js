@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The Practice menu's state machine (src/practicemenu.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

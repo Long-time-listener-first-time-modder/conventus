@@ -25,4 +25,4 @@ Thanks for helping. Conventus (SC6 Netplay) is in alpha, so bug and desync repor
 ## Ground rules
 - Never touch the game's official online modes or Bandai Namco servers.
 - No game files, extracted assets or portraits in the repository.
-- By contributing you agree your work is released under the [GPL-3.0](LICENSE).
+- By contributing you agree your contributions are released under the [MIT License](LICENSE).

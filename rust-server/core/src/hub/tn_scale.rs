@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Big tournaments (up to 500 players): bracket updates as deltas instead of the whole tournament to everyone,
 //! tournament icons for big events, the public bracket JSON and live feed for web pages and stream graphics.
 //!

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* padsdev.inc.c - finds and reads the controllers of pads.inc.c on one thread of its own, #included by sc6hook.c and
  * test_padsdev.c. The game's threads only copy the last state. Devices are looked for when Windows reports a change (or the
  * launcher's file changes), never on a timer. Needs hlog(), g_dir, pd_real(slot): a real XInput pad sits there, and pd_new(): a slot came or went. */

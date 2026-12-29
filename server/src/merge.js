@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Deep in-place copy of a native result into an existing JS object, so references the caller holds stay valid.
 export function mergeInto(dst, src) {
   if (Array.isArray(dst) && Array.isArray(src)) {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Tournament commentary in the bridge (design docs/design/specs/2026-12-20-obs-commentary-design.md).
 //
 // Stream Tech's PC: the launcher page receives each commentator's voice (WebRTC) and sends it here as 20 ms PCM frames

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The ear test (Options > Sound > Find my ear profile): which of the 50 ear profiles fits this person best. Four that differ as much as
 // possible, each standing for a group of similar ones; the group chosen is split into four again, so three choices reach any profile (the
 // tree is made by tools/ears_index.py). Footsteps walk behind the head from ear to ear, as in IDrinkLava's video for DSOAL, then across

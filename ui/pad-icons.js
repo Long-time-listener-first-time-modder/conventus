@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Controller button icons for every button prompt (ui/icons/pad, see its README): the icon is a mask painted in the
 // theme's text colour (.pbi), inside a wrapper that gives it the hint text's dark shadow (.pbw). Each icon carries all
 // four looks (Xbox, PlayStation, Switch, by position); the page's data-pad attribute picks one (ui/style.css), so a

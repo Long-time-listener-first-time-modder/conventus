@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's menu music and interface sounds, made on this PC from the player's own SOULCALIBUR VI files: the game's main menu cue
 // (CriWare HCA in Sound/_resource/BGM/BGM.acb) decoded to a WAV with its loop points. As with the art cache, the pak
 // key (and the decoder's IMDCT window) are read from the game's exe each time, kept in memory only and never written.

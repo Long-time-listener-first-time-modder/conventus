@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Rank-up screen: a promotion in ranked play. The screen darkens, the new rank's badge spins into frame and slams into
 // the middle, then the rank's name and the ELO status show beneath it. Kept plain on purpose ("less is more"): one
 // badge, one ring at the impact, two lines of text, Continue.

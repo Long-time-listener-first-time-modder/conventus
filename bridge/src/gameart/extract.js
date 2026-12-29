@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher's art cache, made on this PC from the player's own SOULCALIBUR VI files: each fighter's full-body art,
 // a square tile cut from it, Random's art, the stage previews and each stage's arena shape. The pak key is found in the game's exe each time the
 // cache is rebuilt and never written anywhere. Nothing here is uploaded or shipped.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Test bots: on a lobby server on this PC (tools/bots.js of conventus-testing), an opponent whose name is a bot name is
 // fought by the game's own CPU in the player's game. The name carries the level and the style: bot_<Level>_<n>. Every other
 // part of the match (lobby, link, result, rating, rematch) is the normal one. On any other lobby this does nothing.

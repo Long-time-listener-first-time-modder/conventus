@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // fetch.js - copies the reports that are not here yet from the lobby server, over the owner's own SSH login.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

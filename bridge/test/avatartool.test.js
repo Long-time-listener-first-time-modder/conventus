@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // avatartool.test.js - tools/avatar.js: remove / allow a player's picture through blocked.txt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

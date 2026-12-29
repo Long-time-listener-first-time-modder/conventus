@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The launcher is an app window, not a web page: browser functions that could break it (zoom, find, print, view source,
 // save, reload, full-screen toggle, developer tools, back / forward, the context menu, dragging text or files) are
 // blocked here. The window's own flags (bridge/src/appwindow.js APP_FLAGS) cover what a page cannot block.

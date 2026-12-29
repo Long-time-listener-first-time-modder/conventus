@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Update check: the newest GitHub release of the project against this launcher's own version. Unauthenticated, at most
 // once a day, silent when offline; a dismissed version stays hidden. State lives in one small JSON file.
 import fs from 'node:fs';

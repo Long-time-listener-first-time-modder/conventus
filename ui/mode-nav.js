@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Where the launcher goes after a match: back to the menu of the mode it was played in.
 const SCREEN = { ranked: 'ranked', casual: 'casual', practice: 'casual', training: 'casual', tournament: 'tournament' };
 const TEXT = { ranked: 'Ranked', casual: 'Casual', tournament: 'the bracket', lobby: 'the lobby', browser: 'the lobby browser', home: 'the menu' };

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_overlay_safety.exe - the overlay must survive a whole session:
  *  - malformed view JSON (a stray '}' where an item or line belongs) must not hang the overlay thread's parser;
  *  - the spectator watch packet (S6 type 10: view, unread, widget, names/score bar): parsed with fixed caps (names 20

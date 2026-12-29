@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Big tournaments (rust-server/core/src/hub/tn_scale.rs): a whole 500-player double elimination bracket from sign-up
 // to champion, every launcher keeping its copy current from tn.delta updates only, checked against the server's own
 // state; the public bracket and live feed; small updates for older launchers stay whole.

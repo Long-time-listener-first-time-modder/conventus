@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Reader for SOULCALIBUR VI's UE4 pak files (version 4): AES-256-ECB encrypted index, entries stored or zlib-compressed
 // (block offsets absolute in the file), entry data encrypted. Only what the launcher's art cache needs. An unencrypted
 // pak (the health bar pak, pakwrite.js) reads without a key.

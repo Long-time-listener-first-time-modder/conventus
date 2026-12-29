@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* ggposess.inc.c - GGPO rollback session (mode=ggpo), #included by sc6hook.c after rblab.inc.c.
  *
  * GGPO (hook/ggpo, vendored pond3r/ggpo) owns the network protocol, input queues, prediction, rollback decisions and

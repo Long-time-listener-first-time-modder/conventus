@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_practice.exe - the Practice menu's button and key rules (practice.inc.c); no game needed. */
 #include <windows.h>
 #include <stdio.h>

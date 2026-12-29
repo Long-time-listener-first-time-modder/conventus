@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The fire glow's brushwork for the crimson moon background (ui/glow-paint.webp, a mask on .crimson-glow in
 ui/style.css).
 

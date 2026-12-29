@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The spectator watch view's window placement (included by sc6hook.c; tested by test_dock.c).
  * Side by side: a chat column of max(26% of the monitor width, 360 px) on the right (the launcher draws it) and the
  * game as the largest 16:9 picture in the rest, at the left edge, vertically centred. ui/watch-view.js dockLayout()

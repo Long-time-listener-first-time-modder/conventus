@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Elo rating + tiers - facade over the Rust core (rust-server/core/src/rating.rs).
 import { native } from './addon.js';
 export const TIERS = native.tiers();

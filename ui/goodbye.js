@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The closing screen (Exit): the launcher's own moon and clouds behind, a fighter in their time-up pose, the words in front.
 // The fighters are cut-out clips with a see-through background (ui/goodbye/<roster id>.webm, drawn for a 1080-line screen).
 // A line of the game is said once over the music that fades in. The bridge closes the game meanwhile and says 'bye' when the window may go: then the picture and the music fade out.

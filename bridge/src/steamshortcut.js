@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // steamshortcut.js - adds Conventus to the Steam library as a non-Steam game (installer task "Add to Steam library").
 // Steam keeps its non-Steam games in userdata\<account>\config\shortcuts.vdf (binary VDF) and rewrites that file from
 // memory when it exits, so the file is only changed while Steam is closed.

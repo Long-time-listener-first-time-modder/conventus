@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Smooth resizing for the launcher's art cache. A Lanczos-3 filter (the kind photo editors use): sharp when it shrinks a
 // picture, and smooth, not blocky, when it enlarges one. Colours are weighted by their see-through (premultiplied
 // alpha), so a see-through edge never picks up a dark or coloured fringe.

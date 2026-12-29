@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Ranked: both PCs play with one input delay, agreed over the link and locked for the whole match and its rematches.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

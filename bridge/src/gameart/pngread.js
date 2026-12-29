@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // PNG -> RGBA pixels, for health bar packs (pictures players make in any paint program). Greyscale, grey + alpha,
 // RGB, RGBA and palette pictures, 1-16 bits, not interlaced (Adam7 is refused with a clear message). A 16-bit sample
 // keeps its top byte. Only the chunks a picture needs are read; a damaged one is refused, never guessed at.

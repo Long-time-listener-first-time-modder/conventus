@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Ranked record: placement, disconnect penalties, demotion protection, titles and badges (port of ranked.js).
 use crate::filters::default_filters;
 use crate::js::{f, num, round};

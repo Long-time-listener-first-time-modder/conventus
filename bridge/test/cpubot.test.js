@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Test bots (cpubot.js): on a lobby on this PC, an opponent with a bot name is played by the game's own CPU.
 import test from 'node:test';
 import assert from 'node:assert/strict';

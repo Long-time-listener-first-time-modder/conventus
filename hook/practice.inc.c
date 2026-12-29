@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* practice.inc.c - the launcher's Practice menu: which buttons and keys open it, and what the game may still see.
  * #included by sc6hook.c (before autopad.inc.c) and by test_practice.c. Pure functions plus the flags the bridge keeps
  * alive with packet 19 ('S' '6' 1 19 <flags>, every 250 ms; dropped after 3 s, so the game's own menu works again when

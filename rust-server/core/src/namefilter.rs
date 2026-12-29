@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Player-name filter: refuses names containing hate slurs. The word list is `namefilter_words.txt` (the only copy).
 //! Names are normalized before matching: lowercase, separators dropped, leetspeak undone, long letter runs collapsed.
 use std::sync::OnceLock;

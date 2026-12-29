@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // "Send report": collects only the mod's own logs (pre-alpha installer design 2026-11-26). Sources, and nothing else:
 // the launcher's last 2 session logs, the DLL's sc6hook.log, our mod's + error lines from UE4SS.log, and Windows' own
 // records of crashes of the game. The Windows user name in paths, any session token and IP addresses are removed before

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spectator watch view helpers (pure): the dock layout shared with the DLL (hook/dock.inc.c, same formula and table).
 import { padIcon } from './pad-icons.js';
 import { MOON_AT } from './living-sky.js';
